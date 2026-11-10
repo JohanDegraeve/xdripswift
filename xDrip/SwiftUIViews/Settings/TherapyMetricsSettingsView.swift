@@ -29,7 +29,10 @@ struct TreatmentSettingsViewModel: SettingsNativeSectionProvider {
     static var screen: SettingsScreen {
         SettingsScreen(title: TherapyTexts.text("treatmentSettings"),
                        introduction: { TreatmentSettingsViewModel(group: .insulin).introduction }, onlineHelpTopic: .treatmentSettings,
-                       providers: { [.insulin, .carbs, .display, .scale].map { TreatmentSettingsViewModel(group: $0) } })
+                       providers: {
+                           let providers: [any SettingsNativeSectionProvider] = [.insulin, .carbs, .display, .scale].map { TreatmentSettingsViewModel(group: $0) }
+                           return providers + [NovoPenSettingsProvider()]
+                       })
     }
 
     private var policy: DataFlowPolicy { policyProvider() }
