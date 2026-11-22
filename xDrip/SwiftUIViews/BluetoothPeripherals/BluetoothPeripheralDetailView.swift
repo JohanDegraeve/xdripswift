@@ -367,6 +367,16 @@ struct BluetoothPeripheralTextEntryView: View {
                 }
             }
 
+            if let nearbyAbbottSensorPicked = textEntry.nearbyAbbottSensorPicked {
+                NearbyAbbottSensorsSection { name in
+                    guard !hasSubmitted else { return }
+
+                    hasSubmitted = true
+                    nearbyAbbottSensorPicked(name)
+                    close()
+                }
+            }
+
             Section {
                 TextField(textEntry.placeholder ?? "", text: $text)
                     .keyboardType(textEntry.keyboardType)

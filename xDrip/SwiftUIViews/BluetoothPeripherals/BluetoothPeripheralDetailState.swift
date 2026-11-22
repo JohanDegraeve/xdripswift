@@ -1648,7 +1648,7 @@ private extension BluetoothPeripheralDetailState {
             break
         }
 
-        presentTextEntryView(BluetoothPeripheralTextEntry(
+        var textEntry = BluetoothPeripheralTextEntry(
             title: transmitterIdTitleText,
             message: transmitterIdMessageText,
             keyboardType: .alphabet,
@@ -1664,7 +1664,19 @@ private extension BluetoothPeripheralDetailState {
             inputValidator: { [weak self] transmitterId in
                 self?.expectedBluetoothPeripheralType.validateTransmitterId(transmitterId: transmitterId)
             }
-        ))
+        )
+        if expectedBluetoothPeripheralType == .Libre3HeartBeatType {
+            textEntry.nearbyAbbottSensorPicked = { [weak self] name in
+                self?.setTransmitterId(name)
+                // An unconnected sensor only wakes about once a minute, so connect without waiting
+                // for another tap. Start once navigation has returned to this screen.
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.requestScanForBluetoothPeripheral(type: self.expectedBluetoothPeripheralType)
+                }
+            }
+        }
+        presentTextEntryView(textEntry)
     }
 
     func setTransmitterId(_ transmitterId: String) {
@@ -2150,6 +2162,9 @@ struct BluetoothPeripheralDetailAlert: Identifiable {
 struct BluetoothPeripheralTextEntry: Identifiable {
     // Setup opens the next screen instead of closing the entry screen.
     var dismissAfterSubmit = true
+    // When set, nearby Abbott sensors are listed above the text field and tapping one calls this
+    // with its Bluetooth name, to pick a Libre heartbeat by signal strength.
+    var nearbyAbbottSensorPicked: ((String) -> Void)?
     let id = UUID()
     let title: String?
     let message: String?
