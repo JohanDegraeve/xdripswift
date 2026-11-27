@@ -192,3 +192,7 @@
 "bluetoothAccessNotEnabled" = "Bluetooth erişimi etkin değil";
 "bluetoothAccessInstructions" = "Bağlanmak için Ayarlar → Gizlilik ve Güvenlik → Bluetooth yolunu açın ve %@ için erişime izin verin.";
 "bluetoothAccessRestrictedInstructions" = "Aygıt kısıtlamaları Bluetooth erişimini engelliyor. Erişimi etkinleştirmek için Ekran Süresi ayarlarını kontrol edin veya aygıt yöneticinizle iletişime geçin.";
+
+/* Nearby Abbott sensor list on the heartbeat device name screen. */
+"nearbySensorsTitle" = "Yakındaki Sensörler";
+"nearbySensorsFooter" = "Bağlanmak için bir sensöre dokunun. Sensör yaklaşık dakikada bir kez uyanır, bu nedenle görünmesi ve bağlanması bir dakika sürebilir. İki sensörü ayırt etmek için telefonu sensöre yaklaştırın: en güçlü sinyal ilk sırada listelenir. Sizinki hiç görünmezse Libre uygulamasını zorla kapatın.";

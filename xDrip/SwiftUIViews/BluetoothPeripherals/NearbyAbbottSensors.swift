@@ -100,15 +100,11 @@ struct NearbyAbbottSensorsSection: View {
 
     @StateObject private var scanner = NearbyAbbottSensorScanner()
 
-    private static let title = NSLocalizedString("nearbyAbbottSensors.title", tableName: "BluetoothPeripheralView", bundle: Bundle.main, value: "Nearby Sensors", comment: "heartbeat device name screen, header of the list of nearby Abbott sensors")
-    private static let searching = NSLocalizedString("nearbyAbbottSensors.searching", tableName: "BluetoothPeripheralView", bundle: Bundle.main, value: "Searching…", comment: "heartbeat device name screen, shown while no nearby Abbott sensor has been found")
-    private static let footer = NSLocalizedString("nearbyAbbottSensors.footer", tableName: "BluetoothPeripheralView", bundle: Bundle.main, value: "Tap a sensor to connect to it. A sensor wakes about once a minute, so it can take a minute to appear and to connect. Hold the phone against the sensor to tell two apart: the strongest signal is listed first. If yours never appears, force-close the Libre app.", comment: "heartbeat device name screen, explains the list of nearby Abbott sensors")
-
     var body: some View {
         Section {
             if scanner.sensors.isEmpty {
                 HStack {
-                    Text(Self.searching)
+                    Text(Texts_BluetoothPeripheralView.scanningForTransmitter)
                         .foregroundStyle(Color(.colorSecondary))
 
                     Spacer()
@@ -139,9 +135,9 @@ struct NearbyAbbottSensorsSection: View {
                 .buttonStyle(.plain)
             }
         } header: {
-            Text(Self.title)
+            Text(Texts_BluetoothPeripheralView.nearbySensorsTitle)
         } footer: {
-            Text(Self.footer)
+            Text(Texts_BluetoothPeripheralView.nearbySensorsFooter)
         }
     }
 }
