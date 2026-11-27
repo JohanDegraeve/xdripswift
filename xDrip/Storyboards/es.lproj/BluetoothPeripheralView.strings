@@ -199,3 +199,7 @@
 "bluetoothAccessNotEnabled" = "El acceso a Bluetooth no está activado";
 "bluetoothAccessInstructions" = "Para conectar, abre Ajustes → Privacidad y seguridad → Bluetooth y permite el acceso a %@.";
 "bluetoothAccessRestrictedInstructions" = "Las restricciones del dispositivo impiden el acceso a Bluetooth. Revisa Tiempo de uso o contacta con el administrador del dispositivo para activar el acceso.";
+
+/* Nearby Abbott sensor list on the heartbeat device name screen. */
+"nearbySensorsTitle" = "Sensores cercanos";
+"nearbySensorsFooter" = "Toca un sensor para conectarte a él. Un sensor se activa aproximadamente una vez por minuto, por lo que puede tardar un minuto en aparecer y en conectarse. Acerca el teléfono al sensor para distinguir entre dos: la señal más fuerte aparece primero. Si el tuyo no aparece nunca, fuerza el cierre de la app Libre.";

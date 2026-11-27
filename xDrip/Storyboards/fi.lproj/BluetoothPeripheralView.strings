@@ -201,3 +201,7 @@
 "bluetoothAccessNotEnabled" = "Bluetoothin käyttöä ei ole otettu käyttöön";
 "bluetoothAccessInstructions" = "Muodosta yhteys avaamalla Asetukset → Tietosuoja ja suojaus → Bluetooth ja salli Bluetoothin käyttö sovellukselle %@.";
 "bluetoothAccessRestrictedInstructions" = "Laitteen rajoitukset estävät Bluetoothin käytön. Tarkista Ruutuaika tai ota yhteyttä laitteen ylläpitäjään Bluetoothin käytön sallimiseksi.";
+
+/* Nearby Abbott sensor list on the heartbeat device name screen. */
+"nearbySensorsTitle" = "Lähellä olevat anturit";
+"nearbySensorsFooter" = "Yhdistä anturiin napauttamalla sitä. Anturi herää noin kerran minuutissa, joten sen näkyminen ja yhdistäminen voi kestää minuutin. Erota kaksi anturia toisistaan pitämällä puhelinta anturia vasten: voimakkain signaali näkyy ensimmäisenä. Jos anturiasi ei näy lainkaan, pakota Libre-sovellus sulkeutumaan.";
