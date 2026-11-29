@@ -386,22 +386,24 @@ struct BluetoothPeripheralTypeSelectionView: View {
 
     var body: some View {
         List {
-            Section {
-                ForEach(viewModel.bluetoothPeripheralTypes(for: category), id: \.rawValue) { bluetoothPeripheralType in
-                    Button {
-                        open(type: bluetoothPeripheralType)
-                    } label: {
-                        BluetoothPeripheralSelectionRow(
-                            title: bluetoothPeripheralType.bluetoothPeripheralDisplayTitle,
-                            subtitle: nil,
-                            systemImage: category.systemImage()
-                        )
+            ForEach(viewModel.bluetoothPeripheralTypeSections(for: category), id: \.self) { types in
+                Section {
+                    ForEach(types, id: \.rawValue) { type in
+                        Button {
+                            open(type: type)
+                        } label: {
+                            BluetoothPeripheralSelectionRow(
+                                title: type.selectionTitle,
+                                subtitle: type.selectionSubtitle,
+                                systemImage: category.systemImage()
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .contentShape(Rectangle())
+                } footer: {
+                    footerView
                 }
-            } footer: {
-                footerView
             }
         }
         .listStyle(.insetGrouped)
@@ -823,7 +825,6 @@ private struct BluetoothPeripheralSelectionRow: View {
                     Text(subtitle)
                         .font(.subheadline)
                         .foregroundStyle(ConstantsAppColors.rowDetailText)
-                        .lineLimit(1)
                 }
             }
 

@@ -288,7 +288,7 @@ struct DexcomManualSensorCodeEntry {
     func bluetoothPeripheralTypes(for category: BluetoothPeripheralCategory) -> [BluetoothPeripheralType] {
         let categoryTypes = BluetoothPeripheralType.allCases.filter { $0.category() == category }
 
-        guard let preferredOrder = BluetoothPeripheralType.addFlowPreferredOrder[category] else {
+        guard let preferredOrder = BluetoothPeripheralType.preferredSelectionOrder[category] else {
             return categoryTypes
         }
 
@@ -296,6 +296,18 @@ struct DexcomManualSensorCodeEntry {
         let remainingTypes = categoryTypes.filter { !preferredTypes.contains($0) }
 
         return preferredTypes + remainingTypes
+    }
+
+    func bluetoothPeripheralTypeSections(for category: BluetoothPeripheralCategory) -> [[BluetoothPeripheralType]] {
+        let types = bluetoothPeripheralTypes(for: category)
+        let sections = BluetoothPeripheralSelectionSection.allCases.map { section in
+            types.filter { $0.selectionSection == section }
+        }
+
+        // Keep devices without an assigned section available in a final group.
+        let ungroupedTypes = types.filter { $0.selectionSection == nil }
+
+        return (sections + [ungroupedTypes]).filter { !$0.isEmpty }
     }
 
     func validateCanAdd(category: BluetoothPeripheralCategory) -> Bool {
@@ -595,7 +607,42 @@ struct BluetoothPeripheralsAlert: Identifiable {
     let message: String
 }
 
+enum BluetoothPeripheralSelectionSection: CaseIterable {
+    case libre, dexcom, transmitter, pump
+}
+
 extension BluetoothPeripheralType {
+    var selectionTitle: String {
+        switch self {
+        case .Libre2Type: return "Libre 2/2 Plus"
+        case .DexcomType: return "Dexcom G6"
+        case .DexcomG7Type: return "Dexcom G7"
+        case .BubbleType: return "Bubble"
+        default: return bluetoothPeripheralDisplayTitle
+        }
+    }
+
+    var selectionSubtitle: String? {
+        switch self {
+        case .Libre2Type: return String(localized: "Europe (EU)")
+        case .DexcomType: return "(G6/ONE/Anubis)"
+        case .DexcomG7Type: return "(G7/ONE+/Stelo)"
+        case .MiaoMiaoType: return "(MM1/MM2/MM3)"
+        case .BubbleType: return "(Bubble/Mini/Nano)"
+        default: return nil
+        }
+    }
+
+    var selectionSection: BluetoothPeripheralSelectionSection? {
+        switch self {
+        case .Libre2Type, .Libre3Type: return .libre
+        case .DexcomType, .DexcomG7Type: return .dexcom
+        case .MiaoMiaoType, .BubbleType: return .transmitter
+        case .MedtrumTouchCareNanoType: return .pump
+        default: return nil
+        }
+    }
+
     // DexcomG7Type shares the same user-facing label as DexcomG7HeartBeatType,
     // but its synthesized raw value is the enum case name.
     var bluetoothPeripheralDisplayTitle: String {
@@ -611,7 +658,7 @@ extension BluetoothPeripheralType {
         }
     }
 
-    static let addFlowPreferredOrder: [BluetoothPeripheralCategory: [BluetoothPeripheralType]] = [
+    static let preferredSelectionOrder: [BluetoothPeripheralCategory: [BluetoothPeripheralType]] = [
         .CGM: [
             .Libre2Type,
             .Libre3Type,
