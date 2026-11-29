@@ -139,7 +139,7 @@ struct BgAdjustmentsView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
+            let content = ZStack {
                 screenBackground
                     .ignoresSafeArea()
 
@@ -195,6 +195,8 @@ struct BgAdjustmentsView: View {
                     .disabled(!canApplyChanges())
                 }
             }
+
+            content
             .sheet(isPresented: $showingBasicAdjustmentInputSheet) {
                 BasicAdjustmentInputView(openingReferenceGlucoseValue: openingReferenceGlucoseValue, currentGlucoseValueInMgDl: latestSourceReading?.calculatedValue, currentGlucoseValueString: displayBgString(for: latestSourceReading?.calculatedValue), glucoseAdjustmentValueString: inputGlucoseAdjustmentValueString(for: draftAdjustedGlucoseValue), unitString: UserDefaults.standard.bloodGlucoseUnitIsMgDl ? Texts_Common.mgdl : Texts_Common.mmol, enteredGlucoseValue: $draftAdjustedGlucoseValue, onCancel: {
                     draftAdjustedGlucoseValue = adjustedGlucoseInputValueString()
