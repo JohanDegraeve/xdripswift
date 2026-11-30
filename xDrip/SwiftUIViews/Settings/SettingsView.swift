@@ -83,7 +83,7 @@ struct SettingsNavigationView: View {
         navigationContent
         .environment(\.settingsNavigationActions, navigationActions)
         .sheet(isPresented: $router.showsTraceEmail, onDismiss: presenter.cancelTraceEmailPreparation) {
-            SettingsTraceMailView(isPresented: $router.showsTraceEmail, watchLogData: presenter.traceWatchLogData) {
+            SettingsTraceMailView(isPresented: $router.showsTraceEmail, attachments: presenter.traceEmailAttachments) {
                 presenter.showMessage(title: Texts_Common.warning, message: Texts_SettingsView.failedToSendEmail)
             }
         }
@@ -396,7 +396,7 @@ private struct SettingsTraceShareView: UIViewControllerRepresentable {
 /// Presents the mail composer with the report files attached.
 private struct SettingsTraceMailView: UIViewControllerRepresentable {
     @Binding var isPresented: Bool
-    let watchLogData: Data?
+    let attachments: [SettingsReportAttachment]
     let onFailure: () -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -409,8 +409,8 @@ private struct SettingsTraceMailView: UIViewControllerRepresentable {
         mailViewController.setToRecipients([ConstantsTrace.traceFileDestinationAddress])
         mailViewController.setMessageBody(Texts_SettingsView.emailbodyText, isHTML: true)
 
-        for file in SettingsIssueReportFiles.attachments(watchLogData: watchLogData) {
-            mailViewController.addAttachmentData(file.data, mimeType: "text/plain", fileName: file.name)
+        for file in attachments {
+            mailViewController.addAttachmentData(file.data, mimeType: file.mimeType, fileName: file.name)
         }
 
         return mailViewController

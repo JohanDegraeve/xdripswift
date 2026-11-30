@@ -2155,10 +2155,10 @@ extension TroubleshootingLogTests {
 
 
 extension TroubleshootingLogTests {
-    @MainActor func testIssueReportShareWorksWithoutMailAndCleansUpAfterDismissal() throws {
+    @MainActor func testIssueReportShareWorksWithoutMailAndCleansUpAfterDismissal() async throws {
         let report = TraceReportFixture()
         report.mailConfigured = false
-        report.presenter.requestTraceShare()
+        await report.presenter.requestTraceShare()?.value
         let share = try XCTUnwrap(report.presenter.traceShare)
         XCTAssertEqual(share.files.map(\.lastPathComponent), ["phone.log", "appinfo.txt"])
         XCTAssertEqual(try Data(contentsOf: share.files[0]), Data("Phone logs".utf8))
@@ -2175,17 +2175,17 @@ extension TroubleshootingLogTests {
         XCTAssertNil(report.presenter.traceShare)
     }
 
-    @MainActor func testIssueReportShareWaitsForWatchSnapshot() throws {
+    @MainActor func testIssueReportShareWaitsForWatchSnapshot() async throws {
         let report = TraceReportFixture()
         report.presenter.setIncludeTraceWatchLogs(true)
-        report.presenter.requestTraceShare()
+        XCTAssertNil(report.presenter.requestTraceShare())
         report.presenter.requestTraceEmail()
         XCTAssertNil(report.presenter.traceShare)
         XCTAssertFalse(report.router.showsTraceEmail)
         let logs = Data("Requested Watch logs".utf8)
         report.presenter.receiveTraceWatchLog(requestID: try XCTUnwrap(report.requestID), data: logs, failed: false)
         XCTAssertNil(report.presenter.traceShare)
-        report.presenter.requestTraceShare()
+        await report.presenter.requestTraceShare()?.value
         let share = try XCTUnwrap(report.presenter.traceShare)
         XCTAssertEqual(share.files.count, 3)
         XCTAssertEqual(share.files.last?.lastPathComponent, SettingsActionPresenter.traceWatchLogFilename)
@@ -2195,13 +2195,55 @@ extension TroubleshootingLogTests {
         XCTAssertNil(report.presenter.traceWatchLogData)
     }
 
-    @MainActor func testIssueReportEmptyShareShowsPreparationError() {
+    @MainActor func testIssueReportEmptyShareShowsPreparationError() async {
         let report = TraceReportFixture()
         report.attachments = []
-        report.presenter.requestTraceShare()
+        await report.presenter.requestTraceShare()?.value
         XCTAssertNil(report.presenter.traceShare)
         XCTAssertNotNil(report.presenter.alert)
         XCTAssertFalse(report.router.showsTraceEmail)
+    }
+
+    @MainActor func testIssueReportSharesTheSameCrashAndWatchAttachmentsAsMail() async throws {
+        let report = TraceReportFixture()
+        let crashLog = Data("{\"crashes\":[]}".utf8)
+        let crashLogName = "xdripcrashlog.json"
+        let attachmentsWithoutCrash = SettingsIssueReportFiles.attachments(watchLogData: nil, crashData: nil)
+        XCTAssertFalse(attachmentsWithoutCrash.contains { $0.name == crashLogName })
+        report.crashData = crashLog
+        let watch = Data("Requested Watch logs".utf8)
+        report.presenter.setIncludeTraceWatchLogs(true)
+        report.presenter.receiveTraceWatchLog(requestID: try XCTUnwrap(report.requestID), data: watch, failed: false)
+        report.presenter.requestTraceEmail()
+        let mail = report.presenter.traceEmailAttachments
+        XCTAssertEqual(mail.first { $0.name == crashLogName }?.mimeType, "application/json")
+        XCTAssertEqual(mail.first { $0.name == crashLogName }?.data, crashLog)
+        XCTAssertEqual(mail.first { $0.name == SettingsActionPresenter.traceWatchLogFilename }?.data, watch)
+        report.router.showsTraceEmail = false
+        await report.presenter.requestTraceShare()?.value
+        let share = try XCTUnwrap(report.presenter.traceShare)
+        defer { report.presenter.clearTraceShare() }
+        for name in [crashLogName, SettingsActionPresenter.traceWatchLogFilename] {
+            let file = try XCTUnwrap(share.files.first { $0.lastPathComponent == name })
+            XCTAssertEqual(try Data(contentsOf: file), mail.first { $0.name == name }?.data)
+        }
+    }
+
+    @MainActor func testIssueReportCancelsShareWhenLeavingTheReport() async throws {
+        let report = TraceReportFixture()
+        report.router.show(.troubleshootingLog)
+        let staging = try XCTUnwrap(report.presenter.requestTraceShare())
+        XCTAssertNil(report.presenter.requestTraceShare())
+        report.presenter.requestTraceEmail()
+        XCTAssertFalse(report.router.showsTraceEmail)
+        report.router.closeCurrentView()
+        report.presenter.traceReportNavigationChanged()
+        await staging.value
+        XCTAssertNil(report.presenter.traceShare)
+        XCTAssertNil(report.presenter.alert)
+        await report.presenter.requestTraceShare()?.value
+        XCTAssertNotNil(report.presenter.traceShare)
+        report.presenter.clearTraceShare()
     }
 
     @MainActor func testIssueReportEmailOpensWithoutGuidanceConfirmation() {
@@ -2471,6 +2513,7 @@ extension TroubleshootingLogTests {
     var now: TimeInterval = 100
     var connectionAvailable = true
     var mailConfigured = true
+    var crashData: Data?
     var attachments = [SettingsReportAttachment(name: "phone.log", data: Data("Phone logs".utf8)),
                        SettingsReportAttachment(name: "appinfo.txt", data: Data("App info".utf8))]
     var configuration: DirectWatchConfiguration? = DirectWatchConfiguration(
@@ -2485,7 +2528,10 @@ extension TroubleshootingLogTests {
                                                  traceConnectionAvailable: { [unowned self] in connectionAvailable },
                                                  traceCanSendMail: { [unowned self] in mailConfigured },
                                                  traceAttachments: { [unowned self] watchLogs in
-                                                     attachments + (watchLogs.map { [SettingsReportAttachment(name: SettingsActionPresenter.traceWatchLogFilename, data: $0)] } ?? [])
+                                                     if let crashData {
+                                                         return SettingsIssueReportFiles.attachments(watchLogData: watchLogs, crashData: crashData)
+                                                     }
+                                                     return attachments + (watchLogs.map { [SettingsReportAttachment(name: SettingsActionPresenter.traceWatchLogFilename, data: $0)] } ?? [])
                                                  })
 
     init() {
