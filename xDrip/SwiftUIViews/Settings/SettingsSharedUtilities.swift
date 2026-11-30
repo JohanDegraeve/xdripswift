@@ -80,26 +80,31 @@ struct SettingsRoute: Hashable {
     }
 }
 
-struct SettingsReportAttachment {
+struct SettingsReportAttachment: Sendable {
     let name: String
     let data: Data
+
+    var mimeType: String { name == CrashDiagnosticReport.filename ? "application/json" : "text/plain" }
 }
 
-struct SettingsReportShare: Identifiable {
+struct SettingsReportShare: Identifiable, Sendable {
     let id = UUID()
     let directory: URL
     let files: [URL]
 }
 
-/// Email and sharing use the same files, including only the requested Watch snapshot.
+/// Email and sharing use the same files. Copy the ready crash snapshot along with any requested Watch logs.
 enum SettingsIssueReportFiles {
-    static func attachments(watchLogData: Data?) -> [SettingsReportAttachment] {
+    static func attachments(watchLogData: Data?, crashData: Data? = CrashDiagnostics.shared.attachment()) -> [SettingsReportAttachment] {
         let traces = Trace.getTraceFilesInData()
         var files = zip(traces.1, traces.0).map { SettingsReportAttachment(name: $0.0, data: $0.1) }
         let appInfo = Trace.getAppInfoFileAsData()
         if let data = appInfo.0 { files.append(SettingsReportAttachment(name: appInfo.1, data: data)) }
         if let watchLogData {
             files.append(SettingsReportAttachment(name: SettingsActionPresenter.traceWatchLogFilename, data: watchLogData))
+        }
+        if let crashData {
+            files.append(SettingsReportAttachment(name: CrashDiagnosticReport.filename, data: crashData))
         }
         return files
     }
@@ -449,6 +454,8 @@ final class SettingsActionPresenter: ObservableObject {
     @Published private(set) var includeTraceWatchLogs = false
     @Published var traceShare: SettingsReportShare?
     private var traceShareDirectory: URL?
+    private var traceShareRequest: (id: UUID, routeID: UUID?)?
+    private(set) var traceEmailAttachments: [SettingsReportAttachment] = []
     private(set) var traceWatchLogData: Data?
     static let traceWatchLogFilename = "Direct-to-Watch.log"
 
@@ -474,7 +481,7 @@ final class SettingsActionPresenter: ObservableObject {
                  && UserDefaults.standard.string(forKey: DirectWatchSettings.unavailableReasonKey) == nil
          },
          traceCanSendMail: @escaping () -> Bool = { MFMailComposeViewController.canSendMail() },
-         traceAttachments: @escaping (Data?) -> [SettingsReportAttachment] = SettingsIssueReportFiles.attachments) {
+         traceAttachments: @escaping (Data?) -> [SettingsReportAttachment] = { SettingsIssueReportFiles.attachments(watchLogData: $0) }) {
         self.router = router
         self.traceNotifications = traceNotifications
         self.traceUptime = traceUptime
@@ -608,27 +615,45 @@ final class SettingsActionPresenter: ObservableObject {
     }
 
     @MainActor func requestTraceEmail() {
-        guard !preparingTraceEmail, !router.showsTraceEmail, traceShare == nil, confirmation == nil else { return }
+        guard !preparingTraceEmail, !router.showsTraceEmail, traceShare == nil, traceShareRequest == nil, confirmation == nil else { return }
         guard traceCanSendMail() else {
             showMessage(title: Texts_Common.warning, message: Texts_SettingsView.emailNotConfigured)
             return
         }
 
         guard validateTraceWatchAttachment() else { return }
+        traceEmailAttachments = traceAttachments(traceWatchLogData)
         router.showsTraceEmail = true
     }
 
     var traceWatchLogsAvailable: Bool { traceConnectionAvailable() && traceConfiguration() != nil }
 
-    @MainActor func requestTraceShare() {
-        guard !preparingTraceEmail, !router.showsTraceEmail, traceShare == nil, confirmation == nil else { return }
-        guard validateTraceWatchAttachment() else { return }
-        do {
-            let share = try SettingsIssueReportFiles.createShare(traceAttachments(traceWatchLogData))
-            traceShareDirectory = share.directory
-            traceShare = share
-        } catch {
-            showMessage(title: Texts_Common.warning, message: Texts_SettingsView.reportShareFailed)
+    @discardableResult @MainActor func requestTraceShare() -> Task<Void, Never>? {
+        guard !preparingTraceEmail, !router.showsTraceEmail, traceShare == nil, traceShareRequest == nil, confirmation == nil else { return nil }
+        guard validateTraceWatchAttachment() else { return nil }
+        let request = (id: UUID(), routeID: router.path.last?.id)
+        traceShareRequest = request
+        let attachments = traceAttachments(traceWatchLogData)
+        // Write the share files off the main thread and discard them if the user leaves the report.
+        let staging = Task.detached(priority: .utility) {
+            try? SettingsIssueReportFiles.createShare(attachments)
+        }
+        return Task { [weak self] in
+            let share = await staging.value
+            guard let self, self.traceShareRequest?.id == request.id, self.router.path.last?.id == request.routeID else {
+                if self?.traceShareRequest?.id == request.id { self?.traceShareRequest = nil }
+                if let share {
+                    await Task.detached(priority: .utility) { try? FileManager.default.removeItem(at: share.directory) }.value
+                }
+                return
+            }
+            self.traceShareRequest = nil
+            if let share {
+                self.traceShareDirectory = share.directory
+                self.traceShare = share
+            } else {
+                self.showMessage(title: Texts_Common.warning, message: Texts_SettingsView.reportShareFailed)
+            }
         }
     }
 
@@ -738,6 +763,9 @@ final class SettingsActionPresenter: ObservableObject {
     }
 
     @MainActor func traceReportNavigationChanged() {
+        if let traceShareRequest, traceShareRequest.routeID != router.path.last?.id {
+            self.traceShareRequest = nil
+        }
         guard includeTraceWatchLogs, traceReportRouteID != router.path.last?.id else { return }
         cancelTraceEmailPreparation()
     }
@@ -751,6 +779,8 @@ final class SettingsActionPresenter: ObservableObject {
     }
 
     @MainActor func cancelTraceEmailPreparation() {
+        traceShareRequest = nil
+        traceEmailAttachments = []
         stopTraceWatchLogRequest()
         includeTraceWatchLogs = false
         traceWatchLogData = nil
