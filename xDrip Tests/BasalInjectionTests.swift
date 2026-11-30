@@ -458,13 +458,14 @@ final class BasalInjectionTests: XCTestCase {
     @MainActor func testLocalEditUpdatesOneRecordForEveryEditableTreatmentType() throws {
         try withRestoredDefaults {
             UserDefaults.standard.nightscoutEnabled = false
+            UserDefaults.standard.set(false, forKey: UserDefaults.Key.bloodGlucoseUnitIsMgDl.rawValue)
             for type in TreatmentEditorViewModel.supportedTreatmentTypes {
                 let coreDataManager = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
-                let entry = TreatmentEntry(date: Date(), value: 20, treatmentType: type, nightscoutEventType: nil, enteredBy: "Test", notes: type == .BasalInjection ? "Tresiba" : "Original", nsManagedObjectContext: coreDataManager.mainManagedObjectContext)
+                let entry = TreatmentEntry(date: Date(), value: type == .BgCheck ? 120 : 20, treatmentType: type, nightscoutEventType: nil, enteredBy: "Test", notes: type == .BasalInjection ? "Tresiba" : "Original", nsManagedObjectContext: coreDataManager.mainManagedObjectContext)
                 let editor = TreatmentEditorViewModel(coreDataManager: coreDataManager, treatmentToEdit: entry)
                 try coreDataManager.mainManagedObjectContext.obtainPermanentIDs(for: [entry])
                 XCTAssertTrue(coreDataManager.saveChangesSynchronously())
-                editor.enteredValue = "22"
+                editor.enteredValue = type == .BgCheck ? "130" : "22"
                 editor.enteredNotesValue = "Edited"
                 XCTAssertTrue(editor.saveTreatment(), type.asString())
                 let records = TreatmentEntryAccessor(coreDataManager: coreDataManager).getLatestTreatments(howOld: nil)
@@ -475,21 +476,24 @@ final class BasalInjectionTests: XCTestCase {
     }
 
     @MainActor func testTreatmentDatePickerLimitsFutureEntry() {
-        for type in TreatmentEditorViewModel.supportedTreatmentTypes {
-            let editor = TreatmentEditorViewModel(coreDataManager: nil, treatmentToEdit: nil, initialType: type)
-            editor.enteredValue = "20"
-            editor.enteredInsulinDescription = "Tresiba"
-            editor.enteredNotesValue = "Note"
-            let expectedLimit: TimeInterval = type == .BgCheck ? 0 : 3600
-            XCTAssertEqual(editor.latestSelectableDate.timeIntervalSinceNow, expectedLimit, accuracy: 1)
-            editor.selectedDate = Date().addingTimeInterval(7200)
-            XCTAssertFalse(editor.canSaveTreatment)
-            editor.validateSelectedDateIfNeeded()
-            XCTAssertLessThanOrEqual(editor.selectedDate.timeIntervalSinceNow, expectedLimit)
-            XCTAssertTrue(editor.canSaveTreatment)
-            if type != .BgCheck {
-                editor.selectedDate = Date().addingTimeInterval(3599)
+        withRestoredDefaults {
+            UserDefaults.standard.set(false, forKey: UserDefaults.Key.bloodGlucoseUnitIsMgDl.rawValue)
+            for type in TreatmentEditorViewModel.supportedTreatmentTypes {
+                let editor = TreatmentEditorViewModel(coreDataManager: nil, treatmentToEdit: nil, initialType: type)
+                editor.enteredValue = type == .BgCheck ? "120" : "20"
+                editor.enteredInsulinDescription = "Tresiba"
+                editor.enteredNotesValue = "Note"
+                let expectedLimit: TimeInterval = type == .BgCheck ? 0 : 3600
+                XCTAssertEqual(editor.latestSelectableDate.timeIntervalSinceNow, expectedLimit, accuracy: 1)
+                editor.selectedDate = Date().addingTimeInterval(7200)
+                XCTAssertFalse(editor.canSaveTreatment)
+                editor.validateSelectedDateIfNeeded()
+                XCTAssertLessThanOrEqual(editor.selectedDate.timeIntervalSinceNow, expectedLimit)
                 XCTAssertTrue(editor.canSaveTreatment)
+                if type != .BgCheck {
+                    editor.selectedDate = Date().addingTimeInterval(3599)
+                    XCTAssertTrue(editor.canSaveTreatment)
+                }
             }
         }
     }
@@ -813,7 +817,7 @@ final class BasalInjectionTests: XCTestCase {
     /// Keep tests isolated from the simulator's saved treatment and sync preferences.
     @MainActor private func withRestoredDefaults(_ body: () throws -> Void) rethrows {
         let defaults = UserDefaults.standard
-        let keys = ["nightscoutEnabled", "lastBasalInjectionUnits", "lastBasalInjectionInsulinDescription", "showBasalInjectionTreatmentsInList", "showNoteTreatmentsInList", "timeStampLatestNightscoutSyncRequest", "nightscoutSyncRequired"]
+        let keys = ["nightscoutEnabled", "lastBasalInjectionUnits", "lastBasalInjectionInsulinDescription", "showBasalInjectionTreatmentsInList", "showNoteTreatmentsInList", "timeStampLatestNightscoutSyncRequest", "nightscoutSyncRequired", UserDefaults.Key.bloodGlucoseUnitIsMgDl.rawValue]
         let previous = keys.map { defaults.object(forKey: $0) }
         defer {
             for (key, value) in zip(keys, previous) {

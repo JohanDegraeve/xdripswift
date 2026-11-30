@@ -1802,7 +1802,7 @@ final class CareLinkTests: XCTestCase {
         defaults.followerBackgroundKeepAliveType = .heartbeat
         defaults.therapyDataSourceType = .automatic
         defaults.careLinkRegion = CareLinkRegion.outsideUnitedStates.rawValue
-        defaults.careLinkSelectedPatientID = nil
+        defaults.careLinkSelectedPatientID = "self"
 
         let delegate = FollowerDelegateSpy()
         let state = CareLinkAccountState()

@@ -11,19 +11,35 @@ import SwiftUI
 @testable import xdrip
 
 private final class ShareUploadURLProtocol: URLProtocol {
-    static var handler: ((URLRequest) -> (Int, Data))!
-    static var delay: TimeInterval = 0
+    private static let lock = NSLock()
+    private static var stub: (handler: ((URLRequest) -> (Int, Data))?, delay: TimeInterval) = (nil, 0)
+
+    static var handler: ((URLRequest) -> (Int, Data))? {
+        get { lock.withLock { stub.handler } }
+        set { lock.withLock { stub.handler = newValue } }
+    }
+
+    static var delay: TimeInterval {
+        get { lock.withLock { stub.delay } }
+        set { lock.withLock { stub.delay = newValue } }
+    }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
-        let result = Self.handler(request)
+        let (handler, delay) = Self.lock.withLock { Self.stub }
+        // A cancelled session may still start a queued request while the test is tearing down.
+        guard let handler else {
+            client?.urlProtocol(self, didFailWithError: URLError(.cancelled))
+            return
+        }
+        let result = handler(request)
         let finish = {
             self.client?.urlProtocol(self, didReceive: HTTPURLResponse(url: self.request.url!, statusCode: result.0, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
             self.client?.urlProtocol(self, didLoad: result.1)
             self.client?.urlProtocolDidFinishLoading(self)
         }
-        if Self.delay > 0 { DispatchQueue.global().asyncAfter(deadline: .now() + Self.delay, execute: finish) }
+        if delay > 0 { DispatchQueue.global().asyncAfter(deadline: .now() + delay, execute: finish) }
         else { finish() }
     }
     override func stopLoading() {}

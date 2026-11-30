@@ -3,11 +3,11 @@ import UserNotifications
 @testable import xdrip
 
 final class MissedReadingSnoozeTests: XCTestCase {
-    private var center: MissedReadingNotificationCenter!
+    private var center: TestAlertNotificationCenter!
 
     override func setUp() async throws {
         try await super.setUp()
-        center = MissedReadingNotificationCenter()
+        center = TestAlertNotificationCenter()
     }
 
     @MainActor func testPreSnoozeReplacesExistingNotificationWhileReadingsAreMissing() async throws {
@@ -202,7 +202,7 @@ final class MissedReadingSnoozeTests: XCTestCase {
 }
 
 /// Records notification changes without requiring simulator notification permission.
-private final class MissedReadingNotificationCenter: AlertNotificationScheduling {
+final class TestAlertNotificationCenter: AlertNotificationScheduling {
     private var requests = [String: UNNotificationRequest]()
 
     func add(_ request: UNNotificationRequest, withCompletionHandler completionHandler: (@Sendable (Error?) -> Void)?) {
@@ -227,7 +227,7 @@ private final class MissedReadingNotificationCenter: AlertNotificationScheduling
 
 @MainActor
 private struct ExpiryCleanupScheduler: SensorExpiryNotificationScheduling {
-    let center: MissedReadingNotificationCenter
+    let center: TestAlertNotificationCenter
 
     func pendingRequests() async -> [UNNotificationRequest] {
         await center.pendingNotificationRequests()
