@@ -2084,7 +2084,9 @@ extension TroubleshootingLogTests {
         let entries = fixture.store.snapshot()
         XCTAssertEqual(entries.map(\.kind), [
             .cgm(source: .libre3, activity: .authenticationRecovered),
-            .cgm(source: .libre3, activity: .authenticationFailed)
+            .cgm(source: .libre3, activity: .authenticationFailed),
+            // The first pairing start is useful context. Subsequent retries are omitted.
+            .cgm(source: .libre3, activity: .authenticationStarted)
         ])
         XCTAssertEqual(TroubleshootingLogStore(fileURL: fixture.fileURL).snapshot().map(\.kind), entries.map(\.kind))
     }

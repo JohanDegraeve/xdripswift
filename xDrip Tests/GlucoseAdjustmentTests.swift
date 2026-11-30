@@ -128,13 +128,15 @@ final class GlucoseAdjustmentTests: XCTestCase {
         try withManager { manager, core, start in
             let defaults = UserDefaults.standard
             let identifier = try XCTUnwrap(defaults.postProcessingSourceContextIdentifier)
-            let legacy = BgAdjustmentsAccessor(coreDataManager: core).createBgAdjustment(timeStamp: start, applyFromTimeStamp: start, slope: 1, intercept: 80, adjustmentShapeType: 1, isEnabled: true, isBasicAdjustment: false, enteredBgValue: nil, sourceCalculatedValue: nil, sourceDescription: nil, sourceContextIdentifier: identifier, on: core.mainManagedObjectContext)
+            // Exercise an exact match at a subsecond cutoff that rounds up through Unix time.
+            let cutoff = Date(timeIntervalSinceReferenceDate: start.timeIntervalSinceReferenceDate.rounded(.up).nextUp.nextUp.nextUp)
+            let legacy = BgAdjustmentsAccessor(coreDataManager: core).createBgAdjustment(timeStamp: cutoff, applyFromTimeStamp: cutoff, slope: 1, intercept: 80, adjustmentShapeType: 1, isEnabled: true, isBasicAdjustment: false, enteredBgValue: nil, sourceCalculatedValue: nil, sourceDescription: nil, sourceContextIdentifier: identifier, on: core.mainManagedObjectContext)
             defaults.enableAdjustment = true
             XCTAssertTrue(core.saveChangesSynchronously())
-            XCTAssertFalse(apply(manager, at: start, offset: 80))
+            XCTAssertFalse(apply(manager, at: cutoff, offset: 80))
             XCTAssertTrue(legacy.isEnabled)
             XCTAssertEqual(manager.latestActiveBgAdjustment()?.intercept, 80)
-            XCTAssertTrue(apply(manager, at: start, offset: 50))
+            XCTAssertTrue(apply(manager, at: cutoff, offset: 50))
             XCTAssertFalse(legacy.isEnabled)
             XCTAssertEqual(manager.latestActiveBgAdjustment()?.intercept, 50)
         }
