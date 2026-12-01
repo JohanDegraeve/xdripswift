@@ -43,6 +43,7 @@ struct RootHomeGlucoseState {
     var deltaText = ""
     var deltaUnitText = ""
     var deltaColor = ConstantsAppColors.primaryText
+    var liveSmoothedReadingDate: Date?
 }
 
 /// Pump metrics displayed beside the current glucose reading.
@@ -571,7 +572,8 @@ final class RootHomeStateModel: ObservableObject {
             minutesColor: ConstantsAppColors.primaryText,
             deltaText: latestReading.unitizedDeltaString(previousBgReading: previousReading, showUnit: false, highGranularity: true, mgDl: isMgDl),
             deltaUnitText: isMgDl ? Texts_Common.mgdl : Texts_Common.mmol,
-            deltaColor: ConstantsAppColors.primaryText
+            deltaColor: ConstantsAppColors.primaryText,
+            liveSmoothedReadingDate: !isStale && latestReading.latestSmoothingChangesDisplayedValue(unitIsMgDl: isMgDl) ? latestReading.timeStamp : nil
         )
     }
 
@@ -1089,7 +1091,8 @@ final class RootHomeStateModel: ObservableObject {
             clockText: state.controls.clockText,
             sensorButtonEnabled: UserDefaults.standard.isMaster,
             postProcessingSystemImage: postProcessingSystemImage(bgPostProcessingManager: bgPostProcessingManager),
-            postProcessingEnabled: UserDefaults.standard.enableAdjustment || UserDefaults.standard.enableSmoothing,
+            postProcessingEnabled: UserDefaults.standard.enableAdjustment || UserDefaults.standard.enableSmoothing ||
+                UserDefaults.standard.enableLatestReadingSmoothing,
             snoozeSystemImage: snoozeSystemImage(alertManager: alertManager)
         )
     }

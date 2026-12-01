@@ -824,6 +824,9 @@ struct GlucoseChartView: View {
                 treatmentSymbolMarks(points: visibleTreatmentPoints.boluses, systemImage: GlucoseChartTreatmentStyle.bolusSymbol, size: bolusSymbolSizing.size, color: GlucoseChartTreatmentStyle.bolusColor, labelPosition: .bottom, minimumLabelValue: smallBolusTreatmentThreshold)
             }
 
+            // Draw the ring first so neighboring glucose points stay visible when they overlap.
+            liveSmoothedReadingMark
+
             // Extra glucose-like data sets, such as original/raw glucose values, can provide lines, points or bordered points.
             ForEach(additionalBgReadingDataSets.indices, id: \.self) { dataSetIndex in
                 let dataSet = additionalBgReadingDataSets[dataSetIndex]
@@ -1126,6 +1129,23 @@ struct GlucoseChartView: View {
 
     private func glucosePointSymbolSize(scale: Double = 1.0) -> Double {
         glucoseCircleDiameter * scale * ConstantsGlucoseChartSwiftUI.glucosePointSymbolSizeMultiplier
+    }
+
+    @ChartContentBuilder
+    private var liveSmoothedReadingMark: some ChartContent {
+        if let date = chartState?.liveSmoothedReadingDate, let index = bgReadingDates.lastIndex(of: date) {
+            let strokeWidth: CGFloat = 2.5
+            let gap: CGFloat = 1
+            // Charts uses symbol area. Size the ring from the dot diameter to preserve the gap as the chart zooms.
+            let dotDiameter = CGFloat(sqrt(4 * glucosePointSymbolSize() / .pi))
+            let ringDiameter = dotDiameter + 2 * (gap + strokeWidth)
+            PointMark(x: .value("Time", date), y: .value("BG", bgReadingValues[index]))
+                .symbol {
+                    Circle()
+                        .strokeBorder(Color(white: 0.96), lineWidth: strokeWidth)
+                        .frame(width: ringDiameter, height: ringDiameter)
+                }
+        }
     }
 
     private func mainChartPlotBorder(plotRect: CGRect, overlaySize: CGSize) -> some View {

@@ -11,6 +11,29 @@ import XCTest
 
 final class RootHomeInteractionTests: XCTestCase {
 
+    func testOriginalChartPeekReplacesEveryPointWithoutChangingTheSourceState() {
+        let latest = Date()
+        let earlier = latest.addingTimeInterval(-300)
+        var source = GlucoseChartState.empty(startDate: earlier, endDate: latest)
+        source.bgReadingDates = [earlier, latest]
+        source.bgReadingValues = [110, 122]
+        source.additionalBgReadingDataSets = [
+            GlucoseChartDataSet(bgReadingValues: [112, 130], bgReadingDates: [earlier, latest],
+                                seriesIdentifier: "original", lineColor: nil, pointColor: nil,
+                                lineWidth: 0, dash: [], showLine: false, showPoints: true,
+                                pointSizeMultiplier: 1, pointBorderColor: nil, pointBorderSizeMultiplier: nil)
+        ]
+
+        let peek = source.displayingOriginalReadings(peekColor: .white, overlay: false)
+        XCTAssertTrue(peek.bgReadingValues.isEmpty)
+        XCTAssertTrue(peek.bgReadingDates.isEmpty)
+        XCTAssertEqual(peek.additionalBgReadingDataSets.first?.bgReadingValues, [112, 130])
+        XCTAssertEqual(peek.additionalBgReadingDataSets.first?.bgReadingDates, [earlier, latest])
+        XCTAssertEqual(source.bgReadingValues, [110, 122])
+        XCTAssertEqual(source.displayingOriginalReadings(peekColor: nil, overlay: false).bgReadingValues, [110, 122])
+        XCTAssertTrue(source.displayingOriginalReadings(peekColor: nil, overlay: false).additionalBgReadingDataSets.isEmpty)
+    }
+
     func testIPadLayoutClassRespondsToWindowWidth() {
         XCTAssertEqual(IPadLayoutClass.resolve(isPad: false, width: 1_366, usesAccessibilityText: false), .compact)
         XCTAssertEqual(IPadLayoutClass.resolve(isPad: true, width: 500, usesAccessibilityText: false), .compact)

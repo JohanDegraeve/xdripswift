@@ -39,13 +39,14 @@ struct LoessBgSmoothing: BgSmoothingAlgorithmPlugin {
             values: values,
             readingDates: readingDates,
             span: span,
-            iterationCount: iterationCount
+            iterationCount: iterationCount,
+            preserveLatestValue: support.preserveLatestValue
         )
 
         return support.clampedMostRecentSmoothedValues(values, smoothedValues, smoothingStrength)
     }
 
-    private func loessSmoothedValues(values: [Double], readingDates: [Date], span: Int, iterationCount: Int) -> [Double] {
+    private func loessSmoothedValues(values: [Double], readingDates: [Date], span: Int, iterationCount: Int, preserveLatestValue: Bool) -> [Double] {
         let xValues = readingDates.map { $0.timeIntervalSince1970 / 60.0 }
         var robustnessWeights = Array(repeating: 1.0, count: values.count)
         var fittedValues = values
@@ -70,6 +71,9 @@ struct LoessBgSmoothing: BgSmoothingAlgorithmPlugin {
                 let normalizedResidual = min(1.0, residual / scale)
                 let weightBase = 1.0 - (normalizedResidual * normalizedResidual)
                 return weightBase * weightBase
+            }
+            if preserveLatestValue {
+                robustnessWeights[values.count - 1] = 1
             }
         }
 

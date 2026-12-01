@@ -2876,7 +2876,7 @@ import AppIntents
                 
                 // add delta if available
                 if latestBgReadings.count > 1 {
-                    var previousValueInUserUnit: Double = latestBgReadings[0].previousLiveValue(for: latestBgReadings[1]).mgDlToMmol(mgDl: isMgDl)
+                    var previousValueInUserUnit: Double = latestBgReadings[1].finalValue.mgDlToMmol(mgDl: isMgDl)
                     var actualValueInUserUnit: Double = latestBgReadings[0].finalValue.mgDlToMmol(mgDl: isMgDl)
                     
                     // if the values are in mmol/L, then round them to the nearest decimal point in order to get the same precision out of the next operation

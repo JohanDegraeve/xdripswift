@@ -1002,16 +1002,6 @@ struct BgAdjustmentsView: View {
         let dates = bgReadings.map(\.timeStamp)
         let visibleReadingIndexes = previewReadingIndexes(dates: dates)
         let baselineValues = finalValues
-        if enableSmoothing {
-            let validIndexes = sourceValues.indices.filter { sourceValues[$0] > 0 }
-            let smoothed = bgPostProcessingManager.smoothedValuesSeparatedByReadingGap(
-                values: validIndexes.map { baselineValues[$0] }, readingDates: validIndexes.map { dates[$0] },
-                smoothingStrength: smoothingStrength, smoothingAlgorithm: smoothingAlgorithm
-            )
-            for (index, value) in zip(validIndexes, smoothed) where index != visibleReadingIndexes.last {
-                finalValues[index] = value
-            }
-        }
 
         if latestReadingSmoothingMode.isEnabled {
             let liveIndexes = livePreviewReadingIndexes(visibleReadingIndexes)
@@ -1021,6 +1011,17 @@ struct BgAdjustmentsView: View {
                     previous: liveIndexes.dropLast().map { .init(date: dates[$0], value: baselineValues[$0]) },
                     mode: latestReadingSmoothingMode
                 )
+            }
+        }
+
+        if enableSmoothing, let latest = visibleReadingIndexes.last {
+            let validIndexes = sourceValues.indices.prefix(through: latest).filter { sourceValues[$0] > 0 }
+            let smoothed = bgPostProcessingManager.smoothedValuesSeparatedByReadingGap(
+                values: validIndexes.map { finalValues[$0] }, readingDates: validIndexes.map { dates[$0] },
+                smoothingStrength: smoothingStrength, smoothingAlgorithm: smoothingAlgorithm, preserveLatestValue: true
+            )
+            for (index, value) in zip(validIndexes, smoothed) where index != latest {
+                finalValues[index] = value
             }
         }
 
