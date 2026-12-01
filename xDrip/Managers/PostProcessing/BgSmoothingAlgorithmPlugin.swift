@@ -19,6 +19,7 @@ protocol BgSmoothingAlgorithmPlugin {
 }
 
 struct BgSmoothingSupport {
+    let preserveLatestValue: Bool
     let canUseFiveMinuteReadings: ([Date]) -> Bool
     let medianReadingGapInMinutes: ([Date]) -> Double?
     let savitzkyGolayStyleSmoothedValues: ([Double], [Date], Int) -> [Double]

@@ -212,12 +212,15 @@ class BgPostProcessingManager {
         }
 
         let latestVisibleBgReading = bgReadings.last(where: { !$0.isSuppressedByFiveMinuteCadence && $0.calculatedValue > 0 })
+        let liveTrend = refreshLiveReading(latest: latestVisibleBgReading, currentSensor: currentSensor)
         if shouldRecomputePostProcessing {
             recomputeSmoothedValues(bgReadings: bgReadings, latestVisibleReading: latestVisibleBgReading)
         }
-        let refreshedLatestSlope = refreshLiveReading(latest: latestVisibleBgReading, currentSensor: currentSensor)
-        // The live slope can use readings from before the selected rewrite window.
-        recomputeSlopes(bgReadings: bgReadings, preservingSlopeFor: refreshedLatestSlope ? latestVisibleBgReading : nil)
+        // Calculate the live slope after the historical points it compares against have settled.
+        if let liveTrend {
+            (liveTrend.reading.calculatedValueSlope, liveTrend.reading.hideSlope) = liveTrend.reading.calculateSlope(lastBgReadings: liveTrend.prior)
+        }
+        recomputeSlopes(bgReadings: bgReadings, preservingSlopeFor: liveTrend?.reading)
 
         let shouldProcessDownstream = downstreamGate.shouldProcess(currentVisibleReadingTimeStamp: latestVisibleBgReading?.timeStamp)
         let automaticRewriteStartDate = latestVisibleBgReading?.timeStamp.addingTimeInterval(-ConstantsBgSmoothing.automaticDownstreamRewriteLookbackInterval)
@@ -971,9 +974,7 @@ class BgPostProcessingManager {
     func updateLatestReadingSmoothing(mode: LatestReadingSmoothing.Mode, acknowledgedWarning: Bool = false) -> Bool {
         guard !mode.isEnabled || currentSourceContextIdentifier() != nil else { return false }
         UserDefaults.standard.latestReadingSmoothingMode = mode
-        let sensor = UserDefaults.standard.isMaster ? sensorsAccessor.fetchActiveSensor() : nil
-        refreshLiveReading(latest: nil, currentSensor: sensor)
-        coreDataManager.saveChanges()
+        refreshLiveReadingForCurrentSource(notify: false, rewriteRecentHistory: true)
         if mode.isEnabled && acknowledgedWarning {
             recordPostProcessingWarningAcknowledgement(.latestReadingSmoothing)
         }
@@ -981,20 +982,25 @@ class BgPostProcessingManager {
         return true
     }
 
-    func refreshLiveReadingForCurrentSource(notify: Bool = true) {
-        refreshSourceContext()
-        let sensor = UserDefaults.standard.isMaster ? sensorsAccessor.fetchActiveSensor() : nil
-        refreshLiveReading(latest: nil, currentSensor: sensor)
-        coreDataManager.saveChanges()
+    func refreshLiveReadingForCurrentSource(notify: Bool = true, rewriteRecentHistory: Bool = false) {
+        if UserDefaults.standard.enableSmoothing {
+            processBgReadings(processingStartDateOverride: nil, allowHistoricalDownstreamRewrite: rewriteRecentHistory)
+        } else {
+            refreshSourceContext()
+            let sensor = UserDefaults.standard.isMaster ? sensorsAccessor.fetchActiveSensor() : nil
+            if let liveTrend = refreshLiveReading(latest: nil, currentSensor: sensor) {
+                (liveTrend.reading.calculatedValueSlope, liveTrend.reading.hideSlope) = liveTrend.reading.calculateSlope(lastBgReadings: liveTrend.prior)
+            }
+            coreDataManager.saveChanges()
+        }
         if notify { notifyBgPostProcessingDidUpdate() }
     }
 
-    @discardableResult
-    private func refreshLiveReading(latest: BgReading?, currentSensor: Sensor?) -> Bool {
+    private func refreshLiveReading(latest: BgReading?, currentSensor: Sensor?) -> (reading: BgReading, prior: [BgReading])? {
         let defaults = UserDefaults.standard
         if defaults.isMaster && currentSensor == nil {
             LatestReadingSmoothing.liveState = nil
-            return false
+            return nil
         }
         let reading = latest ?? bgReadingsAccessor.getLatestBgReadings(
             limit: 1, fromDate: startDateClampedToCurrentSensorSession(defaults.postProcessingStartTimeStamp, currentSensor: currentSensor),
@@ -1003,15 +1009,15 @@ class BgPostProcessingManager {
 
         guard let reading else {
             LatestReadingSmoothing.liveState = nil
-            return false
+            return nil
         }
 
         reading.smoothedValue = nil
         let previousState = LatestReadingSmoothing.liveState
         let keepsLiveState = defaults.enableLatestReadingSmoothing || defaults.enableSmoothing
-        guard keepsLiveState || previousState != nil else { return false }
+        guard keepsLiveState || previousState != nil else { return nil }
 
-        let lookbackStart = reading.timeStamp.addingTimeInterval(-LatestReadingSmoothing.confirmationLookback)
+        let lookbackStart = reading.timeStamp.addingTimeInterval(-LatestReadingSmoothing.maximumLookback)
         let historyStart = max(lookbackStart, defaults.postProcessingStartTimeStamp ?? .distantPast)
         let prior = bgReadingsAccessor.getLatestBgReadings(
             limit: nil,
@@ -1021,18 +1027,8 @@ class BgPostProcessingManager {
 
         if !keepsLiveState {
             LatestReadingSmoothing.liveState = nil
-            (reading.calculatedValueSlope, reading.hideSlope) = reading.calculateSlope(lastBgReadings: prior)
-            return true
+            return (reading, prior)
         }
-
-        var presentedValues = [String: Double]()
-        for candidate in prior {
-            presentedValues[candidate.id] = previousState?.presentedValues[candidate.id]
-        }
-
-        let minimumTrendInterval = TimeInterval.minutes(Double(ConstantsBGGraphBuilder.minSlopeInMinutes))
-        let comparison = prior.first { reading.timeStamp.timeIntervalSince($0.timeStamp) >= minimumTrendInterval }
-        let comparisonValue = comparison.map { presentedValues[$0.id] ?? $0.baselineValue }
 
         let value = LatestReadingSmoothing.value(
             for: .init(date: reading.timeStamp, value: reading.baselineValue),
@@ -1040,16 +1036,11 @@ class BgPostProcessingManager {
             mode: defaults.latestReadingSmoothingMode
         )
 
-        presentedValues[reading.id] = value
         LatestReadingSmoothing.liveState = .init(
-            readingID: reading.id, smoothedValue: value == reading.baselineValue ? nil : value,
-            comparisonID: comparison?.id, comparisonValue: comparisonValue, presentedValues: presentedValues
+            readingID: reading.id, smoothedValue: value == reading.baselineValue ? nil : value
         )
 
-        let (slope, hidden) = reading.calculateSlope(lastBgReadings: prior)
-        reading.calculatedValueSlope = slope
-        reading.hideSlope = hidden
-        return true
+        return (reading, prior)
     }
 
     private func recomputeSmoothedValues(bgReadings: [BgReading], latestVisibleReading: BgReading?) {
@@ -1058,9 +1049,13 @@ class BgPostProcessingManager {
         }
         guard UserDefaults.standard.enableSmoothing else { return }
 
-        let readings = bgReadings.filter { $0.calculatedValue > 0 }
+        let readings = bgReadings.filter { $0.calculatedValue > 0 && $0.timeStamp <= (latestVisibleReading?.timeStamp ?? .distantFuture) }
         traceAutomaticSmoothingConfigurationIfNeeded(bgReadings: readings)
-        let values = smoothedValuesSeparatedByReadingGap(values: readings.map(\.baselineValue), readingDates: readings.map(\.timeStamp), smoothingStrength: UserDefaults.standard.bgSmoothingStrength)
+        let values = smoothedValuesSeparatedByReadingGap(
+            values: readings.map { $0.objectID == latestVisibleReading?.objectID ? $0.finalValue : $0.baselineValue },
+            readingDates: readings.map(\.timeStamp), smoothingStrength: UserDefaults.standard.bgSmoothingStrength,
+            preserveLatestValue: latestVisibleReading != nil
+        )
         for (reading, value) in zip(readings, values) where reading.objectID != latestVisibleReading?.objectID {
             reading.smoothedValue = NSNumber(value: value)
         }
@@ -1193,7 +1188,7 @@ class BgPostProcessingManager {
 
     /// preview smoothing uses the same grouped path as stored processing so
     /// the chart always mirrors the values that would actually be written
-    func smoothedValuesSeparatedByReadingGap(values: [Double], readingDates: [Date], smoothingStrength: Int, smoothingAlgorithm: BgSmoothingAlgorithm = UserDefaults.standard.bgSmoothingAlgorithm) -> [Double] {
+    func smoothedValuesSeparatedByReadingGap(values: [Double], readingDates: [Date], smoothingStrength: Int, smoothingAlgorithm: BgSmoothingAlgorithm = UserDefaults.standard.bgSmoothingAlgorithm, preserveLatestValue: Bool = false) -> [Double] {
         guard values.count == readingDates.count else { return values }
         guard values.count >= ConstantsBgSmoothing.minimumReadingsForSmoothing else { return values }
 
@@ -1208,7 +1203,25 @@ class BgPostProcessingManager {
 
             let contiguousValues = contiguousReadingIndexes.map { values[$0] }
             let contiguousReadingDates = contiguousReadingIndexes.map { readingDates[$0] }
-            let smoothedValues = smoothingAlgorithm.plugin.smoothedValues(values: contiguousValues, readingDates: contiguousReadingDates, smoothingStrength: smoothingStrength, support: smoothingSupport())
+            let anchorsLiveEdge = preserveLatestValue && contiguousReadingIndexes.last == values.indices.last
+            var smoothedValues = smoothingAlgorithm.plugin.smoothedValues(
+                values: contiguousValues, readingDates: contiguousReadingDates, smoothingStrength: smoothingStrength,
+                support: smoothingSupport(preserveLatestValue: anchorsLiveEdge)
+            )
+            if anchorsLiveEdge {
+                let last = contiguousValues.count - 1
+                let latest = contiguousValues[last]
+                let previous = contiguousValues[last - 1]
+                let earlier = contiguousValues[last - 2]
+                smoothedValues[last] = latest
+
+                // A turn already underway should not become steeper at the join to the live reading.
+                if earlier <= previous && previous < latest {
+                    smoothedValues[last - 1] = min(latest, max(previous, smoothedValues[last - 1]))
+                } else if earlier >= previous && previous > latest {
+                    smoothedValues[last - 1] = max(latest, min(previous, smoothedValues[last - 1]))
+                }
+            }
 
             for (segmentIndex, readingIndex) in contiguousReadingIndexes.enumerated() {
                 groupedSmoothedValues[readingIndex] = smoothedValues[segmentIndex]
@@ -1387,8 +1400,9 @@ class BgPostProcessingManager {
         }
     }
 
-    private func smoothingSupport() -> BgSmoothingSupport {
+    private func smoothingSupport(preserveLatestValue: Bool) -> BgSmoothingSupport {
         return BgSmoothingSupport(
+            preserveLatestValue: preserveLatestValue,
             canUseFiveMinuteReadings: { [weak self] readingDates in
                 return self?.sourceCanUseFiveMinuteReadings(readingDates: readingDates) ?? false
             },

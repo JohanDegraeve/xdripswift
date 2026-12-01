@@ -116,8 +116,8 @@ struct RootHomeView: View {
         self.nightscoutSyncManager = nightscoutSyncManager
         // only the main chart can show sensor noise background bands. The mini-chart keeps the
         // same clean overview behaviour and does not need the extra Core Data fetch.
-        _glucoseChartStateManager = StateObject(wrappedValue: GlucoseChartStateManager(coreDataManager: coreDataManager, nightscoutSyncManager: nightscoutSyncManager, showsSensorNoiseBands: true))
-        _miniChartStateManager = StateObject(wrappedValue: GlucoseChartStateManager(coreDataManager: coreDataManager, nightscoutSyncManager: nightscoutSyncManager))
+        _glucoseChartStateManager = StateObject(wrappedValue: GlucoseChartStateManager(coreDataManager: coreDataManager, nightscoutSyncManager: nightscoutSyncManager, showsSensorNoiseBands: true, includesOriginalReadings: true))
+        _miniChartStateManager = StateObject(wrappedValue: GlucoseChartStateManager(coreDataManager: coreDataManager, nightscoutSyncManager: nightscoutSyncManager, includesOriginalReadings: true))
         _scrollCoordinator = StateObject(wrappedValue: GlucoseChartScrollCoordinator(visibleTimeInterval: initialRange.timeInterval))
         _historicalDataCache = StateObject(wrappedValue: RootHomeHistoricalDataCache(coreDataManager: coreDataManager))
         _selectedRange = State(initialValue: initialRange)
@@ -881,11 +881,14 @@ struct RootHomeView: View {
     }
 
     private var visibleChartState: GlucoseChartState {
-        var state = glucoseChartStateManager.state
-        state.startDate = startDate
-        state.endDate = endDate
+        var display = glucoseChartStateManager.state
+        display.startDate = startDate
+        display.endDate = endDate
+        if scrollCoordinator.isShowingCurrentTimeRange && !showOriginalBGReadingsOnly {
+            display.liveSmoothedReadingDate = state.glucose.liveSmoothedReadingDate
+        }
 
-        return state
+        return display.displayingOriginalReadings(peekColor: originalReadingPeekColor, overlay: showOriginalBGReadings)
     }
 
     private var glucoseDisplayState: RootHomeGlucoseState {
@@ -994,7 +997,7 @@ struct RootHomeView: View {
     }
 
     private var miniChartState: GlucoseChartState {
-        let state = miniChartStateManager.state
+        let state = miniChartStateManager.state.displayingOriginalReadings(peekColor: originalReadingPeekColor, overlay: false)
 
         return GlucoseChartState(
             startDate: state.startDate,
@@ -1003,7 +1006,7 @@ struct RootHomeView: View {
             dataEndDate: state.dataEndDate,
             bgReadingValues: state.bgReadingValues,
             bgReadingDates: state.bgReadingDates,
-            additionalBgReadingDataSets: [],
+            additionalBgReadingDataSets: state.additionalBgReadingDataSets,
             calibrationPoints: [],
             treatmentPoints: GlucoseChartTreatmentPoints(),
             minimumChartValueInMgDl: ConstantsGlucoseChart.absoluteMinimumChartValueInMgdl,
@@ -1019,6 +1022,10 @@ struct RootHomeView: View {
 
     private var showOriginalBGReadings: Bool {
         !hideOriginalBGReadings && postProcessingEnabled
+    }
+
+    private var originalReadingPeekColor: Color? {
+        showOriginalBGReadingsOnly ? ConstantsGlucoseChart.glucoseOriginalPeekColor : nil
     }
 
     private var postProcessingEnabled: Bool {
@@ -1038,7 +1045,8 @@ struct RootHomeView: View {
     }
 
     private func latestVisibleReadingAtChartEndDate() -> (date: Date, valueInMgDl: Double)? {
-        let readings = zip(glucoseChartStateManager.state.bgReadingDates, glucoseChartStateManager.state.bgReadingValues)
+        let chart = glucoseChartStateManager.state
+        let readings = zip(chart.bgReadingDates, chart.bgReadingValues)
 
         return readings
             .filter { date, value in
@@ -1155,7 +1163,7 @@ struct RootHomeView: View {
             isBackgroundLoadingChart = true
         }
 
-        glucoseChartStateManager.updateState(endDate: endDate, startDate: startDate, forceReset: forceReset, refreshCachedData: refreshCachedData, showTreatments: showTreatments, showOriginalReadingsOnly: showOriginalBGReadingsOnly) { _ in
+        glucoseChartStateManager.updateState(endDate: endDate, startDate: startDate, forceReset: forceReset, refreshCachedData: refreshCachedData, showTreatments: showTreatments) { _ in
             isLoadingChart = false
             isBackgroundLoadingChart = false
         }
@@ -1208,17 +1216,15 @@ struct RootHomeView: View {
     }
 
     private func beginOriginalGlucosePeek() {
-        guard postProcessingEnabled, !showOriginalBGReadingsOnly else { return }
+        guard state.controls.postProcessingEnabled, !showOriginalBGReadingsOnly else { return }
 
         showOriginalBGReadingsOnly = true
-        requestChartState(forceReset: false, showsLoading: false)
     }
 
     private func endOriginalGlucosePeek() {
         guard showOriginalBGReadingsOnly else { return }
 
         showOriginalBGReadingsOnly = false
-        requestChartState(forceReset: false, showsLoading: false)
     }
 }
 

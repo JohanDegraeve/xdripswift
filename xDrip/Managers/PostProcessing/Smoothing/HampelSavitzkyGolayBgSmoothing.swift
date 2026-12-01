@@ -33,18 +33,19 @@ struct HampelSavitzkyGolayBgSmoothing: BgSmoothingAlgorithmPlugin {
         let filteredValues = hampelFilteredValues(
             values: values,
             windowRadius: ConstantsBgSmoothing.hampelWindowRadius(forSmoothingStrength: smoothingStrength, isFastCadence: isFastCadence),
-            thresholdScale: ConstantsBgSmoothing.hampelThresholdScale(forSmoothingStrength: smoothingStrength)
+            thresholdScale: ConstantsBgSmoothing.hampelThresholdScale(forSmoothingStrength: smoothingStrength),
+            preserveLatestValue: support.preserveLatestValue
         )
 
         return support.savitzkyGolayStyleSmoothedValues(filteredValues, readingDates, smoothingStrength)
     }
 
-    private func hampelFilteredValues(values: [Double], windowRadius: Int, thresholdScale: Double) -> [Double] {
+    private func hampelFilteredValues(values: [Double], windowRadius: Int, thresholdScale: Double, preserveLatestValue: Bool) -> [Double] {
         guard values.count >= 3 else { return values }
 
         var filteredValues = values
 
-        for index in values.indices {
+        for index in values.indices where !preserveLatestValue || index != values.indices.last {
             let lowerBound = max(0, index - windowRadius)
             let upperBound = min(values.count - 1, index + windowRadius)
             let neighborhood = Array(values[lowerBound...upperBound])
