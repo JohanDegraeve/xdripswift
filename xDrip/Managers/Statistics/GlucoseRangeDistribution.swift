@@ -41,17 +41,18 @@ enum ProportionalIntegerAllocator {
         var allocatedValues = scaledValues.map { Int(floor($0)) }
         let unitsStillToAllocate = total - allocatedValues.reduce(0, +)
 
+        // Scaling adds binary rounding noise (3.6 and 87.6 end up with remainders 0.6000000000000005
+        // and 0.6000000000000085), so remainders are compared at 9 decimal places.
+        let remainders = scaledValues.map { (($0 - floor($0)) * 1e9).rounded() }
+
         // Stable index ordering makes exact fractional ties deterministic. In a TIR distribution
         // this means identical input always produces identical display output on every surface.
-        let indicesByLargestRemainder = scaledValues.indices.sorted { leftIndex, rightIndex in
-            let leftRemainder = scaledValues[leftIndex] - floor(scaledValues[leftIndex])
-            let rightRemainder = scaledValues[rightIndex] - floor(scaledValues[rightIndex])
-
-            if leftRemainder == rightRemainder {
+        let indicesByLargestRemainder = remainders.indices.sorted { leftIndex, rightIndex in
+            if remainders[leftIndex] == remainders[rightIndex] {
                 return leftIndex < rightIndex
             }
 
-            return leftRemainder > rightRemainder
+            return remainders[leftIndex] > remainders[rightIndex]
         }
 
         for index in indicesByLargestRemainder.prefix(max(0, unitsStillToAllocate)) {
