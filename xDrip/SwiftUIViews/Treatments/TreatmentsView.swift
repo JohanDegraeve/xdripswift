@@ -16,6 +16,8 @@ struct TreatmentsView: View {
 
     @StateObject private var viewModel: TreatmentsViewModel
     @State private var treatmentEditorState: TreatmentEditorState?
+    @State private var novoPenScanner: NovoPenNFCScanner?
+    @State private var novoPenMessage: String?
 
     // MARK: - initialization
 
@@ -31,10 +33,21 @@ struct TreatmentsView: View {
             onAddTreatment: {
                 treatmentEditorState = .add
             },
+            onScanPen: {
+                scanNovoPen()
+            },
             onSelectTreatment: { treatment in
                 treatmentEditorState = .edit(treatment)
             }
         )
+        .alert(
+            Texts_TreatmentsView.novoPenScanTitle,
+            isPresented: Binding(get: { novoPenMessage != nil }, set: { if !$0 { novoPenMessage = nil } })
+        ) {
+            Button(Texts_Common.Ok, role: .cancel) {}
+        } message: {
+            Text(novoPenMessage ?? "")
+        }
         .sheet(item: $treatmentEditorState) { editorState in
             TreatmentEditorContainerView(
                 coreDataManager: viewModel.coreDataManager,
@@ -51,6 +64,41 @@ struct TreatmentsView: View {
     }
 }
 
+extension TreatmentsView {
+    private func scanNovoPen() {
+        #if canImport(CoreNFC)
+        guard NovoPenNFCScanner.isAvailable else {
+            novoPenMessage = Texts_TreatmentsView.novoPenNfcUnavailable
+            return
+        }
+
+        let importer = NovoPenDoseImporter(coreDataManager: viewModel.coreDataManager)
+        let scanner = NovoPenNFCScanner()
+        novoPenScanner = scanner
+
+        Task { @MainActor in
+            defer { novoPenScanner = nil }
+            do {
+                let result = try await scanner.scan(knownLatestDose: importer.latestImportedDoseDate())
+                guard let summary = importer.save(result) else {
+                    novoPenMessage = Texts_TreatmentsView.novoPenSaveFailed
+                    return
+                }
+                viewModel.reloadTreatments()
+                novoPenMessage = summary.addedCount > 0
+                    ? String(format: Texts_TreatmentsView.novoPenImportedFormat, summary.addedCount, summary.serial)
+                    : String(format: Texts_TreatmentsView.novoPenNothingNew, summary.serial)
+            } catch NovoPenError.cancelled {
+            } catch {
+                novoPenMessage = Texts_TreatmentsView.novoPenReadFailed
+            }
+        }
+        #else
+        novoPenMessage = Texts_TreatmentsView.novoPenNfcUnavailable
+        #endif
+    }
+}
+
 /// Displays treatments for one day with the persisted treatment filters.
 struct TreatmentsListView: View {
     // MARK: - private properties
@@ -63,6 +111,7 @@ struct TreatmentsListView: View {
     private let scrollToTopButtonThresholdIndex = 4
 
     let onAddTreatment: () -> Void
+    let onScanPen: () -> Void
     let onSelectTreatment: (TreatmentSnapshot) -> Void
 
     // MARK: - SwiftUI views
@@ -113,6 +162,12 @@ struct TreatmentsListView: View {
             .toolbar {
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
                     OnlineHelpButton(topic: .treatments)
+
+                    Button(action: onScanPen) {
+                        Image(systemName: "wave.3.right")
+                    }
+                    .tint(ConstantsAppColors.toolbarAction)
+                    .accessibilityLabel(Texts_TreatmentsView.novoPenScanButton)
 
                     Button(action: onAddTreatment) {
                         Image(systemName: "plus")

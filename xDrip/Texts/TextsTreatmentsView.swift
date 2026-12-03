@@ -134,4 +134,14 @@ enum Texts_TreatmentsView {
         return NSLocalizedString("treatments_saveTreatment", tableName: filename, bundle: Bundle.main, value: "Save", comment: "Save treatment button title.")
     }()
 
+    static let novoPenScanTitle = NSLocalizedString("treatments_novoPenScanTitle", tableName: filename, bundle: .main, value: "NovoPen", comment: "Title of the NovoPen scan result alert")
+    static let novoPenScanButton = NSLocalizedString("treatments_novoPenScanButton", tableName: filename, bundle: .main, value: "Scan NovoPen", comment: "Accessibility label of the button that reads doses from a NovoPen")
+    static let novoPenHoldNearPen = NSLocalizedString("treatments_novoPenHoldNearPen", tableName: filename, bundle: .main, value: "Hold the top of your iPhone against the end of the NovoPen", comment: "NFC scan sheet instruction")
+    static let novoPenReadSuccess = NSLocalizedString("treatments_novoPenReadSuccess", tableName: filename, bundle: .main, value: "NovoPen read successfully", comment: "NFC scan sheet success message")
+    static let novoPenReadFailed = NSLocalizedString("treatments_novoPenReadFailed", tableName: filename, bundle: .main, value: "Could not read the NovoPen. Keep the phone still against the pen and try again.", comment: "NFC scan sheet failure message")
+    static let novoPenUnsupportedTag = NSLocalizedString("treatments_novoPenUnsupportedTag", tableName: filename, bundle: .main, value: "This is not a NovoPen 6 or NovoPen Echo Plus", comment: "NFC scan sheet message for a tag that is not a supported pen")
+    static let novoPenNfcUnavailable = NSLocalizedString("treatments_novoPenNfcUnavailable", tableName: filename, bundle: .main, value: "NFC is not available on this device", comment: "Message shown when NFC cannot be used")
+    static let novoPenSaveFailed = NSLocalizedString("treatments_novoPenSaveFailed", tableName: filename, bundle: .main, value: "The doses could not be saved", comment: "Message shown when saving pen doses fails")
+    static let novoPenImportedFormat = NSLocalizedString("treatments_novoPenImportedFormat", tableName: filename, bundle: .main, value: "Added %d new doses from pen %@. Priming doses cannot be told apart from injections, so please delete any that are not real.", comment: "Result after reading a pen, first value is the number of added doses, second is the pen serial number")
+    static let novoPenNothingNew = NSLocalizedString("treatments_novoPenNothingNew", tableName: filename, bundle: .main, value: "No new doses found on pen %@", comment: "Result after reading a pen without new doses, value is the pen serial number")
 }

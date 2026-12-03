@@ -7,6 +7,13 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5229F80B32A16CF34B916B19 /* NovoPenBytes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7348853346A53007F4E895E6 /* NovoPenBytes.swift */; };
+		9E49BF42AFCB56C6FC52F828 /* NovoPenLinkLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E10EC9F79F11405C709EF3B /* NovoPenLinkLayer.swift */; };
+		1EC3AA4F3B0B83E48864FBE4 /* NovoPenMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 183F6C14B279BCC934A623CF /* NovoPenMessages.swift */; };
+		19F4C2DD422DBE984EE2BEBA /* NovoPenReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 540431E612D2DDBBA06F88E8 /* NovoPenReader.swift */; };
+		E4ACCCB2C6D307E4DBFD1159 /* NovoPenNFCScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CAAAD6D7FC44923E121FC0A /* NovoPenNFCScanner.swift */; };
+		25B09FE6840BE9E47B37647F /* NovoPenDoseImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B02E7CF256A363D74EF2CFEB /* NovoPenDoseImporter.swift */; };
+		71F4569D0C69AAD96EAC60BE /* NovoPenReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1147A59EC10E1E25FA60F70D /* NovoPenReaderTests.swift */; };
 		A19A00370000000000000001 /* RepeatingAlarmTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A19A00370000000000000002 /* RepeatingAlarmTests.swift */; };
 		7E7760013000000100000001 /* SensorExpiryReminderManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E7760013000000100000002 /* SensorExpiryReminderManager.swift */; };
 		7E7760013000000100000003 /* SensorExpiryReminderManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E7760013000000100000004 /* SensorExpiryReminderManagerTests.swift */; };
@@ -1006,6 +1013,13 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		7348853346A53007F4E895E6 /* NovoPenBytes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovoPenBytes.swift; sourceTree = "<group>"; };
+		3E10EC9F79F11405C709EF3B /* NovoPenLinkLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovoPenLinkLayer.swift; sourceTree = "<group>"; };
+		183F6C14B279BCC934A623CF /* NovoPenMessages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovoPenMessages.swift; sourceTree = "<group>"; };
+		540431E612D2DDBBA06F88E8 /* NovoPenReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovoPenReader.swift; sourceTree = "<group>"; };
+		4CAAAD6D7FC44923E121FC0A /* NovoPenNFCScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovoPenNFCScanner.swift; sourceTree = "<group>"; };
+		B02E7CF256A363D74EF2CFEB /* NovoPenDoseImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovoPenDoseImporter.swift; sourceTree = "<group>"; };
+		1147A59EC10E1E25FA60F70D /* NovoPenReaderTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = NovoPenReaderTests.swift; path = NovoPenReaderTests.swift; sourceTree = "<group>"; };
 		A19A00370000000000000002 /* RepeatingAlarmTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepeatingAlarmTests.swift; sourceTree = "<group>"; };
 		7E7760013000000100000002 /* SensorExpiryReminderManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SensorExpiryReminderManager.swift; sourceTree = "<group>"; };
 		7E7760013000000100000004 /* SensorExpiryReminderManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SensorExpiryReminderManagerTests.swift; sourceTree = "<group>"; };
@@ -2295,6 +2309,19 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		DB0F6F37EBEB6EA094891243 /* NovoPen */ = {
+			isa = PBXGroup;
+			children = (
+				7348853346A53007F4E895E6 /* NovoPenBytes.swift */,
+				3E10EC9F79F11405C709EF3B /* NovoPenLinkLayer.swift */,
+				183F6C14B279BCC934A623CF /* NovoPenMessages.swift */,
+				540431E612D2DDBBA06F88E8 /* NovoPenReader.swift */,
+				4CAAAD6D7FC44923E121FC0A /* NovoPenNFCScanner.swift */,
+				B02E7CF256A363D74EF2CFEB /* NovoPenDoseImporter.swift */,
+			);
+			path = NovoPen;
+			sourceTree = "<group>";
+		};
 		065EEDCFBA12133E67945FEA /* CareLink */ = {
 			isa = PBXGroup;
 			children = (
@@ -2879,6 +2906,7 @@
 				4F2600113002000200000001 /* SensorNoisePersistenceTests.swift */,
 				4D7A00053014000100000001 /* TroubleshootingLogTests.swift */,
 				50E2401E5ED94424A2FEC5E8 /* xDrip Tests/TherapyMetricsTests.swift */,
+				1147A59EC10E1E25FA60F70D /* NovoPenReaderTests.swift */,
 			);
 			path = "xDrip Tests";
 			sourceTree = "<group>";
@@ -3231,6 +3259,7 @@
 				F8E3A2A723D906B600E5E98A /* Calendar */,
 				47E3DB382C77C0C500DE1AF0 /* Calibration */,
 				F8BECB03235CE5970060DAE1 /* Charts */,
+				DB0F6F37EBEB6EA094891243 /* NovoPen */,
 				F227BF1A2B9E425800CEEAAD /* ContactImage */,
 				F821CF4D229BF43A005C1E43 /* CoreData */,
 				F81D6D4622BD5F43005EFAE2 /* DexcomShare */,
@@ -4823,6 +4852,7 @@
 				FBA100040000000000000001 /* FollowerBackgroundKeepAliveManagerTests.swift in Sources */,
 				BA0000020000000000000002 /* NightscoutFollowerGapFillTests.swift in Sources */,
 				BA0709260000000000000001 /* BasalInjectionTests.swift in Sources */,
+				71F4569D0C69AAD96EAC60BE /* NovoPenReaderTests.swift in Sources */,
 				4F2600023002000200000001 /* SensorHealthIssueManagerTests.swift in Sources */,
 				A19A00370000000000000001 /* RepeatingAlarmTests.swift in Sources */,
 				7E7760013000000100000003 /* SensorExpiryReminderManagerTests.swift in Sources */,
@@ -5255,6 +5285,12 @@
 				4D20C0062FF1000100000001 /* ConstantsAppColors.swift in Sources */,
 				4D10C0042FEF000100000001 /* GlucoseChartScrollCoordinator.swift in Sources */,
 				C8BA6BBA5746888144511D55 /* GlucoseChartStateManager.swift in Sources */,
+				5229F80B32A16CF34B916B19 /* NovoPenBytes.swift in Sources */,
+				9E49BF42AFCB56C6FC52F828 /* NovoPenLinkLayer.swift in Sources */,
+				1EC3AA4F3B0B83E48864FBE4 /* NovoPenMessages.swift in Sources */,
+				19F4C2DD422DBE984EE2BEBA /* NovoPenReader.swift in Sources */,
+				E4ACCCB2C6D307E4DBFD1159 /* NovoPenNFCScanner.swift in Sources */,
+				25B09FE6840BE9E47B37647F /* NovoPenDoseImporter.swift in Sources */,
 				4D20C0022FF1000100000001 /* RootHomeState.swift in Sources */,
 				C15D80D0E8DB47A6A9BE68DF /* TherapyMetricsSettingsView.swift in Sources */,
 				B3DBAE6F4DF8465BBF554DE4 /* TherapyMetricsManager.swift in Sources */,

@@ -29,3 +29,15 @@
 
 /* Footer shown when a new basal injection is prefilled from the previous entry. */
 "treatments_basalInjectionCopiedFooter" = "The basal amount and type have been copied from the previous entry";
+
+/* NovoPen scanning. */
+"treatments_novoPenScanTitle" = "NovoPen";
+"treatments_novoPenScanButton" = "Scan NovoPen";
+"treatments_novoPenHoldNearPen" = "Hold the top of your iPhone against the end of the NovoPen";
+"treatments_novoPenReadSuccess" = "NovoPen read successfully";
+"treatments_novoPenReadFailed" = "Could not read the NovoPen. Keep the phone still against the pen and try again.";
+"treatments_novoPenUnsupportedTag" = "This is not a NovoPen 6 or NovoPen Echo Plus";
+"treatments_novoPenNfcUnavailable" = "NFC is not available on this device";
+"treatments_novoPenSaveFailed" = "The doses could not be saved";
+"treatments_novoPenImportedFormat" = "Added %d new doses from pen %@. Priming doses cannot be told apart from injections, so please delete any that are not real.";
+"treatments_novoPenNothingNew" = "No new doses found on pen %@";
