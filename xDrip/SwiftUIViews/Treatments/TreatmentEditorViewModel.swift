@@ -61,7 +61,9 @@ import OSLog
         }
         self.selectedType = treatmentToEdit?.treatmentType ?? initialType
         self.selectedDate = treatmentToEdit?.date ?? Date()
-        self.enteredByValue = treatmentToEdit?.enteredBy ?? ConstantsHomeView.applicationName
+        // Editing keeps the saved name. Only a new treatment starts with the name last saved on this device.
+        let lastEnteredBy = treatmentToEdit == nil ? UserDefaults.standard.lastTreatmentEnteredBy : ""
+        self.enteredByValue = treatmentToEdit?.enteredBy ?? (lastEnteredBy.isEmpty ? ConstantsHomeView.applicationName : lastEnteredBy)
         self.enteredNotesValue = treatmentToEdit?.notes ?? ""
         // Editing always uses the saved treatment. Defaults only prefill a new injection draft.
         self.enteredInsulinDescription = treatmentToEdit?.notes ?? (initialType == .BasalInjection ? UserDefaults.standard.lastBasalInjectionInsulinDescription : "")
@@ -301,6 +303,13 @@ import OSLog
         if selectedType == .BasalInjection {
             UserDefaults.standard.lastBasalInjectionUnits = storedValue
             UserDefaults.standard.lastBasalInjectionInsulinDescription = storedNotesValue ?? ""
+        }
+
+        // Editing must never replace the name offered to the next new treatment. The app name
+        // or an empty field means that no name is kept.
+        if isAddMode {
+            let enteredBy = normalizedEnteredByValue() ?? ""
+            UserDefaults.standard.lastTreatmentEnteredBy = enteredBy == ConstantsHomeView.applicationName ? "" : enteredBy
         }
 
         return true
