@@ -231,6 +231,8 @@ extension UserDefaults {
         case lastBasalInjectionUnits = "lastBasalInjectionUnits"
         /// last saved insulin type used to prefill a new basal injection
         case lastBasalInjectionInsulinDescription = "lastBasalInjectionInsulinDescription"
+        /// last saved name used to prefill Entered By in a new treatment
+        case lastTreatmentEnteredBy = "lastTreatmentEnteredBy"
         /// override the default canula age value (CAGE = time since site change)?
         case CAGEMaxHours = "CAGEMaxHours"
 
@@ -1749,6 +1751,12 @@ extension UserDefaults {
     var lastBasalInjectionInsulinDescription: String {
         get { string(forKey: Key.lastBasalInjectionInsulinDescription.rawValue) ?? "" }
         set { set(newValue, forKey: Key.lastBasalInjectionInsulinDescription.rawValue) }
+    }
+
+    /// Last name saved with a new treatment, or empty while new treatments start with the app name.
+    var lastTreatmentEnteredBy: String {
+        get { string(forKey: Key.lastTreatmentEnteredBy.rawValue) ?? "" }
+        set { set(newValue, forKey: Key.lastTreatmentEnteredBy.rawValue) }
     }
 
     /// Invert the stored flag so injections are visible before a filter preference has been saved.

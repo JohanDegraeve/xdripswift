@@ -296,6 +296,69 @@ final class BasalInjectionTests: XCTestCase {
         }
     }
 
+    @MainActor func testNewTreatmentStartsWithLastSavedEnteredBy() throws {
+        try withRestoredDefaults {
+            UserDefaults.standard.lastTreatmentEnteredBy = ""
+            let coreDataManager = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+            let first = TreatmentEditorViewModel(coreDataManager: coreDataManager, treatmentToEdit: nil, initialType: .Carbs)
+            XCTAssertEqual(first.enteredByValue, ConstantsHomeView.applicationName)
+            first.enteredValue = "10"
+            first.enteredByValue = "Alex"
+            XCTAssertEqual(UserDefaults.standard.lastTreatmentEnteredBy, "")
+            XCTAssertTrue(first.saveTreatment())
+            XCTAssertEqual(UserDefaults.standard.lastTreatmentEnteredBy, "Alex")
+            let saved = try XCTUnwrap(TreatmentEntryAccessor(coreDataManager: coreDataManager).getLatestTreatments(howOld: nil).first)
+            XCTAssertEqual(saved.enteredBy, "Alex")
+            // The name follows the device, not the treatment type.
+            let next = TreatmentEditorViewModel(coreDataManager: coreDataManager, treatmentToEdit: nil, initialType: .Insulin)
+            XCTAssertEqual(next.enteredByValue, "Alex")
+            // The app name or an empty field returns new treatments to the app name.
+            for cleared in [ConstantsHomeView.applicationName, ""] {
+                UserDefaults.standard.lastTreatmentEnteredBy = "Alex"
+                let draft = TreatmentEditorViewModel(coreDataManager: coreDataManager, treatmentToEdit: nil, initialType: .Insulin)
+                draft.enteredValue = "2"
+                draft.enteredByValue = cleared
+                XCTAssertTrue(draft.saveTreatment(), cleared)
+                XCTAssertEqual(UserDefaults.standard.lastTreatmentEnteredBy, "", cleared)
+                XCTAssertEqual(TreatmentEditorViewModel(coreDataManager: coreDataManager, treatmentToEdit: nil).enteredByValue, ConstantsHomeView.applicationName, cleared)
+            }
+        }
+    }
+
+    @MainActor func testEditKeepsSavedEnteredByAndNeverReplacesLastSavedEnteredBy() throws {
+        withRestoredDefaults {
+            UserDefaults.standard.lastTreatmentEnteredBy = "Alex"
+            let coreDataManager = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+            let entry = TreatmentEntry(date: date, value: 10, treatmentType: .Carbs, nightscoutEventType: nil, enteredBy: "Sam", nsManagedObjectContext: coreDataManager.mainManagedObjectContext)
+            let unnamed = TreatmentEntry(date: date, value: 10, treatmentType: .Carbs, nightscoutEventType: nil, enteredBy: nil, nsManagedObjectContext: coreDataManager.mainManagedObjectContext)
+            XCTAssertTrue(coreDataManager.saveChanges())
+            // A saved treatment without a name still shows the app name, as before.
+            XCTAssertEqual(TreatmentEditorViewModel(coreDataManager: coreDataManager, treatmentToEdit: unnamed).enteredByValue, ConstantsHomeView.applicationName)
+            let editor = TreatmentEditorViewModel(coreDataManager: coreDataManager, treatmentToEdit: entry)
+            XCTAssertEqual(editor.enteredByValue, "Sam")
+            editor.enteredByValue = "Jo"
+            XCTAssertTrue(editor.saveTreatment())
+            XCTAssertEqual(entry.enteredBy, "Jo")
+            XCTAssertEqual(UserDefaults.standard.lastTreatmentEnteredBy, "Alex")
+        }
+    }
+
+    @MainActor func testFailedSaveDoesNotReplaceLastSavedEnteredBy() {
+        withRestoredDefaults {
+            UserDefaults.standard.lastTreatmentEnteredBy = "Alex"
+            let draft = TreatmentEditorViewModel(coreDataManager: nil, treatmentToEdit: nil, initialType: .Carbs)
+            XCTAssertEqual(draft.enteredByValue, "Alex")
+            draft.enteredValue = "10"
+            draft.enteredByValue = "Sam"
+            XCTAssertFalse(draft.saveTreatment())
+            XCTAssertEqual(UserDefaults.standard.lastTreatmentEnteredBy, "Alex")
+        }
+    }
+
+    func testLastSavedEnteredByIsAPreferenceKeptInBackups() {
+        XCTAssertTrue(BackupService.isPortableSetting(UserDefaults.Key.lastTreatmentEnteredBy.rawValue))
+    }
+
     @MainActor func testInjectionHasIndependentListFilterAndEditablePresentation() async throws {
         await withRestoredDefaults {
             let coreDataManager = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
@@ -813,7 +876,7 @@ final class BasalInjectionTests: XCTestCase {
     /// Keep tests isolated from the simulator's saved treatment and sync preferences.
     @MainActor private func withRestoredDefaults(_ body: () throws -> Void) rethrows {
         let defaults = UserDefaults.standard
-        let keys = ["nightscoutEnabled", "lastBasalInjectionUnits", "lastBasalInjectionInsulinDescription", "showBasalInjectionTreatmentsInList", "showNoteTreatmentsInList", "timeStampLatestNightscoutSyncRequest", "nightscoutSyncRequired"]
+        let keys = ["nightscoutEnabled", "lastBasalInjectionUnits", "lastBasalInjectionInsulinDescription", "lastTreatmentEnteredBy", "showBasalInjectionTreatmentsInList", "showNoteTreatmentsInList", "timeStampLatestNightscoutSyncRequest", "nightscoutSyncRequired"]
         let previous = keys.map { defaults.object(forKey: $0) }
         defer {
             for (key, value) in zip(keys, previous) {
