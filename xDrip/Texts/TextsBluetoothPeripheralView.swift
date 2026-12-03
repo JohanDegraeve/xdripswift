@@ -14,6 +14,9 @@ class Texts_BluetoothPeripheralView {
     static let signalStrengthWeak = NSLocalizedString("signalStrengthWeak", tableName: filename, bundle: .main, value: "Weak", comment: "Weak reception end of RSSI gauge")
     static let signalStrengthStrong = NSLocalizedString("signalStrengthStrong", tableName: filename, bundle: .main, value: "Strong", comment: "Strong reception end of RSSI gauge")
     static let signalStrengthChartExplanation = NSLocalizedString("signalStrengthChartExplanation", tableName: filename, bundle: .main, value: "Live signal over the last two minutes. New measurements arrive about every second while connected.", comment: "Live RSSI chart timing and gaps")
+
+    static let nearbySensorsTitle = NSLocalizedString("nearbySensorsTitle", tableName: filename, bundle: .main, value: "Nearby Sensors", comment: "Heartbeat device name screen, header of the list of nearby Abbott sensors")
+    static let nearbySensorsFooter = NSLocalizedString("nearbySensorsFooter", tableName: filename, bundle: .main, value: "Tap a sensor to connect to it. A sensor wakes about once a minute, so it can take a minute to appear and to connect. Hold the phone against the sensor to tell two apart: the strongest signal is listed first. If yours never appears, force-close the Libre app.", comment: "Heartbeat device name screen, explains the list of nearby Abbott sensors")
     
     static let address: String = {
         return NSLocalizedString("address", tableName: filename, bundle: Bundle.main, value: "Address:", comment: "when M5Stack is shown, title of the cell with the address")

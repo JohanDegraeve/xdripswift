@@ -176,3 +176,7 @@
 "bluetoothAccessNotEnabled" = "Bluetooth access is not enabled";
 "bluetoothAccessInstructions" = "To connect, open Settings → Privacy & Security → Bluetooth and allow access for %@.";
 "bluetoothAccessRestrictedInstructions" = "Device restrictions prevent Bluetooth access. Check Screen Time or contact your device administrator to enable access.";
+
+/* Nearby Abbott sensor list on the heartbeat device name screen. */
+"nearbySensorsTitle" = "Nearby Sensors";
+"nearbySensorsFooter" = "Tap a sensor to connect to it. A sensor wakes about once a minute, so it can take a minute to appear and to connect. Hold the phone against the sensor to tell two apart: the strongest signal is listed first. If yours never appears, force-close the Libre app.";
