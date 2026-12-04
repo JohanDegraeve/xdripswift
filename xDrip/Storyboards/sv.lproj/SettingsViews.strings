@@ -54,6 +54,7 @@
 "settingsviews_row_alert_types" = "Typ av larm";
 "settingsviews_row_alerts" = "Larm";
 "settingsviews_volume_tests_section_title" = "Testa larmvolym";
+"settingsviews_alarm_minimum_volume" = "Minsta larmvolym";
 "settingsviews_alert_types_section_footer" = "Larmtyper definierar hur larm beter sig, inklusive ljud, vibration, snooze och åsidosättning av tyst läge.";
 "settingsviews_alerts_section_footer" = "Larm definierar när appen ska meddela dig om glukosnivåer, saknade avläsningar och andra tillstånd.";
 "settingsviews_sectiontitlehealthkit" = "Apple Hälsa";

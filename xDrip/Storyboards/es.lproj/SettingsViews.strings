@@ -93,6 +93,7 @@
 "settingsviews_row_alert_types" = "Tipos de Alarmas";
 "settingsviews_row_alerts" = "Alarmas";
 "settingsviews_volume_tests_section_title" = "Comprobar volumen de alarma";
+"settingsviews_alarm_minimum_volume" = "Volumen mínimo de alarma";
 "settingsviews_alert_types_section_footer" = "Los Tipos de Alarma definen cómo se comportan las alarmas, incluyendo sonido, vibración, repetición e ignorar el modo silencio.";
 "settingsviews_alerts_section_footer" = "Las Alarmas definen cuándo la app debe avisarte sobre niveles de glucosa, lecturas perdidas y otras condiciones.";
 "settingsviews_sectiontitlehealthkit" = "Apple Health";

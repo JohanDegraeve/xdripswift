@@ -641,6 +641,10 @@ class Texts_SettingsView {
         return NSLocalizedString("settingsviews_volume_tests_section_title", tableName: filename, bundle: Bundle.main, value: "Test Alarm Volume", comment: "alerting settings, section title for volume test rows")
     }()
 
+    static let alarmMinimumVolume: String = {
+        return NSLocalizedString("settingsviews_alarm_minimum_volume", tableName: filename, bundle: Bundle.main, value: "Minimum Alarm Volume", comment: "alerting settings, row title for the lowest volume used for alarms played by the app")
+    }()
+
     static let alertTypesSectionFooter: String = {
         return NSLocalizedString("settingsviews_alert_types_section_footer", tableName: filename, bundle: Bundle.main, value: "Alarm Types define how alarms behave, including sound, vibration, snooze and mute override settings.", comment: "alerting settings, footer explaining alarm types")
     }()
