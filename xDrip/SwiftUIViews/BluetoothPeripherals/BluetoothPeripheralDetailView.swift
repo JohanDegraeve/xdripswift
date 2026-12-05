@@ -12,8 +12,11 @@ import SwiftUI
 struct BluetoothPeripheralDetailView: View {
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject var state: BluetoothPeripheralDetailState
+    let watchManager: WatchManager?
 
     var body: some View {
+        let directWatch = state.directWatchSetup(using: watchManager)
+        let readingStatus = directWatch?.readingStatus
         List {
             // The connection banner identifies this section for every peripheral type.
             Section {
@@ -41,9 +44,9 @@ struct BluetoothPeripheralDetailView: View {
                                 .foregroundStyle(state.statusFooterSymbolColor)
                         }
 
-                        if state.directWatchIsEnabled {
+                        if let readingStatus, readingStatus.isEnabled() {
                             TimelineView(.periodic(from: .now, by: 10)) { timeline in
-                                let watchStatus = state.directWatchStatus(at: timeline.date)
+                                let watchStatus = readingStatus.at(timeline.date)
                                 Image(systemName: ConstantsDirectWatch.watchSymbol(for: watchStatus))
                                     .foregroundStyle(ConstantsDirectWatch.statusColor(for: watchStatus))
                                     .accessibilityLabel(watchStatus.title)
@@ -62,30 +65,19 @@ struct BluetoothPeripheralDetailView: View {
                     ForEach(section.rows) { row in
                         BluetoothPeripheralDetailRowView(row: row)
                     }
-                    if section.id == "dexcom-g6-bluetooth-slot" || section.id == "dexcom-g7-bluetooth-slot",
-                       let setup = state.directWatchSetup {
+                    if let directWatch, section.id == directWatch.sectionID, let link = directWatch.link {
                         NavigationLink {
-                            DirectWatchDualLinkSetupView(context: setup.context, diagnostics: setup.diagnostics)
+                            switch link {
+                            case let .dualLink(context, diagnostics):
+                                DirectWatchDualLinkSetupView(context: context, diagnostics: diagnostics)
+                            case let .singleLink(readStatus, updateStandby):
+                                DirectWatchSingleLinkSetupView(readStatus: readStatus, updateStandby: updateStandby)
+                            }
                         } label: {
-                            HStack {
+                            if let readingStatus {
+                                directWatchReadingStatusLabel(readingStatus)
+                            } else {
                                 Text(TextsDirectWatch.title)
-                                Spacer()
-                                if state.directWatchIsEnabled {
-                                    TimelineView(.periodic(from: .now, by: 10)) { timeline in
-                                        let watchStatus = state.directWatchStatus(at: timeline.date)
-                                        HStack(spacing: 7) {
-                                            Image(systemName: ConstantsDirectWatch.watchSymbol(for: watchStatus))
-                                                .font(.system(size: 16))
-                                                .foregroundStyle(ConstantsDirectWatch.statusColor(for: watchStatus))
-                                            Text(Texts_Common.enabled)
-                                                .foregroundStyle(ConstantsAppColors.rowDetailText)
-                                        }
-                                        .accessibilityLabel("\(Texts_Common.enabled), \(watchStatus.title)")
-                                    }
-                                } else {
-                                    Text(Texts_Common.disabled)
-                                        .foregroundStyle(ConstantsAppColors.rowDetailText)
-                                }
                             }
                         }
                     }
@@ -139,6 +131,9 @@ struct BluetoothPeripheralDetailView: View {
         .onReceive(NotificationCenter.default.publisher(for: DirectWatchSettings.changed)) { _ in
             state.refresh()
         }
+        .onReceive(NotificationCenter.default.publisher(for: DirectWatchSettings.statusChanged)) { _ in
+            if case .singleLink? = directWatch?.link { state.refresh() }
+        }
         .onChange(of: scenePhase) { phase in
             if phase == .active {
                 state.refresh()
@@ -147,6 +142,29 @@ struct BluetoothPeripheralDetailView: View {
         }
         .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? 780 : .infinity)
         .frame(maxWidth: .infinity)
+    }
+
+    @MainActor private func directWatchReadingStatusLabel(_ readingStatus: DirectWatchDetailSetup.ReadingStatus) -> some View {
+        HStack {
+            Text(TextsDirectWatch.title)
+            Spacer()
+            if readingStatus.isEnabled() {
+                TimelineView(.periodic(from: .now, by: 10)) { timeline in
+                    let watchStatus = readingStatus.at(timeline.date)
+                    HStack(spacing: 7) {
+                        Image(systemName: ConstantsDirectWatch.watchSymbol(for: watchStatus))
+                            .font(.system(size: 16))
+                            .foregroundStyle(ConstantsDirectWatch.statusColor(for: watchStatus))
+                        Text(Texts_Common.enabled)
+                            .foregroundStyle(ConstantsAppColors.rowDetailText)
+                    }
+                    .accessibilityLabel("\(Texts_Common.enabled), \(watchStatus.title)")
+                }
+            } else {
+                Text(Texts_Common.disabled)
+                    .foregroundStyle(ConstantsAppColors.rowDetailText)
+            }
+        }
     }
 
     private var connectButtonTint: Color {

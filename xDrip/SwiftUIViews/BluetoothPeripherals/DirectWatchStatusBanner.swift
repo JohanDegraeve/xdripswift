@@ -206,3 +206,22 @@ struct DirectWatchButtonStyle: ButtonStyle {
             .background(ConstantsDirectWatch.buttonBackground, in: RoundedRectangle(cornerRadius: 10))
     }
 }
+
+/// Single-link status comes from the owner's domain state and has no reading counter.
+struct DirectWatchLinkStateBanner: View {
+    let title: String
+
+    var rowBackgroundColor: Color {
+        #if os(watchOS)
+        Color.secondary.opacity(0.25)
+        #else
+        Color(.secondarySystemGroupedBackground)
+        #endif
+    }
+
+    var body: some View {
+        DirectWatchBannerLayout(title: title, symbol: "applewatch", color: .secondary, rowBackgroundColor: rowBackgroundColor) {
+            EmptyView()
+        }
+    }
+}

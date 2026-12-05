@@ -791,7 +791,7 @@ private struct WatchAGPProfilePoint {
     }
 
     private func updateWatchCollectionViewAvailability() {
-        watchCollectionViewAvailable = directWatchCollector.hasConfiguredRadio
+        watchCollectionViewAvailable = directWatchCollector.hasConfiguredRadio || directWatchCollector.showsStandby
     }
 
     private func processWatchPayloadFromDictionary(dictionary: [String: Any]) {
@@ -1041,6 +1041,16 @@ extension WatchStateModel: WCSessionDelegate {
                let offset = message[DirectWatchLogReply.offsetKey] as? Int {
                 let reply = self.directWatchCollector.reportLogReply(requestID: requestID, offset: offset)
                 replyHandler(DirectWatchCompatibility.outgoing(reply))
+            } else if DirectWatchMessages.StandbyRequest.isStandbyPayload(message) {
+                guard let request = DirectWatchMessages.StandbyRequest(payload: message) else {
+                    replyHandler([:])
+                    return
+                }
+                let receipt = self.directWatchCollector.receiveWatchStandby(request.action, id: request.id)
+                if receipt != nil {
+                    self.updateWatchCollectionViewAvailability()
+                }
+                replyHandler(request.reply(after: receipt))
             } else {
                 self.processWatchPayloadFromDictionary(dictionary: message)
                 replyHandler([:])

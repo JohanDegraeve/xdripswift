@@ -31,6 +31,87 @@ enum DirectWatchPolicyControls {
         phoneSetupChange(from: previous, to: nil)
     }
 
+    // MARK: - Standby
+
+    struct Binding: Codable, Equatable {
+        let watchID: String
+        let deviceID: String
+        let sensorSessionID: String
+    }
+
+    struct Standby: Codable {
+        struct ID: Codable, Equatable {
+            let binding: Binding
+            let generation: UUID
+            let revision: Double
+        }
+
+        enum State: String, Codable { case pending, ready, removed }
+
+        let id: ID
+        let state: State
+    }
+
+    static func prepareStandby(
+        _ candidate: Standby.ID, reusing current: Standby?, allowedBy canBind: (Binding) -> Bool
+    ) -> Standby? {
+        guard canBind(candidate.binding) else { return nil }
+        if let current, current.state != .removed, current.id.binding == candidate.binding {
+            return current
+        }
+        guard canReplaceStandby(with: candidate, previous: current?.id) else { return nil }
+        return Standby(id: candidate, state: .pending)
+    }
+
+    /// Save the accepted Standby before acknowledging it. The Watch owner supplies setup and storage facts.
+    /// `current` is the Watch's persisted live or removed Standby.
+    static func acceptStandby(
+        _ id: Standby.ID, current: Standby?, hasCompetingSetup: Bool, storageFailed: Bool
+    ) -> Standby? {
+        guard !hasCompetingSetup, !storageFailed else { return nil }
+        if let current, current.id == id { return current.state == .ready ? current : nil }
+        guard canReplaceStandby(with: id, previous: current?.id) else { return nil }
+        return Standby(id: id, state: .ready)
+    }
+
+    /// The phone keeps its saved preparation until the matching removal reply can be saved.
+    static func standbyToRemove(_ current: Standby?, selectedBinding: Binding?) -> Standby.ID? {
+        guard let current, current.state == .ready, current.id.binding == selectedBinding else { return nil }
+        return current.id
+    }
+
+    /// Save the tombstone before replying. An exact retry can acknowledge the same saved removal.
+    /// `current` is the Watch's persisted live or removed Standby.
+    static func removeStandby(_ id: Standby.ID, current: Standby?, storageFailed: Bool) -> Standby? {
+        guard !storageFailed,
+              isValidStandbyRevision(id.revision), current == nil || current?.id == id else { return nil }
+        if let current, current.state == .removed { return current }
+        return Standby(id: id, state: .removed)
+    }
+
+    /// The saved Standby acknowledgement prepares the binding.
+    static func recordReadiness(_ receipt: Receipt, for current: Standby, selectedBinding: Binding?) -> Standby? {
+        guard current.state != .removed, receipt == .standbySaved(current.id),
+              current.id.binding == selectedBinding else { return nil }
+        return Standby(id: current.id, state: .ready)
+    }
+
+    enum Receipt: Equatable {
+        case standbySaved(Standby.ID)
+        case standbyRemoved(Standby.ID)
+    }
+
+    static func confirmReceipt(
+        _ receipt: Receipt, for current: Standby, selectedBinding: Binding?
+    ) -> Standby? {
+        guard current.id.binding == selectedBinding, receipt == .standbyRemoved(current.id) else { return nil }
+        switch current.state {
+        case .ready: return Standby(id: current.id, state: .removed)
+        case .removed: return current
+        case .pending: return nil
+        }
+    }
+
     // MARK: - Collection permission
 
     static func canCollect(configured: Bool, available: Bool, paused: Bool) -> Bool {
@@ -174,5 +255,15 @@ enum DirectWatchPolicyControls {
     ) -> DirectWatchCollectionControl? {
         guard let binding, paused != currentlyPaused else { return nil }
         return DirectWatchCollectionControl(connection: binding, isPaused: paused, previousRevision: previousRevision)
+    }
+
+    private static func canReplaceStandby(with candidate: Standby.ID, previous: Standby.ID?) -> Bool {
+        guard isValidStandbyRevision(candidate.revision) else { return false }
+        guard let previous else { return true }
+        return candidate.generation != previous.generation && candidate.revision > previous.revision
+    }
+
+    private static func isValidStandbyRevision(_ revision: Double) -> Bool {
+        revision.isFinite && revision > 0
     }
 }

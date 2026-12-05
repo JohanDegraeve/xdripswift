@@ -337,6 +337,7 @@ import AppIntents
                     sensorNoiseManager: sensorNoiseManager,
                     sensorHealthIssueManager: self.sensorHealthIssueManager,
                     bluetoothPeripheralManager: bluetoothPeripheralManager,
+                    watchManager: self.watchManager,
                     soundPlayer: soundPlayer,
                     nightscoutSyncManager: nightscoutSyncManager,
                     rootHomeStateModel: self.rootHomeStateModel,
@@ -1012,7 +1013,8 @@ import AppIntents
         statisticsManager = StatisticsManager(coreDataManager: coreDataManager)
         
         // initialize watchManager
-        watchManager = WatchManager(coreDataManager: coreDataManager, nightscoutSyncManager: nightscoutSyncManager!)
+        watchManager = WatchManager(coreDataManager: coreDataManager, nightscoutSyncManager: nightscoutSyncManager!,
+                                    singleLinkPhone: DirectWatchLibre2Phone.self)
         watchManager?.importDirectWatchReadings = { [weak self] readings in
             self?.importDirectWatchReadings(readings) ?? []
         }

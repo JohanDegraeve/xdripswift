@@ -147,7 +147,9 @@ struct DirectWatchConfiguredRadioRecovery {
     private var configuration: DirectWatchConfiguredSetup?
     var radioConfiguration: DirectWatchConfiguredSetup? { configuration }
     var hasConfiguredRadio: Bool { configuration != nil }
+    var showsStandby: Bool { configuration == nil && !isConfigured && watchStandby?.state == .ready }
     private var connectionIdentity: DirectWatchConnectionIdentity?
+    private(set) var watchStandby: DirectWatchPolicyControls.Standby?
     private var sensorSessionBinding: SensorSessionBinding?
     private let configuredRadio: any DirectWatchConfiguredRadio
     private var liveSyncID: UUID?
@@ -204,6 +206,7 @@ struct DirectWatchConfiguredRadioRecovery {
         var lastCycleCompletedAt: Date?
         var delayOptionUnavailable: Bool?
         var connectionIdentity: DirectWatchConnectionIdentity?
+        var watchStandby: DirectWatchPolicyControls.Standby?
         var isConfigured: Bool?
     }
 
@@ -271,7 +274,7 @@ struct DirectWatchConfiguredRadioRecovery {
                      readings: readings, sensorSessionBinding: sensorSessionBinding, pendingIDs: pendingIDs, peripheralID: recovery.peripheralID,
                      connectionRequestedAt: recovery.connectionRequestedAt, lastConnectedAt: lastConnectedAt,
                      lastCycleCompletedAt: recovery.lastCycleCompletedAt, delayOptionUnavailable: recovery.delayOptionUnavailable,
-                     connectionIdentity: connectionIdentity, isConfigured: isConfigured)
+                     connectionIdentity: connectionIdentity, watchStandby: watchStandby, isConfigured: isConfigured)
     }
 
     private func restore(_ store: Store) {
@@ -291,6 +294,7 @@ struct DirectWatchConfiguredRadioRecovery {
         configuredRadio.recovery.lastCycleCompletedAt = store.lastCycleCompletedAt
         configuredRadio.recovery.delayOptionUnavailable = store.delayOptionUnavailable ?? false
         connectionIdentity = restored.binding
+        watchStandby = store.watchStandby
         isConfigured = restored.isConfigured
         sensorSessionBinding = store.sensorSessionBinding?.retained(for: store.configuration, isConfigured: isConfigured)
         pendingCount = pendingIDs.count
@@ -419,6 +423,21 @@ struct DirectWatchConfiguredRadioRecovery {
     }
 
     // MARK: - Configuration
+
+    func receiveWatchStandby(
+        _ action: DirectWatchSingleLinkPolicy.StandbyAction, id: DirectWatchPolicyControls.Standby.ID
+    ) -> DirectWatchPolicyControls.Receipt? {
+        DirectWatchSingleLinkPolicy.receiveStandby(
+            action, id: id, current: watchStandby,
+            hasCompetingSetup: isConfigured || configuration != nil, storageFailed: storageFailed
+        ) { accepted in
+            let previous = watchStandby
+            watchStandby = accepted
+            if save() { return true }
+            watchStandby = previous
+            return false
+        }
+    }
 
     func receiveConfiguration(_ payload: [String: Any], control: DirectWatchCollectionControl?) -> Bool {
         let unavailableStatus = (payload["directWatchUnavailableReason"] as? String)

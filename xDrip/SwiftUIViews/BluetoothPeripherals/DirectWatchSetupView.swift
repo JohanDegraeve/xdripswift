@@ -56,6 +56,104 @@ struct DirectWatchLogsStatus {
     let shareURL: URL?
 }
 
+struct DirectWatchSingleLinkSetupView: View {
+    typealias Status = (policy: DirectWatchSingleLinkPolicy.PhoneStatus, canExchange: Bool)
+
+    let readStatus: @MainActor () -> Status
+    let updateStandby: @MainActor (DirectWatchSingleLinkPolicy.StandbyAction) async throws -> Void
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var displayedStatus: Status?
+    @State private var standbyAction: DirectWatchSingleLinkPolicy.StandbyAction?
+    @State private var failedStandbyAction: DirectWatchSingleLinkPolicy.StandbyAction?
+
+    var body: some View {
+        let (status, canExchange) = displayedStatus ?? readStatus()
+        Form {
+            let banner = DirectWatchLinkStateBanner(title: status.phase.bannerTitle)
+            Section {
+                banner
+                    .listRowInsets(ConstantsUI.bluetoothPeripheralStatusBannerRowInsets)
+                    .listRowBackground(banner.rowBackgroundColor)
+            } footer: {
+                if let phase = status.phase.bannerPhase { Text(phase) }
+            }
+            if !status.isPrepared {
+                DirectWatchSetupIntro()
+                Section {
+                    DirectWatchAddConnectionButton(waiting: standbyAction == .prepare) { changeStandby(.prepare) }
+                    .disabled(!canExchange || !status.canPrepare || standbyAction != nil)
+                } footer: {
+                    if failedStandbyAction == .prepare { Text(TextsDirectWatch.standbyUnconfirmed) }
+                    else if !canExchange { Text(TextsDirectWatch.openForStatus) }
+                }
+            }
+            if status.isPrepared {
+                Section {
+                    Button(standbyAction == .remove ? TextsDirectWatch.connecting : TextsDirectWatch.removeConnection, role: .destructive) {
+                        changeStandby(.remove)
+                    }
+                    .disabled(!canExchange || !status.canRemove || standbyAction != nil)
+                } footer: {
+                    if failedStandbyAction == .remove { Text(TextsDirectWatch.standbyRemovalUnconfirmed) }
+                    else if !canExchange { Text(TextsDirectWatch.openForStatus) }
+                }
+            }
+        }
+        .directWatchSetupFormStyle()
+        .onAppear(perform: refreshStatus)
+        .onReceive(NotificationCenter.default.publisher(for: DirectWatchSettings.statusChanged).receive(on: DispatchQueue.main)) { _ in refreshStatus() }
+        .onReceive(Timer.publish(every: 5, on: .main, in: .common).autoconnect()) { _ in refreshStatus() }
+        .onReceive(UserDefaults.standard.publisher(for: \.activeSensorStartDate).receive(on: DispatchQueue.main)) { _ in refreshStatus() }
+        .onReceive(UserDefaults.standard.publisher(for: \.isMaster).receive(on: DispatchQueue.main)) { _ in refreshStatus() }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { refreshStatus() }
+        }
+    }
+
+    private func refreshStatus() {
+        displayedStatus = readStatus()
+    }
+
+    private func changeStandby(_ requested: DirectWatchSingleLinkPolicy.StandbyAction) {
+        standbyAction = requested
+        failedStandbyAction = nil
+        Task { @MainActor in
+            defer {
+                standbyAction = nil
+                refreshStatus()
+            }
+            do { try await updateStandby(requested) }
+            catch { failedStandbyAction = requested }
+        }
+    }
+}
+
+private extension DirectWatchSingleLinkPolicy.PhonePhaseStatus {
+    var bannerTitle: String {
+        switch self {
+        case .noConnection: BluetoothPeripheralDisplayStatus.notScanning.fullStatusText
+        default: title
+        }
+    }
+
+    var bannerPhase: String? {
+        switch self {
+        case .noConnection: TextsDirectWatch.collectionInactive
+        case .standby: TextsDirectWatch.phoneOwnsCollection
+        default: nil
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .noConnection: TextsDirectWatch.noConnection
+        case .preparingStandby: TextsDirectWatch.preparingStandby
+        case .standby: TextsDirectWatch.standby
+        }
+    }
+
+}
+
 private struct DirectWatchSetupIntro: View {
     var body: some View {
         Section { Text(TextsDirectWatch.intro) } footer: { Text(TextsDirectWatch.backgroundAdvice) }
