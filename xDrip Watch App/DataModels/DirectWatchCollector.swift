@@ -156,6 +156,20 @@ struct DirectWatchConfiguredRadioRecovery {
         (collectionAllowsCloudUpload || activeSingleLink != nil) && stagingUploadServices.contains(service)
     }
 
+    private var returnedNightscoutGrantID: DirectWatchPolicyControls.Grant.ID? {
+        guard !storageFailed, !retiringSingleLinkGrant, case .watch(let id, .returned)? = watchGrant,
+              DirectWatchSingleLinkPolicy.hasReadyStandby(watchStandby, for: id) else { return nil }
+        return id
+    }
+
+    private func returnedNightscoutReadingIDs(
+        for id: DirectWatchPolicyControls.Grant.ID, revision: Double
+    ) -> Set<String>? {
+        guard !isConfigured, configuration == nil, returnedNightscoutGrantID == id,
+              configurationRevision == revision, uploadCoordinator.restoresReturnedNightscout(at: revision) else { return nil }
+        return Set(readings.lazy.filter { $0.collectionSessionId == id.generation && $0.watchNightscoutOwned == true }.map(\.id))
+    }
+
     var activeSingleLinkSensorStartDate: Date? { activeSingleLink?.radio.sensorStartDate }
 
     var activePhysicalSensorSessionId: String? {
@@ -300,6 +314,9 @@ struct DirectWatchConfiguredRadioRecovery {
         self.uploadCoordinator.nightscoutUploader.collectionAllowsUpload = { [weak self] in
             self?.mayDeliverUpload(to: .nightscout) == true
         }
+        self.uploadCoordinator.nightscoutUploader.returnedGrantReadingIDs = { [weak self] id, revision in
+            self?.returnedNightscoutReadingIDs(for: id, revision: revision)
+        }
         self.uploadCoordinator.dexcomShareUploader.collectionAllowsUpload = { [weak self] in
             self?.mayDeliverUpload(to: .dexcomShare) == true
         }
@@ -336,6 +353,7 @@ struct DirectWatchConfiguredRadioRecovery {
         }
         if singleLinkBlocksConfiguredRadio { self.uploadCoordinator.restoreSingleLinkNightscout(revision: nil) }
         restoreSingleLinkRadio()
+        if returnedNightscoutGrantID != nil { self.uploadCoordinator.nightscoutUploader.retryPendingUploads() }
         // Old automatic high and sensor alerts are no longer part of the Watch alert settings.
         clearNotifications(collectionIsEnabled && !storageFailed
                            ? ConstantsDirectWatch.glucoseNotificationIDs + ConstantsDirectWatch.sensorNotificationIDs
@@ -631,6 +649,7 @@ struct DirectWatchConfiguredRadioRecovery {
         _ settings: DirectWatchMessages.GrantRequest.Settings?, for id: DirectWatchPolicyControls.Grant.ID
     ) -> Bool {
         guard !retiringSingleLinkGrant, let grant = activeSingleLink, grant.id == id, let settings, settings.isValid else { return false }
+        guard settings.nightscout.returnedGrantID == nil else { return false }
         let next = SingleLinkRestart.Settings(revision: settings.nightscout.revision, alerts: settings.alerts)
         guard next.revision >= max(configurationRevision, grant.settings?.revision ?? 0, uploadCoordinator.nightscoutUploader.configurationRevision),
               next.revision != grant.settings?.revision || grant.settings?.alerts == nil || next == grant.settings else { return false }
@@ -771,21 +790,39 @@ struct DirectWatchConfiguredRadioRecovery {
     }
 
     func receiveConfiguration(_ payload: [String: Any], control: DirectWatchCollectionControl?) -> Bool {
-        guard !singleLinkBlocksConfiguredRadio else { return false }
+        guard !singleLinkBlocksConfiguredRadio, let revision = payload["directWatchRevision"] as? Double else { return false }
+        let enabled = payload["directWatchEnabled"] as? Bool
+        let configured = payload["directWatchConfigured"] as? Bool
+        let returnedGrantID = returnedNightscoutGrantID
+        let isReturnedSetup = enabled == false && configured != true && returnedGrantID != nil
+        let holdsReturnedSettings = isReturnedSetup || (returnedGrantID != nil && !isConfigured && configuration == nil)
+        let receivedNightscout = DirectWatchNightscoutUploader.configuration(in: payload)
+        if let grantID = receivedNightscout?.returnedGrantID {
+            guard isReturnedSetup, grantID == returnedGrantID else { return false }
+        }
+        if isReturnedSetup, revision < uploadCoordinator.returnedNightscoutSettingsRevision { return false }
+        let hasReturnedSettings = configured == false && receivedNightscout?.returnedGrantID != nil
+            && receivedNightscout?.revision == revision
+        let nightscout = !isReturnedSetup || hasReturnedSettings ? receivedNightscout : nil
+        let applyUploadSettings = { [self] in
+            uploadCoordinator.receiveConfiguration(payload, nightscout: nightscout, forReturnedGrant: isReturnedSetup)
+        }
         let unavailableStatus = (payload["directWatchUnavailableReason"] as? String)
             .map { String(format: TextsDirectWatch.suspendedReasonFormat, $0) }
         return DirectWatchDualLinkPolicy.receiveWatchSetup(
-            enabled: payload["directWatchEnabled"] as? Bool,
+            enabled: enabled,
             configuration: {
                 (payload["directWatchConfiguration"] as? Data)
                     .flatMap { configuredRadio.decodeConfiguration($0) }
             },
-            configured: payload["directWatchConfigured"] as? Bool,
-            revision: payload["directWatchRevision"] as? Double, control: control,
+            configured: configured, revision: revision, control: control,
             state: setupState,
             isValid: { configuredRadio.isValidConfiguration($0) },
             setupEffects: { configuredRadio.setupEffects($0, $1) },
             beginValidatedSetup: {
+                if holdsReturnedSettings, revision > uploadCoordinator.returnedNightscoutSettingsRevision {
+                    uploadCoordinator.holdReturnedNightscoutConfiguration(at: revision)
+                }
                 if let phoneSyncDisabled = payload["directWatchPhoneSyncDisabled"] as? Bool {
                     UserDefaults.standard.set(phoneSyncDisabled, forKey: DirectWatchUploadSettings.blockPhoneSyncKey)
                 }
@@ -803,16 +840,17 @@ struct DirectWatchConfiguredRadioRecovery {
             applyControl: applyCollectionControl,
             finishUnchangedSetup: { appliedID in
                 if let appliedID { lastPublishedControlID = appliedID }
-                uploadCoordinator.receiveConfiguration(payload)
+                applyUploadSettings()
                 if isPaused { status = TextsDirectWatch.paused }
                 else if let unavailableStatus { status = unavailableStatus }
             },
-            applyChangedSetup: { applySetupChange($0, payload: payload, unavailableStatus: unavailableStatus) }
+            applyChangedSetup: { applySetupChange($0, unavailableStatus: unavailableStatus, applyUploadSettings: applyUploadSettings) }
         )
     }
 
     private func applySetupChange(
-        _ change: DirectWatchDualLinkPolicy.WatchSetupChange<DirectWatchConfiguredSetup>, payload: [String: Any], unavailableStatus: String?
+        _ change: DirectWatchDualLinkPolicy.WatchSetupChange<DirectWatchConfiguredSetup>, unavailableStatus: String?,
+        applyUploadSettings: () -> Void
     ) -> Bool {
         let next = change.configuration
         let previousState = storedState
@@ -848,7 +886,7 @@ struct DirectWatchConfiguredRadioRecovery {
             configuredRadio.applyConfiguration()
             return false
         }
-        uploadCoordinator.receiveConfiguration(payload)
+        applyUploadSettings()
         if let acceptedControl = change.acceptedControl { lastPublishedControlID = acceptedControl.id }
         log("Configuration received, \(configuredRadio.setupDiagnostics(for: next))")
         if isPaused {

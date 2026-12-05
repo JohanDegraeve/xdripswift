@@ -52,14 +52,22 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
     // Only the configuration sender's serial queue accesses this transfer. Replace obsolete
     // queued setup snapshots, while leaving reading acknowledgements and log requests alone.
     private var configurationTransfer: WCSessionUserInfoTransfer?
-    private lazy var configurationSender = DirectWatchConfigurationSender { [weak self] payload, changed in
+    private lazy var configurationSender = DirectWatchConfigurationSender { [weak self] payload, changed, gate in
         guard let self, self.session.activationState == .activated else { return false }
+        let sendIfCurrent = gate ?? { $0() }
         if changed {
-            self.configurationTransfer?.cancel()
-            self.configurationTransfer = self.session.transferUserInfo(payload)
+            guard sendIfCurrent({
+                self.configurationTransfer?.cancel()
+                self.configurationTransfer = self.session.transferUserInfo(payload)
+                return true
+            }) else { return false }
         }
         if self.session.isReachable {
-            self.session.sendMessage(payload, replyHandler: nil, errorHandler: nil)
+            let sent = sendIfCurrent {
+                self.session.sendMessage(payload, replyHandler: nil, errorHandler: nil)
+                return true
+            }
+            return sent || changed
         }
         return true
     }
@@ -272,7 +280,7 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         withExtendedLifetime(self) {}
     }
 
-    private func publishDirectWatchConfiguration() {
+    @MainActor private func publishDirectWatchConfiguration() {
         guard session.activationState == .activated else { return }
         if !directWatchConfigurationHasPublished {
             // Invalidate snapshots still queued from the previous phone process, including
@@ -331,13 +339,16 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         if let unavailableReason { payload["directWatchUnavailableReason"] = unavailableReason }
         if let configuration, let data = try? JSONEncoder().encode(configuration) { payload["directWatchConfiguration"] = data }
         let defaults = UserDefaults.standard
-        let cloudUploadEnabled = DirectWatchSettings.configuration != nil
-            && defaults.bool(forKey: DirectWatchUploadSettings.enabledKey)
+        let returnedGrant = isConfigured ? nil : singleLink.confirmedReturnedGrant()
+        let cloudUploadRequested = defaults.bool(forKey: DirectWatchUploadSettings.enabledKey)
+        let cloudUploadEnabled = (isConfigured || returnedGrant != nil) && cloudUploadRequested
         // Only queue readings collected since both the switch and the service became available.
         let masterEnabledSince = defaults.object(forKey: DirectWatchUploadSettings.enabledSinceKey) as? Date ?? .distantPast
         payload[DirectWatchUploadSettings.enabledKey] = cloudUploadEnabled
 
-        let (nightscout, credentials) = DirectWatchPhoneSettings.nightscoutConfiguration(defaults, cloudUploadEnabled: cloudUploadEnabled)
+        let (nightscout, credentials) = DirectWatchPhoneSettings.nightscoutConfiguration(
+            defaults, cloudUploadEnabled: cloudUploadEnabled, returnedGrantID: returnedGrant?.id
+        )
         if let data = try? JSONEncoder().encode(nightscout) { payload[DirectWatchUploadSettings.nightscoutConfigurationKey] = data }
         if nightscout.enabled, let data = try? JSONEncoder().encode(credentials) { payload[DirectWatchUploadSettings.nightscoutCredentialsKey] = data }
 
@@ -346,7 +357,7 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
             DirectWatchUploadSettings.dexcomShareEnabledSinceKey, eligible: shareReady
         )
         let share = DirectWatchDexcomShareConfiguration(version: DirectWatchDexcomShareConfiguration.version,
-            revision: defaults.double(forKey: DirectWatchSettings.revisionKey), enabled: cloudUploadEnabled && shareReady,
+            revision: defaults.double(forKey: DirectWatchSettings.revisionKey), enabled: isConfigured && cloudUploadRequested && shareReady,
             baseURL: shareReady ? shareBaseURL : nil, username: username, serialNumber: serialNumber,
             schedule: defaults.dexcomShareUploadUseSchedule ? defaults.dexcomShareUploadSchedule : nil,
             enabledSince: max(masterEnabledSince, shareSince))
@@ -360,7 +371,12 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         // synchronous applicationContext getter until iOS kills the main thread. Use the
         // existing queued-message receiver instead, with revisions still ordering snapshots.
         // Build the payload on main, where its Core Data inputs belong, then send only values.
-        configurationSender.enqueue(payload)
+        let gate: DirectWatchConfigurationSender.SendGate? = returnedGrant.map { grant in
+            { [weak singleLink = self.singleLink] send in
+                singleLink?.performIfSelectedWatch(grant.id.standby.binding.watchID, fence: grant.fence, send) ?? false
+            }
+        }
+        configurationSender.enqueue(payload, sendIfCurrent: gate)
         trace("Watch cloud upload configuration queued: revision=%{public}@, enabled=%{public}@, Nightscout=%{public}@, Dexcom Share=%{public}@", log: log, category: ConstantsLog.categoryWatchManager, type: .debug, nightscout.revision.description, cloudUploadEnabled.description, nightscout.enabled.description, share.enabled.description)
     }
 
@@ -919,8 +935,9 @@ enum DirectWatchPhoneSettings {
                      urgentLowSchedule: schedule(.verylow), lowSchedule: schedule(.low))
     }
 
-    static func nightscoutConfiguration(_ defaults: UserDefaults, cloudUploadEnabled: Bool)
-        -> (DirectWatchNightscoutConfiguration, DirectWatchNightscoutCredentials) {
+    static func nightscoutConfiguration(
+        _ defaults: UserDefaults, cloudUploadEnabled: Bool, returnedGrantID: DirectWatchPolicyControls.Grant.ID? = nil
+    ) -> (DirectWatchNightscoutConfiguration, DirectWatchNightscoutCredentials) {
         let masterEnabledSince = defaults.object(forKey: DirectWatchUploadSettings.enabledSinceKey) as? Date ?? .distantPast
         let (destination, apiKey, token, nightscoutReady) = Self.nightscoutUploadSettings(defaults)
         let nightscoutSince = providerEnabledSince(DirectWatchUploadSettings.nightscoutEnabledSinceKey,
@@ -928,7 +945,7 @@ enum DirectWatchPhoneSettings {
         let nightscout = DirectWatchNightscoutConfiguration(version: DirectWatchNightscoutConfiguration.version,
             revision: defaults.double(forKey: DirectWatchSettings.revisionKey), enabled: cloudUploadEnabled && nightscoutReady,
             destination: destination, schedule: defaults.nightscoutUseSchedule ? defaults.nightscoutSchedule : nil,
-            enabledSince: max(masterEnabledSince, nightscoutSince))
+            enabledSince: max(masterEnabledSince, nightscoutSince), returnedGrantID: returnedGrantID)
         return (nightscout, DirectWatchNightscoutCredentials(secretHash: apiKey?.sha1(), token: token))
     }
 
@@ -959,20 +976,34 @@ enum DirectWatchPhoneSettings {
 /// The lock protects the handoff only. A slow framework call never holds it, so UI and
 /// Bluetooth callers can continue replacing the pending snapshot without waiting.
 final class DirectWatchConfigurationSender {
+    typealias SendGate = (_ send: () -> Bool) -> Bool
+
+    private struct Snapshot {
+        let payload: [String: Any]
+        let sendIfCurrent: SendGate?
+    }
+
     private let queue = DispatchQueue(label: "DirectWatchConfigurationSender", qos: .utility)
     private let lock = NSLock()
-    private var pending: [String: Any]?
+    private var pending: Snapshot?
     private var sending = false
     private var lastSent: [String: Any]?
-    private let send: ([String: Any], Bool) -> Bool
+    private let send: ([String: Any], Bool, SendGate?) -> Bool
 
     /// The changed flag requests replacement of the queued configuration. Return false
     /// when the session is inactive, so the next activation can retry the same snapshot.
-    init(send: @escaping ([String: Any], Bool) -> Bool) { self.send = send }
+    convenience init(send: @escaping ([String: Any], Bool) -> Bool) {
+        self.init { payload, changed, gate in
+            let sendSnapshot = { send(payload, changed) }
+            return gate?(sendSnapshot) ?? sendSnapshot()
+        }
+    }
 
-    func enqueue(_ payload: [String: Any]) {
+    init(send: @escaping ([String: Any], Bool, SendGate?) -> Bool) { self.send = send }
+
+    func enqueue(_ payload: [String: Any], sendIfCurrent: SendGate? = nil) {
         lock.lock()
-        pending = payload
+        pending = Snapshot(payload: payload, sendIfCurrent: sendIfCurrent)
         let shouldStart = !sending
         sending = true
         lock.unlock()
@@ -982,7 +1013,7 @@ final class DirectWatchConfigurationSender {
     private func drain() {
         while true {
             lock.lock()
-            guard let payload = pending else {
+            guard let snapshot = pending else {
                 sending = false
                 lock.unlock()
                 return
@@ -991,10 +1022,10 @@ final class DirectWatchConfigurationSender {
             lock.unlock()
             // Refresh requests may resend an unchanged live message, but must not keep
             // cancelling and recreating an identical background configuration transfer.
-            let changed = lastSent.map { !NSDictionary(dictionary: $0).isEqual(to: payload) } ?? true
+            let changed = lastSent.map { !NSDictionary(dictionary: $0).isEqual(to: snapshot.payload) } ?? true
             // Activation can disappear between main's snapshot and this queue's send.
             // Do not suppress the background retry when activation completes again.
-            if send(payload, changed) { lastSent = payload }
+            if send(snapshot.payload, changed, snapshot.sendIfCurrent) { lastSent = snapshot.payload }
         }
     }
 }

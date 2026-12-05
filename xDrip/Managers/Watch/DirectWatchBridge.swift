@@ -210,6 +210,7 @@ struct DirectWatchNightscoutConfiguration: Codable, Equatable, Sendable {
     let destination: String?
     let schedule: String?
     let enabledSince: Date
+    var returnedGrantID: DirectWatchPolicyControls.Grant.ID? = nil
 
     func scheduleIsOn(at date: Date, calendar: Calendar = .current) -> Bool {
         DirectWatchUploadSchedule.isOn(schedule, at: date, calendar: calendar)
