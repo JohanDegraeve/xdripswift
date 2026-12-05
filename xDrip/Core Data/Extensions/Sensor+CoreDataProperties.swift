@@ -50,6 +50,7 @@ extension Sensor {
 
 }
 
+#if os(iOS)
 // MARK: Generated accessors for noiseSamples
 extension Sensor {
 
@@ -82,3 +83,4 @@ extension Sensor {
     @NSManaged public func removeFromReadings(_ values: NSSet)
 
 }
+#endif

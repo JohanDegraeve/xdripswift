@@ -488,6 +488,54 @@
 		294BD0FF5F4F47FA99F38126 /* DirectWatchDexcomProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AC32FDC17A8456EA41FD389 /* DirectWatchDexcomProfile.swift */; };
 		C5948C73519F43A3AB7397DA /* DirectWatchDexcomPhone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 896CBAD0ED1B4C0BAD6F437C /* DirectWatchDexcomPhone.swift */; };
 		7C6B818D3B754980AF624846 /* DirectWatchDexcomRadio.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEBE2F2F022348D7B6878D09 /* DirectWatchDexcomRadio.swift */; };
+		EE23D8D58A582814618DE527 /* BluetoothTransmitter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8F9720123A5915900C3F17D /* BluetoothTransmitter.swift */; };
+		D5507881BA334E653C50584A /* BluetoothTransmitterDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8F9720023A5915900C3F17D /* BluetoothTransmitterDelegate.swift */; };
+		890123C1FFB7C525326BA306 /* CBManagerState.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8025C0921D94FD700ECF0C0 /* CBManagerState.swift */; };
+		A59E7DC539903614233AC742 /* CBPeripheralState.swift in Sources */ = {isa = PBXBuildFile; fileRef = F897AAF82200F2D200CDDD10 /* CBPeripheralState.swift */; };
+		C43F7C6FA73626FE1F34C5F1 /* CGMLibre2Transmitter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80D916A24F82913006840B5 /* CGMLibre2Transmitter.swift */; };
+		2FF1871C95A278AC2536FC04 /* CGMLibre2TransmitterDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80D916C24F82A17006840B5 /* CGMLibre2TransmitterDelegate.swift */; };
+		39E872FF42A23AEE2DDBBE8D /* CGMTransmitter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8F971F123A5915900C3F17D /* CGMTransmitter.swift */; };
+		6306D799A47C47ECC1745D1B /* CGMTransmitterDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8F971F323A5915900C3F17D /* CGMTransmitterDelegate.swift */; };
+		CA5436085C77E7BCF8A32595 /* Calibration+CoreDataClass.swift in Sources */ = {isa = PBXBuildFile; fileRef = F85DC2F021CFE3D400B9F74A /* Calibration+CoreDataClass.swift */; };
+		3A789BDB50BD5D7642161D3F /* Calibration+CoreDataProperties.swift in Sources */ = {isa = PBXBuildFile; fileRef = F867E25D2252ADAB000FD265 /* Calibration+CoreDataProperties.swift */; };
+		46D6261D123D11154D38E4C8 /* ConstantsBluetoothPairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = F856CE5A22EDC8E50083E436 /* ConstantsBluetoothPairing.swift */; };
+		E0D1F6A3161E0C9A563D9BCF /* ConstantsDefaultAlertLevels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A1585822EDB7C6007F5B5D /* ConstantsDefaultAlertLevels.swift */; };
+		DC833226CB86C5FAC1999360 /* ConstantsLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A1585E22EDB81E007F5B5D /* ConstantsLog.swift */; };
+		DEB88AEDEB94A1A800BE98D5 /* ConstantsMaster.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A1586A22EDB967007F5B5D /* ConstantsMaster.swift */; };
+		9F345B2860222B6C14F564E7 /* Data.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8025C1221DA683400ECF0C0 /* Data.swift */; };
+		CC263544DB905E6098F5CA7E /* DexcomAlgorithmState.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8CB59C7273EF9F800BA199E /* DexcomAlgorithmState.swift */; };
+		4BCFA3D872F33AE538E59294 /* DexcomG7CalibrationMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D7F00033018000100000001 /* DexcomG7CalibrationMessages.swift */; };
+		16516A88F45A3DAB4D9BC39C /* GlucoseData.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8F971F423A5915900C3F17D /* GlucoseData.swift */; };
+		BEEF5A860938C84453691040 /* Int.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8B3A85C22821BB6004BA588 /* Int.swift */; };
+		CBF5370BDA2114EE07E08574 /* Libre1DerivedAlgorithmParameters.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8177024248ED4DE00AA3600 /* Libre1DerivedAlgorithmParameters.swift */; };
+		E641B938410A0D62264175CD /* Libre2BLEUtilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A5EEAD25791F370085E660 /* Libre2BLEUtilities.swift */; };
+		6BB50753A3A92C24A55C1E04 /* Libre2FrameAssembler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D800001301F000100000001 /* Libre2FrameAssembler.swift */; };
+		8DF5B701F4E9F40AA82059DE /* LibreAlgorithmThresholds.swift in Sources */ = {isa = PBXBuildFile; fileRef = F857A329253E2D9E00951BB2 /* LibreAlgorithmThresholds.swift */; };
+		EA37B1A85F51AEC8CE9C80BE /* LibreCalibrationInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = F857A333253F6A7500951BB2 /* LibreCalibrationInfo.swift */; };
+		8E6A76D5145D02140DA64A11 /* LibreMeasurement.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8F971EA23A5915900C3F17D /* LibreMeasurement.swift */; };
+		5D54D90A8D405E78AA23D458 /* LibreNFCDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A5EEC1257D18DC0085E660 /* LibreNFCDelegate.swift */; };
+		727A78889FA7D49EC71C9743 /* LibreSensorSerialNumber.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8F971E723A5915900C3F17D /* LibreSensorSerialNumber.swift */; };
+		2E4BB14EC9EA862A2D934AB8 /* LibreSensorType.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8177022248CF78300AA3600 /* LibreSensorType.swift */; };
+		90F6AD3ED177F0CFDA96C898 /* NSData+CRC.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8F971CD23A5915900C3F17D /* NSData+CRC.swift */; };
+		56FC35BF4A04B6E82AF96CC7 /* PreLibre2.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80D915B24F06A40006840B5 /* PreLibre2.swift */; };
+		F53630AB2BAC9A8C1F53747E /* Sensor+CoreDataClass.swift in Sources */ = {isa = PBXBuildFile; fileRef = F85DC2F121CFE3D400B9F74A /* Sensor+CoreDataClass.swift */; };
+		22B944A236687385E7EC6F06 /* Sensor+CoreDataProperties.swift in Sources */ = {isa = PBXBuildFile; fileRef = F85DC2E921CFE2F500B9F74A /* Sensor+CoreDataProperties.swift */; };
+		EEBF8FDB72EE2E1E15EF6F6C /* SensorHealthModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F2500133002000100000001 /* SensorHealthModels.swift */; };
+		3C3D11F254EA750C155BCE51 /* String.swift in Sources */ = {isa = PBXBuildFile; fileRef = F897AAFA2201018800CDDD10 /* String.swift */; };
+		644B78A8AEB64DC9AB739679 /* StringProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8E3C3AA21FE17B700907A04 /* StringProtocol.swift */; };
+		63EE296B8DCCF0281571F799 /* TextsLibreNFC.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A5EEB7257CF2940085E660 /* TextsLibreNFC.swift */; };
+		11A8C28DDD4B33645E9868A8 /* TimeInterval.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8BECB11235CEA9B0060DAE1 /* TimeInterval.swift */; };
+		67896133AAB73900C63613F7 /* TransmitterBatteryInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8F971F223A5915900C3F17D /* TransmitterBatteryInfo.swift */; };
+		4270F4D493A8A52E91C29A7A /* TroubleshootingLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D7A00013014000100000001 /* TroubleshootingLog.swift */; };
+		2A4B34BD10D77C5417D1CAA9 /* UInt16.swift in Sources */ = {isa = PBXBuildFile; fileRef = F898EDF3234A8A3200BFB79B /* UInt16.swift */; };
+		233C80F340046965AE8D3383 /* UInt32.swift in Sources */ = {isa = PBXBuildFile; fileRef = F898EDF5234A8A5700BFB79B /* UInt32.swift */; };
+		D4C24A00D8CDCE5539ABA188 /* UInt8.swift in Sources */ = {isa = PBXBuildFile; fileRef = F898EDF1234A8A0500BFB79B /* UInt8.swift */; };
+		43AC65D8ABC890581B82DC78 /* UniqueId.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8EA6CA821BBE3010082976B /* UniqueId.swift */; };
+		B911D9EE8B21A1E49453E8A9 /* UserDefaults.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8BDD4232218790E006EAB84 /* UserDefaults.swift */; };
+		9F59B57DA7FE877D3C6907C5 /* XdripError.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8AF11F724B1E6EE00AE5BA2 /* XdripError.swift */; };
+		FEED18CCD1032376D86CD7D5 /* Array.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8FDD6CA2553385000625B49 /* Array.swift */; };
+		7714985A22C1D7350FDE840E /* CGMSensorType.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8C9784C2428052D00A09483 /* CGMSensorType.swift */; };
+		6D2F0631523AC00CCB0A5E5D /* CRC.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8F971E823A5915900C3F17D /* CRC.swift */; };
 		396447DC1BD24F7FA986D0D1 /* DirectWatchNightscoutUploader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F19F795E4364D6E8759575C /* DirectWatchNightscoutUploader.swift */; };
 		396447DC1BD24F7FA986D0D2 /* DirectWatchNightscoutUploader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F19F795E4364D6E8759575C /* DirectWatchNightscoutUploader.swift */; };
 		F1DDE78411DC49FEBFA54BE0 /* DirectWatchCollector.swift in Sources */ = {isa = PBXBuildFile; fileRef = F68FDB0D4F77457D858968F8 /* DirectWatchCollector.swift */; };
@@ -4777,6 +4825,54 @@
 				F100A006ABCDEF1234567806 /* DexcomG7WatchAuthSupport.swift in Sources */,
 				5A698167E415403C86E003BC /* DirectWatchDexcomProfile.swift in Sources */,
 				7C6B818D3B754980AF624846 /* DirectWatchDexcomRadio.swift in Sources */,
+				EE23D8D58A582814618DE527 /* BluetoothTransmitter.swift in Sources */,
+				D5507881BA334E653C50584A /* BluetoothTransmitterDelegate.swift in Sources */,
+				890123C1FFB7C525326BA306 /* CBManagerState.swift in Sources */,
+				A59E7DC539903614233AC742 /* CBPeripheralState.swift in Sources */,
+				C43F7C6FA73626FE1F34C5F1 /* CGMLibre2Transmitter.swift in Sources */,
+				2FF1871C95A278AC2536FC04 /* CGMLibre2TransmitterDelegate.swift in Sources */,
+				39E872FF42A23AEE2DDBBE8D /* CGMTransmitter.swift in Sources */,
+				6306D799A47C47ECC1745D1B /* CGMTransmitterDelegate.swift in Sources */,
+				CA5436085C77E7BCF8A32595 /* Calibration+CoreDataClass.swift in Sources */,
+				3A789BDB50BD5D7642161D3F /* Calibration+CoreDataProperties.swift in Sources */,
+				46D6261D123D11154D38E4C8 /* ConstantsBluetoothPairing.swift in Sources */,
+				E0D1F6A3161E0C9A563D9BCF /* ConstantsDefaultAlertLevels.swift in Sources */,
+				DC833226CB86C5FAC1999360 /* ConstantsLog.swift in Sources */,
+				DEB88AEDEB94A1A800BE98D5 /* ConstantsMaster.swift in Sources */,
+				9F345B2860222B6C14F564E7 /* Data.swift in Sources */,
+				CC263544DB905E6098F5CA7E /* DexcomAlgorithmState.swift in Sources */,
+				4BCFA3D872F33AE538E59294 /* DexcomG7CalibrationMessages.swift in Sources */,
+				16516A88F45A3DAB4D9BC39C /* GlucoseData.swift in Sources */,
+				BEEF5A860938C84453691040 /* Int.swift in Sources */,
+				CBF5370BDA2114EE07E08574 /* Libre1DerivedAlgorithmParameters.swift in Sources */,
+				E641B938410A0D62264175CD /* Libre2BLEUtilities.swift in Sources */,
+				6BB50753A3A92C24A55C1E04 /* Libre2FrameAssembler.swift in Sources */,
+				8DF5B701F4E9F40AA82059DE /* LibreAlgorithmThresholds.swift in Sources */,
+				EA37B1A85F51AEC8CE9C80BE /* LibreCalibrationInfo.swift in Sources */,
+				8E6A76D5145D02140DA64A11 /* LibreMeasurement.swift in Sources */,
+				5D54D90A8D405E78AA23D458 /* LibreNFCDelegate.swift in Sources */,
+				727A78889FA7D49EC71C9743 /* LibreSensorSerialNumber.swift in Sources */,
+				2E4BB14EC9EA862A2D934AB8 /* LibreSensorType.swift in Sources */,
+				90F6AD3ED177F0CFDA96C898 /* NSData+CRC.swift in Sources */,
+				56FC35BF4A04B6E82AF96CC7 /* PreLibre2.swift in Sources */,
+				F53630AB2BAC9A8C1F53747E /* Sensor+CoreDataClass.swift in Sources */,
+				22B944A236687385E7EC6F06 /* Sensor+CoreDataProperties.swift in Sources */,
+				EEBF8FDB72EE2E1E15EF6F6C /* SensorHealthModels.swift in Sources */,
+				3C3D11F254EA750C155BCE51 /* String.swift in Sources */,
+				644B78A8AEB64DC9AB739679 /* StringProtocol.swift in Sources */,
+				63EE296B8DCCF0281571F799 /* TextsLibreNFC.swift in Sources */,
+				11A8C28DDD4B33645E9868A8 /* TimeInterval.swift in Sources */,
+				67896133AAB73900C63613F7 /* TransmitterBatteryInfo.swift in Sources */,
+				4270F4D493A8A52E91C29A7A /* TroubleshootingLog.swift in Sources */,
+				2A4B34BD10D77C5417D1CAA9 /* UInt16.swift in Sources */,
+				233C80F340046965AE8D3383 /* UInt32.swift in Sources */,
+				D4C24A00D8CDCE5539ABA188 /* UInt8.swift in Sources */,
+				43AC65D8ABC890581B82DC78 /* UniqueId.swift in Sources */,
+				B911D9EE8B21A1E49453E8A9 /* UserDefaults.swift in Sources */,
+				9F59B57DA7FE877D3C6907C5 /* XdripError.swift in Sources */,
+				FEED18CCD1032376D86CD7D5 /* Array.swift in Sources */,
+				7714985A22C1D7350FDE840E /* CGMSensorType.swift in Sources */,
+				6D2F0631523AC00CCB0A5E5D /* CRC.swift in Sources */,
 				F916A1E10000000000000002 /* DirectWatchAlertsView.swift in Sources */,
 				424FCFAFA0324F8284100648 /* DirectWatchCollectionView.swift in Sources */,
 				A1D1EC77000000000000000A /* DirectWatchCollectedReadingsView.swift in Sources */,
