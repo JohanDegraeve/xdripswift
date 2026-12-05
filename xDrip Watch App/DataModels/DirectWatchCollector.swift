@@ -83,6 +83,8 @@ struct DirectWatchConfiguredRadioRecovery {
     var sensorStartDate: Date { get }
     var physicalSensorSessionId: String { get }
     var uploadServices: Set<DirectWatchUploadService> { get }
+    var connection: DirectWatchSingleLinkConnection { get }
+    var onConnectionChange: ((DirectWatchSingleLinkConnection.State) -> Void)? { get set }
     var canReset: Bool { get }
 
     func start()
@@ -188,6 +190,21 @@ struct DirectWatchConfiguredRadioRecovery {
     }
 
     var latestReadingAt: Date? { currentReadings().first?.timeStamp }
+
+    struct SingleLinkConnectionStatus {
+        let link: DirectWatchSingleLinkConnection
+        let latestReadingAt: Date?
+        let uploadServices: [DirectWatchUploadService]
+        let collectionAllowsUpload: Bool
+    }
+
+    func singleLinkConnectionStatus(at now: Date) -> SingleLinkConnectionStatus? {
+        guard !retiringSingleLinkGrant, let grant = activeSingleLink else { return nil }
+        let latestReadingAt = currentReadings(at: now).first { $0.collectionSessionId == grant.id.generation }?.timeStamp
+        return SingleLinkConnectionStatus(link: grant.radio.connection, latestReadingAt: latestReadingAt,
+                                          uploadServices: Array(grant.radio.uploadServices),
+                                          collectionAllowsUpload: !stagingUploadServices.isEmpty)
+    }
 
     var connectionDetails: [DirectWatchConnectionDetail] { configuredRadio.connectionDetails }
     var displaySettings: DirectWatchDisplaySettings? { configuredRadio.displaySettings }
@@ -566,9 +583,21 @@ struct DirectWatchConfiguredRadioRecovery {
     // MARK: - Configuration
 
     private func prepareSingleLinkRadio(for id: DirectWatchPolicyControls.Grant.ID, adoption: Data) -> (any DirectWatchSingleLinkRadio)? {
-        singleLinkRadioFactory.prepare(for: id.standby.binding, adoption: adoption) { [weak self] radio, reading in
+        let radio = singleLinkRadioFactory.prepare(for: id.standby.binding, adoption: adoption) { [weak self] radio, reading in
             self?.acceptSingleLinkReading(reading, from: radio, grantID: id)
         }
+        var previousConnectionState: DirectWatchSingleLinkConnection.State?
+        radio?.onConnectionChange = { [weak self, weak radio] state in
+            guard let self, let radio, !self.retiringSingleLinkGrant, let grant = self.activeSingleLink,
+                  grant.id == id, grant.radio === radio else { return }
+            if state != previousConnectionState {
+                previousConnectionState = state
+                self.log("Single-link Bluetooth state: \(state.rawValue)")
+            }
+            self.objectWillChange.send()
+            self.sendStatus()
+        }
+        return radio
     }
 
     private func restoreSingleLinkRadio() {
@@ -1294,6 +1323,10 @@ struct DirectWatchConfiguredRadioRecovery {
         payload.merge(uploadCoordinator.statusPayload, uniquingKeysWith: { _, new in new })
         payload.merge(collectionControl?.payload ?? [:], uniquingKeysWith: { _, new in new })
         payload.merge(connectionEventPayload, uniquingKeysWith: { _, new in new })
+        if !retiringSingleLinkGrant, let grant = activeSingleLink {
+            let report = DirectWatchMessages.SingleLinkStatus(id: grant.id, connection: grant.radio.connection, reportedAt: .now)
+            payload.merge(report.payload, uniquingKeysWith: { _, new in new })
+        }
         if let scope = watchTestingScope {
             let report = DirectWatchTestLocation.Report(scope: scope, status: testingRuntime.locationStatus)
             payload.merge(report.payload, uniquingKeysWith: { _, new in new })

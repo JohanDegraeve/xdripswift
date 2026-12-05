@@ -28,6 +28,7 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
     @MainActor private var updatingWatchStandby = false
     @MainActor private(set) var singleLinkSyncBlockedGrant: DirectWatchPolicyControls.Grant.ID?
     @MainActor private var latestSingleLinkAcknowledgement: (grant: DirectWatchPolicyControls.Grant.ID, measuredAt: Date)?
+    @MainActor private var latestConnectionReport: (report: DirectWatchMessages.SingleLinkStatus, selection: UUID)?
 
     init(
         session: WCSession, coreDataManager: CoreDataManager, sensorsAccessor: SensorsAccessor,
@@ -495,6 +496,21 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
         guard let grant = verifiedCollectingSingleLinkGrant(for: peripheralID) else { return .off }
         let latest = latestSingleLinkAcknowledgement.flatMap { $0.grant == grant.id ? $0.measuredAt : nil }
         return DirectWatchReadingStatus(isConfigured: true, isSuspended: false, latestReadingAt: latest, now: date)
+    }
+
+    @MainActor func recordConnectionReport(_ report: DirectWatchMessages.SingleLinkStatus, fence: SingleLinkFence) {
+        guard isCurrentFence(fence), verifiedCollectingSingleLinkGrant()?.id == report.id else { return }
+        if let latest = latestConnectionReport?.report, latest.id == report.id, latest.reportedAt >= report.reportedAt { return }
+        guard isCurrentFence(fence) else { return }
+        latestConnectionReport = (report, fence.selection)
+        publishWatchStandbyStatus()
+    }
+
+    @MainActor func singleLinkConnectionReport(for peripheralID: NSManagedObjectID) -> DirectWatchMessages.SingleLinkStatus? {
+        let fence = handoffFenceSnapshot()
+        guard let latest = latestConnectionReport, latest.selection == fence.selection,
+              verifiedCollectingSingleLinkGrant(for: peripheralID)?.id == latest.report.id, isCurrentFence(fence) else { return nil }
+        return latest.report
     }
 
     @MainActor func singleLinkSyncOverride(for peripheralID: NSManagedObjectID) -> Bool? {

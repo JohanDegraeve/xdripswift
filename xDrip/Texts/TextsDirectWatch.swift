@@ -37,7 +37,28 @@ enum TextsDirectWatch {
     static var collectionInactive: String { text("directWatchCollectionInactive", "Collection inactive") }
     static var collectedReadings: String { text("directWatchCollectedReadings", "Collected Readings") }
     static var connectionDetails: String { text("directWatchConnectionDetails", "Connection details") }
+    static var bluetoothUnavailable: String { text("directWatchBluetoothUnavailable", "Bluetooth unavailable") }
     static var lastReported: String { text("directWatchLastReported", "Last reported") }
+    static var lastReportedFormat: String { text("directWatchLastReportedFormat", "Last reported %@") }
+    static var connectionReportStale: String { text("directWatchConnectionReportStale", "Watch connection status is stale.") }
+    static var collectingOnWatch: String { text("directWatchCollectingOnWatch", "Collecting on Watch") }
+    static var phoneOwnsCollection: String { text("directWatchPhoneOwnsCollection", "iPhone owns collection") }
+    static var readingStatus: String { text("directWatchReadingStatus", "Readings") }
+    static var readingCurrent: String { text("directWatchReadingCurrent", "Current") }
+    static var readingDelayed: String { text("directWatchReadingDelayed", "Delayed") }
+    static var readingWaiting: String { text("directWatchReadingWaiting", "Waiting") }
+    #if os(watchOS)
+    static func singleLinkState(_ state: DirectWatchSingleLinkConnection.State) -> String {
+        switch state {
+        case .waiting: text("directWatchLinkConnecting", "Connecting...")
+        case .connected: connected
+        case .disconnected: text("directWatchLinkNotScanning", "Not Scanning")
+        case .unavailable: bluetoothUnavailable
+        case .scanning: text("directWatchLinkScanning", "Scanning...")
+        case .reconnecting: text("directWatchLinkReconnecting", "Reconnecting...")
+        }
+    }
+    #endif
     static func connectionClock(_ date: Date?, at now: Date) -> String {
         guard let date else { return "—" }
         return date.formatted(date: Calendar.current.isDate(date, inSameDayAs: now) ? .omitted : .numeric, time: .shortened)

@@ -57,6 +57,7 @@ struct DirectWatchSetupContext {
 struct DirectWatchSingleLinkSetupView: View {
     struct LiveControls {
         let uploadServices: Set<DirectWatchUploadService>
+        let connectionReport: @MainActor () -> DirectWatchMessages.SingleLinkStatus?
         let isPhoneCollectionDisabled: @MainActor () -> Bool
         let syncOverride: @MainActor () -> Bool?
         let setSyncBlocked: @MainActor (Bool) -> Void
@@ -72,6 +73,8 @@ struct DirectWatchSingleLinkSetupView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(DirectWatchUploadSettings.enabledKey) private var cloudUploadEnabled = false
     @State private var displayedStatus: Status?
+    @State private var connectionReport: DirectWatchMessages.SingleLinkStatus?
+    @State private var statusNow = Date()
     @State private var standbyAction: DirectWatchSingleLinkPolicy.StandbyAction?
     @State private var waitingForHandoff = false
     @State private var failedStandbyAction: DirectWatchSingleLinkPolicy.StandbyAction?
@@ -79,11 +82,23 @@ struct DirectWatchSingleLinkSetupView: View {
     var body: some View {
         let (status, canExchange, handoffDirection, canHandoff) = displayedStatus ?? readStatus()
         Form {
+            let report = status.phase == .collecting ? connectionReport : nil
+            let banner = DirectWatchLinkStateBanner(
+                title: status.phase.bannerTitle,
+                connection: report?.connection, reportedAt: report?.reportedAt, now: statusNow
+            )
             Section {
-                let banner = DirectWatchLinkStateBanner(title: status.phase.title)
                 banner
                     .listRowInsets(ConstantsUI.bluetoothPeripheralStatusBannerRowInsets)
                     .listRowBackground(banner.rowBackgroundColor)
+            } footer: {
+                if let phase = status.phase.bannerPhase { Text(phase) }
+                if let report, report.connection.state != .disconnected || banner.isStale {
+                    Text(String(format: TextsDirectWatch.lastReportedFormat, report.reportedAt.formatted(
+                        date: Calendar.current.isDate(report.reportedAt, inSameDayAs: statusNow) ? .omitted : .numeric, time: .standard
+                    )))
+                }
+                if banner.isStale { Text(TextsDirectWatch.connectionReportStale) }
             }
             if status.isPrepared, let handoff {
                 Section {
@@ -147,6 +162,7 @@ struct DirectWatchSingleLinkSetupView: View {
         .directWatchSetupFormStyle()
         .onAppear(perform: refreshStatus)
         .onReceive(NotificationCenter.default.publisher(for: DirectWatchSettings.statusChanged).receive(on: DispatchQueue.main)) { _ in refreshStatus() }
+        .onReceive(Timer.publish(every: 5, on: .main, in: .common).autoconnect()) { _ in refreshStatus() }
         .onReceive(UserDefaults.standard.publisher(for: \.activeSensorStartDate).receive(on: DispatchQueue.main)) { _ in refreshStatus() }
         .onReceive(UserDefaults.standard.publisher(for: \.isMaster).receive(on: DispatchQueue.main)) { _ in refreshStatus() }
         .onChange(of: scenePhase) { phase in
@@ -155,7 +171,10 @@ struct DirectWatchSingleLinkSetupView: View {
     }
 
     private func refreshStatus() {
-        displayedStatus = readStatus()
+        let status = readStatus()
+        displayedStatus = status
+        connectionReport = status.policy.phase == .collecting ? liveControls.connectionReport() : nil
+        statusNow = .now
     }
 
     private func changeStandby(_ requested: DirectWatchSingleLinkPolicy.StandbyAction) {
@@ -173,6 +192,25 @@ struct DirectWatchSingleLinkSetupView: View {
 }
 
 private extension DirectWatchSingleLinkPolicy.PhonePhaseStatus {
+    var bannerTitle: String {
+        switch self {
+        case .noConnection: BluetoothPeripheralDisplayStatus.notScanning.fullStatusText
+        case .collecting: TextsDirectWatch.checking
+        case .returned: TextsDirectWatch.standby
+        default: title
+        }
+    }
+
+    var bannerPhase: String? {
+        switch self {
+        case .noConnection: TextsDirectWatch.collectionInactive
+        case .standby: TextsDirectWatch.phoneOwnsCollection
+        case .collecting: TextsDirectWatch.collectingOnWatch
+        case .returned: title
+        default: nil
+        }
+    }
+
     var title: String {
         switch self {
         case .noConnection: TextsDirectWatch.noConnection

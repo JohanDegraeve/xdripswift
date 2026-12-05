@@ -431,6 +431,9 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
                 UserDefaults.standard.set(String(status.prefix(500)), forKey: DirectWatchSettings.lastStatusKey)
                 UserDefaults.standard.set(Date(), forKey: DirectWatchSettings.lastStatusDateKey)
                 DirectWatchSettings.recordContact()
+                if let statusSource, let report = DirectWatchMessages.SingleLinkStatus.decode(payload, receivedAt: receivedAt) {
+                    self.singleLink.recordConnectionReport(report, fence: statusSource.fence)
+                }
                 if let statusSource, let report = DirectWatchTestLocation.Report(payload: payload, now: receivedAt),
                    self.singleLink.isCurrentFence(statusSource.fence), let target = self.watchTestTarget(),
                    target.watchDirectory == statusSource.directory, target.selection == statusSource.fence.selection,
