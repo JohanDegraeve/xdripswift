@@ -233,21 +233,10 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         var unavailableReason: String?
         let activeSensorStart = sensorsAccessor.fetchActiveSensor()?.startDate
         if var current = saved {
-            let selected = BLEPeripheralAccessor(coreDataManager: coreDataManager).getBLEPeripherals().first { $0.shouldconnect && $0.transmitterId == current.transmitterID }
-            let g6 = selected?.dexcomG5
-            let g7 = selected?.dexcomG7
-            // Keep the saved setup so collection can resume when its source is available.
-            if !UserDefaults.standard.isMaster { unavailableReason = TextsDirectWatch.masterRequired }
-            else if current.transmitterFamily == .g6 && g6 == nil { unavailableReason = TextsDirectWatch.g6Mismatch }
-            else if current.transmitterFamily == .g7 && g7 == nil { unavailableReason = TextsDirectWatch.g7Mismatch }
-            else if current.transmitterFamily == .g7 && g7?.useOtherApp == true { unavailableReason = TextsDirectWatch.primaryRequired }
-            else if current.transmitterFamily == .g6 && selected?.webOOPEnabled != true { unavailableReason = TextsDirectWatch.nativeG6Required }
-            else if current.transmitterFamily == .g7 && (g7?.sensorCode?.count != 4 || g7?.sensorCode?.allSatisfy(\.isNumber) != true) { unavailableReason = TextsDirectWatch.pairingCodeRequired }
-            else if (g6?.effectiveDexcomG6BluetoothSlot().rawValue ?? g7?.effectiveDexcomG7BluetoothSlot().rawValue) == current.slot { unavailableReason = TextsDirectWatch.slotsConflict }
-            else if current.slot == 3 && current.transmitterFamily == .g6 && g6?.isAnubis != true { unavailableReason = TextsDirectWatch.anubisRequired }
-            else if activeSensorStart == nil { unavailableReason = TextsDirectWatch.noActiveSensor }
-            current.sensorStartDate = activeSensorStart ?? current.sensorStartDate
-            if current.transmitterFamily == .g7 { current.pairingCode = g7?.sensorCode }
+            unavailableReason = DirectWatchDexcomPhone.refreshConfiguration(
+                &current, peripherals: BLEPeripheralAccessor(coreDataManager: coreDataManager).getBLEPeripherals(),
+                activeSensorStart: activeSensorStart, isMaster: UserDefaults.standard.isMaster
+            )
             current.isMgDl = UserDefaults.standard.bloodGlucoseUnitIsMgDl
             current.low = UserDefaults.standard.lowMarkValue
             current.high = UserDefaults.standard.highMarkValue
@@ -291,7 +280,7 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
                                       "directWatchCollectionViewAvailable": configuration != nil,
                                       "directWatchRevision": UserDefaults.standard.double(forKey: DirectWatchSettings.revisionKey),
                                       "directWatchPhoneSyncDisabled": DirectWatchSettings.readingImportBlocked,
-                                      "directWatchPhonePaused": DirectWatchSettings.configuration.map { DirectWatchSettings.phoneIsPaused($0.transmitterID) } ?? false]
+                                      "directWatchPhonePaused": DirectWatchDexcomPhone.configuredPhoneCollectionPaused()]
         payload.merge(DirectWatchSettings.collectionControl?.payload ?? [:], uniquingKeysWith: { _, new in new })
         if let unavailableReason { payload["directWatchUnavailableReason"] = unavailableReason }
         if let configuration, let data = try? JSONEncoder().encode(configuration) { payload["directWatchConfiguration"] = data }
@@ -552,23 +541,17 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         status.urgentHighLimitInMgDl = UserDefaults.standard.urgentHighMarkValue
         status.activeSensorDescription = UserDefaults.standard.activeSensorDescription
         if UserDefaults.standard.isMaster {
-            // Use the selected transmitter, not an inactive Anubis saved in the device list.
             coreDataManager.mainManagedObjectContext.performAndWait {
-                let peripheral = BLEPeripheralAccessor(coreDataManager: coreDataManager)
-                    .getBLEPeripherals()
-                    .first(where: { $0.shouldconnect && $0.dexcomG5 != nil })
-                if peripheral?.dexcomG5?.isAnubis == true {
-                    status.activeSensorDescription = DexcomProductNameResolver.anubisTitle
+                let peripherals = BLEPeripheralAccessor(coreDataManager: coreDataManager).getBLEPeripherals()
+                if let description = DirectWatchDexcomPhone.selectedAnubisDescription(peripherals: peripherals) {
+                    status.activeSensorDescription = description
                 }
             }
         }
         if UserDefaults.standard.isMaster {
-            let peripheral = BLEPeripheralAccessor(coreDataManager: coreDataManager)
-                .getBLEPeripherals()
-                .first { $0.shouldconnect && ($0.dexcomG5 != nil || $0.dexcomG7 != nil) }
-            if let peripheral {
-                status.phoneBLECollectionPaused = DirectWatchSettings.phoneIsPaused(peripheral.transmitterId ?? "")
-
+            let peripherals = BLEPeripheralAccessor(coreDataManager: coreDataManager).getBLEPeripherals()
+            if let paused = DirectWatchDexcomPhone.selectedPhoneCollectionPaused(peripherals: peripherals) {
+                status.phoneBLECollectionPaused = paused
             }
         }
         status.preferSensorCountdown = UserDefaults.standard.preferSensorCountdown

@@ -450,8 +450,7 @@ import Security
 
     @discardableResult private func save() -> Bool {
         do {
-            try FileManager.default.createDirectory(at: storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try JSONEncoder().encode(store).write(to: storeURL, options: .atomic)
+            try DirectWatchSettings.writeJSONAtomically(store, to: storeURL)
             return true
         } catch {
             store.lastError = "Nightscout upload state could not be saved"
@@ -497,15 +496,8 @@ import Security
 
     private static func direction(current: Double, previous: Double?, minutes: Double?) -> String {
         guard let previous, let minutes, minutes > 0, minutes <= 10 else { return "NOT COMPUTABLE" }
-        switch (current - previous) / minutes {
-        case ...(-3.5): return "DoubleDown"
-        case ...(-2): return "SingleDown"
-        case ...(-1): return "FortyFiveDown"
-        case ...1: return "Flat"
-        case ...2: return "FortyFiveUp"
-        case ...3.5: return "SingleUp"
-        default: return "DoubleUp"
-        }
+        let slope = (current - previous) / minutes
+        return DirectWatchGlucoseTrend.classify(slopeMgDlPerMinute: slope).direction
     }
 
     nonisolated private static func stableNightscoutID(_ sampleID: String) -> String {

@@ -1718,9 +1718,9 @@ private extension BluetoothPeripheralDetailState {
     }
 
     func phoneBluetoothSlotIsAvailable(_ slot: UInt8, family: DirectWatchTransmitterFamily) -> Bool {
-        guard let watch = DirectWatchSettings.configuration,
-              watch.transmitterID == transmitterIdTempValue,
-              watch.transmitterFamily == family, watch.slot == slot else { return true }
+        guard DirectWatchDexcomPhone.hasPhoneSlotConflict(
+            slot, transmitterID: transmitterIdTempValue, family: family
+        ) else { return true }
         pendingAlert = BluetoothPeripheralDetailAlert(
             title: Texts_Common.warning,
             message: TextsDirectWatch.slotConflict
