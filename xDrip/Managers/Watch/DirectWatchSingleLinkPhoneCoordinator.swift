@@ -272,6 +272,10 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
                 try DirectWatchSettings.saveSingleLinkHandoff(record)
             }
             saved = record
+            if case .phone(_, .returned(confirmed: true)) = grant {
+                DirectWatchSettings.advanceRevision()
+                requestConfigurationRefresh?()
+            }
         }
 
         func exchange(action: Request.Action, id: Request.ID, profile: Data? = nil) async throws -> Request.Receipt? {
@@ -474,6 +478,17 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
               ),
               watchSelectionLock.withLock({ singleLinkFence.recovery == recovery }) else { return nil }
         return (id, physicalSensorSessionID)
+    }
+
+    @MainActor func confirmedReturnedGrant() -> (id: DirectWatchPolicyControls.Grant.ID, fence: SingleLinkFence)? {
+        let fence = handoffFenceSnapshot()
+        guard fence.recovery == handledSingleLinkRecoveryGeneration, unsavedSingleLinkRecoveryID == nil,
+              let record = try? DirectWatchSettings.loadSingleLinkHandoff(),
+              case .phone(let id, .returned(confirmed: true)) = record.grant,
+              id.standby.binding.watchID == selectedStandbyWatchID,
+              DirectWatchSingleLinkPolicy.hasReadyStandby(try? DirectWatchSettings.loadWatchStandby(), for: id),
+              isCurrentFence(fence) else { return nil }
+        return (id, fence)
     }
 
     @MainActor func singleLinkReadingStatus(for peripheralID: NSManagedObjectID, at date: Date) -> DirectWatchReadingStatus {

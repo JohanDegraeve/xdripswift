@@ -3,7 +3,7 @@ import Foundation
 
 /// The native Libre 2 inputs for one saved Watch, device, and sensor session.
 struct DirectWatchLibre2Profile: Codable {
-    static let uploadServices: Set<DirectWatchUploadService> = []
+    static let uploadServices: Set<DirectWatchUploadService> = [.nightscout]
 
     let binding: DirectWatchPolicyControls.Binding
     let sensorStartDate: Date

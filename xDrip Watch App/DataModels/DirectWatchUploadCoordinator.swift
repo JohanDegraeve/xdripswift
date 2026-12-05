@@ -77,13 +77,40 @@ import Foundation
         }
     }
 
-    func receiveConfiguration(_ payload: [String: Any]) {
-        if let enabled = payload[DirectWatchUploadSettings.enabledKey] as? Bool {
-            cloudUploadEnabled = enabled
-            UserDefaults.standard.set(enabled, forKey: DirectWatchUploadSettings.enabledKey)
+    var returnedNightscoutSettingsRevision: Double {
+        UserDefaults.standard.double(forKey: DirectWatchSettings.revisionKey)
+    }
+
+    // Keep an older grant configuration closed even if saving the new setup fails.
+    func holdReturnedNightscoutConfiguration(at revision: Double) {
+        saveCloudUploadSwitch(false)
+        UserDefaults.standard.set(revision, forKey: DirectWatchSettings.revisionKey)
+    }
+
+    func restoresReturnedNightscout(at revision: Double) -> Bool {
+        cloudUploadEnabled && returnedNightscoutSettingsRevision == revision
+            && UserDefaults.standard.object(forKey: DirectWatchUploadSettings.enabledKey) as? Bool == true
+    }
+
+    func receiveConfiguration(
+        _ payload: [String: Any], nightscout: DirectWatchNightscoutConfiguration?, forReturnedGrant: Bool
+    ) {
+        let enabled = payload[DirectWatchUploadSettings.enabledKey] as? Bool
+        if forReturnedGrant { cloudUploadEnabled = false }
+        else if let enabled { saveCloudUploadSwitch(enabled) }
+        let saved = nightscout.map {
+            nightscoutUploader.receiveConfiguration($0, from: payload, requirePersistence: forReturnedGrant)
+        } ?? false
+        if forReturnedGrant {
+            saveCloudUploadSwitch(saved && enabled == true)
+            if cloudUploadEnabled { nightscoutUploader.retryPendingUploads() }
         }
-        nightscoutUploader.receiveConfiguration(payload)
         dexcomShareUploader.receiveConfiguration(payload)
+    }
+
+    private func saveCloudUploadSwitch(_ enabled: Bool) {
+        cloudUploadEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: DirectWatchUploadSettings.enabledKey)
     }
 
     func restoreSingleLinkNightscout(revision: Double?) {

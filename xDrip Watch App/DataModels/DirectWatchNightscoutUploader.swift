@@ -32,6 +32,7 @@ import Security
     private var uploadStatus: DirectWatchUploadServiceStatus?
     var onDiagnostic: ((String) -> Void)?
     var collectionAllowsUpload: () -> Bool = { true }
+    var returnedGrantReadingIDs: (DirectWatchPolicyControls.Grant.ID, Double) -> Set<String>? = { _, _ in nil }
     var isConfiguredToUpload: Bool { store.configuration?.enabled == true }
     var configurationRevision: Double { store.configuration?.revision ?? 0 }
     var scheduleIsActive: Bool { store.configuration?.scheduleIsOn(at: .now) ?? false }
@@ -49,7 +50,8 @@ import Security
     }
 
     func shouldOwnNewReading(collectedAt: Date, phoneReachable: Bool, phoneSyncDisabled: Bool) -> Bool {
-        guard (!phoneReachable || phoneSyncDisabled), let configuration = store.configuration else { return false }
+        guard (!phoneReachable || phoneSyncDisabled), let configuration = store.configuration,
+              configuration.returnedGrantID == nil else { return false }
         return DirectWatchUploadRouting.shouldOwnReading(enabled: configuration.enabled,
             configurationReady: hasUsableConfiguration, queueHasCapacity: canAcceptNewReading,
             collectedAt: collectedAt, enabledSince: configuration.enabledSince)
@@ -121,14 +123,26 @@ import Security
 
     // MARK: - Configuration and queue
 
-    /// Store credentials in Keychain by destination so retries can use the server chosen at collection time.
-    @discardableResult
-    func receiveConfiguration(_ payload: [String: Any], requirePersistence: Bool = false) -> Bool {
-        guard !storageReadFailed, let data = payload[Self.configurationKey] as? Data, data.count <= 4096,
+    static func configuration(in payload: [String: Any]) -> DirectWatchNightscoutConfiguration? {
+        guard let data = payload[Self.configurationKey] as? Data, data.count <= 4096,
               let next = try? JSONDecoder().decode(DirectWatchNightscoutConfiguration.self, from: data),
               next.version == DirectWatchNightscoutConfiguration.version,
               next.revision.isFinite, next.revision > 0,
-              next.destination == nil || DirectWatchNightscoutConfiguration.normalizedDestination(next.destination) == next.destination else { return false }
+              next.destination == nil || DirectWatchNightscoutConfiguration.normalizedDestination(next.destination) == next.destination else { return nil }
+        return next
+    }
+
+    @discardableResult
+    func receiveConfiguration(_ payload: [String: Any], requirePersistence: Bool = false) -> Bool {
+        guard let next = Self.configuration(in: payload) else { return false }
+        return receiveConfiguration(next, from: payload, requirePersistence: requirePersistence)
+    }
+
+    /// Store credentials in Keychain by destination so retries can use the server chosen at collection time.
+    func receiveConfiguration(
+        _ next: DirectWatchNightscoutConfiguration, from payload: [String: Any], requirePersistence: Bool
+    ) -> Bool {
+        guard !storageReadFailed else { return false }
         if let current = store.configuration, next.revision < current.revision { return false }
 
         let credentials = (payload[Self.credentialsKey] as? Data).flatMap { data -> DirectWatchNightscoutCredentials? in
@@ -136,15 +150,17 @@ import Security
             return try? JSONDecoder().decode(DirectWatchNightscoutCredentials.self, from: data)
         }
         let previous = store.configuration
+        let returnedCredentialsMissing = next.enabled && next.returnedGrantID != nil
+            && credentials.map(Self.hasUsableCredentials) != true
         let credentialsChanged = next.enabled && next.destination.flatMap { loadCredentials(destination: $0) } != credentials
         let hadCredentialSaveFailure = store.credentialSaveFailedForRevision != nil
-        guard previous != next || credentialsChanged || hadCredentialSaveFailure else {
+        guard previous != next || credentialsChanged || hadCredentialSaveFailure || returnedCredentialsMissing else {
             let saved = !requirePersistence || save()
             uploadNextReading()
             return saved
         }
         if next.enabled {
-            guard let destination = next.destination, let credentials,
+            guard let destination = next.destination, let credentials, !returnedCredentialsMissing,
                   !credentialsChanged || saveCredentials(credentials, destination: destination) else {
                 store.credentialSaveFailedForRevision = next.revision
                 store.configuration = next
@@ -227,13 +243,28 @@ import Security
 
     // MARK: - Delivery
 
+    private func uploadFilter(for returnedGrantID: DirectWatchPolicyControls.Grant.ID?) -> ((String) -> Bool)? {
+        guard let configuration = store.configuration, configuration.returnedGrantID == returnedGrantID else { return nil }
+        guard let returnedGrantID else { return collectionAllowsUpload() ? { _ in true } : nil }
+        guard configuration.revision != store.credentialSaveFailedForRevision,
+              let readingIDs = returnedGrantReadingIDs(returnedGrantID, configuration.revision) else { return nil }
+        return readingIDs.contains
+    }
+
     private func uploadNextReading() {
-        guard collectionAllowsUpload(), !isUploading, let configuration = store.configuration, configuration.enabled,
-              configuration.scheduleIsOn(at: .now), let delivery = nextDelivery(at: .now) else { return }
-        guard (delivery.destination != configuration.destination || configuration.revision != store.credentialSaveFailedForRevision),
-              let credentials = loadCredentials(destination: delivery.destination) else {
+        guard !isUploading, let configuration = store.configuration, configuration.enabled,
+              configuration.scheduleIsOn(at: .now),
+              let delivery = nextDelivery(at: .now, for: configuration.returnedGrantID) else { return }
+        let canReadCredentials = delivery.destination != configuration.destination
+            || configuration.revision != store.credentialSaveFailedForRevision
+        let credentialRead = canReadCredentials ? readCredentials(destination: delivery.destination) : nil
+        guard let credentials = credentialRead?.credentials,
+              configuration.returnedGrantID == nil || Self.hasUsableCredentials(credentials) else {
+            // After a restart, the Keychain may be unavailable until the first unlock.
+            let shouldRetry = configuration.returnedGrantID != nil
+                && (credentialRead?.status == errSecInteractionNotAllowed || credentialRead?.status == errSecNotAvailable)
             diagnose("Upload skipped: Watch credentials unavailable")
-            setFailure(for: delivery.payload.sampleID, message: "Nightscout credentials unavailable", authentication: true)
+            setFailure(for: delivery.payload.sampleID, message: "Nightscout credentials unavailable", authentication: !shouldRetry)
             publish()
             return
         }
@@ -256,7 +287,9 @@ import Security
         }
         Task { [weak self] in
             guard let self else { return }
-            guard self.collectionAllowsUpload() else {
+            guard self.uploadFilter(for: configuration.returnedGrantID)?(delivery.payload.sampleID) == true,
+                  configuration.returnedGrantID == nil || (self.store.configuration?.enabled == true && self.scheduleIsActive
+                      && self.loadCredentials(destination: delivery.destination) == credentials) else {
                 self.isUploading = false
                 self.publish()
                 return
@@ -275,8 +308,9 @@ import Security
                 }
             }
             // Settings can change while the readback is in flight.
-            guard self.collectionAllowsUpload(), let configuration = self.store.configuration, configuration.enabled,
-                  configuration.scheduleIsOn(at: .now),
+            guard self.uploadFilter(for: configuration.returnedGrantID)?(delivery.payload.sampleID) == true,
+                  let current = self.store.configuration,
+                  current.enabled, current.scheduleIsOn(at: .now),
                   self.loadCredentials(destination: delivery.destination) == credentials else {
                 self.isUploading = false
                 self.publish()
@@ -348,10 +382,17 @@ import Security
         uploadNextReading()
     }
 
-    private func nextDelivery(at date: Date) -> Delivery? {
-        store.deliveries.values.filter {
-            $0.awaitingReadingCommit != true && $0.uploadedAt == nil && !$0.authenticationBlocked && ($0.retryAt.map { $0 <= date } ?? true)
-        }.min { $0.payload.date < $1.payload.date }
+    private func nextDelivery(at date: Date, for returnedGrantID: DirectWatchPolicyControls.Grant.ID?) -> Delivery? {
+        pendingDeliveries(for: returnedGrantID).lazy.filter { $0.retryAt.map { $0 <= date } ?? true }
+            .min { $0.payload.date < $1.payload.date }
+    }
+
+    private func pendingDeliveries(for returnedGrantID: DirectWatchPolicyControls.Grant.ID?) -> [Delivery] {
+        guard let includesReadingID = uploadFilter(for: returnedGrantID) else { return [] }
+        return store.deliveries.values.filter {
+            $0.awaitingReadingCommit != true && $0.uploadedAt == nil && !$0.authenticationBlocked
+                && includesReadingID($0.payload.sampleID)
+        }
     }
 
     private func readBack(_ delivery: Delivery, credentials: DirectWatchNightscoutCredentials) async -> ReadBackResult {
@@ -440,8 +481,8 @@ import Security
     private func scheduleRetry() {
         retryTask?.cancel()
         retryTask = nil
-        guard collectionAllowsUpload(), !isUploading, let configuration = store.configuration, configuration.enabled,
-              let next = store.deliveries.values.filter({ $0.awaitingReadingCommit != true && $0.uploadedAt == nil && !$0.authenticationBlocked })
+        guard !isUploading, let configuration = store.configuration, configuration.enabled,
+              let next = pendingDeliveries(for: configuration.returnedGrantID)
                 .min(by: { ($0.retryAt ?? .distantPast) < ($1.retryAt ?? .distantPast) }) else { return }
         let retryDelay = max(1, (next.retryAt ?? .now).timeIntervalSinceNow)
         let delay = configuration.scheduleIsOn(at: .now) ? min(retryDelay, DirectWatchUploadRetry.maximumDelay)
@@ -475,6 +516,11 @@ import Security
 
     // MARK: - Keychain
 
+    private static func hasUsableCredentials(_ credentials: DirectWatchNightscoutCredentials) -> Bool {
+        credentials.token?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            || credentials.secretHash.map { $0.count == 40 && $0.allSatisfy { $0.isASCII && $0.isHexDigit } } == true
+    }
+
     private func saveCredentials(_ credentials: DirectWatchNightscoutCredentials, destination: String) -> Bool {
         guard let data = try? JSONEncoder().encode(credentials) else { return false }
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
@@ -490,14 +536,18 @@ import Security
     }
 
     private func loadCredentials(destination: String) -> DirectWatchNightscoutCredentials? {
+        readCredentials(destination: destination).credentials
+    }
+
+    private func readCredentials(destination: String) -> (credentials: DirectWatchNightscoutCredentials?, status: OSStatus) {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                     kSecAttrService as String: Self.keychainService,
                                     kSecAttrAccount as String: destination,
                                     kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
         var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data else { return nil }
-        return try? JSONDecoder().decode(DirectWatchNightscoutCredentials.self, from: data)
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess, let data = result as? Data else { return (nil, status) }
+        return (try? JSONDecoder().decode(DirectWatchNightscoutCredentials.self, from: data), status)
     }
 
     // MARK: - Payload
