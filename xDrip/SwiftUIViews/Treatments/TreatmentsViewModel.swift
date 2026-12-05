@@ -328,6 +328,7 @@ struct TreatmentSnapshot: Hashable {
     let valueSecondary: Double
     let enteredBy: String?
     let notes: String?
+    let isNovoPenDose: Bool
 
     init(treatmentEntry: TreatmentEntry) {
         objectID = treatmentEntry.objectID
@@ -337,6 +338,7 @@ struct TreatmentSnapshot: Hashable {
         valueSecondary = treatmentEntry.valueSecondary
         enteredBy = treatmentEntry.enteredBy
         notes = treatmentEntry.notes
+        isNovoPenDose = treatmentEntry.penDoseIdentifier != nil || treatmentEntry.enteredBy == NovoPenDoseImporter.enteredBy
     }
 
     var isEditable: Bool {

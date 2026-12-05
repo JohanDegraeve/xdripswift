@@ -1,6 +1,8 @@
 //
 //  NovoPenSessionTests.swift
-//  xdripTests
+//  xdrip
+//
+//  Created by Bozhidar Ch on 10/11/26.
 //
 //  Ported from xDrip "OpenNov" by JamOrHam (NightscoutFoundation/xDrip, GPLv3).
 //
@@ -171,7 +173,7 @@ final class NovoPenSessionTests: XCTestCase {
     }
 
     /// IEEE 11073-20601 response 3, segment empty: the end of the log, not a reason to ask again.
-    func testRefusedTransferEndsTheRead() async throws {
+    func testEmptyTransferResponseCompletesTheRead() async throws {
         var refused = F.triggerResponse
         refused[refused.count - 1] = 3
         let channel = ScriptedChannel(Array(handshake().dropLast()) + [.success(refused), .success(releaseResponse)])
@@ -180,6 +182,20 @@ final class NovoPenSessionTests: XCTestCase {
         XCTAssertEqual(channel.sent(afterReceiving: 6), [NovoPenEncoder.releaseRequest])
         XCTAssertTrue(result.completed)
         XCTAssertEqual(result.doses, [])
+        XCTAssertEqual(result.diagnostic, .emptyLog)
+        XCTAssertEqual(result.transferResponse, 3)
+    }
+
+    func testRefusedTransferRecordsResponseAndIncompleteStatus() async throws {
+        var refused = F.triggerResponse
+        refused[refused.count - 1] = 1
+        let channel = ScriptedChannel(Array(handshake().dropLast()) + [.success(refused), .success(releaseResponse)])
+        let result = try await session(channel).run()
+
+        XCTAssertFalse(result.completed)
+        XCTAssertEqual(result.diagnostic, .transferRefused)
+        XCTAssertEqual(result.transferResponse, 1)
+        XCTAssertTrue(result.doses.isEmpty)
     }
 
     func testMalformedFrameIsNotFatal() async throws {
@@ -243,6 +259,27 @@ final class NovoPenSessionTests: XCTestCase {
         ], "the segment end still ends the read")
         XCTAssertFalse(result.completed)
         XCTAssertEqual(result.doses.count, 4)
+    }
+
+    func testReportGapCannotCompleteRead() async throws {
+        var last = F.doseReport
+        last[27] = 3
+        let channel = ScriptedChannel(handshake(segmentInfo: segmentInfo(usage: 6)) + [.success(last), .success(releaseResponse)])
+        let result = try await session(channel).run()
+
+        XCTAssertFalse(result.completed)
+        XCTAssertEqual(result.diagnostic, .incompleteReport)
+        XCTAssertEqual(result.doses.count, 2)
+    }
+
+    func testReportFromAnotherSegmentIsNotImported() async throws {
+        var report = F.doseReport
+        report[23] = 17
+        let channel = ScriptedChannel(handshake() + [.success(report)])
+        let result = try await session(channel).run()
+
+        XCTAssertFalse(result.completed)
+        XCTAssertTrue(result.doses.isEmpty)
     }
 
     func testFailureBeforeSerialThrows() async {

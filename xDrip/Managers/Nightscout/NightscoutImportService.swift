@@ -1402,7 +1402,9 @@ final class NightscoutImportService: @unchecked Sendable {
         }
 
         if let carbs = document.carbs?.value, carbs >= 0 { append(type: .Carbs, value: carbs) }
-        if let insulin = document.insulin?.value, insulin >= 0 { append(type: .Insulin, value: insulin) }
+        if let insulin = document.insulin?.value, insulin >= 0 {
+            append(type: .Insulin, value: insulin, notes: TreatmentNSResponse.bolusNotes(document.notes, eventType: eventType))
+        }
         if eventType?.caseInsensitiveCompare("Exercise") == .orderedSame,
            let duration = document.duration?.value,
            duration >= 0 {

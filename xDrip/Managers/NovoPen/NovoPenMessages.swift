@@ -2,6 +2,8 @@
 //  NovoPenMessages.swift
 //  xdrip
 //
+//  Created by Bozhidar Ch on 10/11/26.
+//
 //  Ported from xDrip "OpenNov" by JamOrHam (NightscoutFoundation/xDrip, GPLv3).
 //
 //  IEEE 11073-20601 messages exchanged with a NovoPen: decoded from the inner PHD record, and the frames we answer with.
@@ -80,7 +82,14 @@ struct NovoPenDoseRecord: Equatable {
     let relativeTime: UInt32
 
     /// Dedupe key, e.g. "EGDO2U:Open116177:3.0"
-    func identifier(serial: String) -> String { "\(serial):Open\(relativeTime):\(units)" }
+    func identifier(serial: String) -> String { "\(Self.identifierPrefix(serial: serial))\(relativeTime):\(units)" }
+
+    static func identifierPrefix(serial: String) -> String { "\(serial):Open" }
+
+    static func serial(fromIdentifier identifier: String) -> String? {
+        guard let separator = identifier.range(of: ":Open"), separator.lowerBound != identifier.startIndex else { return nil }
+        return String(identifier[..<separator.lowerBound])
+    }
 }
 
 struct NovoPenSegmentData {
@@ -107,7 +116,7 @@ enum NovoPenMessage {
     case other
 
     /// Decodes one inner PHD record. `invokeId` is set for data (PRST) records only.
-    /// Fewer than 4 bytes carry no APDU and are `.empty`; an unknown APDU type throws `.badFrame`.
+    /// Fewer than 4 bytes carry no APDU and are `.empty`. An unknown APDU type throws `.badFrame`.
     static func parse(_ inner: Data) throws -> (message: NovoPenMessage, invokeId: UInt16?) {
         guard inner.count >= 4 else { return (.empty, nil) }
         var r = NovoPenByteReader(inner)
@@ -384,7 +393,7 @@ enum NovoPenEncoder {
         return eventReply(invokeId: invokeId, handle: storeHandle, time: 0xFFFF_FFFF, type: NovoPenCode.segmentDataEvent, body: body.data)
     }
 
-    // ponytail: Android sends E4 both ways; switch to E5 only if a pen rejects it.
+    // Match OpenNov by sending E4 in both directions.
     /// Also the answer to the pen's own release request.
     static let releaseRequest = apdu(NovoPenCode.rlrq, Data(count: 2))
 

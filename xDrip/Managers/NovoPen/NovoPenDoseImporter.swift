@@ -2,19 +2,16 @@
 //  NovoPenDoseImporter.swift
 //  xdrip
 //
+//  Created by Bozhidar Ch on 10/11/26.
+//
 //  Ported from xDrip "OpenNov" by JamOrHam (NightscoutFoundation/xDrip, GPLv3).
 //
-//  Saves the doses of one NovoPen read as treatments, once each. The air-shot rule ports
-//  opennov SaveCompleted.isPrimingDose.
+//  Imports the last entry in each sequence from one NovoPen and saves it once.
 //
 
 import CoreData
 import Foundation
 import OSLog
-
-enum NovoPenPenKind: String {
-    case bolus, basal
-}
 
 /// Imported rows keep an empty Nightscout id and `uploaded == false`, so the normal Nightscout sync exports them.
 final class NovoPenDoseImporter {
@@ -33,53 +30,89 @@ final class NovoPenDoseImporter {
         self.now = now
     }
 
-    struct Outcome: Equatable {
+    struct Outcome: Codable, Equatable {
         /// Rows created.
         let created: Int
-        /// Small newest doses held back as possible air shots until a later scan decides.
-        let heldBack: Int
+        /// Earlier entries ignored in sequences whose final dose was saved on this scan.
+        let possiblePurgeShots: Int
+        var alreadyRecorded = 0
+        var outsideImportWindow = 0
+
+        private enum CodingKeys: String, CodingKey {
+            case created, alreadyRecorded, outsideImportWindow
+            // Keep the original stored key so previous scan history still loads.
+            case possiblePurgeShots = "possibleAirShots"
+        }
     }
+
+    private static let purgeShotWindow: UInt32 = 10
 
     /// A row without an identifier (from Nightscout, after a reinstall or on another phone) is this dose if it is this close.
     static let matchTolerance: TimeInterval = 60
 
+    static func importedDosesRequest(for serial: String) -> NSFetchRequest<TreatmentEntry> {
+        let request = TreatmentEntry.fetchRequest()
+        request.predicate = NSPredicate(format: "penDoseIdentifier BEGINSWITH %@ AND (treatmentdeleted == NO OR treatmentdeleted == nil)",
+                                        NovoPenDoseRecord.identifierPrefix(serial: serial))
+        request.sortDescriptors = [NSSortDescriptor(key: #keyPath(TreatmentEntry.date), ascending: false)]
+        request.fetchBatchSize = 50
+        return request
+    }
+
     /// A dose already stored, even one the user deleted, is never created again.
     @MainActor
-    func importDoses(_ result: NovoPenReadResult, kind: NovoPenPenKind) throws -> Outcome {
+    func importDoses(_ result: NovoPenReadResult, kind: NovoPenPenKind, insulinName: String? = nil) throws -> Outcome {
         let now = now()
-        let leftOut = defaults.novoPenIgnoreAirShots
-            ? Self.airShotRelativeTimes(result.doses, maxUnits: defaults.novoPenAirShotMaxUnits,
-                                        window: defaults.novoPenAirShotWindowMinutes * 60, now: now)
-            : (ignored: [], heldBack: [])
+        let insulinName = NovoPenRegistration.normalizedInsulinName(insulinName)
         let oldest = now.addingTimeInterval(-NovoPenSession.importWindow)
-        let doses = result.doses.filter { !leftOut.ignored.contains($0.relativeTime) && !leftOut.heldBack.contains($0.relativeTime) && $0.date >= oldest }
+        // The pen sends newest first. Stable sorting preserves that order for entries in the same second.
+        let newestFirst = result.doses.filter { $0.date >= oldest }.sorted { $0.relativeTime > $1.relativeTime }
+        let outsideImportWindow = result.doses.count - newestFirst.count
+        guard let newest = newestFirst.first else {
+            return Outcome(created: 0, possiblePurgeShots: 0, outsideImportWindow: outsideImportWindow)
+        }
+
+        // Keep the last dose in each sequence and associate the earlier entries with it.
+        var sequences: [(dose: NovoPenDoseRecord, possiblePurgeShots: Int)] = [(newest, 0)]
+        for (newer, older) in zip(newestFirst, newestFirst.dropFirst()) {
+            if newer.relativeTime - older.relativeTime > Self.purgeShotWindow {
+                sequences.append((older, 0))
+            } else {
+                sequences[sequences.count - 1].possiblePurgeShots += 1
+            }
+        }
+        let doses = sequences.map { $0.dose }
 
         let context = coreDataManager.privateChildManagedObjectContext()
-        let (created, matched) = try context.performAndWait { () throws -> (Int, Int) in
+        let (created, matched, possiblePurgeShots) = try context.performAndWait { () throws -> (Int, Int, Int) in
             let request: NSFetchRequest<TreatmentEntry> = TreatmentEntry.fetchRequest()
             // Deleted rows included: a dose the user deleted must not come back.
             request.predicate = NSPredicate(format: "penDoseIdentifier IN %@", doses.map { $0.identifier(serial: result.serial) })
             var known = Set(try context.fetch(request).compactMap(\.penDoseIdentifier))
             let matched = try Self.matchRowsWithoutIdentifier(doses.filter { !known.contains($0.identifier(serial: result.serial)) },
-                                                              result: result, kind: kind, since: oldest, known: &known, context: context)
+                                                              result: result, kind: kind, insulinName: insulinName,
+                                                              since: oldest, known: &known, context: context)
             var created = 0
-            for dose in doses {
+            var possiblePurgeShots = 0
+            for (dose, purgeShots) in sequences {
                 let identifier = dose.identifier(serial: result.serial)
                 guard known.insert(identifier).inserted else { continue }
-                let content = Self.content(for: dose, result: result, kind: kind)
+                let content = Self.content(for: dose, result: result, kind: kind, insulinName: insulinName)
                 let row = TreatmentEntry(date: dose.date, value: content.value, valueSecondary: 0, treatmentType: content.type, nightscoutEventType: nil,
                                          enteredBy: Self.enteredBy, notes: content.notes, nsManagedObjectContext: context)
                 row.treatmentdeleted = false
                 row.penDoseIdentifier = identifier
                 created += 1
+                possiblePurgeShots += purgeShots
             }
             if context.hasChanges { try context.save() }
-            return (created, matched)
+            return (created, matched, possiblePurgeShots)
         }
 
-        trace("NovoPen: %{public}@ created %{public}d treatments, matched %{public}d stored without identifier, %{public}d air shots left out, %{public}d held back", log: log,
-              category: ConstantsLog.categoryNovoPen, type: .info, result.serial, created, matched, leftOut.ignored.count, leftOut.heldBack.count)
-        let outcome = Outcome(created: created, heldBack: leftOut.heldBack.count)
+        trace("NovoPen: %{public}@ staged %{public}d new treatments, matched %{public}d without identifier", log: log,
+              category: ConstantsLog.categoryNovoPen, type: .debug, result.serial, created, matched)
+        let outcome = Outcome(created: created, possiblePurgeShots: possiblePurgeShots,
+                              alreadyRecorded: doses.count - created, outsideImportWindow: outsideImportWindow)
         guard created + matched > 0 else { return outcome }
         guard coreDataManager.saveChangesSynchronously() else { throw SaveFailed() }
         guard created > 0 else { return outcome }
@@ -94,7 +127,7 @@ final class NovoPenDoseImporter {
     /// and within `matchTolerance`, is taken to be the dose, and gets its identifier. One row per dose, closest first,
     /// so two equal doses close together are not merged. Returns the number of rows matched.
     private static func matchRowsWithoutIdentifier(_ doses: [NovoPenDoseRecord], result: NovoPenReadResult, kind: NovoPenPenKind,
-                                                   since oldest: Date, known: inout Set<String>, context: NSManagedObjectContext) throws -> Int {
+                                                   insulinName: String?, since oldest: Date, known: inout Set<String>, context: NSManagedObjectContext) throws -> Int {
         guard !doses.isEmpty else { return 0 }
         let request: NSFetchRequest<TreatmentEntry> = TreatmentEntry.fetchRequest()
         // Deleted rows included, as above.
@@ -102,7 +135,7 @@ final class NovoPenDoseImporter {
                                         enteredBy, oldest.addingTimeInterval(-matchTolerance) as NSDate)
         let rows = try context.fetch(request)
         let pairs = doses.flatMap { dose -> [(dose: NovoPenDoseRecord, row: TreatmentEntry, distance: TimeInterval)] in
-            let content = content(for: dose, result: result, kind: kind)
+            let content = content(for: dose, result: result, kind: kind, insulinName: insulinName)
             return rows.compactMap { row in
                 let distance = abs(row.date.timeIntervalSince(dose.date))
                 guard distance <= matchTolerance, row.treatmentType == content.type, abs(row.value - content.value) < 0.001,
@@ -121,12 +154,14 @@ final class NovoPenDoseImporter {
     }
 
     /// The type, value and notes of the row a dose becomes.
-    private static func content(for dose: NovoPenDoseRecord, result: NovoPenReadResult, kind: NovoPenPenKind) -> (type: TreatmentType, value: Double, notes: String) {
+    private static func content(for dose: NovoPenDoseRecord, result: NovoPenReadResult, kind: NovoPenPenKind,
+                                insulinName: String?) -> (type: TreatmentType, value: Double, notes: String) {
         switch kind {
         case .bolus:
-            return (.Insulin, dose.units, result.model.isEmpty ? "PEN \(result.serial)" : "PEN \(result.serial) \(result.model)")
+            let legacyDescription = result.model.isEmpty ? "PEN \(result.serial)" : "PEN \(result.serial) \(result.model)"
+            return (.Insulin, dose.units, insulinName ?? legacyDescription)
         case .basal:
-            let description = "NovoPen \(result.serial)"
+            let description = insulinName ?? "NovoPen \(result.serial)"
             if BasalInjectionPayload(units: dose.units, insulinDescription: description) != nil {
                 return (.BasalInjection, dose.units, description)
             }
@@ -134,31 +169,5 @@ final class NovoPenDoseImporter {
             // Not localized on purpose: matchRowsWithoutIdentifier compares these notes, and Nightscout shows them as is.
             return (.Note, 0, "Basal injection: \(description), \(dose.units) U")
         }
-    }
-
-    /// Doses to leave out of this scan: air shots (`ignored`), and candidates whose window has not passed yet (`heldBack`).
-    /// An air shot is a dose of at most `maxUnits` followed by another dose within `window`, unless an
-    /// earlier air shot lies within `window` before it (opennov SaveCompleted.isPrimingDose).
-    /// A candidate is such a small dose with no later dose that is less than `window` old: a later scan decides.
-    /// A candidate is always held back, even right after an air shot.
-    static func airShotRelativeTimes(_ doses: [NovoPenDoseRecord], maxUnits: Double, window: TimeInterval, now: Date) -> (ignored: Set<UInt32>, heldBack: Set<UInt32>) {
-        let sorted = doses.sorted { $0.date < $1.date }
-        var airShots = Set<UInt32>()
-        var candidates = Set<UInt32>()
-        var lastAirShot: Date?
-        for (index, dose) in sorted.enumerated() where dose.units <= maxUnits {
-            // Every record has units > 0, so the nearest later dose decides.
-            let next = sorted[(index + 1)...].first { $0.date > dose.date }
-            if next == nil && dose.date > now.addingTimeInterval(-window) {
-                candidates.insert(dose.relativeTime)   // the newest dose, nothing after it to check
-                continue
-            }
-            if let lastAirShot, dose.date.timeIntervalSince(lastAirShot) < window { continue }
-            if let next, next.date.timeIntervalSince(dose.date) < window {
-                airShots.insert(dose.relativeTime)
-                lastAirShot = dose.date
-            }
-        }
-        return (airShots, candidates)
     }
 }

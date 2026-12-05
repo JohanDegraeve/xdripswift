@@ -1998,6 +1998,9 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
                 switch otherTreatmentEntry.treatmentType {
                 case .Insulin:
                     treatmentToUploadToNightscoutAsDictionary["insulin"] = otherTreatmentEntry.value
+                    if treatmentToUploadToNightscoutAsDictionary["notes"] == nil {
+                        treatmentToUploadToNightscoutAsDictionary["notes"] = otherTreatmentEntry.notesForNightscoutSync
+                    }
                 case .Carbs:
                     treatmentToUploadToNightscoutAsDictionary["carbs"] = otherTreatmentEntry.value
                 case .Exercise:
@@ -2056,6 +2059,9 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
                     // Add another treatment entry when one already exists. Otherwise create it.
                     if treatmentToUpdateAsDictionary != nil {
                         treatmentToUpdateAsDictionary?[otherTreatmentEntry.treatmentType.nightscoutFieldname()] = otherTreatmentEntry.value
+                        if otherTreatmentEntry.treatmentType == .Insulin, treatmentToUpdateAsDictionary?["notes"] == nil {
+                            treatmentToUpdateAsDictionary?["notes"] = otherTreatmentEntry.notesForNightscoutSync
+                        }
                     } else {
                         treatmentToUpdateAsDictionary = otherTreatmentEntry.dictionaryRepresentationForNightscoutUpload()
                     }
@@ -2175,7 +2181,7 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
                             treatmentEntry.enteredBy = treatmentNSResponse.enteredBy
                         }
 
-                        if treatmentNSResponse.notes != treatmentEntry.notes {
+                        if treatmentNSResponse.notes != treatmentEntry.notesForNightscoutSync {
                             treatmentUpdated = true
                             treatmentEntry.notes = treatmentNSResponse.notes
                         }

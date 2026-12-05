@@ -213,16 +213,12 @@ extension UserDefaults {
         case smallCarbTreatmentThreshold = "smallCarbTreatmentThreshold"
         /// use larger minimum chart markers and narrower dose ranges
         case useSmallDoseTreatmentScale = "useSmallDoseTreatmentScale"
-        /// experimental: read doses from a NovoPen over NFC
-        case novoPenEnabled = "novoPenEnabled"
-        /// NovoPen serial -> NovoPenPenKind raw value
+        /// NovoPen registration by NFC serial.
+        case novoPenRegistrations = "novoPenRegistrations"
+        /// Older settings and backups stored three separate dictionaries.
         case novoPenPenKinds = "novoPenPenKinds"
-        /// leave NovoPen air shots (priming doses) out of imports
-        case novoPenIgnoreAirShots = "novoPenIgnoreAirShots"
-        /// a NovoPen dose of at most this many units can be an air shot
-        case novoPenAirShotMaxUnits = "novoPenAirShotMaxUnits"
-        /// a NovoPen air shot is followed by another dose within this many minutes
-        case novoPenAirShotWindowMinutes = "novoPenAirShotWindowMinutes"
+        case novoPenModels = "novoPenModels"
+        case novoPenBodyColours = "novoPenBodyColours"
         /// should the micro-boluses be listed in the treatment list/table?
         case showSmallBolusTreatmentsInList = "showSmallBolusTreatmentsInList"
         /// should the normal boluses be listed in the treatment list/table?
@@ -1810,40 +1806,33 @@ extension UserDefaults {
         set { set(newValue, forKey: Key.useSmallDoseTreatmentScale.rawValue) }
     }
 
-    /// experimental NovoPen NFC reader, off by default
-    @objc dynamic var novoPenEnabled: Bool {
-        get { bool(forKey: Key.novoPenEnabled.rawValue) }
-        set { set(newValue, forKey: Key.novoPenEnabled.rawValue) }
+    @objc dynamic var novoPenRegistrations: [String: [String: String]] {
+        get { dictionary(forKey: Key.novoPenRegistrations.rawValue) as? [String: [String: String]] ?? [:] }
+        set { set(newValue, forKey: Key.novoPenRegistrations.rawValue) }
     }
 
-    /// NovoPen serial -> NovoPenPenKind raw value ("bolus" or "basal")
-    @objc dynamic var novoPenPenKinds: [String: String] {
-        get { dictionary(forKey: Key.novoPenPenKinds.rawValue) as? [String: String] ?? [:] }
-        set { set(newValue, forKey: Key.novoPenPenKinds.rawValue) }
+    var registeredNovoPens: [String: NovoPenRegistration] {
+        get { novoPenRegistrations.compactMapValues(NovoPenRegistration.init(storedValues:)) }
+        set { novoPenRegistrations = newValue.mapValues(\.storedValues) }
     }
 
-    /// leave NovoPen air shots out of imports, off by default
-    @objc dynamic var novoPenIgnoreAirShots: Bool {
-        get { bool(forKey: Key.novoPenIgnoreAirShots.rawValue) }
-        set { set(newValue, forKey: Key.novoPenIgnoreAirShots.rawValue) }
-    }
+    /// Imports legacy records on upgrade or restore. Existing unified registrations take precedence.
+    func migrateLegacyNovoPenRegistrations() {
+        let kinds = dictionary(forKey: Key.novoPenPenKinds.rawValue) as? [String: String] ?? [:]
+        let models = dictionary(forKey: Key.novoPenModels.rawValue) as? [String: String] ?? [:]
+        let colours = dictionary(forKey: Key.novoPenBodyColours.rawValue) as? [String: String] ?? [:]
+        var registrations = registeredNovoPens
 
-    /// NovoPen air shot max units. Only an absent value uses the default 2.0.
-    @objc dynamic var novoPenAirShotMaxUnits: Double {
-        get {
-            guard object(forKey: Key.novoPenAirShotMaxUnits.rawValue) != nil else { return 2.0 }
-            return double(forKey: Key.novoPenAirShotMaxUnits.rawValue)
+        for (serial, kind) in kinds where registrations[serial] == nil {
+            registrations[serial] = NovoPenRegistration(storedValues: [
+                "kind": kind, "model": models[serial] ?? "", "colour": colours[serial] ?? ""
+            ])
         }
-        set { set(newValue, forKey: Key.novoPenAirShotMaxUnits.rawValue) }
-    }
 
-    /// NovoPen air shot window in minutes. Only an absent value uses the default 2.0.
-    @objc dynamic var novoPenAirShotWindowMinutes: Double {
-        get {
-            guard object(forKey: Key.novoPenAirShotWindowMinutes.rawValue) != nil else { return 2.0 }
-            return double(forKey: Key.novoPenAirShotWindowMinutes.rawValue)
+        if registrations != registeredNovoPens { registeredNovoPens = registrations }
+        for key in [Key.novoPenPenKinds, .novoPenModels, .novoPenBodyColours] {
+            if object(forKey: key.rawValue) != nil { removeObject(forKey: key.rawValue) }
         }
-        set { set(newValue, forKey: Key.novoPenAirShotWindowMinutes.rawValue) }
     }
 
     /// max canula age (CAGE) as Int - if nil, return default value

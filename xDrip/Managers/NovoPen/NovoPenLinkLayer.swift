@@ -2,6 +2,8 @@
 //  NovoPenLinkLayer.swift
 //  xdrip
 //
+//  Created by Bozhidar Ch on 10/11/26.
+//
 //  Ported from xDrip "OpenNov" by JamOrHam (NightscoutFoundation/xDrip, GPLv3).
 //
 //  NFC type 4 tag APDUs, capability container, PHD (IEEE 11073 over NDEF) framing and the transceiver for NovoPen.
@@ -19,6 +21,7 @@ enum NovoPenError: Error, Equatable {
     case nonTypicalSegments(String)
     case limitExceeded(String)
     case notAPen
+    case timedOut
 }
 
 /// Big-endian reader. A read past the end throws `.truncated` and consumes nothing.
@@ -54,7 +57,10 @@ struct NovoPenByteWriter {
 
     mutating func u8(_ value: UInt8) { data.append(value) }
     mutating func u16(_ value: UInt16) { data.append(contentsOf: [UInt8(value >> 8), UInt8(value & 0xFF)]) }
-    mutating func u32(_ value: UInt32) { u16(UInt16(value >> 16)); u16(UInt16(value & 0xFFFF)) }
+    mutating func u32(_ value: UInt32) {
+        u16(UInt16(value >> 16))
+        u16(UInt16(value & 0xFFFF))
+    }
     mutating func bytes(_ value: Data) { data.append(value) }
 }
 
@@ -95,7 +101,10 @@ enum T4 {
         while left > 0 {
             let chunk = min(left, chunkSize)
             var w = NovoPenByteWriter()
-            w.u8(cla); w.u8(insReadBinary); w.u16(UInt16(nextOffset)); w.u8(UInt8(chunk))
+            w.u8(cla)
+            w.u8(insReadBinary)
+            w.u16(UInt16(nextOffset))
+            w.u8(UInt8(chunk))
             commands.append(w.data)
             nextOffset += chunk
             left -= chunk
@@ -108,14 +117,23 @@ enum T4 {
     static func update(_ payload: Data) -> Data {
         precondition(payload.count <= 253, "T4 update payload does not fit a single APDU")
         var w = NovoPenByteWriter()
-        w.u8(cla); w.u8(insUpdateBinary); w.u16(0); w.u8(UInt8(payload.count + 2))
-        w.u16(UInt16(payload.count)); w.bytes(payload)
+        w.u8(cla)
+        w.u8(insUpdateBinary)
+        w.u16(0)
+        w.u8(UInt8(payload.count + 2))
+        w.u16(UInt16(payload.count))
+        w.bytes(payload)
         return w.data
     }
 
     private static func select(p1: UInt8, p2: UInt8, file: Data, le: UInt8?) -> Data {
         var w = NovoPenByteWriter()
-        w.u8(cla); w.u8(insSelect); w.u8(p1); w.u8(p2); w.u8(UInt8(file.count)); w.bytes(file)
+        w.u8(cla)
+        w.u8(insSelect)
+        w.u8(p1)
+        w.u8(p2)
+        w.u8(UInt8(file.count))
+        w.bytes(file)
         if let le { w.u8(le) }
         return w.data
     }
@@ -165,7 +183,7 @@ enum PHD {
         return w.data
     }
 
-    /// Accepts a record with the ID length field set (IL); its ID is skipped. Bytes after the payload are ignored.
+    /// Accepts a record with the ID length field set (IL). Its ID is skipped. Bytes after the payload are ignored.
     static func decode(_ record: Data) throws -> (sequence: UInt8, inner: Data) {
         var r = NovoPenByteReader(record)
         let header = try r.u8()
@@ -239,7 +257,7 @@ final class NovoPenTransceiver: NovoPenChannel {
     }
 
     func send(_ inner: Data) async throws {
-        // ponytail: single-packet writes; manager frames are < 60 bytes. Port T4Update.encodeForMtu fragmentation if a pen reports a tiny mlcMax.
+        // Manager frames are under 60 bytes. Reject writes that cannot fit a single APDU.
         let limit = min(mlcMax - Self.updateOverhead, Self.maxUpdatePayload)
         guard inner.count + Self.phdOverhead <= limit else {
             throw NovoPenError.limitExceeded("\(inner.count) byte packet does not fit one write of at most \(limit) bytes")
@@ -258,7 +276,7 @@ final class NovoPenTransceiver: NovoPenChannel {
             do {
                 return try await readRecordOnce()
             } catch let error as NovoPenError {
-                // a limit will not change on the next try; transport errors are not NovoPenErrors and propagate
+                // A limit will not change on retry. Transport errors propagate.
                 if case .limitExceeded = error { throw error }
                 failure = error
             }

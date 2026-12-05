@@ -712,6 +712,39 @@ final class TroubleshootingLogTests: XCTestCase {
         }
     }
 
+    func testNovoPenActivityRetainsScanCountsAndBoundedConfigurationDetails() throws {
+        let fixture = makeStore()
+        defer { removeFixture(fixture.directory) }
+        let pen = NovoPenRegistration(kind: .bolus, model: .echoPlus, colour: .red, insulinName: "Fiasp")
+        let identity = TroubleshootingNovoPenIdentity(serial: "ATHDHA\n", pen: pen)
+        let activities: [TroubleshootingNovoPenActivity] = [
+            .added(identity, kind: .bolus),
+            .scan(model: .echoPlus, kind: .bolus, completed: true, imported: 2, purgeShots: 0),
+            .insulinChanged(identity, previous: .init("Novo\nRapid"), current: .init("Fiasp")),
+            .typeChanged(identity, kind: .basal),
+            .forgotten(identity)
+        ]
+
+        for (index, activity) in activities.enumerated() {
+            fixture.store.record(.standard(.novoPen(activity), timestamp: referenceDate.addingTimeInterval(Double(index))))
+        }
+
+        let entries = fixture.store.snapshot()
+        let report = makeReport(entries: entries)
+        XCTAssertEqual(entries.map(report.message(for:)), [
+            "NovoPen Echo Plus (ATHDHA/Red): Forgotten",
+            "NovoPen Echo Plus (ATHDHA/Red): Now logs Basal",
+            "NovoPen (ATHDHA): Insulin Novo Rapid → Fiasp",
+            "NovoPen Echo Plus (Bolus): NFC Scan Successful\n2 new boluses imported\n0 purge shots ignored",
+            "NovoPen Echo Plus (ATHDHA/Red): Added for Bolus"
+        ])
+        XCTAssertEqual(TroubleshootingNovoPenInsulinName(String(repeating: "A", count: 40))?.value.count, 24)
+        for entry in entries {
+            let encoded = try JSONEncoder.troubleshooting.encode(entry)
+            XCTAssertEqual(try JSONDecoder.troubleshooting.decode(TroubleshootingLogEntry.self, from: encoded), entry)
+        }
+    }
+
     func testTreatmentActionsRetainOnlyTypeAndTreatmentTime() throws {
         let fixture = makeStore()
         defer { removeFixture(fixture.directory) }
@@ -2155,6 +2188,17 @@ extension TroubleshootingLogTests {
 
 
 extension TroubleshootingLogTests {
+    func testActivityLogSharesNamedUTF8TextFile() throws {
+        let text = "NovoPen Echo Plus (bolus): NFC scan successful\n2 boluses imported\n1 purge shot ignored"
+        let attachment = SettingsReportAttachment(name: ConstantsTrace.activityLogFileName, data: Data(text.utf8))
+        let share = try SettingsIssueReportFiles.createShare([attachment])
+        defer { try? FileManager.default.removeItem(at: share.directory) }
+
+        let file = try XCTUnwrap(share.files.first)
+        XCTAssertEqual(file.lastPathComponent, "xdripactivitylog.txt")
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), text)
+    }
+
     @MainActor func testIssueReportShareWorksWithoutMailAndCleansUpAfterDismissal() async throws {
         let report = TraceReportFixture()
         report.mailConfigured = false

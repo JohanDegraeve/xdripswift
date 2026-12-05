@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		9F0E00040000000000000001 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9F0E00040000000000000002 /* InfoPlist.strings */; };
 		A19A00370000000000000001 /* RepeatingAlarmTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A19A00370000000000000002 /* RepeatingAlarmTests.swift */; };
 		7E7760013000000100000001 /* SensorExpiryReminderManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E7760013000000100000002 /* SensorExpiryReminderManager.swift */; };
 		7E7760013000000100000003 /* SensorExpiryReminderManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E7760013000000100000004 /* SensorExpiryReminderManagerTests.swift */; };
@@ -331,7 +332,11 @@
 		9F0E00010000000000000013 /* NovoPenSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F0E00010000000000000012 /* NovoPenSession.swift */; };
 		9F0E00010000000000000006 /* NovoPenNFCReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F0E00010000000000000007 /* NovoPenNFCReader.swift */; };
 		9F0E00010000000000000008 /* TextsNovoPen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F0E00010000000000000009 /* TextsNovoPen.swift */; };
-		9F0E00010000000000000019 /* NovoPenUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F0E00010000000000000018 /* NovoPenUI.swift */; };
+		9F0E0001000000000000001B /* NovoPenHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F0E0001000000000000001A /* NovoPenHistoryView.swift */; };
+		9F0E00010000000000000019 /* NovoPenDeviceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F0E00010000000000000018 /* NovoPenDeviceViews.swift */; };
+		9F0E0001000000000000001D /* NovoPenRegistration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F0E0001000000000000001C /* NovoPenRegistration.swift */; };
+		9F0E0001000000000000001F /* NovoPenScanHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F0E0001000000000000001E /* NovoPenScanHistory.swift */; };
+		9F0E00010000000000000021 /* NovoPenViewModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F0E00010000000000000020 /* NovoPenViewModels.swift */; };
 		4D7B00023014000200000001 /* CGMG5SensorSessionDetectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D7B00013014000200000001 /* CGMG5SensorSessionDetectionTests.swift */; };
 		AB1101012026110100000001 /* GlucoseAdjustmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1101022026110100000001 /* GlucoseAdjustmentTests.swift */; };
 		4D7C00023015000100000001 /* CalibrationReadinessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D7C00013015000100000001 /* CalibrationReadinessTests.swift */; };
@@ -1021,6 +1026,25 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		9F0E0004000000000000000A /* ar */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "ar"; path = "ar.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		9F0E0004000000000000000B /* da */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "da"; path = "da.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		9F0E0004000000000000000C /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "de"; path = "de.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		9F0E0004000000000000000D /* el */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "el"; path = "el.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		9F0E0004000000000000000E /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "en"; path = "en.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		9F0E0004000000000000000F /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "es"; path = "es.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		9F0E00040000000000000010 /* fi */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "fi"; path = "fi.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		9F0E00040000000000000011 /* fr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "fr"; path = "fr.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		9F0E00040000000000000012 /* it */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "it"; path = "it.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		9F0E00040000000000000013 /* nl */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "nl"; path = "nl.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		9F0E00040000000000000014 /* pl-PL */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "pl-PL"; path = "pl-PL.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		9F0E00040000000000000015 /* pt */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "pt"; path = "pt.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		9F0E00040000000000000016 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "ru"; path = "ru.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		9F0E00040000000000000017 /* sl */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "sl"; path = "sl.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		9F0E00040000000000000018 /* sv */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "sv"; path = "sv.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		9F0E00040000000000000019 /* tr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "tr"; path = "tr.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		9F0E0004000000000000001A /* uk */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "uk"; path = "uk.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		9F0E0004000000000000001B /* zh */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh"; path = "zh.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		9F0E00040000000000000003 /* tr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/Treatments.strings; sourceTree = "<group>"; };
 		A19A00370000000000000002 /* RepeatingAlarmTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepeatingAlarmTests.swift; sourceTree = "<group>"; };
 		9F0E00010000000000000004 /* NovoPenLinkLayerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovoPenLinkLayerTests.swift; sourceTree = "<group>"; };
 		9F0E00010000000000000002 /* NovoPenLinkLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovoPenLinkLayer.swift; sourceTree = "<group>"; };
@@ -1033,7 +1057,11 @@
 		9F0E00010000000000000012 /* NovoPenSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovoPenSession.swift; sourceTree = "<group>"; };
 		9F0E00010000000000000007 /* NovoPenNFCReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovoPenNFCReader.swift; sourceTree = "<group>"; };
 		9F0E00010000000000000009 /* TextsNovoPen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextsNovoPen.swift; sourceTree = "<group>"; };
-		9F0E00010000000000000018 /* NovoPenUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovoPenUI.swift; sourceTree = "<group>"; };
+		9F0E0001000000000000001A /* NovoPenHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovoPenHistoryView.swift; sourceTree = "<group>"; };
+		9F0E00010000000000000018 /* NovoPenDeviceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovoPenDeviceViews.swift; sourceTree = "<group>"; };
+		9F0E0001000000000000001C /* NovoPenRegistration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovoPenRegistration.swift; sourceTree = "<group>"; };
+		9F0E0001000000000000001E /* NovoPenScanHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovoPenScanHistory.swift; sourceTree = "<group>"; };
+		9F0E00010000000000000020 /* NovoPenViewModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovoPenViewModels.swift; sourceTree = "<group>"; };
 		7E7760013000000100000002 /* SensorExpiryReminderManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SensorExpiryReminderManager.swift; sourceTree = "<group>"; };
 		7E7760013000000100000004 /* SensorExpiryReminderManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SensorExpiryReminderManagerTests.swift; sourceTree = "<group>"; };
 		008DD8362C3D359B7EA1B6BD /* Libre3PairingFlow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Libre3PairingFlow.swift; path = Libre3PairingFlow.swift; sourceTree = "<group>"; };
@@ -2351,7 +2379,9 @@
 				9F0E00010000000000000002 /* NovoPenLinkLayer.swift */,
 				9F0E0001000000000000000A /* NovoPenMessages.swift */,
 				9F0E00010000000000000007 /* NovoPenNFCReader.swift */,
+				9F0E0001000000000000001C /* NovoPenRegistration.swift */,
 				9F0E00010000000000000012 /* NovoPenSession.swift */,
+				9F0E0001000000000000001E /* NovoPenScanHistory.swift */,
 			);
 			path = NovoPen;
 			sourceTree = "<group>";
@@ -2741,7 +2771,6 @@
 		4C1000052F64000100000001 /* Treatments */ = {
 			isa = PBXGroup;
 			children = (
-				9F0E00010000000000000018 /* NovoPenUI.swift */,
 				4C1000042F64000100000001 /* TreatmentEditorView.swift */,
 				4C1000092F64000100000001 /* TreatmentEditorViewModel.swift */,
 				4C1000022F64000100000001 /* TreatmentsView.swift */,
@@ -2759,6 +2788,9 @@
 				4C2000082F65000100000001 /* BluetoothPeripheralDetailView.swift */,
 				4C20000A2F65000100000001 /* BluetoothPeripheralSettingsRow.swift */,
 				4C2000042F65000100000001 /* BluetoothPeripheralsView.swift */,
+				9F0E00010000000000000018 /* NovoPenDeviceViews.swift */,
+				9F0E00010000000000000020 /* NovoPenViewModels.swift */,
+				9F0E0001000000000000001A /* NovoPenHistoryView.swift */,
 				4C2000022F65000100000001 /* BluetoothPeripheralsViewModel.swift */,
 				B1E511032026091100000001 /* BluetoothSignalStrengthView.swift */,
 				0FF0721330F7432C937F01C6 /* DirectWatchSetupView.swift */,
@@ -3332,6 +3364,7 @@
 				F8E6C79324CEC2E3007C1199 /* Snooze.strings */,
 				F8B48A9A22B2FA66009BCC01 /* SpeakReading.strings */,
 				D4AC54412778C82B0097FF10 /* Treatments.strings */,
+				9F0E00040000000000000002 /* InfoPlist.strings */,
 				9F0E00020000000000000001 /* Treatments.stringsdict */,
 			);
 			path = Storyboards;
@@ -4628,6 +4661,7 @@
 				F821CF7D22A46CDD005C1E43 /* 1-millisecond-of-silence.caf in Resources */,
 				F824377A24CB7A9800BED341 /* Sci-Fi_Spaceship_Message.caf in Resources */,
 				D4AC54502778C82C0097FF10 /* Treatments.strings in Resources */,
+				9F0E00040000000000000001 /* InfoPlist.strings in Resources */,
 				9F0E00020000000000000003 /* Treatments.stringsdict in Resources */,
 				F824377124CB7A9800BED341 /* Indeed.caf in Resources */,
 				F8B3A7CE226CC0B7004BA588 /* shorthigh2.caf in Resources */,
@@ -4915,6 +4949,8 @@
 				9F0E0001000000000000000B /* NovoPenMessages.swift in Sources */,
 				9F0E00010000000000000006 /* NovoPenNFCReader.swift in Sources */,
 				9F0E00010000000000000013 /* NovoPenSession.swift in Sources */,
+				9F0E0001000000000000001F /* NovoPenScanHistory.swift in Sources */,
+				9F0E0001000000000000001D /* NovoPenRegistration.swift in Sources */,
 				9F0E00010000000000000008 /* TextsNovoPen.swift in Sources */,
 				AB5E04E6F6CEDAE08F65B316 /* DirectWatchCompatibility.swift in Sources */,
 				5A0100023015000100000001 /* GlucoseRangeDistribution.swift in Sources */,
@@ -5206,7 +5242,9 @@
 				4C1000032F64000100000001 /* TreatmentEditorView.swift in Sources */,
 				4C1000062F64000100000001 /* TreatmentsViewModel.swift in Sources */,
 				4C1000012F64000100000001 /* TreatmentsView.swift in Sources */,
-				9F0E00010000000000000019 /* NovoPenUI.swift in Sources */,
+				9F0E00010000000000000019 /* NovoPenDeviceViews.swift in Sources */,
+				9F0E0001000000000000001B /* NovoPenHistoryView.swift in Sources */,
+				9F0E00010000000000000021 /* NovoPenViewModels.swift in Sources */,
 				4B0C00022F3B000100000001 /* SensorManagementView.swift in Sources */,
 				4B0C00122F3B000100000001 /* CalibrationView.swift in Sources */,
 				4B0C00142F3B000100000001 /* CalibrationHistoryView.swift in Sources */,
@@ -5658,9 +5696,35 @@
 				D4AC544F2778C82C0097FF10 /* ar */,
 				F8E4DCDD2805F7FB007CF822 /* da */,
 				F8D094EC2846BDD50087FFEA /* uk */,
+				9F0E00040000000000000003 /* tr */,
 				4166BFBA28C3501500199980 /* el */,
 			);
 			name = Treatments.strings;
+			sourceTree = "<group>";
+		};
+		9F0E00040000000000000002 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				9F0E0004000000000000000A /* ar */,
+				9F0E0004000000000000000B /* da */,
+				9F0E0004000000000000000C /* de */,
+				9F0E0004000000000000000D /* el */,
+				9F0E0004000000000000000E /* en */,
+				9F0E0004000000000000000F /* es */,
+				9F0E00040000000000000010 /* fi */,
+				9F0E00040000000000000011 /* fr */,
+				9F0E00040000000000000012 /* it */,
+				9F0E00040000000000000013 /* nl */,
+				9F0E00040000000000000014 /* pl-PL */,
+				9F0E00040000000000000015 /* pt */,
+				9F0E00040000000000000016 /* ru */,
+				9F0E00040000000000000017 /* sl */,
+				9F0E00040000000000000018 /* sv */,
+				9F0E00040000000000000019 /* tr */,
+				9F0E0004000000000000001A /* uk */,
+				9F0E0004000000000000001B /* zh */,
+			);
+			name = InfoPlist.strings;
 			sourceTree = "<group>";
 		};
 		9F0E00020000000000000001 /* Treatments.stringsdict */ = {

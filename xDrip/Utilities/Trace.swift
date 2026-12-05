@@ -562,6 +562,12 @@ class Trace {
         }
         
         
+        traceInfo.appendStringAndNewLine(paragraphSeperator)
+        traceInfo.appendStringAndNewLine(Texts_NovoPen.nfcDevices + ":")
+        for line in novoPenDeviceInfo(in: .standard) {
+            traceInfo.appendStringAndNewLine(line)
+        }
+
         // Info from coredata
         
         if let coreDataManager = coreDataManager {
@@ -828,6 +834,40 @@ class Trace {
         
     }
     
+    /// NovoPen registrations are stored in settings and are available without Core Data.
+    static func novoPenDeviceInfo(in defaults: UserDefaults) -> [String] {
+        let pens = defaults.registeredNovoPens.sorted { $0.key < $1.key }
+        guard !pens.isEmpty else { return ["", "    " + Texts_NovoPen.noPens] }
+
+        let history = NovoPenScanHistory(defaults: defaults)
+        var lines: [String] = []
+        for (serial, pen) in pens {
+            let insulinName = pen.insulinName?.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            lines.append(contentsOf: [
+                "",
+                "    \(Texts_NovoPen.penModel): \(pen.model?.title ?? Texts_Common.unknown)",
+                "        \(Texts_NovoPen.serialNumber): \(serial)",
+                "        \(Texts_NovoPen.penColour): \(pen.colour?.title ?? Texts_Common.unknown)",
+                "        \(Texts_NovoPen.treatmentType): \(pen.kind.title)",
+                "        \(Texts_NovoPen.insulinName): \(insulinName ?? Texts_NovoPen.notSet)"
+            ])
+            if let model = pen.model {
+                lines.append("        \(Texts_NovoPen.doseIncrement): \(model.doseIncrement.formatted()) U")
+                lines.append("        \(Texts_NovoPen.maximumDose): \(model.maximumDose.formatted()) U")
+            }
+            if let scan = history.scans(for: serial).first {
+                let timestamp = scan.scannedAt.toStringForTrace(timeStyle: .medium, dateStyle: .medium)
+                lines.append("        \(Texts_NovoPen.lastScan): \(timestamp) (\(scan.status.title))")
+                if let diagnostic = scan.diagnostic {
+                    lines.append("        \(Texts_NovoPen.lastScanDiagnostic): \(diagnostic.title) [\(diagnostic.rawValue)]")
+                }
+            } else {
+                lines.append("        \(Texts_NovoPen.lastScan): \(Texts_NovoPen.noneRecorded)")
+            }
+        }
+        return lines
+    }
+
     /// returns tuple, first type is an array of Data, each element is a tracefile converted to Data, second type is String, each element is the name of the tracefile
     static func getTraceFilesInData() -> ([Data], [String]) {
         

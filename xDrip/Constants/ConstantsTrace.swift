@@ -17,5 +17,6 @@ enum ConstantsTrace {
     
     /// will be used as filename to app info (configured transmitters etc ...)
     static let appInfoFileName = "appinfo.txt"
+    static let activityLogFileName = "xdripactivitylog.txt"
     
 }
