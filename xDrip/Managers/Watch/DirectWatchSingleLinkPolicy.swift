@@ -333,6 +333,15 @@ enum DirectWatchSingleLinkPolicy {
         return .started(id)
     }
 
+    @MainActor static func resetWatchConnection(
+        _ id: Purple.Grant.ID, current: () -> Purple.Grant?, hasCurrentRadio: () -> Bool,
+        prepare: () async -> Bool, startDiscovery: () -> Bool
+    ) async -> Bool {
+        guard collectingGrantID(onWatch: current()) == id, hasCurrentRadio(),
+              await prepare(), collectingGrantID(onWatch: current()) == id, hasCurrentRadio() else { return false }
+        return startDiscovery()
+    }
+
     /// `isCurrent` matches the saved grant and the captured live radio's identity across suspension.
     @MainActor static func releaseWatch(
         _ id: Purple.Grant.ID, current: Purple.Grant?, storageFailed: Bool, isCurrent: (Purple.Grant) -> Bool,

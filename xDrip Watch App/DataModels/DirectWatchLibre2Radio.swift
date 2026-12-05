@@ -26,6 +26,7 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
     private var releasedPeripheral: (id: UUID, service: CBUUID, evidence: DirectWatchStoppedPeripheralEvidence?)?
     private var bluetoothIsPoweredOn = false
     private var restoresKnownPeripheral = false
+    private var isHandlingBluetoothWake = false
 
     private init(profile: DirectWatchLibre2Profile, onSample: @escaping (any DirectWatchSingleLinkRadio, DirectWatchBgReading) -> Void) {
         self.profile = profile
@@ -71,7 +72,7 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
         return true
     }
 
-    private static func provisionedCounter(for profile: DirectWatchLibre2Profile) -> UInt16? {
+    nonisolated private static func provisionedCounter(for profile: DirectWatchLibre2Profile) -> UInt16? {
         let defaults = UserDefaults.standard
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
@@ -86,7 +87,7 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
         return counter
     }
 
-    private static func provisionedNumber(_ key: UserDefaults.Key, in defaults: UserDefaults) -> Double? {
+    nonisolated private static func provisionedNumber(_ key: UserDefaults.Key, in defaults: UserDefaults) -> Double? {
         guard let number = defaults.object(forKey: key.rawValue) as? NSNumber,
               CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
         return number.doubleValue
@@ -100,67 +101,142 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
         )
     }
 
-    /// Read the address of the transmitter that delivered the accepted sample on its Bluetooth queue.
-    func currentPeripheralID() async -> UUID? {
-        guard let transmitter else { return nil }
+    func handleBluetoothWake(isCurrent: () -> Bool, log: (String) -> Void) async {
+        guard isCurrent() else { return }
+        weak var wakeTransmitter = transmitter
+        guard bluetoothIsPoweredOn, wakeTransmitter != nil else {
+            log("Libre 2 Bluetooth wake: radio unavailable")
+            return
+        }
+        guard !isHandlingBluetoothWake else {
+            log("Libre 2 Bluetooth wake: recovery already in progress")
+            return
+        }
+        isHandlingBluetoothWake = true
+        defer { isHandlingBluetoothWake = false }
+
+        func currentTransmitter() -> CGMLibre2Transmitter? {
+            guard isCurrent(), bluetoothIsPoweredOn, let wakeTransmitter, transmitter === wakeTransmitter else { return nil }
+            return wakeTransmitter
+        }
+        func canRecover() -> Bool { currentTransmitter() != nil }
+        guard var state = await bluetoothWakeState(of: currentTransmitter)?.state, canRecover() else { return }
+        if state == .knownIdle {
+            // Stock connect enqueues its own work. Submit it before yielding to a handoff.
+            currentTransmitter()?.connect()
+            log("Libre 2 Bluetooth wake: known peripheral connect requested")
+            guard let observed = await bluetoothWakeState(of: currentTransmitter)?.state, canRecover() else { return }
+            state = observed
+        }
+        if state.isIdle {
+            // The stock virtual fallback enters the NFC path. Inspect link activity before requesting BLE discovery.
+            guard let (observed, requestedScan) = await bluetoothWakeState(of: currentTransmitter, scanIfIdle: true),
+                  canRecover() else { return }
+            let action = requestedScan ? "requested" : "skipped"
+            log("Libre 2 Bluetooth wake: BLE discovery \(action), observed \(observed.rawValue)")
+        } else {
+            log("Libre 2 Bluetooth wake: observed \(state.rawValue)")
+        }
+    }
+
+    private enum BluetoothWakeState: String {
+        case connected, connecting, disconnecting, scanning, knownIdle, unknownIdle, unavailable
+
+        var isIdle: Bool { self == .knownIdle || self == .unknownIdle }
+
+        init(transmitter: CGMLibre2Transmitter) {
+            switch transmitter.getConnectionStatus() {
+            case .connected: self = .connected
+            case .connecting: self = .connecting
+            case .disconnecting: self = .disconnecting
+            case .disconnected, nil:
+                if transmitter.isScanning() { self = .scanning }
+                else { self = transmitter.deviceAddress == nil ? .unknownIdle : .knownIdle }
+            @unknown default: self = .unavailable
+            }
+        }
+    }
+
+    private func bluetoothWakeState(
+        of currentTransmitter: () -> CGMLibre2Transmitter?, scanIfIdle: Bool = false
+    ) async -> (state: BluetoothWakeState, requestedScan: Bool)? {
+        let advertisementName = profile.advertisementName
         return await withCheckedContinuation { continuation in
-            transmitter.runOnCentralQueue {
-                let id = transmitter.deviceAddress.flatMap(UUID.init(uuidString:))
-                continuation.resume(returning: transmitter.getConnectionStatus() == .connected ? id : nil)
+            // Authorize and enqueue on main so teardown cannot be queued between them.
+            guard let transmitter = currentTransmitter() else { return continuation.resume(returning: nil) }
+            transmitter.runOnCentralQueue { [weak transmitter] in
+                guard let transmitter else { return continuation.resume(returning: nil) }
+                let state = BluetoothWakeState(transmitter: transmitter)
+                guard scanIfIdle, state.isIdle else {
+                    continuation.resume(returning: (state, false))
+                    return
+                }
+                if state == .unknownIdle { transmitter.updateExpectedDeviceName(name: advertisementName) }
+                transmitter.startBLEScanning()
+                continuation.resume(returning: (BluetoothWakeState(transmitter: transmitter), true))
+            }
+        }
+    }
+
+    /// Capture the sample's transmitter now and deliver its address only while that same source is live.
+    func readCurrentPeripheralID(_ receive: @escaping @MainActor (UUID) -> Void) {
+        guard let transmitter else { return }
+        transmitter.runOnCentralQueue { [weak self, weak transmitter] in
+            guard let transmitter, transmitter.getConnectionStatus() == .connected,
+                  let id = transmitter.deviceAddress.flatMap(UUID.init(uuidString:)) else { return }
+            DispatchQueue.main.async { [weak self, weak transmitter] in
+                guard let transmitter, self?.transmitter === transmitter else { return }
+                receive(id)
             }
         }
     }
 
     var canReset: Bool { bluetoothIsPoweredOn && transmitter != nil && retiringTransmitter == nil }
 
-    /// Requests stock link recovery on the live transmitter and preserves its provisions and counter.
-    func resetBluetoothConnection() async -> Bool {
-        guard canReset, let transmitter else { return false }
-        return await withCheckedContinuation { continuation in
-            transmitter.runOnCentralQueue { [profile] in
-                // Stock F001 advances the counter on this queue. Check the current provisions here.
-                guard Self.liveUnlockCounter(for: profile, in: .standard) != nil else {
-                    continuation.resume(returning: false)
-                    return
-                }
-
-                switch transmitter.getConnectionStatus() {
-                case .connected, .connecting:
-                    // Stock disconnect retains the peripheral for its reconnect callback.
-                    transmitter.disconnect()
-                case .disconnected, nil:
-                    if transmitter.deviceAddress == nil {
-                        transmitter.updateExpectedDeviceName(name: profile.advertisementName)
-                    }
-                    transmitter.startBLEScanning()
-                default:
-                    continuation.resume(returning: false)
-                    return
-                }
-                continuation.resume(returning: true)
-            }
-        }
+    func prepareForReset() async -> Bool {
+        guard canReset else { return false }
+        return await captureStoppedPeripheral(requiresAddress: releasedPeripheral == nil, forReset: true)
     }
 
-    /// Keep the exact local peripheral and retiring transmitter until the caller saves the proof.
-    func releaseForHandoff(recordStoppedPeripheral: (UUID, DirectWatchStoppedPeripheralEvidence) -> Void) async -> Data? {
-        let defaults = UserDefaults.standard
-        if releasedPeripheral == nil {
-            guard let transmitter, let stopped = await stopTransmitter(requiresAddress: true),
-                  let address = stopped.id else { return nil }
+    func startDiscoveryAfterReset() -> Bool {
+        if let transmitter {
+            guard bluetoothIsPoweredOn else { return false }
+            transmitter.runOnCentralQueue { [weak transmitter, profile] in
+                guard let transmitter, BluetoothWakeState(transmitter: transmitter) == .unknownIdle else { return }
+                transmitter.updateExpectedDeviceName(name: profile.advertisementName)
+                transmitter.startBLEScanning()
+            }
+            return true
+        }
+        guard retiringTransmitter != nil else { return false }
+        retiringTransmitter = nil
+        bluetoothIsPoweredOn = false
+        restoresKnownPeripheral = false
+        startTransmitter(peripheralID: nil)
+        return true
+    }
+
+    private func captureStoppedPeripheral(requiresAddress: Bool, forReset: Bool = false) async -> Bool {
+        guard let transmitter, let stopped = await stopTransmitter(requiresAddress: requiresAddress, forReset: forReset) else { return false }
+        if case let .stopped(id, hadPeripheral) = stopped, let address = id {
             let service = CBUUID(string: transmitter.getCBUUID_Service())
             var evidence: DirectWatchStoppedPeripheralEvidence? = nil
             // A saved address can exist before CoreBluetooth provides a handle that stock can cancel.
-            if stopped.hadPeripheral, !defaults.suppressUnLockPayLoad, let counter = Self.provisionedCounter(for: profile) {
+            if hadPeripheral, !UserDefaults.standard.suppressUnLockPayLoad, let counter = Self.provisionedCounter(for: profile) {
                 evidence = DirectWatchStoppedPeripheralEvidence(service: service.data, unlockCounter: counter)
             }
             releasedPeripheral = (address, service, evidence)
         }
+        return true
+    }
 
+    /// Stop even a replacement with no address before relying on the previous peripheral's proof.
+    func releaseForHandoff(recordStoppedPeripheral: (UUID, DirectWatchStoppedPeripheralEvidence) -> Void) async -> Data? {
+        if transmitter != nil, !(await captureStoppedPeripheral(requiresAddress: releasedPeripheral == nil)) { return nil }
         guard let releasedPeripheral else { return nil }
         if let evidence = releasedPeripheral.evidence { recordStoppedPeripheral(releasedPeripheral.id, evidence) }
         guard await Self.verifyDisconnected((releasedPeripheral.id, releasedPeripheral.service)) else { return nil }
-        guard let counter = Self.liveUnlockCounter(for: profile, in: defaults) else { return nil }
+        guard let counter = Self.liveUnlockCounter(for: profile, in: .standard) else { return nil }
         return try? JSONEncoder().encode(counter)
     }
 
@@ -201,13 +277,24 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
         _ = await stopTransmitter(requiresAddress: false)
     }
 
-    private func stopTransmitter(requiresAddress: Bool) async -> (id: UUID?, hadPeripheral: Bool)? {
+    private enum TransmitterStop {
+        case retainedForDiscovery
+        case stopped(id: UUID?, hadPeripheral: Bool)
+    }
+
+    private func stopTransmitter(requiresAddress: Bool, forReset: Bool = false) async -> TransmitterStop? {
         guard let transmitter else { return nil }
-        let stopped: (id: UUID?, hadPeripheral: Bool)? = await withCheckedContinuation { continuation in
-            transmitter.runOnCentralQueue {
+        let stopped: TransmitterStop? = await withCheckedContinuation { continuation in
+            transmitter.runOnCentralQueue { [profile] in
                 let id = transmitter.deviceAddress.flatMap(UUID.init(uuidString:))
-                guard !requiresAddress || id != nil else {
+                // Stock F001 advances the counter on this queue.
+                if forReset, UserDefaults.standard.suppressUnLockPayLoad || Self.provisionedCounter(for: profile) == nil {
                     continuation.resume(returning: nil)
+                    return
+                }
+                guard !requiresAddress || id != nil else {
+                    // With no earlier proof, an overlapping Return needs this radio to remain discoverable for retry.
+                    continuation.resume(returning: forReset ? .retainedForDiscovery : nil)
                     return
                 }
                 let hadPeripheral = transmitter.getConnectionStatus() != nil
@@ -216,17 +303,25 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
                 transmitter.cancelConnectionSetupTimeout()
                 transmitter.prepareForRelease()
                 transmitter.disconnectAndForget()
-                continuation.resume(returning: (id, hadPeripheral))
+                continuation.resume(returning: .stopped(id: id, hadPeripheral: hadPeripheral))
             }
         }
         guard self.transmitter === transmitter, let stopped else { return nil }
+        if case .retainedForDiscovery = stopped { return stopped }
 
         self.transmitter = nil
         retiringTransmitter = transmitter
         // Stop after any scan work already queued by the main-thread Bluetooth state callback.
         transmitter.stopScanning()
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            transmitter.runOnCentralQueue { continuation.resume() }
+            transmitter.runOnCentralQueue {
+                if forReset {
+                    // Finish any main-queue parsers posted by callbacks ahead of this central-queue drain.
+                    DispatchQueue.main.async { continuation.resume() }
+                } else {
+                    continuation.resume()
+                }
+            }
         }
         return stopped
     }
