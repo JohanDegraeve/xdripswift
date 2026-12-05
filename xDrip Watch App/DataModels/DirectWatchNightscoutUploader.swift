@@ -33,6 +33,7 @@ import Security
     var onDiagnostic: ((String) -> Void)?
     var collectionAllowsUpload: () -> Bool = { true }
     var isConfiguredToUpload: Bool { store.configuration?.enabled == true }
+    var configurationRevision: Double { store.configuration?.revision ?? 0 }
     var scheduleIsActive: Bool { store.configuration?.scheduleIsOn(at: .now) ?? false }
     private var hasUsableConfiguration: Bool {
         guard let configuration = store.configuration, configuration.enabled,
@@ -42,6 +43,10 @@ import Security
         return true
     }
     var canAcceptNewReading: Bool { pendingCount < Self.maxPendingReadings }
+
+    func isReady(forRevision revision: Double) -> Bool {
+        store.configuration?.revision == revision && hasUsableConfiguration
+    }
 
     func shouldOwnNewReading(collectedAt: Date, phoneReachable: Bool, phoneSyncDisabled: Bool) -> Bool {
         guard (!phoneReachable || phoneSyncDisabled), let configuration = store.configuration else { return false }
@@ -117,13 +122,14 @@ import Security
     // MARK: - Configuration and queue
 
     /// Store credentials in Keychain by destination so retries can use the server chosen at collection time.
-    func receiveConfiguration(_ payload: [String: Any]) {
+    @discardableResult
+    func receiveConfiguration(_ payload: [String: Any], requirePersistence: Bool = false) -> Bool {
         guard !storageReadFailed, let data = payload[Self.configurationKey] as? Data, data.count <= 4096,
               let next = try? JSONDecoder().decode(DirectWatchNightscoutConfiguration.self, from: data),
               next.version == DirectWatchNightscoutConfiguration.version,
               next.revision.isFinite, next.revision > 0,
-              next.destination == nil || DirectWatchNightscoutConfiguration.normalizedDestination(next.destination) == next.destination else { return }
-        if let current = store.configuration, next.revision < current.revision { return }
+              next.destination == nil || DirectWatchNightscoutConfiguration.normalizedDestination(next.destination) == next.destination else { return false }
+        if let current = store.configuration, next.revision < current.revision { return false }
 
         let credentials = (payload[Self.credentialsKey] as? Data).flatMap { data -> DirectWatchNightscoutCredentials? in
             guard data.count <= 4096 else { return nil }
@@ -133,8 +139,9 @@ import Security
         let credentialsChanged = next.enabled && next.destination.flatMap { loadCredentials(destination: $0) } != credentials
         let hadCredentialSaveFailure = store.credentialSaveFailedForRevision != nil
         guard previous != next || credentialsChanged || hadCredentialSaveFailure else {
+            let saved = !requirePersistence || save()
             uploadNextReading()
-            return
+            return saved
         }
         if next.enabled {
             guard let destination = next.destination, let credentials,
@@ -145,7 +152,7 @@ import Security
                 diagnose("Configuration not ready: credentials missing or Keychain write failed")
                 save()
                 publish()
-                return
+                return false
             }
         }
         if hadCredentialSaveFailure { store.lastError = nil }
@@ -158,9 +165,10 @@ import Security
                 store.deliveries[id]?.retryAt = nil
             }
         }
-        _ = save()
+        let saved = save()
         publish()
         uploadNextReading()
+        return saved
     }
 
     /// Save the pending upload before the collector marks the reading as Watch-owned.

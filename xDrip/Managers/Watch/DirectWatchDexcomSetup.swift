@@ -2,8 +2,8 @@ import Foundation
 
 /// Resolves Dexcom setup inputs from the selected peripheral and its existing transmitter.
 struct DirectWatchDexcomSetup {
-    let transmitterID: String
-    var family: DirectWatchTransmitterFamily = .g6
+    private let transmitterID: String
+    private var family: DirectWatchTransmitterFamily = .g6
     private let isAnubis: Bool
     private let phoneSlot: UInt8
     private let nativeGlucose: Bool
@@ -53,7 +53,7 @@ struct DirectWatchDexcomSetup {
         ))
     }
 
-    static func resolve(
+    private static func resolve(
         for peripheral: BluetoothPeripheral?, deviceName: @autoclosure () -> String,
         transmitterForG6: (DexcomG5) -> CGMG5Transmitter?
     ) -> Self? {
@@ -61,7 +61,7 @@ struct DirectWatchDexcomSetup {
            g7.blePeripheral.shouldconnect, !g7.useOtherApp {
             let code = g7.sensorCode
             return Self(transmitterID: id, family: .g7, isAnubis: false, phoneSlot: g7.effectiveDexcomG7BluetoothSlot().rawValue,
-                        nativeGlucose: code?.count == 4 && code?.allSatisfy(\.isNumber) == true,
+                        nativeGlucose: DirectWatchDexcomProfile.isValidG7PairingCode(code),
                         pairingCode: code, deviceName: deviceName())
         }
         guard let g6 = peripheral as? DexcomG5, let id = g6.blePeripheral.transmitterId,
@@ -71,19 +71,25 @@ struct DirectWatchDexcomSetup {
                     nativeGlucose: transmitter.map { $0.isWebOOPEnabled() || $0.overruleIsWebOOPEnabled() } ?? false)
     }
 
-    var context: DirectWatchSetupContext {
+    private var context: DirectWatchSetupContext {
         let availableSlots = family.availableSlots(isAnubis: isAnubis).filter { $0 != phoneSlot }
         return DirectWatchSetupContext(
             options: (1...3).map { option(for: $0, isAvailable: availableSlots.contains(UInt8($0)), isSaved: false) },
             defaultOption: [3, 1, 2].first { availableSlots.contains(UInt8($0)) } ?? 1,
             optionsTitle: TextsDirectWatch.bluetoothSlot, optionsAdvice: TextsDirectWatch.separateSlots,
-            pairingGuidance: TextsDirectWatch.pairingGuidance, uploadServices: [.nightscout, .dexcomShare],
+            pairingGuidance: TextsDirectWatch.pairingGuidance, uploadServices: Set(DirectWatchDexcomProfile.uploadServices),
             unavailableReason: nativeGlucose ? nil : TextsDirectWatch.nativeRequired,
             missingSensorReason: TextsDirectWatch.startSensor, noOptionReason: TextsDirectWatch.noSlot,
-            savedOption: { configuration in
-                guard let configuration, configuration.transmitterID == transmitterID,
-                      configuration.transmitterFamily == family else { return nil }
-                return option(for: Int(configuration.slot), isAvailable: availableSlots.contains(configuration.slot), isSaved: true)
+            readSavedSetup: {
+                guard let configuration = DirectWatchSettings.configuration else { return nil }
+                return .init(optionID: Int(configuration.slot), binding: configuration.connectionIdentity,
+                             sensorStartDate: configuration.sensorStartDate)
+            },
+            savedOption: { saved in
+                guard let saved, let slot = UInt8(exactly: saved.optionID),
+                      saved.binding == DirectWatchConnectionIdentity(transmitterID: transmitterID, family: family, slot: slot)
+                else { return nil }
+                return option(for: saved.optionID, isAvailable: availableSlots.contains(slot), isSaved: true)
             },
             addConnection: addConnection(for:sensorStart:isMgDl:low:high:)
         )
@@ -118,7 +124,7 @@ struct DirectWatchDexcomSetup {
 
     private func addConnection(for option: Int, sensorStart: Date, isMgDl: Bool, low: Double, high: Double) -> Bool {
         guard let slot = UInt8(exactly: option) else { return false }
-        let configuration = DirectWatchConfiguration(transmitterID: transmitterID, slot: slot, isAnubis: isAnubis,
+        let configuration = DirectWatchDexcomProfile(transmitterID: transmitterID, slot: slot, isAnubis: isAnubis,
                                                      sensorStartDate: sensorStart, isMgDl: isMgDl, low: low, high: high,
                                                      family: family, pairingCode: pairingCode, deviceName: deviceName)
         guard configuration.isValid() else { return false }

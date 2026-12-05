@@ -74,9 +74,11 @@ private struct WatchAGPProfilePoint {
     /// the Watch Connectivity session
     var session: WCSession
     let directWatchCollector = DirectWatchCollector(
-        configuredRadio: DirectWatchDexcomRadio()
+        configuredRadio: DirectWatchDexcomRadio(), singleLinkRadioFactory: DirectWatchLibre2Radio.self
     )
     private var directWatchSubscription: AnyCancellable?
+    @Published private var pendingHandoffRequest: DirectWatchPolicyControls.HandoffRequest?
+    @Published private var handoffInFlight = false
 
 
     // set timer to automatically refresh the view
@@ -217,7 +219,7 @@ private struct WatchAGPProfilePoint {
         self.keepAliveIsDisabled = keepAliveIsDisabled
         self.slopeOrdinal = slopeOrdinal
         self.deltaValueInUserUnit = deltaValueInUserUnit
-        let sensorStart = watchSettings?.sensorStartDate
+        let sensorStart = directWatchCollector.activeSingleLinkSensorStartDate ?? watchSettings?.sensorStartDate
         sensorAgeInMinutes = sensorStart.map { max(0, Date().timeIntervalSince($0) / 60) } ?? phoneStatus.sensorAgeInMinutes
         updateReadingTimeLabels()
         if updateComplication { updateComplicationData() }
@@ -794,6 +796,47 @@ private struct WatchAGPProfilePoint {
         watchCollectionViewAvailable = directWatchCollector.hasConfiguredRadio || directWatchCollector.showsStandby
     }
 
+    var singleLinkHandoffStatus: DirectWatchSingleLinkPolicy.WatchStatus {
+        directWatchCollector.handoffStatus(pending: pendingHandoffRequest)
+    }
+
+    var canRequestSingleLinkHandoff: Bool {
+        !handoffInFlight && directWatchCollector.canRequestHandoff
+            && session.activationState == .activated && session.isReachable
+    }
+
+    func requestSingleLinkHandoff(_ tappedRequest: DirectWatchPolicyControls.HandoffRequest) async throws {
+        let status = singleLinkHandoffStatus
+        guard canRequestSingleLinkHandoff, status.handoffRequest == tappedRequest else {
+            throw DirectWatchSingleLinkPolicy.HandoffError.unavailable
+        }
+        handoffInFlight = true
+        defer { handoffInFlight = false }
+        try await DirectWatchSingleLinkPolicy.requestHandoffFromWatch(
+            standby: directWatchCollector.watchStandby, watchGrant: directWatchCollector.watchGrant,
+            canExchange: true, needsRecovery: status.needsRecovery,
+            readPending: { self.pendingHandoffRequest }, setPending: { self.pendingHandoffRequest = $0 },
+            exchange: { request in
+                let message = try DirectWatchMessages.HandoffRequest(request)
+                let result = try await withCheckedThrowingContinuation { continuation in
+                    session.sendMessage(message.payload, replyHandler: { continuation.resume(returning: message.result(in: $0)) },
+                                        errorHandler: { continuation.resume(throwing: $0) })
+                }
+                discardSupersededHandoff()
+                guard pendingHandoffRequest == request else { throw DirectWatchSingleLinkPolicy.HandoffError.unconfirmed }
+                return result
+            }
+        )
+    }
+
+    private func discardSupersededHandoff() {
+        guard let pendingHandoffRequest,
+              DirectWatchPolicyControls.handoffRequest(for: directWatchCollector.watchStandby,
+                                                      watchGrant: directWatchCollector.watchGrant,
+                                                      pending: pendingHandoffRequest) != pendingHandoffRequest else { return }
+        self.pendingHandoffRequest = nil
+    }
+
     private func processWatchPayloadFromDictionary(dictionary: [String: Any]) {
         let dictionary = DirectWatchMessages.processInboundPayload(
             dictionary, receiveControl: directWatchCollector.receiveCollectionControl,
@@ -1036,7 +1079,46 @@ extension WatchStateModel: WCSessionDelegate {
     nonisolated func session(_: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
         let message = DirectWatchCompatibility.normalized(message)
         DispatchQueue.main.async {
-            if message["directWatchRequestLogs"] as? Bool == true,
+            if DirectWatchMessages.GrantRequest.isGrantPayload(message) {
+                guard let request = DirectWatchMessages.GrantRequest(payload: message) else {
+                    replyHandler([:])
+                    return
+                }
+                if request.action == .settings {
+                    if self.directWatchCollector.receiveSingleLinkSettings(request.settings, for: request.id) {
+                        self.objectWillChange.send()
+                    }
+                    replyHandler([:])
+                    return
+                }
+                if request.action == .release || request.action == .revoke {
+                    Task { @MainActor in
+                        let receipt: DirectWatchPolicyControls.Receipt?
+                        if request.action == .revoke {
+                            receipt = await self.directWatchCollector.revokeWatchGrant(request.id)
+                            if receipt != nil { self.updateWatchCollectionViewAvailability() }
+                        } else {
+                            receipt = await self.directWatchCollector.releaseWatchGrant(request.id)
+                        }
+                        self.discardSupersededHandoff()
+                        self.objectWillChange.send()
+                        replyHandler(request.reply(after: receipt))
+                    }
+                    return
+                }
+                let receipt = self.directWatchCollector.receiveWatchGrant(
+                    request.action, id: request.id, profile: request.profile, settings: request.settings
+                )
+                if case .started? = receipt {
+                    self.lastLivePhoneContactAt = .now
+                    self.phoneLinkCheckStartedAt = nil
+                }
+                if receipt != nil && request.action != .ready {
+                    self.discardSupersededHandoff()
+                    self.objectWillChange.send()
+                }
+                replyHandler(request.reply(after: receipt))
+            } else if message["directWatchRequestLogs"] as? Bool == true,
                let requestID = message[DirectWatchLogReply.requestIDKey] as? String,
                let offset = message[DirectWatchLogReply.offsetKey] as? Int {
                 let reply = self.directWatchCollector.reportLogReply(requestID: requestID, offset: offset)
@@ -1048,6 +1130,7 @@ extension WatchStateModel: WCSessionDelegate {
                 }
                 let receipt = self.directWatchCollector.receiveWatchStandby(request.action, id: request.id)
                 if receipt != nil {
+                    self.discardSupersededHandoff()
                     self.updateWatchCollectionViewAvailability()
                 }
                 replyHandler(request.reply(after: receipt))

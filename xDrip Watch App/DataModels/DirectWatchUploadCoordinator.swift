@@ -86,6 +86,23 @@ import Foundation
         dexcomShareUploader.receiveConfiguration(payload)
     }
 
+    func restoreSingleLinkNightscout(revision: Double?) {
+        cloudUploadEnabled = revision.map { nightscoutUploader.isReady(forRevision: $0) } ?? false
+    }
+
+    func receiveSingleLinkNightscoutConfiguration(_ settings: DirectWatchMessages.GrantRequest.Settings, grantSaved: Bool) {
+        // Hold sends while the uploader saves configuration and Keychain credentials.
+        cloudUploadEnabled = false
+        guard let configurationData = try? JSONEncoder().encode(settings.nightscout) else { return }
+        var payload: [String: Any] = [DirectWatchUploadSettings.nightscoutConfigurationKey: configurationData]
+        if let credentials = settings.credentials {
+            payload[DirectWatchUploadSettings.nightscoutCredentialsKey] = try? JSONEncoder().encode(credentials)
+        }
+        guard nightscoutUploader.receiveConfiguration(payload, requirePersistence: true), grantSaved else { return }
+        restoreSingleLinkNightscout(revision: settings.nightscout.revision)
+        if cloudUploadEnabled { nightscoutUploader.retryPendingUploads() }
+    }
+
     /// Mark ownership for each service only if its queue saved the reading.
     func stageReading(_ reading: DirectWatchBgReading, alongside readings: [DirectWatchBgReading],
                       phoneReachable: Bool, phoneSyncDisabled: Bool,

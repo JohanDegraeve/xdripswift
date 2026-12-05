@@ -16,8 +16,16 @@ struct DirectWatchBgReading: Codable, Equatable, Identifiable {
     var watchNightscoutOwned: Bool? = nil
     var watchDexcomShareOwned: Bool? = nil
 
-    func matchesImportSession(_ sessionId: String, latestAllowedMeasurement: Date) -> Bool {
-        physicalSensorSessionId == sessionId && timeStamp <= latestAllowedMeasurement && mgDl.isFinite
+    /// Reads the optional lower measurement bound only for rows in the verified session.
+    func matchesImportSession(
+        _ sessionId: String, latestAllowedMeasurement: Date,
+        earliestAllowedMeasurement: @autoclosure () -> Date? = nil
+    ) -> Bool {
+        guard physicalSensorSessionId == sessionId else { return false }
+        if let earliest = earliestAllowedMeasurement() {
+            guard timeStamp >= earliest else { return false }
+        }
+        return timeStamp <= latestAllowedMeasurement && mgDl.isFinite
     }
 
     /// Inclusive timestamp bounds. An absent window matches the exact timestamp.

@@ -18,6 +18,11 @@ struct DirectWatchCollectionView: View {
         var sensorDetails: [DirectWatchConnectionDetail] = []
     }
 
+    private enum ResetTarget: Equatable {
+        case dualLink
+        case singleLink(DirectWatchPolicyControls.Grant.ID)
+    }
+
     @EnvironmentObject private var watchState: WatchStateModel
     @ObservedObject var collector: DirectWatchCollector
     @ObservedObject private var uploadCoordinator: DirectWatchUploadCoordinator
@@ -26,6 +31,9 @@ struct DirectWatchCollectionView: View {
     let onCollectedReadings: () -> Void
     let onAlerts: () -> Void
     @State private var showsResetConfirmation = false
+    @State private var resetTarget = ResetTarget.dualLink
+    @State private var waitingForReset = false
+    @State private var waitingForHandoff = false
     @State private var logFeedback: Bool?
     @State private var resetFeedback: Bool?
 
@@ -34,6 +42,25 @@ struct DirectWatchCollectionView: View {
         uploadCoordinator = collector.uploadCoordinator
         self.onCollectedReadings = onCollectedReadings
         self.onAlerts = onAlerts
+    }
+
+    private var availableReset: (target: ResetTarget, enabled: Bool)? {
+        let status = watchState.singleLinkHandoffStatus
+        if status.showsSingleLinkControls {
+            guard let id = collector.singleLinkResetGrantID else { return nil }
+            return (.singleLink(id), status.canReset && !waitingForHandoff)
+        }
+        guard collector.hasConfiguredRadio else { return nil }
+        return (.dualLink, collector.watchActions.actions.contains(.reset))
+    }
+
+    private var collectionControlButton: some View {
+        let availability = collector.watchActions
+        return DirectWatchCollectionControlButton(isPaused: availability.paused) {
+            collector.setPaused(!collector.isPaused)
+        }
+        .disabled(!availability.actions.contains(availability.paused ? .resume : .pause))
+        .padding(.top, 8)
     }
 
     var body: some View {
@@ -45,7 +72,20 @@ struct DirectWatchCollectionView: View {
                         Spacer(minLength: 4)
                     }
 
-                    if collector.hasConfiguredRadio {
+                    let status = watchState.singleLinkHandoffStatus
+                    if status.showsSingleLinkControls {
+                        DirectWatchLinkStateBanner(title: singleLinkStatusTitle(status))
+                            .padding(.top, 10)
+                        DirectWatchHandoffButton(availability: status.handoff, waiting: $waitingForHandoff) {
+                            guard let request = status.handoffRequest else { throw DirectWatchSingleLinkPolicy.HandoffError.unavailable }
+                            try await watchState.requestSingleLinkHandoff(request)
+                        }
+                        .disabled(status.handoffRequest == nil || !watchState.canRequestSingleLinkHandoff)
+                        .padding(.top, 8)
+                        if status.needsRecovery {
+                            Text(TextsDirectWatch.handoffNeedsRecovery).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    } else if collector.hasConfiguredRadio {
                         let latest = collector.latestReadingAt
                         let collectionStatus = DirectWatchReadingStatus(isConfigured: true, isSuspended: false,
                                                                         latestReadingAt: latest, now: timeline.date,
@@ -60,10 +100,7 @@ struct DirectWatchCollectionView: View {
                                                 resumedAt: collector.collectionResumedAt,
                                                 pausedAt: collector.isPaused ? collector.collectionControl?.changedAt : nil, now: timeline.date)
                             .padding(.top, 10)
-                        DirectWatchCollectionControlButton(isPaused: collector.isPaused) {
-                            collector.setPaused(!collector.isPaused)
-                        }
-                        .padding(.top, 8)
+                        collectionControlButton
 
                         if !collector.isPaused && !isCollecting && !isStarting {
                             Text(collector.status)
@@ -83,10 +120,6 @@ struct DirectWatchCollectionView: View {
                     } else if collector.showsStandby {
                         DirectWatchLinkStateBanner(title: TextsDirectWatch.standby)
                             .padding(.top, 10)
-                        Text(TextsDirectWatch.phoneOwnsCollection)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .padding(.top, 6)
                     } else {
                         DirectWatchStatusBanner(isConfigured: collector.isConfigured,
                                                 isSuspended: collector.isConfigured, isPaused: collector.isPaused,
@@ -95,10 +128,7 @@ struct DirectWatchCollectionView: View {
                                                 pausedAt: collector.isPaused ? collector.collectionControl?.changedAt : nil, now: timeline.date)
                             .padding(.top, 10)
                         if collector.isConfigured {
-                            DirectWatchCollectionControlButton(isPaused: collector.isPaused) {
-                                collector.setPaused(!collector.isPaused)
-                            }
-                            .padding(.top, 8)
+                            collectionControlButton
                         }
                         Text(collector.isConfigured
                              ? TextsDirectWatch.checkSensor
@@ -119,12 +149,15 @@ struct DirectWatchCollectionView: View {
                     }
                     .buttonStyle(DirectWatchButtonStyle())
                     .padding(.bottom, 6)
-                    if collector.hasConfiguredRadio {
-                        Button { showsResetConfirmation = true } label: {
+                    if let reset = availableReset {
+                        Button {
+                            resetTarget = reset.target
+                            showsResetConfirmation = true
+                        } label: {
                             actionLabel(TextsDirectWatch.resetConnection, feedback: resetFeedback, confirmation: TextsDirectWatch.resetStarted)
                         }
                         .buttonStyle(DirectWatchButtonStyle())
-                        .disabled(collector.isPaused || resetFeedback != nil)
+                        .disabled(!reset.enabled || waitingForReset || resetFeedback != nil)
                         .padding(.bottom, 6)
                     }
                     Button {
@@ -144,13 +177,23 @@ struct DirectWatchCollectionView: View {
         }
         .alert(TextsDirectWatch.resetConnection, isPresented: $showsResetConfirmation) {
             Button(TextsDirectWatch.resetConnection, role: .destructive) {
-                let started = collector.resetBluetoothConnection()
-                resetFeedback = started
-                WKInterfaceDevice.current().play(started ? .success : .failure)
+                switch resetTarget {
+                case .dualLink:
+                    showResetFeedback(collector.resetBluetoothConnection())
+                case .singleLink(let id):
+                    let current = availableReset
+                    guard !waitingForReset, current?.target == resetTarget, current?.enabled == true else { return }
+                    waitingForReset = true
+                    Task { @MainActor in
+                        let started = await collector.resetSingleLinkBluetoothConnection(for: id)
+                        waitingForReset = false
+                        showResetFeedback(started)
+                    }
+                }
             }
             Button(TextsDirectWatch.cancel, role: .cancel) { }
         } message: {
-            Text(TextsDirectWatch.resetConnectionExplanation)
+            Text(resetTarget == .dualLink ? TextsDirectWatch.resetConnectionExplanation : TextsDirectWatch.resetSingleLinkConnectionExplanation)
         }
         // Keep feedback outside the updating carousel content, and cancel it on navigation.
         .task(id: logFeedback) {
@@ -167,6 +210,18 @@ struct DirectWatchCollectionView: View {
                 resetFeedback = nil
             } catch { }
         }
+    }
+
+    private func showResetFeedback(_ started: Bool) {
+        resetFeedback = started
+        WKInterfaceDevice.current().play(started ? .success : .failure)
+    }
+
+    private func singleLinkStatusTitle(_ status: DirectWatchSingleLinkPolicy.WatchStatus) -> String {
+        if status.needsRecovery { return TextsDirectWatch.suspended }
+        if status.isInStandby { return TextsDirectWatch.standby }
+        if status.canCollect { return TextsDirectWatch.watchHandoffAccepted }
+        return TextsDirectWatch.collectionInactive
     }
 
     @ViewBuilder private func connectionRows(_ status: ConnectionStatus) -> some View {

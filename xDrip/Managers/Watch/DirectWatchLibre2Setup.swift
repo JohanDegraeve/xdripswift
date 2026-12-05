@@ -11,9 +11,32 @@ enum DirectWatchLibre2Setup {
         let canPrepare: @MainActor () -> Bool = { [weak manager] in
             DirectWatchLibre2Phone.canPrepare(for: peripheralID, manager: manager)
         }
+        let handoff: (@MainActor (DirectWatchPolicyControls.Direction) async throws -> Void)?
+        if let manager {
+            handoff = { [weak manager] direction in
+                guard let manager else { throw DirectWatchSingleLinkPolicy.HandoffError.unavailable }
+                try await watchManager.singleLink.handoffSingleLink(direction, for: peripheralID, manager: manager)
+            }
+        } else {
+            handoff = nil
+        }
+        let readingStatus: @MainActor (Date) -> DirectWatchReadingStatus = {
+            watchManager.singleLink.singleLinkReadingStatus(for: peripheralID, at: $0)
+        }
         return DirectWatchDetailSetup(sectionID: "libre-2", link: .singleLink(
             readStatus: { watchManager.singleLink.watchStandbyStatus(for: peripheralID, canPrepare: canPrepare()) },
-            updateStandby: { _ = try await watchManager.singleLink.updateWatchStandby($0, for: peripheralID, canPrepare: canPrepare) }
-        ), readingStatus: nil)
+            updateStandby: { _ = try await watchManager.singleLink.updateWatchStandby($0, for: peripheralID, canPrepare: canPrepare) },
+            handoff: handoff,
+            liveControls: .init(uploadServices: DirectWatchLibre2Profile.uploadServices,
+                                syncOverride: { watchManager.singleLink.singleLinkSyncOverride(for: peripheralID) },
+                                setSyncBlocked: { watchManager.singleLink.setSingleLinkSyncBlocked($0, for: peripheralID) })
+        ), readingStatus: .init(isEnabled: { readingStatus(.now) != .off }, at: readingStatus))
+    }
+
+    @MainActor static func readingStatus(
+        for peripheral: BluetoothPeripheral, at date: Date, watchManager: WatchManager?
+    ) -> DirectWatchReadingStatus? {
+        guard let libre2 = peripheral as? Libre2 else { return nil }
+        return watchManager?.singleLink.singleLinkReadingStatus(for: libre2.objectID, at: date)
     }
 }

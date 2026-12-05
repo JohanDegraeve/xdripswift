@@ -1,0 +1,300 @@
+import CoreBluetooth
+import CoreFoundation
+import Foundation
+
+/// The legacy restart record stores the native evidence using its existing encoded keys.
+struct DirectWatchStoppedPeripheralEvidence: Codable, Equatable {
+    fileprivate let service: Data
+    fileprivate let unlockCounter: UInt16
+}
+
+/// Runs the stock transmitter for one saved Watch grant.
+@MainActor
+final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingleLinkRadioFactory,
+                                  @preconcurrency BluetoothTransmitterDelegate,
+                                  @preconcurrency CGMLibre2TransmitterDelegate,
+                                  @preconcurrency CGMTransmitterDelegate {
+    var deviceID: String { profile.binding.deviceID }
+    var sensorStartDate: Date { profile.sensorStartDate }
+    var physicalSensorSessionId: String { profile.physicalSensorSessionId }
+    let uploadServices = DirectWatchLibre2Profile.uploadServices
+
+    private let profile: DirectWatchLibre2Profile
+    private let onSample: (any DirectWatchSingleLinkRadio, DirectWatchBgReading) -> Void
+    private var transmitter: CGMLibre2Transmitter?
+    private var retiringTransmitter: CGMLibre2Transmitter?
+    private var releasedPeripheral: (id: UUID, service: CBUUID, evidence: DirectWatchStoppedPeripheralEvidence?)?
+    private var bluetoothIsPoweredOn = false
+    private var restoresKnownPeripheral = false
+
+    private init(profile: DirectWatchLibre2Profile, onSample: @escaping (any DirectWatchSingleLinkRadio, DirectWatchBgReading) -> Void) {
+        self.profile = profile
+        self.onSample = onSample
+    }
+
+    private static func decodeProfile(_ data: Data, for binding: DirectWatchPolicyControls.Binding) -> DirectWatchLibre2Profile? {
+        guard !UserDefaults.standard.suppressUnLockPayLoad else { return nil }
+        return DirectWatchLibre2Profile.decode(data, for: binding)
+    }
+
+    static func isValidAdoption(_ adoption: Data, for binding: DirectWatchPolicyControls.Binding) -> Bool {
+        decodeProfile(adoption, for: binding) != nil
+    }
+
+    /// Validates the released profile against the saved Standby binding without provisioning or using Bluetooth.
+    static func prepare(
+        for binding: DirectWatchPolicyControls.Binding,
+        adoption: Data,
+        onSample: @escaping (any DirectWatchSingleLinkRadio, DirectWatchBgReading) -> Void
+    ) -> (any DirectWatchSingleLinkRadio)? {
+        guard let profile = decodeProfile(adoption, for: binding) else { return nil }
+        return DirectWatchLibre2Radio(profile: profile, onSample: onSample)
+    }
+
+    /// The caller saves the grant before invoking this method. The stock initializer starts its Bluetooth central.
+    func start() {
+        guard transmitter == nil, retiringTransmitter == nil else { return }
+        let defaults = UserDefaults.standard
+        defaults.libreSensorUID = profile.sensorUID
+        defaults.librePatchInfo = profile.patchInfo
+        defaults.libreActiveSensorUnlockCode = profile.unlockCode
+        defaults.libreActiveSensorUnlockCount = profile.unlockCounter
+        defaults.libre1DerivedAlgorithmParameters = profile.parameters
+        startTransmitter(peripheralID: nil)
+    }
+
+    /// Validate the local provisions before opening the stock central, which owns future counter advances.
+    func resume(peripheralID: UUID?) -> Bool {
+        guard transmitter == nil, retiringTransmitter == nil, Self.provisionedCounter(for: profile) != nil else { return false }
+        restoresKnownPeripheral = peripheralID != nil
+        startTransmitter(peripheralID: peripheralID)
+        return true
+    }
+
+    private static func provisionedCounter(for profile: DirectWatchLibre2Profile) -> UInt16? {
+        let defaults = UserDefaults.standard
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard defaults.libreSensorUID == profile.sensorUID, defaults.librePatchInfo == profile.patchInfo,
+              let code = provisionedNumber(.libreActiveSensorUnlockCode, in: defaults),
+              UInt32(exactly: code) == profile.unlockCode,
+              let value = provisionedNumber(.libreActiveSensorUnlockCount, in: defaults),
+              let counter = UInt16(exactly: value), profile.acceptsUnlockCounter(counter),
+              let stored = defaults.libre1DerivedAlgorithmParameters,
+              let expected = try? encoder.encode(profile.parameters),
+              (try? encoder.encode(stored)) == expected else { return nil }
+        return counter
+    }
+
+    private static func provisionedNumber(_ key: UserDefaults.Key, in defaults: UserDefaults) -> Double? {
+        guard let number = defaults.object(forKey: key.rawValue) as? NSNumber,
+              CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+        return number.doubleValue
+    }
+
+    private func startTransmitter(peripheralID: UUID?) {
+        transmitter = CGMLibre2Transmitter(
+            address: peripheralID?.uuidString, name: nil, bluetoothTransmitterDelegate: self, cGMLibre2TransmitterDelegate: self,
+            sensorSerialNumber: profile.binding.deviceID, cGMTransmitterDelegate: self,
+            nonFixedSlopeEnabled: profile.nonFixedSlopeEnabled, webOOPEnabled: profile.webOOPEnabled
+        )
+    }
+
+    /// Read the address of the transmitter that delivered the accepted sample on its Bluetooth queue.
+    func currentPeripheralID() async -> UUID? {
+        guard let transmitter else { return nil }
+        return await withCheckedContinuation { continuation in
+            transmitter.runOnCentralQueue {
+                let id = transmitter.deviceAddress.flatMap(UUID.init(uuidString:))
+                continuation.resume(returning: transmitter.getConnectionStatus() == .connected ? id : nil)
+            }
+        }
+    }
+
+    var canReset: Bool { bluetoothIsPoweredOn && transmitter != nil && retiringTransmitter == nil }
+
+    /// Requests stock link recovery on the live transmitter and preserves its provisions and counter.
+    func resetBluetoothConnection() async -> Bool {
+        guard canReset, let transmitter else { return false }
+        return await withCheckedContinuation { continuation in
+            transmitter.runOnCentralQueue { [profile] in
+                // Stock F001 advances the counter on this queue. Check the current provisions here.
+                guard Self.liveUnlockCounter(for: profile, in: .standard) != nil else {
+                    continuation.resume(returning: false)
+                    return
+                }
+
+                switch transmitter.getConnectionStatus() {
+                case .connected, .connecting:
+                    // Stock disconnect retains the peripheral for its reconnect callback.
+                    transmitter.disconnect()
+                case .disconnected, nil:
+                    if transmitter.deviceAddress == nil {
+                        transmitter.updateExpectedDeviceName(name: profile.advertisementName)
+                    }
+                    transmitter.startBLEScanning()
+                default:
+                    continuation.resume(returning: false)
+                    return
+                }
+                continuation.resume(returning: true)
+            }
+        }
+    }
+
+    /// Keep the exact local peripheral and retiring transmitter until the caller saves the proof.
+    func releaseForHandoff(recordStoppedPeripheral: (UUID, DirectWatchStoppedPeripheralEvidence) -> Void) async -> Data? {
+        let defaults = UserDefaults.standard
+        if releasedPeripheral == nil {
+            guard let transmitter, let stopped = await stopTransmitter(requiresAddress: true),
+                  let address = stopped.id else { return nil }
+            let service = CBUUID(string: transmitter.getCBUUID_Service())
+            var evidence: DirectWatchStoppedPeripheralEvidence? = nil
+            // A saved address can exist before CoreBluetooth provides a handle that stock can cancel.
+            if stopped.hadPeripheral, !defaults.suppressUnLockPayLoad, let counter = Self.provisionedCounter(for: profile) {
+                evidence = DirectWatchStoppedPeripheralEvidence(service: service.data, unlockCounter: counter)
+            }
+            releasedPeripheral = (address, service, evidence)
+        }
+
+        guard let releasedPeripheral else { return nil }
+        if let evidence = releasedPeripheral.evidence { recordStoppedPeripheral(releasedPeripheral.id, evidence) }
+        guard await Self.verifyDisconnected((releasedPeripheral.id, releasedPeripheral.service)) else { return nil }
+        guard let counter = Self.liveUnlockCounter(for: profile, in: defaults) else { return nil }
+        return try? JSONEncoder().encode(counter)
+    }
+
+    nonisolated private static func liveUnlockCounter(for profile: DirectWatchLibre2Profile, in defaults: UserDefaults) -> UInt16? {
+        let counter = defaults.libreActiveSensorUnlockCount
+        guard defaults.libreSensorUID == profile.sensorUID, defaults.librePatchInfo == profile.patchInfo,
+              defaults.libreActiveSensorUnlockCode == profile.unlockCode, !defaults.suppressUnLockPayLoad,
+              profile.acceptsUnlockCounter(counter) else { return nil }
+        return counter
+    }
+
+    static func matchesStoppedPeripheral(
+        _ evidence: DirectWatchStoppedPeripheralEvidence, adoption: Data, for binding: DirectWatchPolicyControls.Binding
+    ) -> Bool {
+        guard [2, 4, 16].contains(evidence.service.count), evidence.unlockCounter < UInt16.max,
+              let profile = decodeProfile(adoption, for: binding) else { return false }
+        return evidence.unlockCounter >= profile.unlockCounter
+    }
+
+    /// Retry an interrupted Return with the saved stock teardown evidence and a detached observer.
+    static func releaseAfterRestart(
+        adoption: Data, for binding: DirectWatchPolicyControls.Binding, peripheralID: UUID, evidence: DirectWatchStoppedPeripheralEvidence
+    ) async -> Data? {
+        guard let profile = decodeProfile(adoption, for: binding) else { return nil }
+        let defaults = UserDefaults.standard
+        guard [2, 4, 16].contains(evidence.service.count), !defaults.suppressUnLockPayLoad,
+              let counter = provisionedCounter(for: profile), counter <= evidence.unlockCounter,
+              evidence.unlockCounter < UInt16.max else { return nil }
+        let peripheral = (id: peripheralID, service: CBUUID(data: evidence.service))
+        guard await verifyDisconnected(peripheral, requiresKnownPeripheral: true), !Task.isCancelled,
+              !defaults.suppressUnLockPayLoad, provisionedCounter(for: profile) == counter else { return nil }
+        // The atomic restart record can retain a higher counter than asynchronously saved defaults.
+        return try? JSONEncoder().encode(evidence.unlockCounter)
+    }
+
+    /// Recovery stops collection even if the transmitter never acquired a peripheral address.
+    func stopForRevocation() async {
+        _ = await stopTransmitter(requiresAddress: false)
+    }
+
+    private func stopTransmitter(requiresAddress: Bool) async -> (id: UUID?, hadPeripheral: Bool)? {
+        guard let transmitter else { return nil }
+        let stopped: (id: UUID?, hadPeripheral: Bool)? = await withCheckedContinuation { continuation in
+            transmitter.runOnCentralQueue {
+                let id = transmitter.deviceAddress.flatMap(UUID.init(uuidString:))
+                guard !requiresAddress || id != nil else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                let hadPeripheral = transmitter.getConnectionStatus() != nil
+                // Stock timeouts can restart scanning unless cancelled before forgetting the link.
+                transmitter.cancelConnectionTimer()
+                transmitter.cancelConnectionSetupTimeout()
+                transmitter.prepareForRelease()
+                transmitter.disconnectAndForget()
+                continuation.resume(returning: (id, hadPeripheral))
+            }
+        }
+        guard self.transmitter === transmitter, let stopped else { return nil }
+
+        self.transmitter = nil
+        retiringTransmitter = transmitter
+        // Stop after any scan work already queued by the main-thread Bluetooth state callback.
+        transmitter.stopScanning()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            transmitter.runOnCentralQueue { continuation.resume() }
+        }
+        return stopped
+    }
+
+    private static func verifyDisconnected(
+        _ peripheral: (id: UUID, service: CBUUID), requiresKnownPeripheral: Bool = false
+    ) async -> Bool {
+        let observer = CBCentralManager(delegate: nil, queue: .main, options: [CBCentralManagerOptionShowPowerAlertKey: false])
+        let deadline = ContinuousClock.now + .seconds(5)
+        return await pollDirectWatchLibre2Link(until: deadline, canContinue: { !Task.isCancelled }, state: { observer.state }) {
+            let connected = observer.retrieveConnectedPeripherals(withServices: [peripheral.service])
+            guard !connected.contains(where: { $0.identifier == peripheral.id }) else { return false }
+            return !requiresKnownPeripheral || observer.retrievePeripherals(withIdentifiers: [peripheral.id]).contains {
+                $0.identifier == peripheral.id && $0.state == .disconnected
+            }
+        }
+    }
+
+    func deviceDidUpdateBluetoothState(state: CBManagerState, bluetoothTransmitter: BluetoothTransmitter) {
+        guard let transmitter, bluetoothTransmitter === transmitter else { return }
+        bluetoothIsPoweredOn = state == .poweredOn
+        guard bluetoothIsPoweredOn else { return }
+        let advertisementName = profile.advertisementName
+        let restoresKnownPeripheral = self.restoresKnownPeripheral
+        transmitter.runOnCentralQueue { [weak transmitter] in
+            // The stock central retrieves a previously connected peripheral when Bluetooth powers on.
+            guard let transmitter else { return }
+            if transmitter.deviceAddress == nil {
+                transmitter.updateExpectedDeviceName(name: advertisementName)
+                transmitter.startBLEScanning()
+            } else if restoresKnownPeripheral, transmitter.getConnectionStatus() == nil {
+                // The stock scan retains exact UUID filtering when retrieval has no handle.
+                transmitter.startBLEScanning()
+            }
+        }
+    }
+
+    /// Stock delivers the youngest sample first and reports the decoded frame age in seconds.
+    func cgmTransmitterInfoReceived(
+        glucoseData: inout [GlucoseData], transmitterBatteryInfo: TransmitterBatteryInfo?, sensorAge: TimeInterval?
+    ) {
+        let collectedAt = Date()
+        guard let sample = glucoseData.first, let sensorAge,
+              sample.glucoseLevelRaw.isFinite, sample.glucoseLevelRaw > 0,
+              sample.timeStamp.timeIntervalSince1970.isFinite,
+              let minute = UInt16(exactly: sensorAge / 60),
+              Double(minute) >= ConstantsMaster.minimumSensorWarmUpRequiredInMinutes else { return }
+        onSample(self, DirectWatchBgReading(
+            id: profile.readingIDPrefix + String(minute),
+            physicalSensorSessionId: profile.physicalSensorSessionId,
+            timeStamp: sample.timeStamp,
+            mgDl: min(sample.glucoseLevelRaw, ConstantsCalibrationAlgorithms.maximumBgReadingCalculatedValueLimit),
+            overlapWindow: 30, // Half the one-minute native cadence, in seconds.
+            watchCollectedAt: collectedAt
+        ))
+    }
+
+    func didConnectTo(bluetoothTransmitter: BluetoothTransmitter) {}
+    func didDisconnectFrom(bluetoothTransmitter: BluetoothTransmitter) {}
+    func transmitterNeedsPairing(bluetoothTransmitter: BluetoothTransmitter) {}
+    func successfullyPaired() {}
+    func pairingFailed() {}
+    func error(message: String) {}
+    func heartBeat() {}
+    func received(serialNumber: String, from cGMLibre2Transmitter: CGMLibre2Transmitter) {}
+    func received(sensorTimeInMinutes: Int, from cGMLibre2Transmitter: CGMLibre2Transmitter) {}
+    func newSensorDetected(sensorStartDate: Date?) {}
+    func sensorStopDetected() {}
+    func sensorNotDetected() {}
+    func errorOccurred(xDripError: XdripError) {}
+}

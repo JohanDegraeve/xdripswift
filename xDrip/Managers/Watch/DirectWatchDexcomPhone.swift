@@ -5,7 +5,7 @@ enum DirectWatchDexcomPhone {
     @MainActor static func importableReadings(
         _ readings: [DirectWatchBgReading], calibrator: Calibrator?, configuration: DirectWatchDexcomProfile?,
         activeSensor: Sensor?, peripheralManager: BluetoothPeripheralManaging?, sensorSessionIdentityData: Data?
-    ) -> [DirectWatchBgReading]? {
+    ) -> DirectWatchImportBatch? {
         guard let physicalSensorSessionId = verifiedImportSession(
             calibrator: calibrator, configuration: configuration, activeSensor: activeSensor,
             peripheralManager: peripheralManager, sensorSessionIdentityData: sensorSessionIdentityData
@@ -16,7 +16,7 @@ enum DirectWatchDexcomPhone {
             reading.matchesImportSession(physicalSensorSessionId, latestAllowedMeasurement: latestAllowedMeasurement)
                 && DirectWatchReading.allowedMgDlRange.contains(reading.mgDl)
         }
-        return accepted
+        return DirectWatchImportBatch(readings: accepted, source: nil, historyOnly: false)
     }
 
     @MainActor private static func verifiedImportSession(
