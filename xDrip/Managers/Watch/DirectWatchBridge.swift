@@ -403,6 +403,17 @@ enum DirectWatchUploadService: String, Codable, CaseIterable {
     case dexcomShare
 }
 
+struct DirectWatchUploadRow: Identifiable {
+    enum Status {
+        case enabled, paused, disabled
+    }
+
+    let service: DirectWatchUploadService
+    let title: String
+    let status: Status
+    var id: DirectWatchUploadService { service }
+}
+
 struct DirectWatchUploadOwnership {
     var nightscout = false
     var dexcomShare = false
@@ -519,21 +530,25 @@ enum DirectWatchSettings {
         return !watchIsPaused && UserDefaults.standard.string(forKey: unavailableReasonKey) == nil
     }
 
+    private static var controlState: DirectWatchDualLinkPolicy.PhoneControlState {
+        (binding: configuration?.connectionIdentity, control: collectionControl,
+         clock: UserDefaults.standard.double(forKey: collectionControlClockKey))
+    }
+
     static func pauseWatch(_ paused: Bool) {
-        guard let configuration else { return }
-        let control = DirectWatchCollectionControl(connection: configuration.connectionIdentity, isPaused: paused,
-                                                    previousRevision: UserDefaults.standard.double(forKey: collectionControlClockKey))
-        _ = receiveCollectionControl(control)
+        DirectWatchDualLinkPolicy.setWatchPausedFromPhone(paused, state: controlState, saveAcceptedControl: saveAcceptedControl)
     }
 
     @discardableResult static func receiveCollectionControl(_ control: DirectWatchCollectionControl) -> Bool {
-        guard let configuration, control.supersedes(collectionControl, for: configuration.connectionIdentity),
-              let data = try? JSONEncoder().encode(control) else { return false }
+        DirectWatchDualLinkPolicy.receivePhoneControl(control, state: controlState, saveAcceptedControl: saveAcceptedControl)
+    }
+
+    private static func saveAcceptedControl(_ control: DirectWatchCollectionControl) -> Bool {
+        guard let data = try? JSONEncoder().encode(control) else { return false }
         UserDefaults.standard.set(data, forKey: collectionControlKey)
         UserDefaults.standard.set(max(control.revision, UserDefaults.standard.double(forKey: collectionControlClockKey)), forKey: collectionControlClockKey)
         if control.isPaused { clearTestingOverrides() }
-        NotificationCenter.default.post(name: changed, object: nil)
-        NotificationCenter.default.post(name: statusChanged, object: nil)
+        notifyConfigurationChanged()
         return true
     }
 
@@ -597,22 +612,32 @@ enum DirectWatchSettings {
         }
     }
 
-    static func save(_ configuration: DirectWatchConfiguration?) {
-        DirectWatchCompatibility.migrateSettings()
-        let previous = self.configuration
-        let bindingChanged = previous?.connectionIdentity != configuration?.connectionIdentity
-        let sensorChanged = previous?.sensorStartDate != configuration?.sensorStartDate
-        UserDefaults.standard.set(configuration.flatMap { try? JSONEncoder().encode($0) }, forKey: configurationKey)
+    static func addConnection(_ configuration: DirectWatchConfiguration, phoneSlot: UInt8) -> Bool {
+        guard DirectWatchDualLinkPolicy.addConnection(
+            configuration, replacing: self.configuration, phoneSlot: phoneSlot,
+            saveSetup: persistSetup, readControlState: { controlState }, saveAcceptedControl: saveAcceptedControl
+        ) else { return false }
+        notifyConfigurationChanged()
+        return true
+    }
+
+    static func removeConnection() {
+        DirectWatchDualLinkPolicy.removeConnection(configuration, saveSetup: saveSetup)
+    }
+
+    static func saveSetup(_ change: DirectWatchPolicyControls.SetupChange) {
+        persistSetup(change)
+        notifyConfigurationChanged()
+    }
+
+    private static func persistSetup(_ change: DirectWatchPolicyControls.SetupChange) {
+        UserDefaults.standard.set(change.configuration.flatMap { try? JSONEncoder().encode($0) }, forKey: configurationKey)
         advanceRevision()
-        if bindingChanged || sensorChanged { clearTelemetry() }
-        if configuration == nil {
-            _ = clearTestingOverrides()
-        } else if bindingChanged {
-            // Keep the independent control clock monotonic, but start the new binding enabled.
-            // A queued pause from the previous binding must never pause this one.
-            _ = clearTestingOverrides()
-            pauseWatch(false)
-        }
+        if change.clearTelemetry { clearTelemetry() }
+        if change.clearTestingOverrides { clearTestingOverrides() }
+    }
+
+    private static func notifyConfigurationChanged() {
         NotificationCenter.default.post(name: changed, object: nil)
         NotificationCenter.default.post(name: statusChanged, object: nil)
     }
