@@ -57,8 +57,10 @@ struct DirectWatchSetupContext {
 struct DirectWatchSingleLinkSetupView: View {
     struct LiveControls {
         let uploadServices: Set<DirectWatchUploadService>
+        let isPhoneCollectionDisabled: @MainActor () -> Bool
         let syncOverride: @MainActor () -> Bool?
         let setSyncBlocked: @MainActor (Bool) -> Void
+        let testing: WatchManager.WatchTesting
     }
 
     typealias Status = (policy: DirectWatchSingleLinkPolicy.PhoneStatus, canExchange: Bool,
@@ -123,8 +125,10 @@ struct DirectWatchSingleLinkSetupView: View {
                 NavigationLink(TextsDirectWatch.testingLogs) {
                     DirectWatchToolsView(
                         diagnostics: nil, availableActions: { _ in liveControls.syncOverride() == nil ? [] : [.setSyncOverride] },
+                        isPhoneCollectionDisabled: liveControls.isPhoneCollectionDisabled,
                         syncOverride: Binding(get: { liveControls.syncOverride() ?? false }, set: { liveControls.setSyncBlocked($0) }),
-                        syncAdvice: TextsDirectWatch.blockSingleLinkSyncAdvice, statusFallback: { readStatus().policy.phase.title }
+                        syncAdvice: TextsDirectWatch.blockSingleLinkSyncAdvice, statusFallback: { readStatus().policy.phase.title },
+                        testing: liveControls.testing
                     )
                 }
             }
@@ -210,6 +214,7 @@ struct DirectWatchDualLinkSetupView: View {
         let isWatchCollectionActive: () -> Bool
         let isPhonePaused: () -> Bool
         let setPhonePaused: (Bool) -> Void
+        let testing: WatchManager.WatchTesting?
     }
 
     let context: DirectWatchSetupContext
@@ -296,7 +301,7 @@ struct DirectWatchDualLinkSetupView: View {
                 NavigationLink(TextsDirectWatch.testingLogs) {
                     DirectWatchToolsView(diagnostics: diagnostics, availableActions: {
                         phoneActions(watchCollectionActive: $0).actions
-                    })
+                    }, testing: diagnostics.testing)
                 }
             }
 
@@ -487,13 +492,20 @@ private struct DirectWatchSetupOptionRow: View {
 private struct DirectWatchToolsView: View {
     let diagnostics: DirectWatchDualLinkSetupView.Diagnostics?
     let availableActions: @MainActor (Bool) -> Set<DirectWatchPolicyControls.AvailableAction>
+    var isPhoneCollectionDisabled: @MainActor () -> Bool = { false }
     var syncOverride = Binding(get: { DirectWatchSettings.readingImportBlocked }, set: DirectWatchSettings.blockReadingImport)
     var syncAdvice = TextsDirectWatch.blockPhoneSyncAdvice
     var statusFallback: @MainActor () -> String = { TextsDirectWatch.openForStatus }
+    let testing: WatchManager.WatchTesting?
     @State private var watchStatus: String?
     @State private var watchStatusDate: Date?
     @State private var phonePaused = false
     @State private var readingSyncBlocked = false
+    @State private var testingSnapshot: WatchManager.WatchTesting.Snapshot?
+    @State private var testingNow = Date()
+    @State private var testingAction: DirectWatchTestRequest.Action?
+    @State private var locationUnconfirmed = false
+    @State private var notificationResult: DirectWatchTestRequest.Reply.Result?
     @State private var hasLogs = false
     @State private var lastLogsReceivedAt: Date?
     @State private var waitingForLogs = false
@@ -516,18 +528,16 @@ private struct DirectWatchToolsView: View {
                     Text(String(format: TextsDirectWatch.receivedFormat, watchStatusDate.formatted(date: .abbreviated, time: .shortened)))
                 }
             }
-            if let diagnostics {
-                Section {
-                    Toggle(TextsDirectWatch.pausePhone, isOn: Binding(get: { phonePaused }, set: {
-                        diagnostics.setPhonePaused($0)
-                        reload()
-                    }))
-                    .disabled(!actions.contains(.setPhoneOverride))
-                } header: {
-                    Text(TextsDirectWatch.testingDiagnosis)
-                } footer: {
-                    Text(TextsDirectWatch.phoneCollectionAdvice)
-                }
+            Section {
+                Toggle(TextsDirectWatch.pausePhone, isOn: Binding(get: { phonePaused }, set: {
+                    diagnostics?.setPhonePaused($0)
+                    reload()
+                }))
+                .disabled(!actions.contains(.setPhoneOverride))
+            } header: {
+                Text(TextsDirectWatch.testingDiagnosis)
+            } footer: {
+                Text(diagnostics == nil ? TextsDirectWatch.phoneCollectionFollowsHandoff : TextsDirectWatch.phoneCollectionAdvice)
             }
             Section {
                 Toggle(TextsDirectWatch.blockPhoneSync, isOn: Binding(get: { readingSyncBlocked }, set: {
@@ -538,6 +548,7 @@ private struct DirectWatchToolsView: View {
             } footer: {
                 Text(syncAdvice)
             }
+            watchTestSections(testingSnapshot)
             Section(TextsDirectWatch.logs) {
                 Button {
                     requestThrottled = true
@@ -602,6 +613,88 @@ private struct DirectWatchToolsView: View {
         }
     }
 
+    @ViewBuilder private func watchTestSections(_ snapshot: WatchManager.WatchTesting.Snapshot?) -> some View {
+        let report = snapshot?.location
+        let location = report?.status.settings ?? DirectWatchTestLocation()
+        let isFresh = report?.isFresh(at: testingNow) == true
+        let busy = testingAction != nil || snapshot?.canSend != true
+        Section {
+            Toggle(TextsDirectWatch.useWatchLocation, isOn: Binding(get: { location.enabled }, set: {
+                runTest(.setLocation(.init(enabled: $0, accuracy: location.accuracy)), target: snapshot?.target)
+            }))
+            if location.enabled {
+                if isFresh && report?.status.approximate == true {
+                    LabeledContent(TextsDirectWatch.watchLocationAccuracy, value: TextsDirectWatch.approximateLocation)
+                } else {
+                    Picker(TextsDirectWatch.watchLocationAccuracy, selection: Binding(get: { location.accuracy }, set: {
+                        runTest(.setLocation(.init(enabled: true, accuracy: $0)), target: snapshot?.target)
+                    })) {
+                        ForEach(DirectWatchTestLocation.Accuracy.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                }
+            }
+        } header: {
+            Text(TextsDirectWatch.watchBackgroundCollection)
+        } footer: {
+            Text(locationFooter(isFresh ? report?.status.phase : nil))
+            if snapshot == nil { Text(TextsDirectWatch.watchLocationWaiting) }
+            if !isFresh, let report {
+                Text("\(TextsDirectWatch.lastReported) \(TextsDirectWatch.connectionClock(report.observedAt, at: testingNow))")
+            }
+        }
+        .disabled(busy)
+
+        Section {
+            Button(TextsDirectWatch.testWatchNotification) { runTest(.notification, target: snapshot?.target) }
+                .disabled(busy || readingSyncBlocked)
+        } header: {
+            Text(TextsDirectWatch.watchSyncTest)
+        } footer: {
+            Text(snapshot == nil ? TextsDirectWatch.watchLocationWaiting : notificationFooter)
+        }
+    }
+
+    private func locationFooter(_ phase: DirectWatchTestLocation.Status.Phase?) -> String {
+        if case .setLocation? = testingAction { return TextsDirectWatch.watchLocationUpdating }
+        if locationUnconfirmed { return TextsDirectWatch.watchLocationUnconfirmed }
+        switch phase {
+        case .waitingForCollection: return TextsDirectWatch.watchLocationWaiting
+        case .openWatch: return TextsDirectWatch.watchLocationOpen
+        case .permissionRequired: return TextsDirectWatch.watchLocationPermission
+        case .permissionDenied: return TextsDirectWatch.watchLocationDenied
+        case .starting: return TextsDirectWatch.watchLocationStarting
+        case .receiving: return TextsDirectWatch.watchLocationReceiving
+        case .unavailable: return TextsDirectWatch.watchLocationUnavailable
+        case .off, nil: return TextsDirectWatch.watchLocationAdvice
+        }
+    }
+
+    private var notificationFooter: String {
+        if readingSyncBlocked { return TextsDirectWatch.testNotificationSyncDisabled }
+        switch notificationResult {
+        case .notificationScheduled: return TextsDirectWatch.testNotificationScheduled
+        case .openWatch: return TextsDirectWatch.testNotificationOpenWatch
+        case .notificationsDisabled: return TextsDirectWatch.testNotificationsDisabled
+        case .unavailable: return TextsDirectWatch.testNotificationUnconfirmed
+        case .locationUpdated, nil: return TextsDirectWatch.testNotificationAdvice
+        }
+    }
+
+    private func runTest(_ action: DirectWatchTestRequest.Action, target: WatchManager.WatchTesting.Target?) {
+        guard let testing, let target, testingAction == nil else { return }
+        testingAction = action
+        Task { @MainActor in
+            let result = await testing.run(action, target)
+            reload()
+            testingAction = nil
+            guard testingSnapshot?.target == target else { return }
+            switch action {
+            case .setLocation: locationUnconfirmed = result != .locationUpdated
+            case .notification: notificationResult = result ?? .unavailable
+            }
+        }
+    }
+
     // ShareLink's automatic Label style gives its symbol a different size and text inset.
     // Both actions use one scalable icon box and spacing.
     private func logActionLabel(_ title: String, symbol: String, iconColor: Color = ConstantsAppColors.navigationTint) -> some View {
@@ -618,7 +711,14 @@ private struct DirectWatchToolsView: View {
 
     private func reload() {
         readingSyncBlocked = syncOverride.wrappedValue
-        phonePaused = diagnostics?.isPhonePaused() ?? false
+        testingNow = .now
+        let snapshot = testing?.snapshot()
+        if snapshot?.target != testingSnapshot?.target {
+            locationUnconfirmed = false
+            notificationResult = nil
+        }
+        testingSnapshot = snapshot
+        phonePaused = diagnostics?.isPhonePaused() ?? isPhoneCollectionDisabled()
         hasLogs = FileManager.default.fileExists(atPath: DirectWatchSettings.receivedLogURL.path)
         // Existing exports predate receipt tracking. Their file date provides a useful
         // initial value, while every new receipt gets an explicit persisted timestamp.

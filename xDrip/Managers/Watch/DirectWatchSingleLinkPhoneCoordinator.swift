@@ -283,7 +283,7 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
             if action == .start {
                 guard let profile, try phone.canSendStart(profile) else { throw Policy.HandoffError.unconfirmed }
             }
-            let settings = action == .start ? makeSingleLinkGrantSettings() : nil
+            let settings = action == .start ? makeSingleLinkGrantSettings(for: id) : nil
             let request = try Request(action: action, id: id, profile: profile, settings: settings)
             return try await exchangeSingleLinkGrant(request, fence: fence) {
                 isCurrent(saved?.grant)
@@ -502,8 +502,10 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
     }
 
     @MainActor func setSingleLinkSyncBlocked(_ blocked: Bool, for peripheralID: NSManagedObjectID) {
-        guard let grant = verifiedCollectingSingleLinkGrant(for: peripheralID) else { return }
+        guard let grant = verifiedCollectingSingleLinkGrant(for: peripheralID),
+              blocked != (singleLinkSyncBlockedGrant == grant.id) else { return }
         singleLinkSyncBlockedGrant = blocked ? grant.id : nil
+        requestConfigurationRefresh?()
         publishWatchStandbyStatus()
     }
 
@@ -545,21 +547,23 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
     @MainActor func publishSingleLinkSettings() {
         let fence = watchSelectionLock.withLock { singleLinkFence }
         guard canExchangeWatchStandby, let grant = verifiedCollectingSingleLinkGrant(),
-              let request = try? DirectWatchMessages.GrantRequest(action: .settings, id: grant.id, settings: makeSingleLinkGrantSettings()) else { return }
+              let request = try? DirectWatchMessages.GrantRequest(action: .settings, id: grant.id,
+                                                                  settings: makeSingleLinkGrantSettings(for: grant.id)) else { return }
         watchSelectionLock.withLock {
             guard singleLinkFence == fence else { return }
             session.sendMessage(request.payload, replyHandler: { _ in }, errorHandler: nil)
         }
     }
 
-    private func makeSingleLinkGrantSettings() -> DirectWatchMessages.GrantRequest.Settings {
+    @MainActor private func makeSingleLinkGrantSettings(for id: DirectWatchPolicyControls.Grant.ID) -> DirectWatchMessages.GrantRequest.Settings {
         let defaults = UserDefaults.standard
         DirectWatchSettings.advanceRevision(in: defaults)
         let (nightscout, credentials) = DirectWatchPhoneSettings.nightscoutConfiguration(
             defaults, cloudUploadEnabled: defaults.bool(forKey: DirectWatchUploadSettings.enabledKey))
         return .init(
             alerts: DirectWatchPhoneSettings.directWatchAlertSettings(coreDataManager: coreDataManager),
-            nightscout: nightscout, credentials: nightscout.enabled ? credentials : nil
+            nightscout: nightscout, credentials: nightscout.enabled ? credentials : nil,
+            phoneSyncDisabled: singleLinkSyncBlockedGrant == id
         )
     }
 }

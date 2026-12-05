@@ -115,6 +115,8 @@ enum DirectWatchMessages {
             let alerts: Alerts
             let nightscout: DirectWatchNightscoutConfiguration
             let credentials: DirectWatchNightscoutCredentials?
+            // Older phone settings omit this field and use normal sync.
+            var phoneSyncDisabled: Bool? = nil
 
             var isValid: Bool {
                 alerts.isValid
