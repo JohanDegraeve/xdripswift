@@ -10,6 +10,49 @@ struct DirectWatchDexcomSetup {
     private var pairingCode: String? = nil
     private var deviceName: String? = nil
 
+    static func detail(
+        for peripheral: BluetoothPeripheral, manager: BluetoothPeripheralManaging?, deviceName: @autoclosure () -> String
+    ) -> DirectWatchDetailSetup? {
+        guard let family = family(for: peripheral) else { return nil }
+        let sectionID = family == .g7 ? "dexcom-g7-bluetooth-slot" : "dexcom-g6-bluetooth-slot"
+
+        // A saved connection can still report readings when this peripheral cannot open setup.
+        let isEnabled: () -> Bool = {
+            guard let id = peripheral.blePeripheral.transmitterId,
+                  let configuration = DirectWatchSettings.configuration else { return false }
+            return configuration.matches(transmitterID: id, family: family)
+        }
+        let readingStatus = DirectWatchDetailSetup.ReadingStatus(isEnabled: isEnabled, at: { date in
+            isEnabled() ? DirectWatchSettings.readingStatus(at: date) : .off
+        })
+
+        let setup = resolve(for: peripheral, deviceName: deviceName()) { g6 in
+            manager?.getBluetoothTransmitter(for: g6, createANewOneIfNecesssary: false) as? CGMG5Transmitter
+        }
+        return DirectWatchDetailSetup(sectionID: sectionID, link: setup?.link, readingStatus: readingStatus)
+    }
+
+    /// Devices rows use the saved match even when setup cannot be opened.
+    static func readingStatus(for peripheral: BluetoothPeripheral, at date: Date) -> DirectWatchReadingStatus? {
+        guard let family = family(for: peripheral), let configuration = DirectWatchSettings.configuration,
+              configuration.matches(transmitterID: peripheral.blePeripheral.transmitterId, family: family) else { return nil }
+        return DirectWatchSettings.readingStatus(at: date)
+    }
+
+    private static func family(for peripheral: BluetoothPeripheral) -> DirectWatchTransmitterFamily? {
+        if peripheral is DexcomG7 { return .g7 }
+        if peripheral is DexcomG5 { return .g6 }
+        return nil
+    }
+
+    private var link: DirectWatchDetailSetup.Link {
+        .dualLink(context: context, diagnostics: .init(
+            isWatchCollectionActive: { DirectWatchSettings.watchCollectionIsActive(for: transmitterID, family: family) },
+            isPhonePaused: { DirectWatchSettings.phoneIsPaused(transmitterID) },
+            setPhonePaused: { DirectWatchSettings.pausePhone($0, transmitterID: transmitterID) }
+        ))
+    }
+
     static func resolve(
         for peripheral: BluetoothPeripheral?, deviceName: @autoclosure () -> String,
         transmitterForG6: (DexcomG5) -> CGMG5Transmitter?

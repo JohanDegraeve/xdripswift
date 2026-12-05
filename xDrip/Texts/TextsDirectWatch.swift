@@ -190,4 +190,10 @@ enum TextsDirectWatch {
     static var lowGlucose: String { String(format: text("directWatchLowGlucose", "%@: low glucose"), title) }
     static var urgentLowGlucose: String { String(format: text("directWatchUrgentLowGlucose", "%@: urgent low glucose"), title) }
     static var exportFailedFormat: String { text("directWatchExportFailedFormat", "Cannot export Watch log: %@") }
+    static var collectionInactive: String { text("directWatchCollectionInactive", "Collection inactive") }
+    static var phoneOwnsCollection: String { text("directWatchPhoneOwnsCollection", "iPhone owns collection") }
+    static var preparingStandby: String { text("directWatchPreparingStandby", "Preparing Watch Standby") }
+    static var standby: String { text("directWatchStandbyStatus", "Standby") }
+    static var standbyUnconfirmed: String { text("directWatchStandbyUnconfirmed", "Watch preparation could not be confirmed. Open the Watch app and try again.") }
+    static var standbyRemovalUnconfirmed: String { text("directWatchStandbyRemovalUnconfirmed", "Watch removal could not be confirmed. Open the Watch app and try again.") }
 }

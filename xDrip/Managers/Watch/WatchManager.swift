@@ -29,6 +29,8 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
     private var directWatchConfigurationSendScheduled = false
     private var directWatchConfigurationHasPublished = false
 
+    let singleLink: DirectWatchSingleLinkPhoneCoordinator
+
     // MARK: - private properties
 
     /// a watch connectivity session instance
@@ -88,15 +90,20 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
 
     // MARK: - intializer
 
-    init(coreDataManager: CoreDataManager, nightscoutSyncManager: NightscoutSyncManager, session: WCSession = .default) {
+    init(coreDataManager: CoreDataManager, nightscoutSyncManager: NightscoutSyncManager, singleLinkPhone: any DirectWatchSingleLinkPhone.Type, session: WCSession = .default) {
         // set coreDataManager and bgReadingsAccessor
         self.coreDataManager = coreDataManager
         self.bgReadingsAccessor = BgReadingsAccessor(coreDataManager: coreDataManager)
-        self.sensorsAccessor = SensorsAccessor(coreDataManager: coreDataManager)
+        let sensorsAccessor = SensorsAccessor(coreDataManager: coreDataManager)
+        self.sensorsAccessor = sensorsAccessor
         self.nightscoutSyncManager = nightscoutSyncManager
         self.statisticsManager = StatisticsManager(coreDataManager: coreDataManager)
 
         self.session = session
+        self.singleLink = DirectWatchSingleLinkPhoneCoordinator(
+            session: session, coreDataManager: coreDataManager, sensorsAccessor: sensorsAccessor,
+            singleLinkPhone: singleLinkPhone
+        )
 
         super.init()
 
@@ -734,14 +741,19 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
 // MARK: - conform to WCSessionDelegate protocol
 
 extension WatchManager: WCSessionDelegate {
-    func sessionDidBecomeInactive(_: WCSession) {}
+    func sessionDidBecomeInactive(_: WCSession) {
+        singleLink.invalidateWatchSelection()
+        singleLink.publishWatchStandbyStatus()
+    }
 
     func sessionDidDeactivate(_: WCSession) {
+        singleLink.invalidateWatchSelection()
         session.delegate = self
         activateSessionIfNeeded()
     }
 
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        singleLink.publishWatchStandbyStatus()
         completeSessionActivationRequest()
         sendDirectWatchConfiguration()
 
@@ -839,12 +851,17 @@ extension WatchManager: WCSessionDelegate {
     func session(_: WCSession, didReceiveMessageData _: Data) {}
 
     func sessionReachabilityDidChange(_ session: WCSession) {
+        singleLink.publishWatchStandbyStatus()
         if session.isReachable {
             DispatchQueue.main.async {
                 self.processWatchUpdate(updateTypes: [.status, .bgReadings], forceComplicationUpdate: false)
             }
         }
     }
+    func sessionWatchStateDidChange(_: WCSession) {
+        singleLink.publishWatchStandbyStatus()
+    }
+
 }
 
 /// Keep framework calls off main and retain at most the latest waiting configuration.

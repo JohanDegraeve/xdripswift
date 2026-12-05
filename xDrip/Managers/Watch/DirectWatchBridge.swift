@@ -344,6 +344,7 @@ enum DirectWatchServiceReadingStatus: Equatable {
 enum DirectWatchSettings {
     static let changed = Notification.Name("DirectWatchConfigurationChanged")
     static let statusChanged = Notification.Name("DirectWatchStatusChanged")
+    private static let watchStandbyKey = "directWatch.watchStandby"
     static let requestLogs = Notification.Name("DirectWatchRequestLogs")
     static let logsChanged = Notification.Name("DirectWatchLogsChanged")
     static let logRequestIDKey = "directWatchLogRequestID"
@@ -469,6 +470,16 @@ enum DirectWatchSettings {
     static func writeJSONAtomically<T: Encodable>(_ value: @autoclosure () -> T, to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(value()).write(to: url, options: .atomic)
+    }
+
+    @MainActor static func loadWatchStandby() throws -> DirectWatchPolicyControls.Standby? {
+        guard let stored = UserDefaults.standard.object(forKey: watchStandbyKey) else { return nil }
+        guard let data = stored as? Data else { throw DirectWatchSingleLinkPolicy.StandbyError.unavailable }
+        return try JSONDecoder().decode(DirectWatchPolicyControls.Standby.self, from: data)
+    }
+
+    @MainActor static func saveWatchStandby(_ standby: DirectWatchPolicyControls.Standby) throws {
+        UserDefaults.standard.set(try JSONEncoder().encode(standby), forKey: watchStandbyKey)
     }
 
     /// One setup owns telemetry at a time. Reusing another slot/transmitter's reading age would

@@ -55,28 +55,9 @@ final class BluetoothPeripheralDetailState: NSObject, ObservableObject {
     private let presentSignalStrengthView: (BluetoothPeripheral) -> Void
     private let presentBatteryHistoryView: (NSManagedObjectID) -> Void
 
-    var directWatchSetup: (context: DirectWatchSetupContext, diagnostics: DirectWatchDualLinkSetupView.Diagnostics)? {
-        guard let setup = DirectWatchDexcomSetup.resolve(for: bluetoothPeripheral, deviceName: dexcomTitle, transmitterForG6: { g6 in
-            bluetoothPeripheralManager?.getBluetoothTransmitter(for: g6, createANewOneIfNecesssary: false) as? CGMG5Transmitter
-        }) else { return nil }
-        let id = setup.transmitterID
-        let family = setup.family
-        return (setup.context, .init(
-            isWatchCollectionActive: { DirectWatchSettings.watchCollectionIsActive(for: id, family: family) },
-            isPhonePaused: { DirectWatchSettings.phoneIsPaused(id) },
-            setPhonePaused: { DirectWatchSettings.pausePhone($0, transmitterID: id) }
-        ))
-    }
-
-    var directWatchIsEnabled: Bool {
-        guard let id = bluetoothPeripheral?.blePeripheral.transmitterId,
-              let configuration = DirectWatchSettings.configuration else { return false }
-        return configuration.transmitterID == id
-            && configuration.transmitterFamily == (bluetoothPeripheral is DexcomG7 ? .g7 : .g6)
-    }
-
-    func directWatchStatus(at date: Date) -> DirectWatchReadingStatus {
-        directWatchIsEnabled ? DirectWatchSettings.readingStatus(at: date) : .off
+    func directWatchSetup(using watchManager: WatchManager?) -> DirectWatchDetailSetup? {
+        DirectWatchDetailSetup.resolve(for: bluetoothPeripheral, manager: bluetoothPeripheralManager,
+                                       deviceName: screenTitle, watchManager: watchManager)
     }
 
     var onlineHelpTopic: OnlineHelpTopic {

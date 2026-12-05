@@ -80,6 +80,13 @@ struct DirectWatchCollectionView: View {
                                                                     isPaused: collector.isPaused),
                             sensorDetails: collector.connectionDetails
                         ))
+                    } else if collector.showsStandby {
+                        DirectWatchLinkStateBanner(title: TextsDirectWatch.standby)
+                            .padding(.top, 10)
+                        Text(TextsDirectWatch.phoneOwnsCollection)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 6)
                     } else {
                         DirectWatchStatusBanner(isConfigured: collector.isConfigured,
                                                 isSuspended: collector.isConfigured, isPaused: collector.isPaused,
