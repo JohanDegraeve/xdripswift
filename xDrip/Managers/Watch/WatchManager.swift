@@ -185,6 +185,25 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         }
     }
 
+    static func directWatchUploadRows(for services: Set<DirectWatchUploadService>, isPaused: Bool, isAvailable: Bool) -> [DirectWatchUploadRow] {
+        let defaults = UserDefaults.standard
+        return DirectWatchUploadService.allCases.filter { services.contains($0) }.map { service in
+            let title: String
+            let isReady: Bool
+            switch service {
+            case .nightscout:
+                title = Texts_SettingsView.sectionTitleNightscout
+                isReady = nightscoutUploadSettings(defaults).isReady
+            case .dexcomShare:
+                title = Texts_SettingsView.sectionTitleDexcomShareUpload
+                isReady = dexcomShareUploadSettings(defaults).isReady
+            }
+            let active = isReady && !isPaused && isAvailable
+            let paused = isReady && isPaused
+            return DirectWatchUploadRow(service: service, title: title, status: active ? .enabled : paused ? .paused : .disabled)
+        }
+    }
+
     private func sendDirectWatchConfiguration() {
         guard Thread.isMainThread else {
             DispatchQueue.main.async { self.sendDirectWatchConfiguration() }
@@ -209,10 +228,11 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
             DirectWatchSettings.advanceRevision()
             directWatchConfigurationHasPublished = true
         }
-        var configuration = DirectWatchSettings.configuration
+        let saved = DirectWatchSettings.configuration
+        var refreshed: DirectWatchConfiguration?
         var unavailableReason: String?
         let activeSensorStart = sensorsAccessor.fetchActiveSensor()?.startDate
-        if var current = configuration {
+        if var current = saved {
             let selected = BLEPeripheralAccessor(coreDataManager: coreDataManager).getBLEPeripherals().first { $0.shouldconnect && $0.transmitterId == current.transmitterID }
             let g6 = selected?.dexcomG5
             let g7 = selected?.dexcomG7
@@ -240,13 +260,25 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
             }
             current.urgentLowSchedule = schedule(.verylow)
             current.lowSchedule = schedule(.low)
-            if unavailableReason == nil && current != configuration {
-                DirectWatchSettings.save(current)
-                return
-            }
-            configuration = unavailableReason == nil ? current : nil
+            refreshed = current
         }
-        if UserDefaults.standard.string(forKey: DirectWatchSettings.unavailableReasonKey) != unavailableReason {
+        let configuration: DirectWatchConfiguration?
+        let isConfigured: Bool
+        let advanceAvailabilityRevision: Bool
+        switch DirectWatchDualLinkPolicy.phoneSetupPublication(
+            saved: saved, refreshed: refreshed,
+            previousUnavailableReason: UserDefaults.standard.string(forKey: DirectWatchSettings.unavailableReasonKey),
+            unavailableReason: unavailableReason
+        ) {
+        case .refresh(let change):
+            DirectWatchSettings.saveSetup(change)
+            return
+        case .publish(let availableConfiguration, let hasSetup, let availabilityChanged):
+            configuration = availableConfiguration
+            isConfigured = hasSetup
+            advanceAvailabilityRevision = availabilityChanged
+        }
+        if advanceAvailabilityRevision {
             trace("Direct to Watch availability: %{public}@", log: log, category: ConstantsLog.categoryWatchManager, type: .info, unavailableReason ?? "ready")
             // Availability transitions must also be ordered, so a delayed suspension cannot
             // override a newer ready configuration received through another WCSession channel.
@@ -255,7 +287,7 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         UserDefaults.standard.set(unavailableReason, forKey: DirectWatchSettings.unavailableReasonKey)
         DirectWatchSettings.resetTestingOverridesIfCollectionUnavailable()
         var payload: [String: Any] = ["directWatchEnabled": configuration != nil,
-                                      "directWatchConfigured": DirectWatchSettings.configuration != nil,
+                                      "directWatchConfigured": isConfigured,
                                       "directWatchCollectionViewAvailable": configuration != nil,
                                       "directWatchRevision": UserDefaults.standard.double(forKey: DirectWatchSettings.revisionKey),
                                       "directWatchPhoneSyncDisabled": DirectWatchSettings.readingImportBlocked,
@@ -270,11 +302,7 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         let masterEnabledSince = defaults.object(forKey: DirectWatchUploadSettings.enabledSinceKey) as? Date ?? .distantPast
         payload[DirectWatchUploadSettings.enabledKey] = cloudUploadEnabled
 
-        let destination = DirectWatchNightscoutConfiguration.normalizedDestination(
-            defaults.nightscoutUrl?.trimmingCharacters(in: .whitespacesAndNewlines), port: defaults.nightscoutPort)
-        let apiKey = defaults.nightscoutAPIKey?.trimmingCharacters(in: .whitespacesAndNewlines).toNilIfLength0()
-        let token = defaults.nightscoutToken?.trimmingCharacters(in: .whitespacesAndNewlines).toNilIfLength0()
-        let nightscoutReady = defaults.dataFlowPolicy.exportsGlucoseToNightscout && destination != nil && (apiKey != nil || token != nil)
+        let (destination, apiKey, token, nightscoutReady) = Self.nightscoutUploadSettings(defaults)
         let nightscoutSince = providerEnabledSince(DirectWatchUploadSettings.nightscoutEnabledSinceKey,
                                                    eligible: nightscoutReady)
         let nightscout = DirectWatchNightscoutConfiguration(version: DirectWatchNightscoutConfiguration.version,
@@ -285,12 +313,7 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         let credentials = DirectWatchNightscoutCredentials(secretHash: apiKey?.sha1(), token: token)
         if nightscout.enabled, let data = try? JSONEncoder().encode(credentials) { payload[DirectWatchUploadSettings.nightscoutCredentialsKey] = data }
 
-        let username = defaults.dexcomShareAccountName?.trimmingCharacters(in: .whitespacesAndNewlines).toNilIfLength0()
-        let password = defaults.dexcomSharePassword?.toNilIfLength0()
-        let serialNumber = defaults.dexcomShareUploadSerialNumber?.trimmingCharacters(in: .whitespacesAndNewlines).toNilIfLength0()
-        let shareBaseURL = defaults.useUSDexcomShareurl ? ConstantsDexcomShare.usBaseShareUrl : ConstantsDexcomShare.globalBaseShareUrl
-        let shareReady = defaults.uploadReadingstoDexcomShare && defaults.isMaster
-            && username != nil && password != nil && serialNumber != nil
+        let (username, password, serialNumber, shareBaseURL, shareReady) = Self.dexcomShareUploadSettings(defaults)
         let shareSince = providerEnabledSince(DirectWatchUploadSettings.dexcomShareEnabledSinceKey,
                                               eligible: shareReady)
         let share = DirectWatchDexcomShareConfiguration(version: DirectWatchDexcomShareConfiguration.version,
@@ -397,6 +420,27 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
                   log: log, category: ConstantsLog.categoryWatchManager, type: .debug, service.rawValue,
                   isReady.description, pending.description, status.hasError.description, lastUpload?.ISO8601Format() ?? "none")
         }
+    }
+
+    private static func nightscoutUploadSettings(_ defaults: UserDefaults)
+        -> (destination: String?, apiKey: String?, token: String?, isReady: Bool) {
+        let destination = DirectWatchNightscoutConfiguration.normalizedDestination(
+            defaults.nightscoutUrl?.trimmingCharacters(in: .whitespacesAndNewlines), port: defaults.nightscoutPort)
+        let apiKey = defaults.nightscoutAPIKey?.trimmingCharacters(in: .whitespacesAndNewlines).toNilIfLength0()
+        let token = defaults.nightscoutToken?.trimmingCharacters(in: .whitespacesAndNewlines).toNilIfLength0()
+        let isReady = defaults.dataFlowPolicy.exportsGlucoseToNightscout && destination != nil && (apiKey != nil || token != nil)
+        return (destination, apiKey, token, isReady)
+    }
+
+    private static func dexcomShareUploadSettings(_ defaults: UserDefaults)
+        -> (username: String?, password: String?, serialNumber: String?, baseURL: String, isReady: Bool) {
+        let username = defaults.dexcomShareAccountName?.trimmingCharacters(in: .whitespacesAndNewlines).toNilIfLength0()
+        let password = defaults.dexcomSharePassword?.toNilIfLength0()
+        let serialNumber = defaults.dexcomShareUploadSerialNumber?.trimmingCharacters(in: .whitespacesAndNewlines).toNilIfLength0()
+        let baseURL = defaults.useUSDexcomShareurl ? ConstantsDexcomShare.usBaseShareUrl : ConstantsDexcomShare.globalBaseShareUrl
+        let isReady = defaults.uploadReadingstoDexcomShare && defaults.isMaster
+            && username != nil && password != nil && serialNumber != nil
+        return (username, password, serialNumber, baseURL, isReady)
     }
 
     private func providerEnabledSince(_ key: String, eligible: Bool) -> Date {

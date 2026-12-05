@@ -623,7 +623,7 @@ private struct WatchAGPProfilePoint {
             DispatchQueue.main.async {
                 guard let self else { return }
                 if !self.phoneLinkIsLive() { self.directWatchCollector.recordPhoneLinkDiagnostic("probe reply, live link restored") }
-                self.directWatchCollector.receiveCollectionControl(response)
+                DirectWatchMessages.processInboundPayload(response, receiveControl: self.directWatchCollector.receiveCollectionControl)
                 self.lastLivePhoneContactAt = .now
                 self.phoneLinkCheckStartedAt = nil
             }
@@ -785,10 +785,9 @@ private struct WatchAGPProfilePoint {
 
     // MARK: - Private functions used to interact with the WCSession and prepare internal data
 
-    private func processDirectWatchConfiguration(_ dictionary: [String: Any]) {
-        let dictionary = DirectWatchCompatibility.normalized(dictionary)
+    private func processDirectWatchConfiguration(_ dictionary: [String: Any], control: DirectWatchCollectionControl?) {
         guard dictionary["directWatchRevision"] != nil,
-              directWatchCollector.receiveConfiguration(dictionary) else { return }
+              directWatchCollector.receiveConfiguration(dictionary, control: control) else { return }
         phoneBLECollectionPaused = directWatchCollector.phoneBLECollectionPaused
         watchCollectionViewAvailable = directWatchCollector.configuration != nil
         // The collector also understands older payloads without directWatchConfigured.
@@ -799,9 +798,11 @@ private struct WatchAGPProfilePoint {
     }
 
     private func processWatchPayloadFromDictionary(dictionary: [String: Any]) {
-        let dictionary = DirectWatchCompatibility.normalized(dictionary)
-        processDirectWatchConfiguration(dictionary)
-        directWatchCollector.acknowledge(dictionary)
+        let dictionary = DirectWatchMessages.processInboundPayload(
+            dictionary, receiveControl: directWatchCollector.receiveCollectionControl,
+            acknowledgeReadings: directWatchCollector.acknowledgeReadings,
+            applyConfiguration: processDirectWatchConfiguration
+        )
         if dictionary["directWatchRequestLogs"] as? Bool == true {
             let requestID = dictionary["directWatchLogRequestID"] as? String
             if !directWatchCollector.sendLogs(requestID: requestID), let requestID,
@@ -1000,7 +1001,9 @@ extension WatchStateModel: WCSessionDelegate {
         DispatchQueue.main.async { [weak self] in
             guard let self = self, activationState == .activated else { return }
 
-            self.processDirectWatchConfiguration(self.session.receivedApplicationContext)
+            DirectWatchMessages.processInboundPayload(
+                self.session.receivedApplicationContext, applyConfiguration: self.processDirectWatchConfiguration
+            )
             self.directWatchCollector.sync()
             self.requestWatchStateUpdate()
             // if the AGP tab requested data while activation was pending, send it now

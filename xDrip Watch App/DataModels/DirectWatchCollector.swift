@@ -13,6 +13,11 @@ import UserNotifications
 import WatchConnectivity
 import WatchKit
 
+struct DirectWatchConnectionDetail {
+    let title: String
+    let value: String
+}
+
 /// Collects native readings on the Watch and retains them until the phone acknowledges them.
 /// CoreBluetooth callbacks and collector state are handled on the main queue.
 @MainActor final class DirectWatchCollector: NSObject, ObservableObject, @preconcurrency CBCentralManagerDelegate, @preconcurrency CBPeripheralDelegate, @preconcurrency DexcomG7AuthSessionTransport {
@@ -42,6 +47,7 @@ import WatchKit
     // configuration and an unpaused local choice. Keep those states separate during suspension.
     private var collectionIsEnabled: Bool { isConfigured && configuration != nil && !isPaused }
     var collectionAllowsCloudUpload: Bool { collectionIsEnabled && !storageFailed }
+    var supportedUploadServices: [DirectWatchUploadService] { [.nightscout, .dexcomShare] }
 
     var activePhysicalSensorSessionId: String? {
         guard isConfigured, let configuration, let sensorSessionBinding,
@@ -56,6 +62,16 @@ import WatchKit
     }
 
     var latestReadingAt: Date? { currentReadings().first?.timeStamp }
+
+    var connectionDetails: [DirectWatchConnectionDetail] {
+        guard let configuration else { return [] }
+        let name = configuration.deviceName ?? (configuration.transmitterFamily == .g7
+            ? TextsDirectWatch.g7Family : configuration.isAnubis ? "Anubis G6" : "G6")
+        return [
+            .init(title: TextsDirectWatch.cgmType, value: name),
+            .init(title: TextsDirectWatch.bluetoothSlot, value: "\(configuration.slot)")
+        ]
+    }
 
     @Published private(set) var isConfigured = false
     private(set) var configuration: DirectWatchConfiguration?
@@ -270,19 +286,25 @@ import WatchKit
 
     // MARK: - Collection control
 
+    private var setupState: DirectWatchDualLinkPolicy.WatchSetupState {
+        .init(configuration: configuration, revision: configurationRevision, isConfigured: isConfigured,
+              binding: connectionIdentity, control: collectionControl, storageFailed: storageFailed)
+    }
+
     func setPaused(_ paused: Bool) {
-        guard isConfigured, let connectionIdentity, !storageFailed, paused != isPaused else { return }
-        let control = DirectWatchCollectionControl(connection: connectionIdentity, isPaused: paused,
-                                                    previousRevision: collectionControl?.revision ?? 0)
-        if applyCollectionControl(control) {
+        if DirectWatchDualLinkPolicy.setWatchPaused(
+            paused, state: setupState, currentlyPaused: isPaused, applyControl: applyCollectionControl
+        ) {
             publishCollectionControl()
         }
     }
 
-    func receiveCollectionControl(_ payload: [String: Any]) {
-        guard let control = DirectWatchCollectionControl.decode(DirectWatchCompatibility.normalized(payload)),
-              isConfigured, control.supersedes(collectionControl, for: connectionIdentity) else { return }
-        if applyCollectionControl(control) { lastPublishedControlID = control.id }
+    func receiveCollectionControl(_ control: DirectWatchCollectionControl) {
+        if let appliedID = DirectWatchDualLinkPolicy.receiveWatchControl(
+            control, state: setupState, applyControl: applyCollectionControl
+        ) {
+            lastPublishedControlID = appliedID
+        }
     }
 
     /// Save the choice and its Watch-applied boundary before affecting Bluetooth.
@@ -334,8 +356,9 @@ import WatchKit
         if session.isReachable {
             session.sendMessage(payload, replyHandler: { [weak self] response in
                 DispatchQueue.main.async {
-                    self?.recordLivePhoneContact()
-                    self?.receiveCollectionControl(response)
+                    guard let self else { return }
+                    self.recordLivePhoneContact()
+                    DirectWatchMessages.processInboundPayload(response, receiveControl: self.receiveCollectionControl)
                 }
             }, errorHandler: nil)
         }
@@ -344,74 +367,73 @@ import WatchKit
 
     // MARK: - Configuration
 
-    @discardableResult func receiveConfiguration(_ payload: [String: Any]) -> Bool {
-        let payload = DirectWatchCompatibility.normalized(payload)
-        // Reject reordered snapshots and invalid clocks before mutating the current binding.
-        guard let revision = payload["directWatchRevision"] as? Double, revision.isFinite,
-              revision >= configurationRevision else { return false }
-        let next = payload["directWatchEnabled"] as? Bool == false ? nil
-            : (payload["directWatchConfiguration"] as? Data).flatMap { try? JSONDecoder().decode(DirectWatchConfiguration.self, from: $0) }
-        guard payload["directWatchEnabled"] as? Bool == false || next?.isValid() == true else { return false }
-        guard !storageFailed else { return false }
-        if let phoneSyncDisabled = payload["directWatchPhoneSyncDisabled"] as? Bool {
-            UserDefaults.standard.set(phoneSyncDisabled, forKey: DirectWatchUploadSettings.blockPhoneSyncKey)
-        }
-        // A configuration transfer is also a background execution opportunity. Previously an
-        // unchanged snapshot returned without checking the hours-old restored BLE request.
-        // start() respects pause/suspension and connect() bounds recovery by request age.
-        defer {
-            start()
-            updateMissedReadingNotification()
-        }
-        if let paused = payload["directWatchPhonePaused"] as? Bool, paused != phoneBLECollectionPaused {
-            phoneBLECollectionPaused = paused
-            log("Phone BLE collection paused=\(paused)")
-        }
-        let configured = payload["directWatchConfigured"] as? Bool ?? (next != nil)
-        let connectionChanged = next.map { $0.connectionIdentity != connectionIdentity } ?? false
-        let sensorChanged = next.map { $0.sensorStartDate != configuration?.sensorStartDate } ?? false
-        let pairingCodeChanged = configuration?.transmitterFamily == .g7
-            && configuration?.transmitterID == next?.transmitterID
-            && configuration?.slot == next?.slot
-            && configuration?.pairingCode != next?.pairingCode
-        let changed = configuration != next || configurationRevision != revision || isConfigured != configured
-        let restartBluetooth = DirectWatchCollectionPolicy.requiresBluetoothRestart(previous: configuration, next: next)
-        if let reason = payload["directWatchUnavailableReason"] as? String {
-            if status != String(format: TextsDirectWatch.suspendedReasonFormat, reason) { log(String(format: TextsDirectWatch.suspendedReasonFormat, reason)) }
-        }
-        guard changed else {
-            receiveCollectionControl(payload)
-            uploadCoordinator.receiveConfiguration(payload)
-            if isPaused { status = TextsDirectWatch.paused }
-            else if let reason = payload["directWatchUnavailableReason"] as? String { status = String(format: TextsDirectWatch.suspendedReasonFormat, reason) }
-            return true
-        }
+    func receiveConfiguration(_ payload: [String: Any], control: DirectWatchCollectionControl?) -> Bool {
+        let unavailableStatus = (payload["directWatchUnavailableReason"] as? String)
+            .map { String(format: TextsDirectWatch.suspendedReasonFormat, $0) }
+        return DirectWatchDualLinkPolicy.receiveWatchSetup(
+            enabled: payload["directWatchEnabled"] as? Bool,
+            configuration: {
+                (payload["directWatchConfiguration"] as? Data)
+                    .flatMap { try? JSONDecoder().decode(DirectWatchConfiguration.self, from: $0) }
+            },
+            configured: payload["directWatchConfigured"] as? Bool,
+            revision: payload["directWatchRevision"] as? Double, control: control,
+            state: setupState,
+            beginValidatedSetup: {
+                if let phoneSyncDisabled = payload["directWatchPhoneSyncDisabled"] as? Bool {
+                    UserDefaults.standard.set(phoneSyncDisabled, forKey: DirectWatchUploadSettings.blockPhoneSyncKey)
+                }
+                if let paused = payload["directWatchPhonePaused"] as? Bool, paused != phoneBLECollectionPaused {
+                    phoneBLECollectionPaused = paused
+                    log("Phone BLE collection paused=\(paused)")
+                }
+                if let unavailableStatus, status != unavailableStatus { log(unavailableStatus) }
+            },
+            finishValidatedSetup: {
+                // A setup transfer also wakes collection. start() respects pause and suspension.
+                start()
+                updateMissedReadingNotification()
+            },
+            applyControl: applyCollectionControl,
+            finishUnchangedSetup: { appliedID in
+                if let appliedID { lastPublishedControlID = appliedID }
+                uploadCoordinator.receiveConfiguration(payload)
+                if isPaused { status = TextsDirectWatch.paused }
+                else if let unavailableStatus { status = unavailableStatus }
+            },
+            applyChangedSetup: { applySetupChange($0, payload: payload, unavailableStatus: unavailableStatus) }
+        )
+    }
+
+    private func applySetupChange(
+        _ change: DirectWatchDualLinkPolicy.WatchSetupChange, payload: [String: Any], unavailableStatus: String?
+    ) -> Bool {
+        let next = change.configuration
         let previousState = storedState
         let previouslyPaused = isPaused
         let previousConnection = connectionIdentity
-        if restartBluetooth { stop() }
-        if pairingCodeChanged { g7AuthSession?.updatePairingCode(next?.pairingCode) }
+        if change.restartBluetooth { stop() }
+        if change.updatePairingCode { g7AuthSession?.updatePairingCode(next?.pairingCode) }
         // Suspension stops collection but keeps the binding for the same transmitter and slot.
-        if connectionChanged {
+        if change.connectionChanged {
             peripheralID = nil
             connectionIdentity = next?.connectionIdentity
         }
-        if connectionChanged || sensorChanged {
+        if change.connectionChanged || change.sensorChanged {
             // A retained BLE target can be reused, but the previous sensor's connection time
             // must not count as a connection made for this sensor's new configuration.
             lastConnectedAt = nil
             lastCycleCompletedAt = nil
         }
         configuration = next
-        isConfigured = configured
-        sensorSessionBinding = sensorSessionBinding?.retained(for: next, isConfigured: configured)
-        if restartBluetooth { configureG7Authentication() }
-        configurationRevision = revision
+        isConfigured = change.isConfigured
+        sensorSessionBinding = sensorSessionBinding?.retained(for: next, isConfigured: change.isConfigured)
+        if change.restartBluetooth { configureG7Authentication() }
+        configurationRevision = change.revision
         // Apply configuration and any newer pause choice in one durable snapshot. In particular,
         // do not briefly start a newly received configuration whose accompanying choice is paused.
-        let incomingControl = DirectWatchCollectionControl.decode(payload)
-        let controlChanged = incomingControl?.supersedes(collectionControl, for: connectionIdentity) == true
-        if controlChanged { collectionControl = incomingControl }
+        let controlChanged = change.acceptedControl != nil
+        if let acceptedControl = change.acceptedControl { collectionControl = acceptedControl }
         updateCollectionSessions()
         guard save() else {
             // Leave the revision retryable. Without rollback an identical retransmission would
@@ -421,13 +443,13 @@ import WatchKit
             return false
         }
         uploadCoordinator.receiveConfiguration(payload)
-        if controlChanged { lastPublishedControlID = incomingControl?.id }
+        if let acceptedControl = change.acceptedControl { lastPublishedControlID = acceptedControl.id }
         log("Configuration received, enabled=\(next != nil), slot=\(next?.slot ?? 0)")
         if isPaused {
             stop()
             status = TextsDirectWatch.paused
-        } else if next != nil && (restartBluetooth || controlChanged) { start() }
-        else if let reason = payload["directWatchUnavailableReason"] as? String { status = String(format: TextsDirectWatch.suspendedReasonFormat, reason) }
+        } else if next != nil && (change.restartBluetooth || controlChanged) { start() }
+        else if let unavailableStatus { status = unavailableStatus }
         // Only a pause/resume command on the current connection gets feedback. Initial
         // configuration and a new transmitter binding remain silent.
         if controlChanged && previousConnection == connectionIdentity {
@@ -1335,8 +1357,9 @@ import WatchKit
             session.sendMessage(DirectWatchCompatibility.outgoing(["directWatchStatus": "\(status); pending=\(pendingCount)"].merging(uploadCoordinator.statusPayload, uniquingKeysWith: { _, new in new }).merging(collectionControl?.payload ?? [:], uniquingKeysWith: { _, new in new })
                 .merging(connectionEventPayload, uniquingKeysWith: { _, new in new })), replyHandler: { [weak self] response in
                 DispatchQueue.main.async {
-                    self?.recordLivePhoneContact()
-                    self?.receiveCollectionControl(response)
+                    guard let self else { return }
+                    self.recordLivePhoneContact()
+                    DirectWatchMessages.processInboundPayload(response, receiveControl: self.receiveCollectionControl)
                 }
             }, errorHandler: nil)
         }
@@ -1362,7 +1385,9 @@ import WatchKit
                     guard let self else { return }
                     self.recordLivePhoneContact()
                     self.finishLiveSync(id)
-                    self.acknowledge(response)
+                    DirectWatchMessages.processInboundPayload(
+                        response, receiveControl: self.receiveCollectionControl, acknowledgeReadings: self.acknowledgeReadings
+                    )
                     if (response["directWatchAcknowledged"] as? [String])?.isEmpty == true {
                         self.log("Phone did not acknowledge batch, verify active sensor and native transmitter configuration")
                     }
@@ -1429,10 +1454,7 @@ import WatchKit
 
     /// Transfer completion alone is not delivery confirmation: only the phone's post-save
     /// identities remove samples from the durable queue. Roll back the queue if saving fails.
-    func acknowledge(_ payload: [String: Any]) {
-        let payload = DirectWatchCompatibility.normalized(payload)
-        receiveCollectionControl(payload)
-        guard let ids = payload["directWatchAcknowledged"] as? [String], !ids.isEmpty else { return }
+    func acknowledgeReadings(_ ids: [String]) {
         let previous = pendingIDs
         pendingIDs.subtract(ids)
         guard pendingIDs != previous else { return }

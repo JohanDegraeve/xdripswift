@@ -15,6 +15,13 @@ import Foundation
 
 /// Routes each Watch reading to the configured services and keeps their upload status separate.
 @MainActor final class DirectWatchUploadCoordinator: ObservableObject {
+    struct ReadingUploadRow: Identifiable {
+        let service: DirectWatchUploadService
+        let title: String
+        let status: DirectWatchServiceReadingStatus
+        var id: DirectWatchUploadService { service }
+    }
+
     let nightscoutUploader: DirectWatchNightscoutUploader
     let dexcomShareUploader: DirectWatchDexcomShareUploader
     @Published private(set) var cloudUploadEnabled = false
@@ -38,17 +45,35 @@ import Foundation
             .merging(dexcomShareUploader.statusPayload, uniquingKeysWith: { _, new in new })]
     }
 
-    func isReady(_ service: DirectWatchUploadService) -> Bool {
-        switch service {
-        case .nightscout: return nightscoutUploader.isReady
-        case .dexcomShare: return dexcomShareUploader.isReady
+    func setupRows(for services: [DirectWatchUploadService], collectionAllowsUpload: Bool, isPaused: Bool) -> [DirectWatchUploadRow] {
+        guard cloudUploadEnabled else { return [] }
+        return services.map { service in
+            let provider: (title: String, ready: Bool, scheduleActive: Bool)
+            switch service {
+            case .nightscout:
+                provider = (TextsDirectWatch.nightscoutUpload, nightscoutUploader.isReady, nightscoutUploader.scheduleIsActive)
+            case .dexcomShare:
+                provider = ("Dexcom", dexcomShareUploader.isReady, dexcomShareUploader.scheduleIsActive)
+            }
+            let active = provider.ready && collectionAllowsUpload && provider.scheduleActive
+            let paused = provider.ready && (isPaused || (collectionAllowsUpload && !provider.scheduleActive))
+            return DirectWatchUploadRow(service: service, title: provider.title, status: active ? .enabled : paused ? .paused : .disabled)
         }
     }
 
-    func readingStatus(forId id: String, service: DirectWatchUploadService) -> DirectWatchServiceReadingStatus {
-        switch service {
-        case .nightscout: return nightscoutUploader.readingStatus(forId: id)
-        case .dexcomShare: return dexcomShareUploader.readingStatus(forId: id)
+    func readingUploadRows(for reading: DirectWatchBgReading) -> [ReadingUploadRow] {
+        guard cloudUploadEnabled else { return [] }
+        let candidates: [(ReadingUploadRow, Bool?)] = [
+            (.init(service: .nightscout, title: TextsDirectWatch.nightscoutUpload,
+                   status: nightscoutUploader.readingStatus(forId: reading.id)), reading.watchNightscoutOwned),
+            (.init(service: .dexcomShare, title: TextsDirectWatch.dexcomShareUpload,
+                   status: dexcomShareUploader.readingStatus(forId: reading.id)), reading.watchDexcomShareOwned)
+        ]
+        return candidates.compactMap { row, watchOwned in
+            switch row.status {
+            case .pending, .uploaded, .error: return row
+            case .disabled, .notTracked: return watchOwned == true ? row : nil
+            }
         }
     }
 

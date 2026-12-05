@@ -10,6 +10,14 @@ import SwiftUI
 import WatchKit
 
 struct DirectWatchCollectionView: View {
+    struct ConnectionStatus {
+        let cgm: (text: String, color: Color)
+        let phone: (text: String, color: Color)
+        let pendingCount: Int
+        let uploadRows: [DirectWatchUploadRow]
+        var sensorDetails: [DirectWatchConnectionDetail] = []
+    }
+
     @EnvironmentObject private var watchState: WatchStateModel
     @ObservedObject var collector: DirectWatchCollector
     @ObservedObject private var uploadCoordinator: DirectWatchUploadCoordinator
@@ -37,7 +45,7 @@ struct DirectWatchCollectionView: View {
                         Spacer(minLength: 4)
                     }
 
-                    if let configuration = collector.configuration {
+                    if collector.configuration != nil {
                         let latest = collector.latestReadingAt
                         let collectionStatus = DirectWatchReadingStatus(isConfigured: true, isSuspended: false,
                                                                         latestReadingAt: latest, now: timeline.date,
@@ -64,25 +72,14 @@ struct DirectWatchCollectionView: View {
                                 .padding(.top, 7)
                         }
 
-                        Divider().padding(.vertical, 9)
-                        sectionHeader(TextsDirectWatch.connectionDetails)
-                        statusRow("antenna.radiowaves.left.and.right", TextsDirectWatch.cgm,
-                                  collectionStatus.title,
-                                  color: ConstantsDirectWatch.statusColor(for: collectionStatus))
-                        let phone = phoneStatus(at: timeline.date)
-                        statusRow("iphone", "iPhone", phone.text, color: phone.color)
-                        statusRow("arrow.up.circle", TextsDirectWatch.toSync, String(format: collector.pendingCount == 1 ? TextsDirectWatch.oneReadingFormat : TextsDirectWatch.readingsFormat, collector.pendingCount))
-
-                        if uploadCoordinator.cloudUploadEnabled {
-                            Divider().padding(.vertical, 9)
-                            uploadStatusRow(TextsDirectWatch.nightscoutUpload, ready: uploadCoordinator.isReady(.nightscout),
-                                            scheduleActive: uploadCoordinator.nightscoutUploader.scheduleIsActive)
-                            uploadStatusRow("Dexcom", ready: uploadCoordinator.isReady(.dexcomShare),
-                                            scheduleActive: uploadCoordinator.dexcomShareUploader.scheduleIsActive)
-                        }
-                        Divider().padding(.vertical, 9)
-                        connectionDetailRow(TextsDirectWatch.cgmType, deviceName(configuration))
-                        connectionDetailRow(TextsDirectWatch.bluetoothSlot, "\(configuration.slot)")
+                        connectionRows(ConnectionStatus(
+                            cgm: (collectionStatus.title, ConstantsDirectWatch.statusColor(for: collectionStatus)),
+                            phone: phoneStatus(at: timeline.date), pendingCount: collector.pendingCount,
+                            uploadRows: uploadCoordinator.setupRows(for: collector.supportedUploadServices,
+                                                                    collectionAllowsUpload: collector.collectionAllowsCloudUpload,
+                                                                    isPaused: collector.isPaused),
+                            sensorDetails: collector.connectionDetails
+                        ))
                     } else {
                         DirectWatchStatusBanner(isConfigured: collector.isConfigured,
                                                 isSuspended: collector.isConfigured, isPaused: collector.isPaused,
@@ -165,6 +162,26 @@ struct DirectWatchCollectionView: View {
         }
     }
 
+    @ViewBuilder private func connectionRows(_ status: ConnectionStatus) -> some View {
+        Divider().padding(.vertical, 9)
+        sectionHeader(TextsDirectWatch.connectionDetails)
+        statusRow("antenna.radiowaves.left.and.right", TextsDirectWatch.cgm, status.cgm.text, color: status.cgm.color)
+        statusRow("iphone", "iPhone", status.phone.text, color: status.phone.color)
+        statusRow("arrow.up.circle", TextsDirectWatch.toSync, String(format: status.pendingCount == 1
+                  ? TextsDirectWatch.oneReadingFormat : TextsDirectWatch.readingsFormat, status.pendingCount))
+        if !status.uploadRows.isEmpty {
+            Divider().padding(.vertical, 9)
+            ForEach(status.uploadRows) { row in uploadStatusRow(row) }
+        }
+        if !status.sensorDetails.isEmpty {
+            Divider().padding(.vertical, 9)
+            ForEach(status.sensorDetails.indices, id: \.self) { index in
+                let detail = status.sensorDetails[index]
+                connectionDetailRow(detail.title, detail.value)
+            }
+        }
+    }
+
     private func actionLabel(_ title: String, feedback: Bool? = nil, confirmation: String = "") -> some View {
         HStack(spacing: 5) {
             Text(feedback.map { $0 ? confirmation : TextsDirectWatch.tryAgain } ?? title)
@@ -208,11 +225,10 @@ struct DirectWatchCollectionView: View {
         return watchState.phoneLinkIsChecking(at: date) ? (TextsDirectWatch.checking, .orange) : (TextsDirectWatch.away, .red)
     }
 
-    private func uploadStatusRow(_ title: String, ready: Bool, scheduleActive: Bool) -> some View {
-        let active = ready && collector.collectionAllowsCloudUpload && scheduleActive
-        let paused = ready && (collector.isPaused || (collector.collectionAllowsCloudUpload && !scheduleActive))
-        let detail = active ? TextsDirectWatch.enabled : paused ? TextsDirectWatch.pausedShort : TextsDirectWatch.disabled
-        return statusRow("icloud.and.arrow.up", title, detail, color: active ? .green : .gray)
+    private func uploadStatusRow(_ row: DirectWatchUploadRow) -> some View {
+        let active = row.status == .enabled
+        let detail = active ? TextsDirectWatch.enabled : row.status == .paused ? TextsDirectWatch.pausedShort : TextsDirectWatch.disabled
+        return statusRow("icloud.and.arrow.up", row.title, detail, color: active ? .green : .gray)
     }
 
     private func statusRow(_ symbol: String, _ title: String, _ value: String, color: Color = Color("colorSecondary")) -> some View {
@@ -229,10 +245,6 @@ struct DirectWatchCollectionView: View {
         .lineLimit(1)
         .minimumScaleFactor(0.8)
         .frame(minHeight: 34)
-    }
-
-    private func deviceName(_ configuration: DirectWatchConfiguration) -> String {
-        configuration.deviceName ?? (configuration.transmitterFamily == .g7 ? TextsDirectWatch.g7Family : configuration.isAnubis ? "Anubis G6" : "G6")
     }
 
 }

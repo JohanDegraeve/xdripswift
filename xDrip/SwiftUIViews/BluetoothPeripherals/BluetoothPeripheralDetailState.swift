@@ -55,25 +55,17 @@ final class BluetoothPeripheralDetailState: NSObject, ObservableObject {
     private let presentSignalStrengthView: (BluetoothPeripheral) -> Void
     private let presentBatteryHistoryView: (NSManagedObjectID) -> Void
 
-    var directWatchSetupContext: DirectWatchSetupContext? {
-        if let g7 = bluetoothPeripheral as? DexcomG7,
-           let id = g7.blePeripheral.transmitterId,
-           g7.blePeripheral.shouldconnect,
-           !g7.useOtherApp {
-            let code = g7.sensorCode
-            return DirectWatchSetupContext(transmitterID: id, isAnubis: false,
-                                       phoneSlot: g7.effectiveDexcomG7BluetoothSlot().rawValue,
-                                       nativeGlucose: code?.count == 4 && code?.allSatisfy(\.isNumber) == true,
-                                       family: .g7, pairingCode: code, deviceName: dexcomTitle)
-        }
-        guard let g6 = bluetoothPeripheral as? DexcomG5,
-              let id = g6.blePeripheral.transmitterId,
-              g6.blePeripheral.shouldconnect,
-              g6.isAnubis || id.hasPrefix("8") else { return nil }
-        let transmitter = bluetoothPeripheralManager?.getBluetoothTransmitter(for: g6, createANewOneIfNecesssary: false) as? CGMG5Transmitter
-        return DirectWatchSetupContext(transmitterID: id, isAnubis: g6.isAnubis,
-                                   phoneSlot: g6.effectiveDexcomG6BluetoothSlot().rawValue,
-                                   nativeGlucose: transmitter.map { $0.isWebOOPEnabled() || $0.overruleIsWebOOPEnabled() } ?? false)
+    var directWatchSetup: (context: DirectWatchSetupContext, diagnostics: DirectWatchDualLinkSetupView.Diagnostics)? {
+        guard let setup = DirectWatchDexcomSetup.resolve(for: bluetoothPeripheral, deviceName: dexcomTitle, transmitterForG6: { g6 in
+            bluetoothPeripheralManager?.getBluetoothTransmitter(for: g6, createANewOneIfNecesssary: false) as? CGMG5Transmitter
+        }) else { return nil }
+        let id = setup.transmitterID
+        let family = setup.family
+        return (setup.context, .init(
+            isWatchCollectionActive: { DirectWatchSettings.watchCollectionIsActive(for: id, family: family) },
+            isPhonePaused: { DirectWatchSettings.phoneIsPaused(id) },
+            setPhonePaused: { DirectWatchSettings.pausePhone($0, transmitterID: id) }
+        ))
     }
 
     var directWatchIsEnabled: Bool {

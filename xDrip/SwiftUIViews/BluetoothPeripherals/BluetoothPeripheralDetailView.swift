@@ -63,9 +63,9 @@ struct BluetoothPeripheralDetailView: View {
                         BluetoothPeripheralDetailRowView(row: row)
                     }
                     if section.id == "dexcom-g6-bluetooth-slot" || section.id == "dexcom-g7-bluetooth-slot",
-                       let context = state.directWatchSetupContext {
+                       let setup = state.directWatchSetup {
                         NavigationLink {
-                            DirectWatchSetupView(context: context)
+                            DirectWatchDualLinkSetupView(context: setup.context, diagnostics: setup.diagnostics)
                         } label: {
                             HStack {
                                 Text(TextsDirectWatch.title)

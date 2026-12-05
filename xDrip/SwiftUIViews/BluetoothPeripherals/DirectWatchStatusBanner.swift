@@ -28,43 +28,10 @@ struct DirectWatchStatusBanner: View {
     private var color: Color { ConstantsDirectWatch.statusColor(for: status) }
 
     var body: some View {
-        #if os(watchOS)
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Image(systemName: ConstantsDirectWatch.watchSymbol(for: status))
-                    .font(.system(size: 16))
-                    .foregroundStyle(color)
-                Text(status.title)
-                    .fontWeight(.semibold)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        DirectWatchBannerLayout(title: status.title, symbol: ConstantsDirectWatch.watchSymbol(for: status),
+                                color: color, rowBackgroundColor: rowBackgroundColor) {
             counterRow
         }
-        .font(.system(size: 17))
-        .padding(.horizontal, 7)
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(rowBackgroundColor, in: RoundedRectangle(cornerRadius: 10))
-        #else
-        HStack(alignment: .center, spacing: 12) {
-            Image(systemName: ConstantsDirectWatch.watchSymbol(for: status))
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(color)
-                .frame(width: 28)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(status.title)
-                    .font(.headline)
-                    .foregroundStyle(Color(.colorPrimary))
-                    .fixedSize(horizontal: false, vertical: true)
-                counterRow
-                    .font(.subheadline)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        // The Form supplies standard 16-point horizontal insets around this content.
-        .padding(.vertical, 14)
-        #endif
     }
 
     @ViewBuilder private var counterRow: some View {
@@ -151,17 +118,67 @@ struct DirectWatchStatusBanner: View {
 }
 
 
-/// The same action row appears on the phone and Watch.
+private struct DirectWatchBannerLayout<Details: View>: View {
+    let title: String
+    let symbol: String
+    let color: Color
+    let rowBackgroundColor: Color
+    @ViewBuilder let details: () -> Details
+
+    var body: some View {
+        #if os(watchOS)
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Image(systemName: symbol)
+                    .font(.system(size: 16))
+                    .foregroundStyle(color)
+                Text(title)
+                    .fontWeight(.semibold)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            details()
+        }
+        .font(.system(size: 17))
+        .padding(.horizontal, 7)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(rowBackgroundColor, in: RoundedRectangle(cornerRadius: 10))
+        #else
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(color)
+                .frame(width: 28)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(Color(.colorPrimary))
+                    .fixedSize(horizontal: false, vertical: true)
+                details()
+                    .font(.subheadline)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        // The Form supplies standard 16-point horizontal insets around this content.
+        .padding(.vertical, 14)
+        #endif
+    }
+}
+
+/// The same primary action appears on the phone and Watch.
 struct DirectWatchCollectionControlButton: View {
-    let isPaused: Bool
+    let title: String
+    let symbol: String
+    var loading = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                Image(systemName: isPaused ? ConstantsDirectWatch.resumeSymbol : ConstantsDirectWatch.pauseSymbol)
-                    .font(.system(size: 22))
-                Text(isPaused ? TextsDirectWatch.resume : TextsDirectWatch.pause)
+                if loading { ProgressView().controlSize(.small).frame(width: 22, height: 22) }
+                else { Image(systemName: symbol).font(.system(size: 22)) }
+                Text(title)
                     .font(.system(size: 17))
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
@@ -171,7 +188,14 @@ struct DirectWatchCollectionControlButton: View {
     }
 }
 
-/// All collection actions share the same muted blue surface, including disabled actions.
+extension DirectWatchCollectionControlButton {
+    init(isPaused: Bool, action: @escaping () -> Void) {
+        self.init(title: isPaused ? TextsDirectWatch.resume : TextsDirectWatch.pause,
+                  symbol: isPaused ? ConstantsDirectWatch.resumeSymbol : ConstantsDirectWatch.pauseSymbol, action: action)
+    }
+}
+
+/// Single-link status comes from the owner's domain state and has no reading counter.
 struct DirectWatchButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

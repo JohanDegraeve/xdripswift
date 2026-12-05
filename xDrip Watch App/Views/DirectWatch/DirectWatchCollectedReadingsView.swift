@@ -90,6 +90,7 @@ struct DirectWatchCollectedReadingsView: View {
             // The interval measures the gap to the earlier reading or session start.
             let hasEarlierReading = reading.id != readings.last?.id
             let interval = (showsStart || hasEarlierReading) ? session?.intervalBefore(reading, in: readings) : nil
+            let uploadRows = uploadCoordinator.readingUploadRows(for: reading)
             VStack(spacing: 2) {
                 ScaledDataSourceRow(height: 24) {
                     Text(Self.timestampFormatter.string(from: reading.timeStamp))
@@ -101,7 +102,7 @@ struct DirectWatchCollectedReadingsView: View {
                 .font(.system(size: 17))
                 .foregroundStyle(.colorPrimary)
 
-                if interval != nil || uploadCoordinator.cloudUploadEnabled {
+                if interval != nil || !uploadRows.isEmpty {
                     HStack(spacing: 5) {
                         if let interval {
                             let status = DirectWatchReadingStatus(age: interval)
@@ -110,10 +111,7 @@ struct DirectWatchCollectedReadingsView: View {
                                 .foregroundStyle(ConstantsDirectWatch.statusColor(for: status))
                         }
                         Spacer(minLength: 4)
-                        if uploadCoordinator.cloudUploadEnabled {
-                            uploadStatusIcon(reading, service: .nightscout)
-                            uploadStatusIcon(reading, service: .dexcomShare)
-                        }
+                        ForEach(uploadRows) { row in uploadStatusIcon(row) }
                     }
                 }
             }
@@ -123,15 +121,13 @@ struct DirectWatchCollectedReadingsView: View {
         }
     }
 
-    private func uploadStatusIcon(_ reading: DirectWatchBgReading, service: DirectWatchUploadService) -> some View {
-        let status = uploadCoordinator.readingStatus(forId: reading.id, service: service)
-        let name = service == .nightscout ? TextsDirectWatch.nightscoutUpload : TextsDirectWatch.dexcomShareUpload
-        return Image(systemName: "icloud.and.arrow.up")
+    private func uploadStatusIcon(_ row: DirectWatchUploadCoordinator.ReadingUploadRow) -> some View {
+        Image(systemName: "icloud.and.arrow.up")
             .font(.system(size: uploadSymbolSize))
             .symbolRenderingMode(.monochrome)
-            .foregroundStyle(status.color)
-            .accessibilityLabel(Text(name))
-            .accessibilityValue(Text(status.title))
+            .foregroundStyle(row.status.color)
+            .accessibilityLabel(Text(row.title))
+            .accessibilityValue(Text(row.status.title))
     }
 
     private func sessionBoundary(_ session: DirectWatchCollectionSession, ending: Bool) -> some View {
