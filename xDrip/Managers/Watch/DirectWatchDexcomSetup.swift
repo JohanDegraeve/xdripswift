@@ -11,7 +11,8 @@ struct DirectWatchDexcomSetup {
     private var deviceName: String? = nil
 
     static func detail(
-        for peripheral: BluetoothPeripheral, manager: BluetoothPeripheralManaging?, deviceName: @autoclosure () -> String
+        for peripheral: BluetoothPeripheral, manager: BluetoothPeripheralManaging?, deviceName: @autoclosure () -> String,
+        watchManager: WatchManager?
     ) -> DirectWatchDetailSetup? {
         guard let family = family(for: peripheral) else { return nil }
         let sectionID = family == .g7 ? "dexcom-g7-bluetooth-slot" : "dexcom-g6-bluetooth-slot"
@@ -29,7 +30,7 @@ struct DirectWatchDexcomSetup {
         let setup = resolve(for: peripheral, deviceName: deviceName()) { g6 in
             manager?.getBluetoothTransmitter(for: g6, createANewOneIfNecesssary: false) as? CGMG5Transmitter
         }
-        return DirectWatchDetailSetup(sectionID: sectionID, link: setup?.link, readingStatus: readingStatus)
+        return DirectWatchDetailSetup(sectionID: sectionID, link: setup?.link(watchManager: watchManager), readingStatus: readingStatus)
     }
 
     /// Devices rows use the saved match even when setup cannot be opened.
@@ -45,11 +46,17 @@ struct DirectWatchDexcomSetup {
         return nil
     }
 
-    private var link: DirectWatchDetailSetup.Link {
-        .dualLink(context: context, diagnostics: .init(
+    private func link(watchManager: WatchManager?) -> DirectWatchDetailSetup.Link {
+        let testing = watchManager?.watchTesting(for: .dualLink(binding: {
+            guard let configuration = DirectWatchSettings.configuration,
+                  configuration.matches(transmitterID: transmitterID, family: family) else { return nil }
+            return configuration.connectionIdentity
+        }))
+        return .dualLink(context: context, diagnostics: .init(
             isWatchCollectionActive: { DirectWatchSettings.watchCollectionIsActive(for: transmitterID, family: family) },
             isPhonePaused: { DirectWatchSettings.phoneIsPaused(transmitterID) },
-            setPhonePaused: { DirectWatchSettings.pausePhone($0, transmitterID: transmitterID) }
+            setPhonePaused: { DirectWatchSettings.pausePhone($0, transmitterID: transmitterID) },
+            testing: testing
         ))
     }
 

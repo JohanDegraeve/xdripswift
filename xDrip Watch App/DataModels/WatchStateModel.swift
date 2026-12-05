@@ -1076,10 +1076,22 @@ extension WatchStateModel: WCSessionDelegate {
 
     nonisolated func session(_: WCSession, didReceiveMessageData _: Data) {}
 
-    nonisolated func session(_: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+        let rawMessage = message
         let message = DirectWatchCompatibility.normalized(message)
         DispatchQueue.main.async {
-            if DirectWatchMessages.GrantRequest.isGrantPayload(message) {
+            if DirectWatchTestRequest.isTestPayload(rawMessage) {
+                guard let request = DirectWatchTestRequest(payload: rawMessage) else {
+                    replyHandler([:])
+                    return
+                }
+                Task { @MainActor in
+                    let reply = await self.directWatchCollector.runWatchTest(request) {
+                        self.session === session && session.activationState == .activated
+                    }
+                    replyHandler(reply)
+                }
+            } else if DirectWatchMessages.GrantRequest.isGrantPayload(message) {
                 guard let request = DirectWatchMessages.GrantRequest(payload: message) else {
                     replyHandler([:])
                     return

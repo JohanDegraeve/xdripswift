@@ -26,7 +26,7 @@ struct DirectWatchDetailSetup {
         deviceName: @autoclosure () -> String, watchManager: WatchManager?
     ) -> Self? {
         guard let peripheral else { return nil }
-        return DirectWatchDexcomSetup.detail(for: peripheral, manager: manager, deviceName: deviceName())
+        return DirectWatchDexcomSetup.detail(for: peripheral, manager: manager, deviceName: deviceName(), watchManager: watchManager)
             ?? DirectWatchLibre2Setup.detail(for: peripheral, manager: manager, watchManager: watchManager)
     }
 
