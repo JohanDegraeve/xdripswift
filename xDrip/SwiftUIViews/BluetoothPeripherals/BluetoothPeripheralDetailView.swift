@@ -280,29 +280,10 @@ private struct BluetoothPeripheralStatusBannerView: View {
             .foregroundStyle(Color(.colorPrimary))
             .padding(.vertical, 3)
         } else {
-            HStack(alignment: .center, spacing: 10) {
-                Image(systemName: state.connectionStatus.antennaSystemImage)
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(state.connectionStatus.tintColor)
-                    .frame(width: 24)
-
-                Text(state.connectionStatus.fullStatusText)
-                    .foregroundStyle(Color(.colorPrimary))
-
-                Spacer()
-
-                if let connectionWaitStartedAt = state.connectionWaitStartedAt {
-                    HStack(spacing: 4) {
-                        Image(systemName: "clock")
-                            .accessibilityHidden(true)
-
-                        Text(connectionWaitStartedAt, style: .timer)
-                            .monospacedDigit()
-                    }
-                        .foregroundStyle(Color(.colorSecondary))
-                }
-            }
-            .padding(.vertical, 3)
+            BluetoothConnectionStatusRow(
+                title: state.connectionStatus.fullStatusText, antenna: state.connectionStatus.antennaSystemImage,
+                tint: state.connectionStatus.tintColor, elapsed: state.connectionWaitStartedAt.map { Text($0, style: .timer) }
+            )
         }
     }
 }

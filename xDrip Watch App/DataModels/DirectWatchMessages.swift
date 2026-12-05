@@ -1,6 +1,48 @@
 import Foundation
 
+struct DirectWatchSingleLinkConnection: Codable, Equatable {
+    enum State: String, Codable {
+        case waiting, connected, disconnected, unavailable, scanning, reconnecting
+
+        var isWaiting: Bool { self == .waiting || self == .scanning || self == .reconnecting }
+        var showsConnectionTimer: Bool { isWaiting || self == .connected }
+    }
+
+    var state: State = .waiting
+    var lastConnectedAt: Date?
+    var scanningObservedAt: Date?
+    var connectionTimerStartedAt: Date?
+}
+
 enum DirectWatchMessages {
+    struct SingleLinkStatus: Codable {
+        private static let key = "directWatchSingleLinkStatus"
+        private static let maximumBytes = 2048
+
+        let id: DirectWatchPolicyControls.Grant.ID
+        let connection: DirectWatchSingleLinkConnection
+        let reportedAt: Date
+
+        var payload: [String: Any] {
+            guard let data = try? JSONEncoder().encode(self), data.count <= Self.maximumBytes else { return [:] }
+            return [Self.key: data]
+        }
+
+        static func decode(_ payload: [String: Any], receivedAt: Date) -> Self? {
+            guard let data = payload[key] as? Data, data.count <= maximumBytes,
+                  let report = try? JSONDecoder().decode(Self.self, from: data),
+                  report.id.sequence > 0, report.id.standby.isValidForWire,
+                  report.reportedAt.timeIntervalSince1970 > 0, report.reportedAt <= receivedAt else { return nil }
+            let timestamps = [
+                report.connection.lastConnectedAt, report.connection.scanningObservedAt, report.connection.connectionTimerStartedAt
+            ].compactMap { $0 }
+            guard timestamps.allSatisfy({ $0.timeIntervalSince1970 > 0 && $0 <= report.reportedAt }),
+                  report.connection.scanningObservedAt == nil || report.connection.state == .scanning,
+                  report.connection.connectionTimerStartedAt == nil || report.connection.state.showsConnectionTimer else { return nil }
+            return report
+        }
+    }
+
     struct StandbyRequest {
         typealias Action = DirectWatchSingleLinkPolicy.StandbyAction
         typealias ID = DirectWatchPolicyControls.Standby.ID

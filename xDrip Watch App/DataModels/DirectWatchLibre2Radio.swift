@@ -18,7 +18,17 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
     var sensorStartDate: Date { profile.sensorStartDate }
     var physicalSensorSessionId: String { profile.physicalSensorSessionId }
     let uploadServices = DirectWatchLibre2Profile.uploadServices
+    var connection: DirectWatchSingleLinkConnection {
+        observeConnection()
+        return observedConnection
+    }
+    var onConnectionChange: ((DirectWatchSingleLinkConnection.State) -> Void)?
 
+    private var observedConnection = DirectWatchSingleLinkConnection(state: .disconnected) {
+        didSet { if observedConnection != oldValue { onConnectionChange?(observedConnection.state) } }
+    }
+    private var isObservingConnection = false
+    private var connectionRevision = 0
     private let profile: DirectWatchLibre2Profile
     private let onSample: (any DirectWatchSingleLinkRadio, DirectWatchBgReading) -> Void
     private var transmitter: CGMLibre2Transmitter?
@@ -137,6 +147,7 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
         } else {
             log("Libre 2 Bluetooth wake: observed \(state.rawValue)")
         }
+        observeConnection()
     }
 
     private enum BluetoothWakeState: String {
@@ -201,10 +212,17 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
     func startDiscoveryAfterReset() -> Bool {
         if let transmitter {
             guard bluetoothIsPoweredOn else { return false }
-            transmitter.runOnCentralQueue { [weak transmitter, profile] in
+            let revision = connectionRevision
+            transmitter.runOnCentralQueue { [weak self, weak transmitter, profile] in
                 guard let transmitter, BluetoothWakeState(transmitter: transmitter) == .unknownIdle else { return }
                 transmitter.updateExpectedDeviceName(name: profile.advertisementName)
+                let requestedAt = Date()
                 transmitter.startBLEScanning()
+                DispatchQueue.main.async { [weak self, weak transmitter] in
+                    guard let self, let transmitter, self.transmitter === transmitter,
+                          self.connectionRevision == revision, self.observedConnection.state.isWaiting else { return }
+                    self.updateConnectionState(self.observedConnection.state, observedAt: requestedAt, restartsTimer: true)
+                }
             }
             return true
         }
@@ -212,6 +230,7 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
         retiringTransmitter = nil
         bluetoothIsPoweredOn = false
         restoresKnownPeripheral = false
+        updateConnectionState(.reconnecting, restartsTimer: true)
         startTransmitter(peripheralID: nil)
         return true
     }
@@ -342,8 +361,12 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
 
     func deviceDidUpdateBluetoothState(state: CBManagerState, bluetoothTransmitter: BluetoothTransmitter) {
         guard let transmitter, bluetoothTransmitter === transmitter else { return }
+        connectionRevision += 1
         bluetoothIsPoweredOn = state == .poweredOn
-        guard bluetoothIsPoweredOn else { return }
+        guard bluetoothIsPoweredOn else {
+            updateConnectionState(.unavailable)
+            return
+        }
         let advertisementName = profile.advertisementName
         let restoresKnownPeripheral = self.restoresKnownPeripheral
         transmitter.runOnCentralQueue { [weak transmitter] in
@@ -357,6 +380,53 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
                 transmitter.startBLEScanning()
             }
         }
+        observeConnection()
+    }
+
+    /// Stock has no scan or connect-attempt delegate event. Sample on its queue when status is read.
+    private func observeConnection() {
+        guard bluetoothIsPoweredOn, !isObservingConnection, let transmitter else { return }
+        isObservingConnection = true
+        let revision = connectionRevision
+        transmitter.runOnCentralQueue { [weak self, weak transmitter] in
+            let peripheralState = transmitter?.getConnectionStatus()
+            let isScanning = transmitter?.isScanning() == true
+            let observedAt = Date()
+            DispatchQueue.main.async { [weak self, weak transmitter] in
+                guard let self else { return }
+                guard self.connectionRevision == revision, let transmitter,
+                      self.transmitter === transmitter, self.bluetoothIsPoweredOn else {
+                    self.isObservingConnection = false
+                    self.observeConnection()
+                    return
+                }
+                // Publishing a change can immediately read connection again to send status.
+                defer { self.isObservingConnection = false }
+                let hasKnownLink = self.restoresKnownPeripheral || self.observedConnection.lastConnectedAt != nil
+                let state: DirectWatchSingleLinkConnection.State = switch (peripheralState, isScanning) {
+                case (.connected, _): .connected
+                case (_, true): .scanning
+                default: hasKnownLink ? .reconnecting : .waiting
+                }
+                self.updateConnectionState(state, observedAt: observedAt)
+            }
+        }
+    }
+
+    private func updateConnectionState(
+        _ state: DirectWatchSingleLinkConnection.State, observedAt: Date = .now,
+        recordsConnection: Bool = false, restartsTimer: Bool = false
+    ) {
+        var connection = observedConnection
+        if !state.showsConnectionTimer {
+            connection.connectionTimerStartedAt = nil
+        } else if restartsTimer || connection.connectionTimerStartedAt == nil || state.isWaiting != connection.state.isWaiting {
+            connection.connectionTimerStartedAt = observedAt
+        }
+        connection.state = state
+        connection.scanningObservedAt = state == .scanning ? (connection.scanningObservedAt ?? observedAt) : nil
+        if recordsConnection { connection.lastConnectedAt = observedAt }
+        observedConnection = connection
     }
 
     /// Stock delivers the youngest sample first and reports the decoded frame age in seconds.
@@ -379,8 +449,19 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
         ))
     }
 
-    func didConnectTo(bluetoothTransmitter: BluetoothTransmitter) {}
-    func didDisconnectFrom(bluetoothTransmitter: BluetoothTransmitter) {}
+    func didConnectTo(bluetoothTransmitter: BluetoothTransmitter) {
+        guard bluetoothTransmitter === transmitter, bluetoothIsPoweredOn else { return }
+        connectionRevision += 1
+        updateConnectionState(.connected, recordsConnection: true)
+    }
+
+    func didDisconnectFrom(bluetoothTransmitter: BluetoothTransmitter) {
+        guard bluetoothTransmitter === transmitter, bluetoothIsPoweredOn else { return }
+        connectionRevision += 1
+        if observedConnection.state == .connected { updateConnectionState(.reconnecting) }
+        observeConnection()
+    }
+
     func transmitterNeedsPairing(bluetoothTransmitter: BluetoothTransmitter) {}
     func successfullyPaired() {}
     func pairingFailed() {}

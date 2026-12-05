@@ -28,6 +28,7 @@ enum DirectWatchLibre2Setup {
             updateStandby: { _ = try await watchManager.singleLink.updateWatchStandby($0, for: peripheralID, canPrepare: canPrepare) },
             handoff: handoff,
             liveControls: .init(uploadServices: DirectWatchLibre2Profile.uploadServices,
+                                connectionReport: { watchManager.singleLink.singleLinkConnectionReport(for: peripheralID) },
                                 isPhoneCollectionDisabled: { !libre2.blePeripheral.shouldconnect },
                                 syncOverride: { watchManager.singleLink.singleLinkSyncOverride(for: peripheralID) },
                                 setSyncBlocked: { watchManager.singleLink.setSingleLinkSyncBlocked($0, for: peripheralID) },
