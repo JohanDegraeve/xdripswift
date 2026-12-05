@@ -18,10 +18,26 @@
 			<string>%d doses</string>
 		</dict>
 	</dict>
-	<key>novopen_importedDoses</key>
+	<key>novopen_deviceTypeCount</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>Imported %#@doses@</string>
+		<string>%#@types@</string>
+		<key>types</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d type</string>
+			<key>other</key>
+			<string>%d types</string>
+		</dict>
+	</dict>
+	<key>novopen_importedBoluses</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@doses@ imported</string>
 		<key>doses</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -29,9 +45,25 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>d</string>
 			<key>one</key>
-			<string>%d dose</string>
+			<string>%d new bolus</string>
 			<key>other</key>
-			<string>%d doses</string>
+			<string>%d new boluses</string>
+		</dict>
+	</dict>
+	<key>novopen_ignoredPurgeShots</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@doses@ ignored</string>
+		<key>doses</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d purge shot</string>
+			<key>other</key>
+			<string>%d purge shots</string>
 		</dict>
 	</dict>
 	<key>novopen_skippedEntries</key>

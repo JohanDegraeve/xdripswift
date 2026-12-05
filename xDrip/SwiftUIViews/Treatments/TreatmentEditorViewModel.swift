@@ -106,6 +106,12 @@ import OSLog
         selectedType != .Note
     }
 
+    var showsInsulinDescriptionEditor: Bool {
+        if selectedType == .BasalInjection { return true }
+        guard selectedType == .Insulin, let originalTreatment, originalTreatment.treatmentType == .Insulin else { return false }
+        return originalTreatment.penDoseIdentifier != nil || originalTreatment.enteredBy == NovoPenDoseImporter.enteredBy
+    }
+
     var showsNotesEditor: Bool {
         selectedType == .Note
     }
@@ -177,7 +183,7 @@ import OSLog
         guard selectedType != .BasalInjection || normalizedInsulinDescription() != nil else { return false }
 
         let normalizedNotesValue = normalizedNotesValue()
-        let storedNotesValue = selectedType == .BasalInjection ? normalizedInsulinDescription() : (selectedType == .Note ? normalizedNotesValue : nil)
+        let storedNotesValue = notesForSave()
         let storedNightscoutEventType = selectedType == .Note || selectedType == .BasalInjection ? ConstantsNightscout.noteEventType : nil
         let storedValue: Double
 
@@ -352,6 +358,15 @@ import OSLog
         return value
     }
 
+    private func notesForSave() -> String? {
+        if showsInsulinDescriptionEditor { return normalizedInsulinDescription() }
+        if selectedType == .Note { return normalizedNotesValue() }
+        if selectedType == .Insulin, originalTreatment?.treatmentType == .Insulin {
+            return originalTreatment?.notes
+        }
+        return nil
+    }
+
     private func normalizedInsulinDescription() -> String? {
         enteredInsulinDescription.trimmingCharacters(in: .whitespacesAndNewlines).toNilIfLength0()
     }
@@ -402,7 +417,7 @@ import OSLog
     }
 
     private func currentStoredState() -> TreatmentEditorInitialState? {
-        let storedNotesValue = selectedType == .BasalInjection ? normalizedInsulinDescription() : (selectedType == .Note ? normalizedNotesValue() : nil)
+        let storedNotesValue = notesForSave()
         let storedValue: Double
 
         if selectedType == .Note {

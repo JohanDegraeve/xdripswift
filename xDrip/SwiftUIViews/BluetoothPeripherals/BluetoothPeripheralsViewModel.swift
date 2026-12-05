@@ -108,6 +108,9 @@ final class BluetoothPeripheralsRouter: ObservableObject {
 struct BluetoothPeripheralsRoute: Hashable {
     enum Destination {
         case categories
+        case novoPenTypes
+        case addNovoPen(NovoPenModel)
+        case novoPen(String)
         case libre3Setup(String?)
         case types(BluetoothPeripheralCategory)
         case dexcomConnectionMode(BluetoothPeripheralType)
@@ -388,10 +391,6 @@ struct BluetoothPeripheralsSection: Identifiable {
     let title: String?
     let category: BluetoothPeripheralCategory
     let rows: [BluetoothPeripheralListRow]
-
-    var showsHeader: Bool {
-        title != nil
-    }
 
     var systemImage: String {
         category.systemImage()

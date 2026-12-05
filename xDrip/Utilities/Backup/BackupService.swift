@@ -29,6 +29,9 @@ final class BackupService: @unchecked Sendable {
         "loopDelaySchedule", "loopDelayValueInMinutes", "timeStampLatestLoopSharedBgReading",
         "healthKitSyncVersion",
         "is15DayDexcomG7",
+        // Exclude retired NovoPen enablement and purge shot preferences by their original stored keys.
+        "novoPenEnabled", "novoPenIgnoreAirShots", "novoPenAirShotMaxUnits", "novoPenAirShotWindowMinutes",
+        NovoPenScanHistory.storageKey,
         // Keep removed credentials out of settings backups from upgraded installations.
         "m5StackWiFiName1", "m5StackWiFiName2", "m5StackWiFiName3",
         "m5StackWiFiPassword1", "m5StackWiFiPassword2", "m5StackWiFiPassword3",
@@ -782,12 +785,14 @@ final class BackupService: @unchecked Sendable {
         let request: NSFetchRequest<TreatmentEntry> = TreatmentEntry.fetchRequest()
         let existing = try context.fetch(request)
         var ids = Set(existing.map(\.id).filter { !$0.isEmpty })
+        var penDoseIdentifiers = Set(existing.compactMap(\.penDoseIdentifier))
         var fingerprints = Set(existing.map(treatmentFingerprint))
         var added = 0
         var skipped = 0
         for record in treatments {
             let fingerprint = treatmentFingerprint(record)
-            guard record.id.isEmpty || !ids.contains(record.id), !fingerprints.contains(fingerprint),
+            let penDoseAlreadyExists = record.penDoseIdentifier.map(penDoseIdentifiers.contains) ?? false
+            guard record.id.isEmpty || !ids.contains(record.id), !penDoseAlreadyExists, !fingerprints.contains(fingerprint),
                   let type = TreatmentType(rawValue: record.treatmentType)
             else {
                 skipped += 1
@@ -808,6 +813,7 @@ final class BackupService: @unchecked Sendable {
             treatment.treatmentdeleted = record.treatmentDeleted
             treatment.careLinkSourceIdentifier = record.careLinkSourceIdentifier
             treatment.penDoseIdentifier = record.penDoseIdentifier
+            if let identifier = record.penDoseIdentifier { penDoseIdentifiers.insert(identifier) }
             if !record.id.isEmpty {
                 ids.insert(record.id)
             }
@@ -1103,6 +1109,7 @@ final class BackupService: @unchecked Sendable {
             }
             defaults.set(decoded, forKey: key)
         }
+        defaults.migrateLegacyNovoPenRegistrations()
         return values.count
     }
 

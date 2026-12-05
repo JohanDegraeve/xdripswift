@@ -2,6 +2,8 @@
 //  NovoPenNFCReader.swift
 //  xdrip
 //
+//  Created by Bozhidar Ch on 10/11/26.
+//
 //  Ported from xDrip "OpenNov" by JamOrHam (NightscoutFoundation/xDrip, GPLv3).
 //
 //  The only NovoPen file that imports CoreNFC. Runs one NFC reader session against an ISO 7816 tag (the pen)
@@ -12,6 +14,7 @@ import Foundation
 
 #if os(iOS) && canImport(CoreNFC)
     @preconcurrency import CoreNFC
+    import OSLog
 
     /// Sends command APDUs through a connected CoreNFC ISO 7816 tag.
     private struct CoreNFCTransport: NovoPenTagTransport {
@@ -34,21 +37,26 @@ import Foundation
             let run: (NFCISO7816Tag) async -> Void
             /// Resumes the caller with an error, for outcomes that arrive before `run`.
             let fail: (Error) -> Void
+            var hasClaimedTag = false
         }
 
+        static let shared = NovoPenNFCReader()
+        static var isAvailable: Bool { NFCTagReaderSession.readingAvailable }
+
+        private let log = OSLog(subsystem: ConstantsLog.subSystem, category: ConstantsLog.categoryNovoPen)
         private let queue = DispatchQueue(label: "xdrip.novopen.nfc", qos: .userInitiated)
         private let lock = NSLock()
         private var active: ActiveScan?
 
         /// Opens an NFC session, waits for the pen, connects and runs `work`. `setMessage` updates the system sheet text.
         /// The sheet closes with `scanComplete`, or with the error message `failureMessage` gives for a result that is only partly good.
-        /// Throws `CancellationError` if the user cancels, `NFCReaderError` if the session times out, `NovoPenError.notAPen` for a tag that is not ISO 7816.
+        /// Throws `CancellationError` on cancellation, `NovoPenError.timedOut` on timeout or `NovoPenError.notAPen` for a non-ISO 7816 tag.
         func scan<T>(failureMessage: @escaping (T) -> String? = { _ in nil }, _ work: @escaping (NovoPenTagTransport, _ setMessage: @escaping (String) -> Void) async throws -> T) async throws -> T {
             guard NFCTagReaderSession.readingAvailable else { throw NFCReaderError(.readerErrorUnsupportedFeature) }
 
             return try await withCheckedThrowingContinuation { continuation in
                 lock.lock()
-                // ponytail: one scan at a time; a second scan() fails instead of queueing
+                // Registration and treatment import share one NFC session.
                 if active != nil {
                     lock.unlock()
                     continuation.resume(throwing: NovoPenError.limitExceeded("a scan is already running"))
@@ -95,6 +103,15 @@ import Foundation
             return active?.session === session ? active : nil
         }
 
+        /// One tag can start APDU work, even if Core NFC delivers another detection while connecting.
+        private func claimTag(for session: NFCTagReaderSession) -> ActiveScan? {
+            lock.lock()
+            defer { lock.unlock() }
+            guard active?.session === session, active?.hasClaimedTag == false else { return nil }
+            active?.hasClaimedTag = true
+            return active
+        }
+
         /// Removes and returns the scan if `session` still owns it. Whoever gets it back resumes the continuation, exactly once.
         private func take(_ session: NFCTagReaderSession) -> ActiveScan? {
             lock.lock()
@@ -110,36 +127,52 @@ import Foundation
     }
 
     extension NovoPenNFCReader: NFCTagReaderSessionDelegate {
-        func tagReaderSessionDidBecomeActive(_ session: NFCTagReaderSession) {}
+        func tagReaderSessionDidBecomeActive(_ session: NFCTagReaderSession) {
+            trace("NovoPen: NFC session ready", log: log, category: ConstantsLog.categoryNovoPen, type: .debug)
+        }
 
         // User cancel, timeout, or iOS ended the session. Our own invalidate() calls find `active` already taken.
         func tagReaderSession(_ session: NFCTagReaderSession, didInvalidateWithError error: Error) {
-            let userCancelled = (error as? NFCReaderError)?.code == .readerSessionInvalidationErrorUserCanceled
-            take(session)?.fail(userCancelled ? CancellationError() : error)
+            guard let scan = take(session) else { return }
+            trace("NovoPen: NFC session invalidated (%{public}d)", log: log, category: ConstantsLog.categoryNovoPen, type: .debug, (error as NSError).code)
+            switch (error as? NFCReaderError)?.code {
+            case .readerSessionInvalidationErrorUserCanceled:
+                scan.fail(CancellationError())
+            case .readerSessionInvalidationErrorSessionTimeout:
+                scan.fail(NovoPenError.timedOut)
+            default:
+                scan.fail(error)
+            }
         }
 
         func tagReaderSession(_ session: NFCTagReaderSession, didDetect tags: [NFCTag]) {
             // two pens in range is ambiguous, keep polling
-            guard let scan = current(session) else { return }
+            guard current(session)?.hasClaimedTag == false else { return }
             guard tags.count == 1, let tag = tags.first else {
+                trace("NovoPen: NFC detected %{public}d tags, restarting polling", log: log, category: ConstantsLog.categoryNovoPen, type: .debug, tags.count)
                 session.restartPolling()
                 return
             }
+            guard let scan = claimTag(for: session) else { return }
             guard case .iso7816(let isoTag) = tag else {
                 guard take(session) != nil else { return }
+                trace("NovoPen: rejected non-ISO 7816 tag", log: log, category: ConstantsLog.categoryNovoPen, type: .debug)
                 session.invalidate(errorMessage: Texts_NovoPen.notAPen)
                 scan.fail(NovoPenError.notAPen)
                 return
             }
+            trace("NovoPen: ISO 7816 tag detected, connecting", log: log, category: ConstantsLog.categoryNovoPen, type: .debug)
             Task {
                 do {
                     try await session.connect(to: tag)
                 } catch {
                     guard take(session) != nil else { return }
+                    trace("NovoPen: NFC tag connection failed (%{public}d)", log: log, category: ConstantsLog.categoryNovoPen, type: .debug, (error as NSError).code)
                     session.invalidate(errorMessage: Texts_NovoPen.scanFailed)
                     scan.fail(error)
                     return
                 }
+                trace("NovoPen: NFC tag connected", log: log, category: ConstantsLog.categoryNovoPen, type: .debug)
                 // `run` skips `work` if the session ended while connecting
                 await scan.run(isoTag)
             }

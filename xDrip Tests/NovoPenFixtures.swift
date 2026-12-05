@@ -1,6 +1,8 @@
 //
 //  NovoPenFixtures.swift
-//  xdripTests
+//  xdrip
+//
+//  Created by Bozhidar Ch on 10/11/26.
 //
 //  Ported from xDrip "OpenNov" by JamOrHam (NightscoutFoundation/xDrip, GPLv3).
 //

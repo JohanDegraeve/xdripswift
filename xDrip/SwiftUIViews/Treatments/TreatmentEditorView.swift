@@ -178,9 +178,11 @@ struct TreatmentEditorView: View {
                     }
                 }
 
-                if viewModel.selectedType == .BasalInjection {
-                    LabeledContent(Texts_TreatmentsView.insulinDescription) {
-                        TextField(Texts_TreatmentsView.insulinDescriptionPlaceholder, text: $viewModel.enteredInsulinDescription)
+                if viewModel.showsInsulinDescriptionEditor {
+                    let isBasal = viewModel.selectedType == .BasalInjection
+                    LabeledContent(isBasal ? Texts_TreatmentsView.insulinDescription : Texts_NovoPen.insulinName) {
+                        TextField(isBasal ? Texts_TreatmentsView.insulinDescriptionPlaceholder : Texts_NovoPen.insulinNamePlaceholder,
+                                  text: $viewModel.enteredInsulinDescription)
                             .multilineTextAlignment(.trailing)
                             .textFieldStyle(.plain)
                             .foregroundStyle(Color(.colorSecondary))

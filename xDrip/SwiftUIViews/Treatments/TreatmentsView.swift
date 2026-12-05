@@ -9,7 +9,6 @@
 import Foundation
 import SwiftUI
 import Combine
-import OSLog
 
 /// Owns the treatment list model and presents the add/edit sheet.
 struct TreatmentsView: View {
@@ -17,13 +16,18 @@ struct TreatmentsView: View {
 
     @StateObject private var viewModel: TreatmentsViewModel
     @StateObject private var novoPenScan: NovoPenScanModel
+    @ObservedObject private var novoPenDevices: NovoPenDevicesModel
     @State private var treatmentEditorState: TreatmentEditorState?
 
     // MARK: - initialization
 
-    init(coreDataManager: CoreDataManager) {
+    init(coreDataManager: CoreDataManager, novoPenDevices: NovoPenDevicesModel) {
+        self.novoPenDevices = novoPenDevices
         _viewModel = StateObject(wrappedValue: TreatmentsViewModel(coreDataManager: coreDataManager))
-        _novoPenScan = StateObject(wrappedValue: NovoPenScanModel(importer: NovoPenDoseImporter(coreDataManager: coreDataManager), read: { try await NovoPenScanModel.nfcRead(isKnown: $0) }))
+        _novoPenScan = StateObject(wrappedValue: NovoPenScanModel(importer: NovoPenDoseImporter(coreDataManager: coreDataManager),
+                                                                 read: {
+            try await NovoPenScanModel.nfcRead(isKnown: $0, rejectedPenMessage: Texts_NovoPen.unregisteredPen)
+        }))
     }
 
     // MARK: - SwiftUI views
@@ -31,9 +35,10 @@ struct TreatmentsView: View {
     var body: some View {
         TreatmentsListView(
             viewModel: viewModel,
-            onScanNovoPen: {
-                Task { await novoPenScan.scan() }
-            },
+            isScanningNovoPen: novoPenScan.isScanning,
+            onScanNovoPen: NovoPenDevicesModel.canScan && !novoPenDevices.pens.isEmpty
+                ? { Task { await novoPenScan.scan() } }
+                : nil,
             onAddTreatment: {
                 treatmentEditorState = .add
             },
@@ -41,6 +46,11 @@ struct TreatmentsView: View {
                 treatmentEditorState = .edit(treatment)
             }
         )
+        .alert(novoPenScan.resultTitle, isPresented: $novoPenScan.isShowingResult) {
+            Button(Texts_Common.Ok, role: .cancel) {}
+        } message: {
+            if let message = novoPenScan.resultMessage { Text(message) }
+        }
         .sheet(item: $treatmentEditorState) { editorState in
             TreatmentEditorContainerView(
                 coreDataManager: viewModel.coreDataManager,
@@ -54,19 +64,6 @@ struct TreatmentsView: View {
                 }
             )
         }
-        .alert(Texts_NovoPen.scanResultTitle, isPresented: $novoPenScan.isShowingResult) {
-            Button(Texts_Common.Ok, role: .cancel) {}
-        } message: {
-            Text(scanResultMessage ?? "")
-        }
-        .onChange(of: novoPenScan.state) { state in
-            if case .done = state { viewModel.reloadTreatments() }
-        }
-    }
-
-    private var scanResultMessage: String? {
-        if case .done(let message) = novoPenScan.state { return message }
-        return nil
     }
 }
 
@@ -78,11 +75,11 @@ struct TreatmentsListView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
     @State private var showScrollToTopButton = false
-    @AppStorage(UserDefaults.Key.novoPenEnabled.rawValue) private var novoPenEnabled = false
     private let topScrollAnchorID = "treatmentsTop"
     private let scrollToTopButtonThresholdIndex = 4
 
-    let onScanNovoPen: () -> Void
+    let isScanningNovoPen: Bool
+    let onScanNovoPen: (() -> Void)?
     let onAddTreatment: () -> Void
     let onSelectTreatment: (TreatmentSnapshot) -> Void
 
@@ -135,15 +132,18 @@ struct TreatmentsListView: View {
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
                     OnlineHelpButton(topic: .treatments)
 
-                    #if os(iOS) && canImport(CoreNFC)
-                    if novoPenEnabled {
+                    if let onScanNovoPen {
                         Button(action: onScanNovoPen) {
-                            Image(systemName: "wave.3.right")
+                            if isScanningNovoPen {
+                                ProgressView()
+                            } else {
+                                Image(systemName: "wave.3.forward.circle")
+                            }
                         }
                         .accessibilityLabel(Texts_NovoPen.scanPen)
                         .tint(ConstantsAppColors.toolbarAction)
+                        .disabled(isScanningNovoPen)
                     }
-                    #endif
 
                     Button(action: onAddTreatment) {
                         Image(systemName: "plus")
@@ -435,6 +435,13 @@ private struct TreatmentRowView: View {
     private var treatmentTitleView: Text {
         var title = Text(treatment.typeText)
             .foregroundColor(Color(.colorPrimary))
+
+        if treatment.isNovoPenDose {
+            let syringe = Text(Image(systemName: "syringe"))
+                .font(.footnote)
+                .foregroundColor(Color(.colorSecondary))
+            title = Text("\(title) \(syringe)")
+        }
 
         if let secondaryText = treatment.secondaryText {
             let separator = treatment.treatmentType == .Note ? ": " : " "

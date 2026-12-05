@@ -183,7 +183,7 @@ enum ConstantsLog {
     /// libre NFC
     static let categoryLibreNFC =                           "categoryLibreNFC              "
 
-    /// NovoPen NFC (experimental)
+    /// NovoPen NFC
     static let categoryNovoPen =                            "categoryNovoPen               "
     
     /// for use in cgm transmitter bubble

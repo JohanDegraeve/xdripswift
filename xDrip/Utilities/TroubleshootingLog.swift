@@ -661,6 +661,47 @@ enum TroubleshootingTreatmentActivity: Codable, Equatable {
     case deleted(kind: TroubleshootingTreatmentKind, treatmentAt: Date)
 }
 
+/// The pen identity shown only for explicit registration changes.
+struct TroubleshootingNovoPenIdentity: Codable, Equatable {
+    let model: NovoPenModel?
+    let serial: String
+    let colour: NovoPenBodyColour?
+
+    init(serial: String, pen: NovoPenRegistration) {
+        model = pen.model
+        self.serial = String(serial.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(16))
+        colour = pen.colour
+    }
+
+    var description: String {
+        let title = model?.title ?? "NovoPen"
+        let details = [serial.isEmpty ? nil : serial, colour?.title].compactMap { $0 }.joined(separator: "/")
+        return details.isEmpty ? title : "\(title) (\(details))"
+    }
+}
+
+/// A short, single-line insulin label for an explicit name edit.
+struct TroubleshootingNovoPenInsulinName: Codable, Equatable {
+    let value: String
+
+    init?(_ name: String?) {
+        guard let name else { return nil }
+        let singleLine = name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard !singleLine.isEmpty else { return nil }
+        value = String(singleLine.prefix(24))
+    }
+}
+
+enum TroubleshootingNovoPenActivity: Codable, Equatable {
+    case scan(model: NovoPenModel?, kind: NovoPenPenKind, completed: Bool, imported: Int, purgeShots: Int)
+    case scanFailed(NovoPenScanDiagnostic)
+    case penNotRegistered
+    case added(TroubleshootingNovoPenIdentity, kind: NovoPenPenKind)
+    case forgotten(TroubleshootingNovoPenIdentity)
+    case typeChanged(TroubleshootingNovoPenIdentity, kind: NovoPenPenKind)
+    case insulinChanged(TroubleshootingNovoPenIdentity, previous: TroubleshootingNovoPenInsulinName?, current: TroubleshootingNovoPenInsulinName?)
+}
+
 /// Controlled English status paired with the hourly sensor-noise measurements.
 enum TroubleshootingSensorNoiseStatus: String, Codable {
     case collecting, low, elevated, veryHigh, extreme, flatlineSuspected
@@ -829,9 +870,9 @@ enum TroubleshootingIntegrationActivity: Codable, Equatable {
 
 /// A deliberately small, typed description of information that is safe to show to an end user.
 ///
-/// This type does not accept raw trace text or unbounded strings. The one deliberate device-name
-/// payload is normalized and length-limited above. That typed boundary keeps developer messages,
-/// hardware addresses and server responses out of reports that may be shared publicly.
+/// This type does not accept raw trace text or unbounded strings. Bounded names and the pen
+/// identity are deliberate payloads. Developer messages and server responses stay out of reports
+/// that may be shared publicly.
 enum TroubleshootingLogKind: Codable, Equatable {
     /// App lifecycle only. No scene, window or process diagnostics are retained.
     case app(TroubleshootingAppActivity)
@@ -895,6 +936,7 @@ enum TroubleshootingLogKind: Codable, Equatable {
     case glucoseManagement(TroubleshootingGlucoseManagementActivity)
     /// A completed treatment change with no dose, note, account name or server identifier.
     case treatment(TroubleshootingTreatmentActivity)
+    case novoPen(TroubleshootingNovoPenActivity)
 }
 
 enum TroubleshootingCalibrationRejectionReason: String, Codable, Equatable {
@@ -1702,7 +1744,7 @@ final class TroubleshootingLogStore {
                 // Keep the user's submission and each deduplicated transmitter transition visible.
                 result.append(entry)
 
-            case .heartbeatReceived, .configuration, .dataManagement, .glucoseManagement, .treatment:
+            case .heartbeatReceived, .configuration, .dataManagement, .glucoseManagement, .treatment, .novoPen:
                 // Each heartbeat is evidence that the transmitter/app link was alive at that moment.
                 // Configuration, reading-management and treatment rows are explicit user changes.
                 // None is timer-derived polling noise, so every occurrence is meaningful and retained
@@ -2055,7 +2097,7 @@ struct TroubleshootingLogReportBuilder {
         return lines.joined(separator: "\n")
     }
 
-    /// Maps only typed, bounded values to stable English sentences.
+    /// Maps typed, bounded values to report text.
     ///
     /// Never accept a fallback developer message here. Exhaustively handling the enum ensures a new
     /// payload cannot become shareable until its privacy and wording have been considered explicitly.
@@ -2372,6 +2414,32 @@ struct TroubleshootingLogReportBuilder {
                 return "Reading changed from \(glucoseText(mgDl: previousMgDl)) to \(glucoseText(mgDl: updatedMgDl)) at \(measurementTimeText(measuredAt, recordedAt: entry.timestamp))."
             case let .deleted(mgDl, measuredAt):
                 return "Reading deleted: \(glucoseText(mgDl: mgDl)) at \(measurementTimeText(measuredAt, recordedAt: entry.timestamp))."
+            }
+
+        case let .novoPen(activity):
+            switch activity {
+            case let .scan(model, kind, completed, imported, purgeShots):
+                let title = model?.title ?? Texts_NovoPen.scanResultTitle
+                let status = completed ? Texts_NovoPen.scanComplete : Texts_NovoPen.scanPartial
+                let importFormat = kind == .bolus ? Texts_NovoPen.importedBoluses : Texts_NovoPen.importedBasal
+                let importedText = String.localizedStringWithFormat(importFormat, imported)
+                let purgeText = String.localizedStringWithFormat(Texts_NovoPen.ignoredPurgeShots, purgeShots)
+                return "\(title) (\(kind.title)): \(status)\n\(importedText)\n\(purgeText)"
+            case let .scanFailed(diagnostic):
+                return "\(Texts_NovoPen.scanResultTitle): \(diagnostic.title)"
+            case .penNotRegistered:
+                return Texts_NovoPen.unregisteredPen
+            case let .added(pen, kind):
+                return "\(pen.description): " + String.localizedStringWithFormat(Texts_NovoPen.activityAdded, kind.title)
+            case let .forgotten(pen):
+                return "\(pen.description): \(Texts_NovoPen.activityForgotten)"
+            case let .typeChanged(pen, kind):
+                return "\(pen.description): " + String.localizedStringWithFormat(Texts_NovoPen.activityType, kind.title)
+            case let .insulinChanged(pen, previous, current):
+                let change = String.localizedStringWithFormat(Texts_NovoPen.activityInsulin,
+                                                               previous?.value ?? Texts_NovoPen.notSet, current?.value ?? Texts_NovoPen.notSet)
+                let name = pen.serial.isEmpty ? Texts_NovoPen.scanResultTitle : "\(Texts_NovoPen.scanResultTitle) (\(pen.serial))"
+                return "\(name): \(change)"
             }
 
         case let .treatment(activity):

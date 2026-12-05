@@ -2,6 +2,8 @@
 //  NovoPenSession.swift
 //  xdrip
 //
+//  Created by Bozhidar Ch on 10/11/26.
+//
 //  Ported from xDrip "OpenNov" by JamOrHam (NightscoutFoundation/xDrip, GPLv3).
 //
 //  One IEEE 11073 conversation with a NovoPen, as opennov Machine.java and OpenNov.processTag:
@@ -10,6 +12,19 @@
 
 import Foundation
 import OSLog
+
+enum NovoPenScanDiagnostic: String, Codable {
+    case emptyLog
+    case transferRefused
+    case incompleteReport
+    case connectionInterrupted
+    case unsupportedFormat
+    case wrongPen
+    case notAPen
+    case timedOut
+    case readFailed
+    case importFailed
+}
 
 struct NovoPenReadResult {
     let serial: String
@@ -20,6 +35,8 @@ struct NovoPenReadResult {
     let skipped: Int
     /// false = read interrupted; `doses` holds what arrived
     let completed: Bool
+    var diagnostic: NovoPenScanDiagnostic? = nil
+    var transferResponse: UInt16? = nil
 }
 
 final class NovoPenSession {
@@ -44,6 +61,8 @@ final class NovoPenSession {
     private var skipped = 0
     /// A dose report arrived with fewer entries than its count. The pen moved on after our confirm, so those entries are lost for this read.
     private var missedEntries = false
+    private var diagnostic: NovoPenScanDiagnostic?
+    private var transferResponse: UInt16?
 
     /// The pen released or aborted the association.
     private struct Ended: Error {}
@@ -62,17 +81,19 @@ final class NovoPenSession {
             try await read()
             try? await channel.send(NovoPenEncoder.releaseRequest)
             _ = try? await channel.receive()   // the pen's answer, best effort
-            return result(completed: !missedEntries)
+            return result(completed: !missedEntries && diagnostic != .transferRefused)
         } catch {
             if case NovoPenError.nonTypicalSegments = error { throw error }
             guard let serial else { throw error is Ended ? NovoPenError.badFrame("pen ended the session before sending its serial") : error }
             trace("NovoPen: read of %{public}@ interrupted after %{public}@ doses: %{public}@", log: log, category: ConstantsLog.categoryNovoPen, type: .info, serial, String(doses.count), String(describing: error))
+            if diagnostic == nil { diagnostic = .connectionInterrupted }
             return result(completed: false)
         }
     }
 
     private func result(completed: Bool) -> NovoPenReadResult {
-        NovoPenReadResult(serial: serial ?? "", model: model, doses: doses, skipped: skipped, completed: completed)
+        NovoPenReadResult(serial: serial ?? "", model: model, doses: doses, skipped: skipped, completed: completed,
+                          diagnostic: diagnostic, transferResponse: transferResponse)
     }
 
     /// Returns when the log is read to the end, or far enough back.
@@ -100,7 +121,10 @@ final class NovoPenSession {
         }
         serial = info.serial
         model = info.model ?? ""
-        if let serial, !wantsDoses(serial) { return }
+        let readsDoses = serial.map(wantsDoses) ?? false
+        trace("NovoPen: pen identified as %{public}@, read doses: %{public}@", log: log, category: ConstantsLog.categoryNovoPen,
+              type: .debug, serial ?? "unknown", readsDoses ? "yes" : "no")
+        guard readsDoses else { return }
 
         try await channel.send(NovoPenEncoder.getSegmentInfo(invokeId: invokeId))
         let segment = try await receive { message -> NovoPenSegmentInfo? in
@@ -109,28 +133,45 @@ final class NovoPenSession {
             return infos[0]
         }
 
-        // a new pen has nothing logged
-        if segment.usage == 0 { return }
+        trace("NovoPen: pen log contains %{public}d entries", log: log, category: ConstantsLog.categoryNovoPen, type: .debug, segment.usage)
+        if segment.usage == 0 {
+            diagnostic = .emptyLog
+            return
+        }
 
         let trigger = { NovoPenEncoder.triggerTransfer(invokeId: self.invokeId, segment: segment.instance) }
         try await channel.send(trigger())
-        let accepted = try await receive(replying: { if case .empty = $0 { return Data() } else { return trigger() } }) { message -> Bool? in
+        let response = try await receive(replying: { if case .empty = $0 { return Data() } else { return trigger() } }) { message -> UInt16? in
             guard case .transferResult(let instance, let response) = message, instance != 0 else { return nil }
-            if response == 0 { return true }
-            // IEEE 11073-20601: 1 no such segment, 3 segment empty. Asking again only runs into the transaction cap.
-            return instance == segment.instance ? false : nil
+            return response == 0 || instance == segment.instance ? response : nil
         }
-        guard accepted else {
-            trace("NovoPen: pen refused the transfer, nothing to read", log: log, category: ConstantsLog.categoryNovoPen, type: .info)
+        transferResponse = response
+        trace("NovoPen: transfer response %{public}d", log: log, category: ConstantsLog.categoryNovoPen, type: .debug, Int(response))
+        guard response == 0 else {
+            // IEEE 11073-20601 response 3 is an empty segment.
+            diagnostic = response == 3 ? .emptyLog : .transferRefused
             return
         }
         try await channel.send(Data())   // the pen sends its first dose report on our next write (Android writeNull)
 
+        var nextIndex = 0
         while true {
             let report = try await receive { message -> NovoPenSegmentData? in
                 guard case .segmentData(let report) = message else { return nil }
+                guard report.instance == segment.instance else {
+                    throw NovoPenError.badFrame("dose report belongs to another segment")
+                }
                 return report
             }
+            let index = Int(report.index)
+            let count = Int(report.count)
+            // Confirm the pen's report as received, but do not claim a complete read if entries were missing.
+            let endIndex = index + count
+            if index != nextIndex || endIndex > segment.usage {
+                missedEntries = true
+                diagnostic = .incompleteReport
+            }
+            nextIndex = endIndex
             let date = now()
             var records: [NovoPenDoseRecord] = []
             for dose in report.doses {
@@ -142,8 +183,13 @@ final class NovoPenSession {
                 }
             }
             doses += records
-            if report.doses.count < Int(report.count) { missedEntries = true }
+            if report.doses.count < count {
+                missedEntries = true
+                diagnostic = .incompleteReport
+            }
             progress(doses.count)
+            trace("NovoPen: report index %{public}d, valid %{public}d of %{public}d", log: log, category: ConstantsLog.categoryNovoPen,
+                  type: .debug, Int(report.index), records.count, Int(report.count))
 
             // newest first: the rest of the log is older still
             if !records.isEmpty && records.allSatisfy({ $0.date < date.addingTimeInterval(-Self.importWindow) }) { return }
@@ -151,7 +197,7 @@ final class NovoPenSession {
             try await channel.send(NovoPenEncoder.confirmSegmentData(invokeId: invokeId, instance: report.instance, index: report.index, count: report.count))
 
             // a short dose list is not the end of the segment, whatever its index and count say
-            if report.doses.count == Int(report.count) && Int(report.index) + Int(report.count) == segment.usage { return }
+            if report.doses.count == count && nextIndex == segment.usage { return }
         }
     }
 
@@ -166,7 +212,7 @@ final class NovoPenSession {
         }
     }
 
-    /// The next message from the pen. A transport or parse error costs one of `maxErrors`; a frame that does not parse is answered with an empty frame.
+    /// The next message from the pen. A transport or parse error costs one of `maxErrors`. A frame that does not parse is answered with an empty frame.
     /// The pen's release request is answered and, like an abort, ends the session (`Ended`).
     private func next() async throws -> NovoPenMessage {
         while true {

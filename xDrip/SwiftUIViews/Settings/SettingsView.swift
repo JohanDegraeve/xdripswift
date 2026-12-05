@@ -383,7 +383,7 @@ private struct NativeAlertsSettingsView: View {
 // MARK: - System Presentation
 
 /// Presents the report files in the system share sheet.
-private struct SettingsTraceShareView: UIViewControllerRepresentable {
+struct SettingsTraceShareView: UIViewControllerRepresentable {
     let files: [URL]
 
     func makeUIViewController(context: Context) -> UIActivityViewController {

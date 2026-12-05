@@ -335,6 +335,7 @@ struct RootTabView: View {
 
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var stateModel: RootTabStateModel
+    @StateObject private var novoPenDevices = NovoPenDevicesModel()
     @State private var selectedTab = Tab.home
     @State private var bluetoothDetailNavigationRequest = 0
 
@@ -507,7 +508,7 @@ struct RootTabView: View {
 
                     tabContent { dependencies in
                         NavigationStack {
-                            TreatmentsView(coreDataManager: dependencies.coreDataManager)
+                            TreatmentsView(coreDataManager: dependencies.coreDataManager, novoPenDevices: novoPenDevices)
                         }
                         .tint(ConstantsAppColors.navigationTint)
                     }
@@ -538,6 +539,7 @@ struct RootTabView: View {
                             coreDataManager: dependencies.coreDataManager,
                             bluetoothPeripheralManager: dependencies.bluetoothPeripheralManager,
                             sensorProvider: stateModel.sensorProvider,
+                            novoPenDevices: novoPenDevices,
                             sensorHealthDetailRequest: bluetoothDetailNavigationRequest
                         )
                     }

@@ -167,6 +167,14 @@ public class TreatmentEntry: NSManagedObject, Comparable {
 		super.init(entity: entity, insertInto: context)
 	}
 	
+    /// Earlier NovoPen boluses stored the pen serial as a local note. Keep that legacy provenance out of Nightscout.
+    var notesForNightscoutSync: String? {
+        guard treatmentType == .Insulin, let notes,
+              let serial = penDoseIdentifier.flatMap(NovoPenDoseRecord.serial(fromIdentifier:)) else { return notes }
+        let legacyPrefix = "PEN \(serial)"
+        return notes == legacyPrefix || notes.hasPrefix(legacyPrefix + " ") ? nil : notes
+    }
+
 	/// - get the dictionary representation required for creating a new treatment @ Nightscout using POST or updating an existing treatment @ Nightscout using PUT
     /// - splits of "-carbs" "-insulin" or "-exercise" from the id
 	func dictionaryRepresentationForNightscoutUpload(reuseDateFormatter: DateFormatter? = nil) -> [String: Any] {
@@ -191,6 +199,7 @@ public class TreatmentEntry: NSManagedObject, Comparable {
 		case .Insulin:
 			dict["eventType"] = "Bolus" // maybe overwritten in next statement
 			dict["insulin"] = self.value
+            dict["notes"] = notesForNightscoutSync
 		case .Carbs:
 			dict["eventType"] = "Carbs" // maybe overwritten in next statement
 			dict["carbs"] = self.value
