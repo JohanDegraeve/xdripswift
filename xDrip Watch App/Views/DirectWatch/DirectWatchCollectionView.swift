@@ -45,7 +45,7 @@ struct DirectWatchCollectionView: View {
                         Spacer(minLength: 4)
                     }
 
-                    if collector.configuration != nil {
+                    if collector.hasConfiguredRadio {
                         let latest = collector.latestReadingAt
                         let collectionStatus = DirectWatchReadingStatus(isConfigured: true, isSuspended: false,
                                                                         latestReadingAt: latest, now: timeline.date,
@@ -112,7 +112,7 @@ struct DirectWatchCollectionView: View {
                     }
                     .buttonStyle(DirectWatchButtonStyle())
                     .padding(.bottom, 6)
-                    if collector.configuration != nil {
+                    if collector.hasConfiguredRadio {
                         Button { showsResetConfirmation = true } label: {
                             actionLabel(TextsDirectWatch.resetConnection, feedback: resetFeedback, confirmation: TextsDirectWatch.resetStarted)
                         }

@@ -1,4 +1,20 @@
+import Foundation
+
 enum DirectWatchMessages {
+    enum GrantRequest {
+        enum Settings {
+            struct Alerts: Codable, Equatable {
+                let isMgDl: Bool
+                let urgentLowSchedule: [DirectWatchAlertEntry]?
+                let lowSchedule: [DirectWatchAlertEntry]?
+
+                var isValid: Bool {
+                    (urgentLowSchedule?.allSatisfy(\.isValid) ?? true) && (lowSchedule?.allSatisfy(\.isValid) ?? true)
+                }
+            }
+        }
+    }
+
     /// Deliver configuration, control, and reading acknowledgements synchronously, in that order.
     /// Return the normalized payload for the caller's remaining message handling.
     @discardableResult

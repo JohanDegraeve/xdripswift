@@ -1119,16 +1119,11 @@ import AppIntents
     /// Imports readings through the normal glucose path and acknowledges only saved samples.
     private func importDirectWatchReadings(_ readings: [DirectWatchBgReading]) -> [String] {
         guard UserDefaults.standard.isMaster, let sensor = activeSensor, let coreDataManager, let bgReadingsAccessor,
-              let session = DirectWatchDexcomPhysicalSensorSession.verifiedImportSession(
-                  calibrator: calibrator, configuration: DirectWatchSettings.configuration, activeSensor: sensor,
+              let accepted = DirectWatchDexcomPhone.importableReadings(
+                  readings, calibrator: calibrator, configuration: DirectWatchSettings.configuration, activeSensor: sensor,
                   peripheralManager: bluetoothPeripheralManager,
-                  sensorSessionIdentityData: UserDefaults.standard.dexcomSensorSessionIdentityData) else { return [] }
-
-        let latestAllowedMeasurement = Date().addingTimeInterval(60)
-        let accepted = readings.filter {
-            $0.physicalSensorSessionId == session.physicalSensorSessionId && $0.timeStamp <= latestAllowedMeasurement
-                && $0.mgDl.isFinite && session.allowedMgDlRange.contains($0.mgDl)
-        }
+                  sensorSessionIdentityData: UserDefaults.standard.dexcomSensorSessionIdentityData
+              ) else { return [] }
         return persistWatchReadings(accepted, sensor: sensor, coreDataManager: coreDataManager, bgReadingsAccessor: bgReadingsAccessor)
     }
 

@@ -205,7 +205,7 @@ import Security
         } else {
             slope = 0
         }
-        let trend = Self.trend(for: slope)
+        let trend = DirectWatchGlucoseTrend.classify(slopeMgDlPerMinute: slope)
         let payload = Payload(sampleID: id, date: timeStamp, value: value, trend: trend.ordinal, direction: trend.direction)
         store.deliveries[id] = Delivery(payload: payload, baseURL: baseURL, username: credentials.username,
             serialNumber: serialNumber, awaitingReadingCommit: true)
@@ -462,8 +462,7 @@ import Security
 
     @discardableResult private func save() -> Bool {
         do {
-            try FileManager.default.createDirectory(at: storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try JSONEncoder().encode(store).write(to: storeURL, options: .atomic)
+            try DirectWatchSettings.writeJSONAtomically(store, to: storeURL)
             return true
         } catch {
             store.lastError = "Dexcom Share upload state could not be saved"
@@ -515,19 +514,7 @@ import Security
         return url.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     }
 
-    // MARK: - Payload and diagnostics
-
-    private static func trend(for slope: Double) -> (ordinal: Int, direction: String) {
-        switch slope {
-        case ...(-3.5): return (7, "DoubleDown")
-        case ...(-2): return (6, "SingleDown")
-        case ...(-1): return (5, "FortyFiveDown")
-        case ...1: return (4, "Flat")
-        case ...2: return (3, "FortyFiveUp")
-        case ...3.5: return (2, "SingleUp")
-        default: return (1, "DoubleUp")
-        }
-    }
+    // MARK: - Diagnostics
 
     private static func diagnosticCode(_ error: Error) -> String {
         if let error = error as? ShareError {

@@ -73,7 +73,9 @@ private struct WatchAGPProfilePoint {
 
     /// the Watch Connectivity session
     var session: WCSession
-    let directWatchCollector = DirectWatchCollector()
+    let directWatchCollector = DirectWatchCollector(
+        configuredRadio: DirectWatchDexcomRadio()
+    )
     private var directWatchSubscription: AnyCancellable?
 
 
@@ -157,7 +159,7 @@ private struct WatchAGPProfilePoint {
         super.init()
 
         watchCollectionConfigured = directWatchCollector.isConfigured
-        watchCollectionViewAvailable = directWatchCollector.configuration != nil
+        updateWatchCollectionViewAvailability()
         session.delegate = self
         session.activate()
         directWatchSubscription = directWatchCollector.objectWillChange.sink { [weak self] _ in
@@ -170,10 +172,11 @@ private struct WatchAGPProfilePoint {
 
     /// Rebuild from phone values and the committed Watch rows for the verified session.
     @discardableResult private func applyDirectWatchReadings(updateComplication: Bool = true) -> Bool {
-        let watchSettings = directWatchCollector.activePhysicalSensorSessionId == nil ? nil : directWatchCollector.configuration
+        let hasWatchSession = directWatchCollector.activePhysicalSensorSessionId != nil
+        let watchSettings = hasWatchSession ? directWatchCollector.displaySettings : nil
         let phonePoints = zip(phoneReadings.dates, phoneReadings.values).map { (date: $0.0, value: $0.1, fromWatch: false) }
         var merged = phonePoints
-        if watchSettings != nil {
+        if hasWatchSession {
             let now = Date()
             let earliest = now.addingTimeInterval(-ConstantsDirectWatch.localReadingRetention)
             for reading in directWatchCollector.currentReadings(at: now) where reading.timeStamp > earliest {
@@ -183,29 +186,19 @@ private struct WatchAGPProfilePoint {
             }
             merged = merged.filter { $0.date > earliest }.sorted { $0.date > $1.date }
         }
-        let dates = watchSettings == nil ? phoneReadings.dates : merged.map(\.date)
-        let values = watchSettings == nil ? phoneReadings.values : merged.map(\.value)
+        let dates = hasWatchSession ? merged.map(\.date) : phoneReadings.dates
+        let values = hasWatchSession ? merged.map(\.value) : phoneReadings.values
         let isMgDl = watchSettings?.isMgDl ?? phoneStatus.isMgDl
         let low = watchSettings?.low ?? phoneStatus.low
         let high = watchSettings?.high ?? phoneStatus.high
-        let keepAliveIsDisabled = watchSettings == nil && phoneStatus.keepAliveIsDisabled
+        let keepAliveIsDisabled = !hasWatchSession && phoneStatus.keepAliveIsDisabled
         var slopeOrdinal = phoneReadings.slopeOrdinal
         var deltaValueInUserUnit = phoneReadings.deltaValueInUserUnit
         let unitsDiffer = isMgDl != phoneReadings.isMgDl
-        if merged.count > 1, (watchSettings != nil && unitsDiffer) || merged.contains(where: { $0.fromWatch }) {
+        if merged.count > 1, (hasWatchSession && unitsDiffer) || merged.contains(where: { $0.fromWatch }) {
             let minutes = merged[0].date.timeIntervalSince(merged[1].date) / 60
             let slope = minutes > 0 ? (merged[0].value - merged[1].value) / minutes : 0
-            // Match the existing Dexcom arrow boundaries, including equality at each limit.
-            // An ordered switch keeps the seven directions readable without a nested ternary.
-            switch slope {
-            case ...(-3.5): slopeOrdinal = 7
-            case ...(-2): slopeOrdinal = 6
-            case ...(-1): slopeOrdinal = 5
-            case ...1: slopeOrdinal = 4
-            case ...2: slopeOrdinal = 3
-            case ...3.5: slopeOrdinal = 2
-            default: slopeOrdinal = 1
-            }
+            slopeOrdinal = DirectWatchGlucoseTrend.classify(slopeMgDlPerMinute: slope).ordinal
             deltaValueInUserUnit = (merged[0].value - merged[1].value) / (isMgDl ? 1 : 18)
         } else if unitsDiffer {
             deltaValueInUserUnit = isMgDl ? deltaValueInUserUnit.mmolToMgdl() : deltaValueInUserUnit.mgDlToMmol()
@@ -214,7 +207,7 @@ private struct WatchAGPProfilePoint {
                 || low != lowLimitInMgDl || high != highLimitInMgDl
                 || keepAliveIsDisabled != self.keepAliveIsDisabled || slopeOrdinal != self.slopeOrdinal
                 || deltaValueInUserUnit != self.deltaValueInUserUnit
-                || (watchSettings == nil && sensorAgeInMinutes != phoneStatus.sensorAgeInMinutes) else { return false }
+                || (!hasWatchSession && sensorAgeInMinutes != phoneStatus.sensorAgeInMinutes) else { return false }
         bgReadingDates = dates
         bgReadingDatesAsDouble = dates.map { $0.timeIntervalSince1970 }
         bgReadingValues = values
@@ -224,8 +217,8 @@ private struct WatchAGPProfilePoint {
         self.keepAliveIsDisabled = keepAliveIsDisabled
         self.slopeOrdinal = slopeOrdinal
         self.deltaValueInUserUnit = deltaValueInUserUnit
-        sensorAgeInMinutes = watchSettings.map { max(0, Date().timeIntervalSince($0.sensorStartDate) / 60) }
-            ?? phoneStatus.sensorAgeInMinutes
+        let sensorStart = watchSettings?.sensorStartDate
+        sensorAgeInMinutes = sensorStart.map { max(0, Date().timeIntervalSince($0) / 60) } ?? phoneStatus.sensorAgeInMinutes
         updateReadingTimeLabels()
         if updateComplication { updateComplicationData() }
         return true
@@ -789,12 +782,16 @@ private struct WatchAGPProfilePoint {
         guard dictionary["directWatchRevision"] != nil,
               directWatchCollector.receiveConfiguration(dictionary, control: control) else { return }
         phoneBLECollectionPaused = directWatchCollector.phoneBLECollectionPaused
-        watchCollectionViewAvailable = directWatchCollector.configuration != nil
+        updateWatchCollectionViewAvailability()
         // The collector also understands older payloads without directWatchConfigured.
         // Derive visibility from its accepted state, rather than duplicating wire defaults here.
         let configured = directWatchCollector.isConfigured
         if configured && !watchCollectionConfigured { beginForegroundPhoneLinkCheck() }
         watchCollectionConfigured = configured
+    }
+
+    private func updateWatchCollectionViewAvailability() {
+        watchCollectionViewAvailable = directWatchCollector.hasConfiguredRadio
     }
 
     private func processWatchPayloadFromDictionary(dictionary: [String: Any]) {

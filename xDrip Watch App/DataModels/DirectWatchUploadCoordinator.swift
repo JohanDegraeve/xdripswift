@@ -86,21 +86,16 @@ import Foundation
         dexcomShareUploader.receiveConfiguration(payload)
     }
 
-    // With normal sync, the phone uploads while it is reachable. Disabling sync lets us test Watch uploads nearby.
-    func shouldOwnNewReading(collectedAt: Date, phoneReachable: Bool, phoneSyncDisabled: Bool) -> DirectWatchUploadOwnership {
-        guard cloudUploadEnabled else { return DirectWatchUploadOwnership() }
-        return DirectWatchUploadOwnership(
-            nightscout: nightscoutUploader.shouldOwnNewReading(collectedAt: collectedAt,
-                phoneReachable: phoneReachable, phoneSyncDisabled: phoneSyncDisabled),
-            dexcomShare: dexcomShareUploader.shouldOwnNewReading(collectedAt: collectedAt,
-                phoneReachable: phoneReachable, phoneSyncDisabled: phoneSyncDisabled))
-    }
-
     /// Mark ownership for each service only if its queue saved the reading.
     func stageReading(_ reading: DirectWatchBgReading, alongside readings: [DirectWatchBgReading],
-                      phoneReachable: Bool, phoneSyncDisabled: Bool) -> DirectWatchUploadOwnership {
-        let candidate = shouldOwnNewReading(collectedAt: reading.watchCollectedAt ?? .distantPast,
-                                            phoneReachable: phoneReachable, phoneSyncDisabled: phoneSyncDisabled)
+                      phoneReachable: Bool, phoneSyncDisabled: Bool,
+                      services: Set<DirectWatchUploadService>) -> DirectWatchUploadOwnership {
+        let collectedAt = reading.watchCollectedAt ?? .distantPast
+        let candidate = DirectWatchUploadOwnership(
+            nightscout: services.contains(.nightscout) && nightscoutUploader.shouldOwnNewReading(
+                collectedAt: collectedAt, phoneReachable: phoneReachable, phoneSyncDisabled: phoneSyncDisabled),
+            dexcomShare: services.contains(.dexcomShare) && dexcomShareUploader.shouldOwnNewReading(
+                collectedAt: collectedAt, phoneReachable: phoneReachable, phoneSyncDisabled: phoneSyncDisabled))
         let previous: () -> (timeStamp: Date, mgDl: Double)? = {
             readings.first { $0.timeStamp < reading.timeStamp && $0.physicalSensorSessionId == reading.physicalSensorSessionId }
                 .map { ($0.timeStamp, $0.mgDl) }
