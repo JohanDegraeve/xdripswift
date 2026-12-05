@@ -73,8 +73,12 @@ private struct WatchAGPProfilePoint {
 
     /// the Watch Connectivity session
     var session: WCSession
-    let directWatchCollector = DirectWatchCollector()
+    let directWatchCollector = DirectWatchCollector(
+        configuredRadio: DirectWatchDexcomRadio(), singleLinkRadioFactory: DirectWatchLibre2Radio.self
+    )
     private var directWatchSubscription: AnyCancellable?
+    @Published private var pendingHandoffRequest: DirectWatchPolicyControls.HandoffRequest?
+    @Published private var handoffInFlight = false
 
 
     // set timer to automatically refresh the view
@@ -85,6 +89,8 @@ private struct WatchAGPProfilePoint {
     var bgReadingValues: [Double] = []
     var bgReadingDates: [Date] = []
     var bgReadingDatesAsDouble: [Double] = []
+    private var phoneReadings = (dates: [Date](), values: [Double](), slopeOrdinal: 2, deltaValueInUserUnit: 0.0, isMgDl: true)
+    private var phoneStatus = (isMgDl: true, low: 80.0, high: 170.0, keepAliveIsDisabled: false, sensorAgeInMinutes: 0.0)
     // AGP points are kept separate from BG readings so the normal main page can stay glucose-only
     // while the second main page renders the same chart with the AGP background enabled
     @Published var agpBackgroundPoints: [GlucoseChartAGPPoint] = []
@@ -155,7 +161,7 @@ private struct WatchAGPProfilePoint {
         super.init()
 
         watchCollectionConfigured = directWatchCollector.isConfigured
-        watchCollectionViewAvailable = directWatchCollector.configuration != nil
+        updateWatchCollectionViewAvailability()
         session.delegate = self
         session.activate()
         directWatchSubscription = directWatchCollector.objectWillChange.sink { [weak self] _ in
@@ -166,54 +172,70 @@ private struct WatchAGPProfilePoint {
         applyDirectWatchReadings()
     }
 
-    /// Phone values win overlapping cycles so normal updates retain their formatting/smoothing.
-    /// Local readings fill missing cycles while away. This display merge does not acknowledge
-    /// or delete the collector's pending queue. Only a saved phone import can do that.
+    /// Rebuild from phone values and the committed Watch rows for the verified session.
     @discardableResult private func applyDirectWatchReadings(updateComplication: Bool = true) -> Bool {
-        guard let configuration = directWatchCollector.configuration else { return false }
-        var merged = zip(bgReadingDates, bgReadingValues).map { (date: $0.0, value: $0.1) }
-        for reading in directWatchCollector.readings where reading.belongs(to: configuration) {
-            if !merged.contains(where: { abs($0.date.timeIntervalSince(reading.measuredAt)) <= ConstantsDirectWatch.nativeReadingDuplicateWindow }) {
-                merged.append((reading.measuredAt, reading.mgDl))
+        let hasWatchSession = directWatchCollector.activePhysicalSensorSessionId != nil
+        let watchSettings = hasWatchSession ? directWatchCollector.displaySettings : nil
+        let phonePoints = zip(phoneReadings.dates, phoneReadings.values).map { (date: $0.0, value: $0.1, fromWatch: false) }
+        var merged = phonePoints
+        if hasWatchSession {
+            let now = Date()
+            let earliest = now.addingTimeInterval(-ConstantsDirectWatch.localReadingRetention)
+            for reading in directWatchCollector.currentReadings(at: now) where reading.timeStamp > earliest {
+                guard let bounds = reading.overlapBounds,
+                      !phonePoints.contains(where: { bounds.contains($0.date) }) else { continue }
+                merged.append((reading.timeStamp, reading.mgDl, true))
             }
+            merged = merged.filter { $0.date > earliest }.sorted { $0.date > $1.date }
         }
-        merged = merged.filter { $0.date > Date().addingTimeInterval(-ConstantsDirectWatch.localReadingRetention) }.sorted { $0.date > $1.date }
-        let dates = merged.map(\.date)
-        let values = merged.map(\.value)
-        guard dates != bgReadingDates || values != bgReadingValues || isMgDl != configuration.isMgDl
-                || lowLimitInMgDl != configuration.low || highLimitInMgDl != configuration.high
-                || keepAliveIsDisabled else { return false }
-        isMgDl = configuration.isMgDl
-        lowLimitInMgDl = configuration.low
-        highLimitInMgDl = configuration.high
-        keepAliveIsDisabled = false
-        bgReadingDates = dates
-        bgReadingDatesAsDouble = merged.map { $0.date.timeIntervalSince1970 }
-        bgReadingValues = values
-        sensorAgeInMinutes = max(0, Date().timeIntervalSince(configuration.sensorStartDate) / 60)
-        if merged.count > 1 {
+        let dates = hasWatchSession ? merged.map(\.date) : phoneReadings.dates
+        let values = hasWatchSession ? merged.map(\.value) : phoneReadings.values
+        let isMgDl = watchSettings?.isMgDl ?? phoneStatus.isMgDl
+        let low = watchSettings?.low ?? phoneStatus.low
+        let high = watchSettings?.high ?? phoneStatus.high
+        let keepAliveIsDisabled = !hasWatchSession && phoneStatus.keepAliveIsDisabled
+        var slopeOrdinal = phoneReadings.slopeOrdinal
+        var deltaValueInUserUnit = phoneReadings.deltaValueInUserUnit
+        let unitsDiffer = isMgDl != phoneReadings.isMgDl
+        if merged.count > 1, (hasWatchSession && unitsDiffer) || merged.contains(where: { $0.fromWatch }) {
             let minutes = merged[0].date.timeIntervalSince(merged[1].date) / 60
             let slope = minutes > 0 ? (merged[0].value - merged[1].value) / minutes : 0
-            // Match the existing Dexcom arrow boundaries, including equality at each limit.
-            // An ordered switch keeps the seven directions readable without a nested ternary.
-            switch slope {
-            case ...(-3.5): slopeOrdinal = 7
-            case ...(-2): slopeOrdinal = 6
-            case ...(-1): slopeOrdinal = 5
-            case ...1: slopeOrdinal = 4
-            case ...2: slopeOrdinal = 3
-            case ...3.5: slopeOrdinal = 2
-            default: slopeOrdinal = 1
-            }
+            slopeOrdinal = DirectWatchGlucoseTrend.classify(slopeMgDlPerMinute: slope).ordinal
             deltaValueInUserUnit = (merged[0].value - merged[1].value) / (isMgDl ? 1 : 18)
+        } else if unitsDiffer {
+            deltaValueInUserUnit = isMgDl ? deltaValueInUserUnit.mmolToMgdl() : deltaValueInUserUnit.mgDlToMmol()
         }
+        guard dates != bgReadingDates || values != bgReadingValues || isMgDl != self.isMgDl
+                || low != lowLimitInMgDl || high != highLimitInMgDl
+                || keepAliveIsDisabled != self.keepAliveIsDisabled || slopeOrdinal != self.slopeOrdinal
+                || deltaValueInUserUnit != self.deltaValueInUserUnit
+                || (!hasWatchSession && sensorAgeInMinutes != phoneStatus.sensorAgeInMinutes) else { return false }
+        bgReadingDates = dates
+        bgReadingDatesAsDouble = dates.map { $0.timeIntervalSince1970 }
+        bgReadingValues = values
+        self.isMgDl = isMgDl
+        lowLimitInMgDl = low
+        highLimitInMgDl = high
+        self.keepAliveIsDisabled = keepAliveIsDisabled
+        self.slopeOrdinal = slopeOrdinal
+        self.deltaValueInUserUnit = deltaValueInUserUnit
+        let sensorStart = directWatchCollector.activeSingleLinkSensorStartDate ?? watchSettings?.sensorStartDate
+        sensorAgeInMinutes = sensorStart.map { max(0, Date().timeIntervalSince($0) / 60) } ?? phoneStatus.sensorAgeInMinutes
+        updateReadingTimeLabels()
+        if updateComplication { updateComplicationData() }
+        return true
+    }
+
+    private func updateReadingTimeLabels() {
         if let date = bgReadingDates.first {
             lastUpdatedTextString = Texts_WatchApp.lastReading + " "
             lastUpdatedTimeString = date.formatted(date: .omitted, time: .shortened)
             lastUpdatedTimeAgoString = date.daysAndHoursAgo(appendAgo: true)
+        } else {
+            lastUpdatedTextString = Texts_WatchApp.noSensorData
+            lastUpdatedTimeString = ""
+            lastUpdatedTimeAgoString = ""
         }
-        if updateComplication { updateComplicationData() }
-        return true
     }
 
     // MARK: - Functions to provide context data to populate the views
@@ -596,7 +618,7 @@ private struct WatchAGPProfilePoint {
             DispatchQueue.main.async {
                 guard let self else { return }
                 if !self.phoneLinkIsLive() { self.directWatchCollector.recordPhoneLinkDiagnostic("probe reply, live link restored") }
-                self.directWatchCollector.receiveCollectionControl(response)
+                DirectWatchMessages.processInboundPayload(response, receiveControl: self.directWatchCollector.receiveCollectionControl)
                 self.lastLivePhoneContactAt = .now
                 self.phoneLinkCheckStartedAt = nil
             }
@@ -758,12 +780,11 @@ private struct WatchAGPProfilePoint {
 
     // MARK: - Private functions used to interact with the WCSession and prepare internal data
 
-    private func processDirectWatchConfiguration(_ dictionary: [String: Any]) {
-        let dictionary = DirectWatchCompatibility.normalized(dictionary)
+    private func processDirectWatchConfiguration(_ dictionary: [String: Any], control: DirectWatchCollectionControl?) {
         guard dictionary["directWatchRevision"] != nil,
-              directWatchCollector.receiveConfiguration(dictionary) else { return }
+              directWatchCollector.receiveConfiguration(dictionary, control: control) else { return }
         phoneBLECollectionPaused = directWatchCollector.phoneBLECollectionPaused
-        watchCollectionViewAvailable = directWatchCollector.configuration != nil
+        updateWatchCollectionViewAvailability()
         // The collector also understands older payloads without directWatchConfigured.
         // Derive visibility from its accepted state, rather than duplicating wire defaults here.
         let configured = directWatchCollector.isConfigured
@@ -771,10 +792,57 @@ private struct WatchAGPProfilePoint {
         watchCollectionConfigured = configured
     }
 
+    private func updateWatchCollectionViewAvailability() {
+        watchCollectionViewAvailable = directWatchCollector.hasConfiguredRadio || directWatchCollector.showsStandby
+    }
+
+    var singleLinkHandoffStatus: DirectWatchSingleLinkPolicy.WatchStatus {
+        directWatchCollector.handoffStatus(pending: pendingHandoffRequest)
+    }
+
+    var canRequestSingleLinkHandoff: Bool {
+        !handoffInFlight && directWatchCollector.canRequestHandoff
+            && session.activationState == .activated && session.isReachable
+    }
+
+    func requestSingleLinkHandoff(_ tappedRequest: DirectWatchPolicyControls.HandoffRequest) async throws {
+        let status = singleLinkHandoffStatus
+        guard canRequestSingleLinkHandoff, status.handoffRequest == tappedRequest else {
+            throw DirectWatchSingleLinkPolicy.HandoffError.unavailable
+        }
+        handoffInFlight = true
+        defer { handoffInFlight = false }
+        try await DirectWatchSingleLinkPolicy.requestHandoffFromWatch(
+            standby: directWatchCollector.watchStandby, watchGrant: directWatchCollector.watchGrant,
+            canExchange: true, needsRecovery: status.needsRecovery,
+            readPending: { self.pendingHandoffRequest }, setPending: { self.pendingHandoffRequest = $0 },
+            exchange: { request in
+                let message = try DirectWatchMessages.HandoffRequest(request)
+                let result = try await withCheckedThrowingContinuation { continuation in
+                    session.sendMessage(message.payload, replyHandler: { continuation.resume(returning: message.result(in: $0)) },
+                                        errorHandler: { continuation.resume(throwing: $0) })
+                }
+                discardSupersededHandoff()
+                guard pendingHandoffRequest == request else { throw DirectWatchSingleLinkPolicy.HandoffError.unconfirmed }
+                return result
+            }
+        )
+    }
+
+    private func discardSupersededHandoff() {
+        guard let pendingHandoffRequest,
+              DirectWatchPolicyControls.handoffRequest(for: directWatchCollector.watchStandby,
+                                                      watchGrant: directWatchCollector.watchGrant,
+                                                      pending: pendingHandoffRequest) != pendingHandoffRequest else { return }
+        self.pendingHandoffRequest = nil
+    }
+
     private func processWatchPayloadFromDictionary(dictionary: [String: Any]) {
-        let dictionary = DirectWatchCompatibility.normalized(dictionary)
-        processDirectWatchConfiguration(dictionary)
-        directWatchCollector.acknowledge(dictionary)
+        let dictionary = DirectWatchMessages.processInboundPayload(
+            dictionary, receiveControl: directWatchCollector.receiveCollectionControl,
+            acknowledgeReadings: directWatchCollector.acknowledgeReadings,
+            applyConfiguration: processDirectWatchConfiguration
+        )
         if dictionary["directWatchRequestLogs"] as? Bool == true {
             let requestID = dictionary["directWatchLogRequestID"] as? String
             if !directWatchCollector.sendLogs(requestID: requestID), let requestID,
@@ -789,18 +857,18 @@ private struct WatchAGPProfilePoint {
             processedUpdate = processStatusFromDictionary(dictionary: statusDictionary)
         }
 
-        if let bgReadingsDictionary = dictionary["bgReadings"] as? [String: Any] {
-            processedUpdate = processBgReadingsFromDictionary(dictionary: bgReadingsDictionary) || processedUpdate
-        }
+        let receivedPhoneReadings = (dictionary["bgReadings"] as? [String: Any])
+            .map { processBgReadingsFromDictionary(dictionary: $0) } ?? false
 
         if let agpDictionary = dictionary["agp"] as? [String: Any] {
             processAGPFromDictionary(dictionary: agpDictionary)
             processedUpdate = true
         }
 
-        processedUpdate = applyDirectWatchReadings(updateComplication: false) || processedUpdate
+        let displayChanged = applyDirectWatchReadings(updateComplication: false)
+        if receivedPhoneReadings && !displayChanged { updateReadingTimeLabels() }
 
-        if processedUpdate {
+        if displayChanged || receivedPhoneReadings || processedUpdate {
             // now process the shared user defaults to get data for the WidgetKit complications
             updateComplicationData()
         }
@@ -813,27 +881,10 @@ private struct WatchAGPProfilePoint {
         // this is to avoid long delays when re-opening a Watch app for the first time in days and waiting
         // whilst the whole queue of userInfo messages are processed
         if let lastBgReadingDateFromDictionaryReceived = bgReadingDatesFromDictionary.first, Date(timeIntervalSince1970: lastBgReadingDateFromDictionaryReceived) > Date(timeIntervalSinceNow: -60 * 60 * 1) {
-            bgReadingDates = bgReadingDatesFromDictionary.map { bgReadingDateAsDouble -> Date in
-                return Date(timeIntervalSince1970: bgReadingDateAsDouble)
-            }
-
-            bgReadingValues = dictionary["bgReadingValues"] as? [Double] ?? [100]
-
-            slopeOrdinal = dictionary["slopeOrdinal"] as? Int ?? 0
-            deltaValueInUserUnit = dictionary["deltaValueInUserUnit"] as? Double ?? 0
+            phoneReadings = (bgReadingDatesFromDictionary.map { Date(timeIntervalSince1970: $0) },
+                dictionary["bgReadingValues"] as? [Double] ?? [100],
+                dictionary["slopeOrdinal"] as? Int ?? 0, dictionary["deltaValueInUserUnit"] as? Double ?? 0, phoneStatus.isMgDl)
             updatedDate = Date(timeIntervalSince1970: dictionary["generatedAt"] as? Double ?? Date().timeIntervalSince1970)
-
-            // check if there is any BG data available before updating the data source info strings accordingly
-            if let bgReadingDate = bgReadingDate() {
-                lastUpdatedTextString = Texts_WatchApp.lastReading + " "
-                lastUpdatedTimeString = bgReadingDate.formatted(date: .omitted, time: .shortened)
-                lastUpdatedTimeAgoString = bgReadingDate.daysAndHoursAgo(appendAgo: true)
-            } else {
-                lastUpdatedTextString = Texts_WatchApp.noSensorData
-                lastUpdatedTimeString = ""
-                lastUpdatedTimeAgoString = ""
-            }
-
             return true
         }
 
@@ -848,10 +899,10 @@ private struct WatchAGPProfilePoint {
             return false
         }
 
-        isMgDl = dictionary["isMgDl"] as? Bool ?? true
+        phoneStatus = (dictionary["isMgDl"] as? Bool ?? true, dictionary["lowLimitInMgDl"] as? Double ?? 70,
+            dictionary["highLimitInMgDl"] as? Double ?? 180, dictionary["keepAliveIsDisabled"] as? Bool ?? false,
+            dictionary["sensorAgeInMinutes"] as? Double ?? 0)
         urgentLowLimitInMgDl = dictionary["urgentLowLimitInMgDl"] as? Double ?? 60
-        lowLimitInMgDl = dictionary["lowLimitInMgDl"] as? Double ?? 70
-        highLimitInMgDl = dictionary["highLimitInMgDl"] as? Double ?? 180
         urgentHighLimitInMgDl = dictionary["urgentHighLimitInMgDl"] as? Double ?? 250
         updatedDate = Date(timeIntervalSince1970: generatedAt)
         activeSensorDescription = dictionary["activeSensorDescription"] as? String ?? ""
@@ -859,7 +910,7 @@ private struct WatchAGPProfilePoint {
         phoneBLECollectionPaused = directWatchCollector.isConfigured
             ? directWatchCollector.phoneBLECollectionPaused
             : (dictionary["phoneBLECollectionPaused"] as? Bool ?? false)
-        sensorAgeInMinutes = dictionary["sensorAgeInMinutes"] as? Double ?? 0
+        sensorAgeInMinutes = phoneStatus.sensorAgeInMinutes
         sensorMaxAgeInMinutes = dictionary["sensorMaxAgeInMinutes"] as? Double ?? 0
         preferSensorCountdown = dictionary["preferSensorCountdown"] as? Bool ?? false
         sensorNoiseStateRawValue = dictionary["sensorNoiseStateRawValue"] as? Int
@@ -871,7 +922,6 @@ private struct WatchAGPProfilePoint {
         secondsUntilFollowerDisconnectWarning = dictionary["secondsUntilFollowerDisconnectWarning"] as? Int ?? 0
         timeStampOfLastHeartBeat = Date(timeIntervalSince1970: dictionary["timeStampOfLastHeartBeat"] as? Double ?? 0)
         secondsUntilHeartBeatDisconnectWarning = dictionary["secondsUntilHeartBeatDisconnectWarning"] as? Int ?? 0
-        keepAliveIsDisabled = dictionary["keepAliveIsDisabled"] as? Bool ?? false
 
         therapyMetrics = (dictionary["therapyMetrics"] as? [String: Any]).flatMap { try? JSONSerialization.data(withJSONObject: $0) }.flatMap { try? JSONDecoder().decode(TherapyMetricsSnapshot.self, from: $0) }
         if let aidStatusDictionary = dictionary["aidStatus"] as? [String: Any],
@@ -991,7 +1041,9 @@ extension WatchStateModel: WCSessionDelegate {
         DispatchQueue.main.async { [weak self] in
             guard let self = self, activationState == .activated else { return }
 
-            self.processDirectWatchConfiguration(self.session.receivedApplicationContext)
+            DirectWatchMessages.processInboundPayload(
+                self.session.receivedApplicationContext, applyConfiguration: self.processDirectWatchConfiguration
+            )
             self.directWatchCollector.sync()
             self.requestWatchStateUpdate()
             // if the AGP tab requested data while activation was pending, send it now
@@ -1024,14 +1076,76 @@ extension WatchStateModel: WCSessionDelegate {
 
     nonisolated func session(_: WCSession, didReceiveMessageData _: Data) {}
 
-    nonisolated func session(_: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+        let rawMessage = message
         let message = DirectWatchCompatibility.normalized(message)
         DispatchQueue.main.async {
-            if message["directWatchRequestLogs"] as? Bool == true,
+            if DirectWatchTestRequest.isTestPayload(rawMessage) {
+                guard let request = DirectWatchTestRequest(payload: rawMessage) else {
+                    replyHandler([:])
+                    return
+                }
+                Task { @MainActor in
+                    let reply = await self.directWatchCollector.runWatchTest(request) {
+                        self.session === session && session.activationState == .activated
+                    }
+                    replyHandler(reply)
+                }
+            } else if DirectWatchMessages.GrantRequest.isGrantPayload(message) {
+                guard let request = DirectWatchMessages.GrantRequest(payload: message) else {
+                    replyHandler([:])
+                    return
+                }
+                if request.action == .settings {
+                    if self.directWatchCollector.receiveSingleLinkSettings(request.settings, for: request.id) {
+                        self.objectWillChange.send()
+                    }
+                    replyHandler([:])
+                    return
+                }
+                if request.action == .release || request.action == .revoke {
+                    Task { @MainActor in
+                        let receipt: DirectWatchPolicyControls.Receipt?
+                        if request.action == .revoke {
+                            receipt = await self.directWatchCollector.revokeWatchGrant(request.id)
+                            if receipt != nil { self.updateWatchCollectionViewAvailability() }
+                        } else {
+                            receipt = await self.directWatchCollector.releaseWatchGrant(request.id)
+                        }
+                        self.discardSupersededHandoff()
+                        self.objectWillChange.send()
+                        replyHandler(request.reply(after: receipt))
+                    }
+                    return
+                }
+                let receipt = self.directWatchCollector.receiveWatchGrant(
+                    request.action, id: request.id, profile: request.profile, settings: request.settings
+                )
+                if case .started? = receipt {
+                    self.lastLivePhoneContactAt = .now
+                    self.phoneLinkCheckStartedAt = nil
+                }
+                if receipt != nil && request.action != .ready {
+                    self.discardSupersededHandoff()
+                    self.objectWillChange.send()
+                }
+                replyHandler(request.reply(after: receipt))
+            } else if message["directWatchRequestLogs"] as? Bool == true,
                let requestID = message[DirectWatchLogReply.requestIDKey] as? String,
                let offset = message[DirectWatchLogReply.offsetKey] as? Int {
                 let reply = self.directWatchCollector.reportLogReply(requestID: requestID, offset: offset)
                 replyHandler(DirectWatchCompatibility.outgoing(reply))
+            } else if DirectWatchMessages.StandbyRequest.isStandbyPayload(message) {
+                guard let request = DirectWatchMessages.StandbyRequest(payload: message) else {
+                    replyHandler([:])
+                    return
+                }
+                let receipt = self.directWatchCollector.receiveWatchStandby(request.action, id: request.id)
+                if receipt != nil {
+                    self.discardSupersededHandoff()
+                    self.updateWatchCollectionViewAvailability()
+                }
+                replyHandler(request.reply(after: receipt))
             } else {
                 self.processWatchPayloadFromDictionary(dictionary: message)
                 replyHandler([:])

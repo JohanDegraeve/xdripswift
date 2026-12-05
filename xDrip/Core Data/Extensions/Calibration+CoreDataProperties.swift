@@ -33,6 +33,7 @@ extension Calibration {
 
 }
 
+#if os(iOS)
 // MARK: Generated accessors for bgreadings
 extension Calibration {
 
@@ -49,3 +50,4 @@ extension Calibration {
     @NSManaged public func removeFromBgreadings(_ values: NSSet)
 
 }
+#endif

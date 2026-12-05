@@ -193,7 +193,7 @@ struct DirectWatchCollectionIcon: View {
     }
 
     private func watchReadingStatus(at date: Date) -> DirectWatchReadingStatus {
-        guard watchState.directWatchCollector.configuration != nil else { return .suspended }
+        guard watchState.directWatchCollector.hasConfiguredRadio else { return .suspended }
         let lastReading = watchState.directWatchCollector.latestReadingAt
         return DirectWatchReadingStatus(isConfigured: true, isSuspended: false, latestReadingAt: lastReading, now: date,
                                         resumedAt: watchState.directWatchCollector.collectionResumedAt,

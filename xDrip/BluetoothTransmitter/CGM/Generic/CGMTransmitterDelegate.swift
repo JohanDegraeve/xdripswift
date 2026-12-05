@@ -28,22 +28,30 @@ protocol CGMTransmitterDelegate:AnyObject {
     /// Reports a decoded sensor/transmitter health state without promoting generic BLE errors.
     func sensorHealthEventOccurred(_ event: CGMSensorHealthEvent)
 
+    #if os(iOS)
     /// Reports the decoded result of a sensor-start request.
     /// Dexcom G6/ONE provides this callback. The default implementation does nothing.
     func sensorSessionStartResultReceived(_ result: CGMSensorSessionStartResult)
+    #endif
 
     /// confirms that a validated glucose packet belongs to the matching local sensor session
     /// Dexcom G6/ONE provides this callback. The default implementation does nothing.
     func sensorSessionConfirmed(startDate: Date)
 
+    #if os(iOS)
     /// Reports G6/ONE calibration stages after reconciling the transmitter's session date.
     func dexcomG6CalibrationStateReceived(_ state: DexcomAlgorithmState, sensorStartDate: Date, from transmitter: CGMG5Transmitter)
+    #endif
     
 }
 
 extension CGMTransmitterDelegate {
     func sensorHealthEventOccurred(_ event: CGMSensorHealthEvent) {}
+    #if os(iOS)
     func sensorSessionStartResultReceived(_ result: CGMSensorSessionStartResult) {}
+    #endif
     func sensorSessionConfirmed(startDate: Date) {}
+    #if os(iOS)
     func dexcomG6CalibrationStateReceived(_ state: DexcomAlgorithmState, sensorStartDate: Date, from transmitter: CGMG5Transmitter) {}
+    #endif
 }
