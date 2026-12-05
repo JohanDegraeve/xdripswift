@@ -85,6 +85,8 @@ private struct WatchAGPProfilePoint {
     var bgReadingValues: [Double] = []
     var bgReadingDates: [Date] = []
     var bgReadingDatesAsDouble: [Double] = []
+    private var phoneReadings = (dates: [Date](), values: [Double](), slopeOrdinal: 2, deltaValueInUserUnit: 0.0, isMgDl: true)
+    private var phoneStatus = (isMgDl: true, low: 80.0, high: 170.0, keepAliveIsDisabled: false, sensorAgeInMinutes: 0.0)
     // AGP points are kept separate from BG readings so the normal main page can stay glucose-only
     // while the second main page renders the same chart with the AGP background enabled
     @Published var agpBackgroundPoints: [GlucoseChartAGPPoint] = []
@@ -166,32 +168,31 @@ private struct WatchAGPProfilePoint {
         applyDirectWatchReadings()
     }
 
-    /// Phone values win overlapping cycles so normal updates retain their formatting/smoothing.
-    /// Local readings fill missing cycles while away. This display merge does not acknowledge
-    /// or delete the collector's pending queue. Only a saved phone import can do that.
+    /// Rebuild from phone values and the committed Watch rows for the verified session.
     @discardableResult private func applyDirectWatchReadings(updateComplication: Bool = true) -> Bool {
-        guard let configuration = directWatchCollector.configuration else { return false }
-        var merged = zip(bgReadingDates, bgReadingValues).map { (date: $0.0, value: $0.1) }
-        for reading in directWatchCollector.readings where reading.belongs(to: configuration) {
-            if !merged.contains(where: { abs($0.date.timeIntervalSince(reading.measuredAt)) <= ConstantsDirectWatch.nativeReadingDuplicateWindow }) {
-                merged.append((reading.measuredAt, reading.mgDl))
+        let watchSettings = directWatchCollector.activePhysicalSensorSessionId == nil ? nil : directWatchCollector.configuration
+        let phonePoints = zip(phoneReadings.dates, phoneReadings.values).map { (date: $0.0, value: $0.1, fromWatch: false) }
+        var merged = phonePoints
+        if watchSettings != nil {
+            let now = Date()
+            let earliest = now.addingTimeInterval(-ConstantsDirectWatch.localReadingRetention)
+            for reading in directWatchCollector.currentReadings(at: now) where reading.timeStamp > earliest {
+                guard let bounds = reading.overlapBounds,
+                      !phonePoints.contains(where: { bounds.contains($0.date) }) else { continue }
+                merged.append((reading.timeStamp, reading.mgDl, true))
             }
+            merged = merged.filter { $0.date > earliest }.sorted { $0.date > $1.date }
         }
-        merged = merged.filter { $0.date > Date().addingTimeInterval(-ConstantsDirectWatch.localReadingRetention) }.sorted { $0.date > $1.date }
-        let dates = merged.map(\.date)
-        let values = merged.map(\.value)
-        guard dates != bgReadingDates || values != bgReadingValues || isMgDl != configuration.isMgDl
-                || lowLimitInMgDl != configuration.low || highLimitInMgDl != configuration.high
-                || keepAliveIsDisabled else { return false }
-        isMgDl = configuration.isMgDl
-        lowLimitInMgDl = configuration.low
-        highLimitInMgDl = configuration.high
-        keepAliveIsDisabled = false
-        bgReadingDates = dates
-        bgReadingDatesAsDouble = merged.map { $0.date.timeIntervalSince1970 }
-        bgReadingValues = values
-        sensorAgeInMinutes = max(0, Date().timeIntervalSince(configuration.sensorStartDate) / 60)
-        if merged.count > 1 {
+        let dates = watchSettings == nil ? phoneReadings.dates : merged.map(\.date)
+        let values = watchSettings == nil ? phoneReadings.values : merged.map(\.value)
+        let isMgDl = watchSettings?.isMgDl ?? phoneStatus.isMgDl
+        let low = watchSettings?.low ?? phoneStatus.low
+        let high = watchSettings?.high ?? phoneStatus.high
+        let keepAliveIsDisabled = watchSettings == nil && phoneStatus.keepAliveIsDisabled
+        var slopeOrdinal = phoneReadings.slopeOrdinal
+        var deltaValueInUserUnit = phoneReadings.deltaValueInUserUnit
+        let unitsDiffer = isMgDl != phoneReadings.isMgDl
+        if merged.count > 1, (watchSettings != nil && unitsDiffer) || merged.contains(where: { $0.fromWatch }) {
             let minutes = merged[0].date.timeIntervalSince(merged[1].date) / 60
             let slope = minutes > 0 ? (merged[0].value - merged[1].value) / minutes : 0
             // Match the existing Dexcom arrow boundaries, including equality at each limit.
@@ -206,14 +207,40 @@ private struct WatchAGPProfilePoint {
             default: slopeOrdinal = 1
             }
             deltaValueInUserUnit = (merged[0].value - merged[1].value) / (isMgDl ? 1 : 18)
+        } else if unitsDiffer {
+            deltaValueInUserUnit = isMgDl ? deltaValueInUserUnit.mmolToMgdl() : deltaValueInUserUnit.mgDlToMmol()
         }
+        guard dates != bgReadingDates || values != bgReadingValues || isMgDl != self.isMgDl
+                || low != lowLimitInMgDl || high != highLimitInMgDl
+                || keepAliveIsDisabled != self.keepAliveIsDisabled || slopeOrdinal != self.slopeOrdinal
+                || deltaValueInUserUnit != self.deltaValueInUserUnit
+                || (watchSettings == nil && sensorAgeInMinutes != phoneStatus.sensorAgeInMinutes) else { return false }
+        bgReadingDates = dates
+        bgReadingDatesAsDouble = dates.map { $0.timeIntervalSince1970 }
+        bgReadingValues = values
+        self.isMgDl = isMgDl
+        lowLimitInMgDl = low
+        highLimitInMgDl = high
+        self.keepAliveIsDisabled = keepAliveIsDisabled
+        self.slopeOrdinal = slopeOrdinal
+        self.deltaValueInUserUnit = deltaValueInUserUnit
+        sensorAgeInMinutes = watchSettings.map { max(0, Date().timeIntervalSince($0.sensorStartDate) / 60) }
+            ?? phoneStatus.sensorAgeInMinutes
+        updateReadingTimeLabels()
+        if updateComplication { updateComplicationData() }
+        return true
+    }
+
+    private func updateReadingTimeLabels() {
         if let date = bgReadingDates.first {
             lastUpdatedTextString = Texts_WatchApp.lastReading + " "
             lastUpdatedTimeString = date.formatted(date: .omitted, time: .shortened)
             lastUpdatedTimeAgoString = date.daysAndHoursAgo(appendAgo: true)
+        } else {
+            lastUpdatedTextString = Texts_WatchApp.noSensorData
+            lastUpdatedTimeString = ""
+            lastUpdatedTimeAgoString = ""
         }
-        if updateComplication { updateComplicationData() }
-        return true
     }
 
     // MARK: - Functions to provide context data to populate the views
@@ -789,18 +816,18 @@ private struct WatchAGPProfilePoint {
             processedUpdate = processStatusFromDictionary(dictionary: statusDictionary)
         }
 
-        if let bgReadingsDictionary = dictionary["bgReadings"] as? [String: Any] {
-            processedUpdate = processBgReadingsFromDictionary(dictionary: bgReadingsDictionary) || processedUpdate
-        }
+        let receivedPhoneReadings = (dictionary["bgReadings"] as? [String: Any])
+            .map { processBgReadingsFromDictionary(dictionary: $0) } ?? false
 
         if let agpDictionary = dictionary["agp"] as? [String: Any] {
             processAGPFromDictionary(dictionary: agpDictionary)
             processedUpdate = true
         }
 
-        processedUpdate = applyDirectWatchReadings(updateComplication: false) || processedUpdate
+        let displayChanged = applyDirectWatchReadings(updateComplication: false)
+        if receivedPhoneReadings && !displayChanged { updateReadingTimeLabels() }
 
-        if processedUpdate {
+        if displayChanged || receivedPhoneReadings || processedUpdate {
             // now process the shared user defaults to get data for the WidgetKit complications
             updateComplicationData()
         }
@@ -813,27 +840,10 @@ private struct WatchAGPProfilePoint {
         // this is to avoid long delays when re-opening a Watch app for the first time in days and waiting
         // whilst the whole queue of userInfo messages are processed
         if let lastBgReadingDateFromDictionaryReceived = bgReadingDatesFromDictionary.first, Date(timeIntervalSince1970: lastBgReadingDateFromDictionaryReceived) > Date(timeIntervalSinceNow: -60 * 60 * 1) {
-            bgReadingDates = bgReadingDatesFromDictionary.map { bgReadingDateAsDouble -> Date in
-                return Date(timeIntervalSince1970: bgReadingDateAsDouble)
-            }
-
-            bgReadingValues = dictionary["bgReadingValues"] as? [Double] ?? [100]
-
-            slopeOrdinal = dictionary["slopeOrdinal"] as? Int ?? 0
-            deltaValueInUserUnit = dictionary["deltaValueInUserUnit"] as? Double ?? 0
+            phoneReadings = (bgReadingDatesFromDictionary.map { Date(timeIntervalSince1970: $0) },
+                dictionary["bgReadingValues"] as? [Double] ?? [100],
+                dictionary["slopeOrdinal"] as? Int ?? 0, dictionary["deltaValueInUserUnit"] as? Double ?? 0, phoneStatus.isMgDl)
             updatedDate = Date(timeIntervalSince1970: dictionary["generatedAt"] as? Double ?? Date().timeIntervalSince1970)
-
-            // check if there is any BG data available before updating the data source info strings accordingly
-            if let bgReadingDate = bgReadingDate() {
-                lastUpdatedTextString = Texts_WatchApp.lastReading + " "
-                lastUpdatedTimeString = bgReadingDate.formatted(date: .omitted, time: .shortened)
-                lastUpdatedTimeAgoString = bgReadingDate.daysAndHoursAgo(appendAgo: true)
-            } else {
-                lastUpdatedTextString = Texts_WatchApp.noSensorData
-                lastUpdatedTimeString = ""
-                lastUpdatedTimeAgoString = ""
-            }
-
             return true
         }
 
@@ -848,10 +858,10 @@ private struct WatchAGPProfilePoint {
             return false
         }
 
-        isMgDl = dictionary["isMgDl"] as? Bool ?? true
+        phoneStatus = (dictionary["isMgDl"] as? Bool ?? true, dictionary["lowLimitInMgDl"] as? Double ?? 70,
+            dictionary["highLimitInMgDl"] as? Double ?? 180, dictionary["keepAliveIsDisabled"] as? Bool ?? false,
+            dictionary["sensorAgeInMinutes"] as? Double ?? 0)
         urgentLowLimitInMgDl = dictionary["urgentLowLimitInMgDl"] as? Double ?? 60
-        lowLimitInMgDl = dictionary["lowLimitInMgDl"] as? Double ?? 70
-        highLimitInMgDl = dictionary["highLimitInMgDl"] as? Double ?? 180
         urgentHighLimitInMgDl = dictionary["urgentHighLimitInMgDl"] as? Double ?? 250
         updatedDate = Date(timeIntervalSince1970: generatedAt)
         activeSensorDescription = dictionary["activeSensorDescription"] as? String ?? ""
@@ -859,7 +869,7 @@ private struct WatchAGPProfilePoint {
         phoneBLECollectionPaused = directWatchCollector.isConfigured
             ? directWatchCollector.phoneBLECollectionPaused
             : (dictionary["phoneBLECollectionPaused"] as? Bool ?? false)
-        sensorAgeInMinutes = dictionary["sensorAgeInMinutes"] as? Double ?? 0
+        sensorAgeInMinutes = phoneStatus.sensorAgeInMinutes
         sensorMaxAgeInMinutes = dictionary["sensorMaxAgeInMinutes"] as? Double ?? 0
         preferSensorCountdown = dictionary["preferSensorCountdown"] as? Bool ?? false
         sensorNoiseStateRawValue = dictionary["sensorNoiseStateRawValue"] as? Int
@@ -871,7 +881,6 @@ private struct WatchAGPProfilePoint {
         secondsUntilFollowerDisconnectWarning = dictionary["secondsUntilFollowerDisconnectWarning"] as? Int ?? 0
         timeStampOfLastHeartBeat = Date(timeIntervalSince1970: dictionary["timeStampOfLastHeartBeat"] as? Double ?? 0)
         secondsUntilHeartBeatDisconnectWarning = dictionary["secondsUntilHeartBeatDisconnectWarning"] as? Int ?? 0
-        keepAliveIsDisabled = dictionary["keepAliveIsDisabled"] as? Bool ?? false
 
         therapyMetrics = (dictionary["therapyMetrics"] as? [String: Any]).flatMap { try? JSONSerialization.data(withJSONObject: $0) }.flatMap { try? JSONDecoder().decode(TherapyMetricsSnapshot.self, from: $0) }
         if let aidStatusDictionary = dictionary["aidStatus"] as? [String: Any],

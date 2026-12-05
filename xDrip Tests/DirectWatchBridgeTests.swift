@@ -161,7 +161,7 @@ final class DirectWatchBridgeTests: XCTestCase {
         original.receiveConfiguration(try watchUploadTestConfiguration(destination: destination, revision: 1, enabled: true))
         XCTAssertTrue(original.shouldOwnNewReading(collectedAt: start, phoneReachable: true, phoneSyncDisabled: true))
         XCTAssertFalse(original.shouldOwnNewReading(collectedAt: start, phoneReachable: true, phoneSyncDisabled: false))
-        XCTAssertTrue(original.stageReading(reading, alongside: []))
+        XCTAssertTrue(original.stageReading(id: reading.id, timeStamp: reading.measuredAt, mgDl: reading.mgDl) { nil })
 
         let restored = DirectWatchNightscoutUploader(directory: directory, send: send)
         XCTAssertEqual(restored.pendingCount, 0)
@@ -170,7 +170,7 @@ final class DirectWatchBridgeTests: XCTestCase {
         restored.retryPendingUploads()
         try await waitForWatchUpload(restored)
         XCTAssertEqual(methods, ["POST", "GET"])
-        XCTAssertEqual(restored.readingStatus(for: reading), .error)
+        XCTAssertEqual(restored.readingStatus(forId: reading.id), .error)
 
         restored.receiveConfiguration(try watchUploadTestConfiguration(destination: destination, revision: 2, enabled: false))
         restored.retryPendingUploads()
@@ -181,7 +181,7 @@ final class DirectWatchBridgeTests: XCTestCase {
         restored.receiveConfiguration(try watchUploadTestConfiguration(destination: destination, revision: 3, enabled: true))
         try await waitForWatchUpload(restored)
         XCTAssertEqual(methods, ["POST", "GET", "GET"])
-        XCTAssertEqual(restored.readingStatus(for: reading), .uploaded)
+        XCTAssertEqual(restored.readingStatus(forId: reading.id), .uploaded)
     }
 
     @MainActor func testWatchUploadAuthenticationFailureKeepsOriginalDestinationAndUnblocksOnCredentialChange() async throws {
@@ -205,11 +205,11 @@ final class DirectWatchBridgeTests: XCTestCase {
         let reading = DirectWatchReading(transmitterID: "8ABCDE", sensorStartCounter: 1,
             sensorStartDate: start, transmitterSeconds: 600, measuredAt: start, mgDl: 120, state: 6, collectedAt: start)
         uploader.receiveConfiguration(try watchUploadTestConfiguration(destination: first, revision: 1, enabled: true))
-        XCTAssertTrue(uploader.stageReading(reading, alongside: []))
+        XCTAssertTrue(uploader.stageReading(id: reading.id, timeStamp: reading.measuredAt, mgDl: reading.mgDl) { nil })
         uploader.reconcileStagedReadings(committedIDs: [reading.id])
         uploader.retryPendingUploads()
         try await waitForWatchUpload(uploader)
-        XCTAssertEqual(uploader.readingStatus(for: reading), .error)
+        XCTAssertEqual(uploader.readingStatus(forId: reading.id), .error)
 
         uploader.receiveConfiguration(try watchUploadTestConfiguration(destination: second, revision: 2, enabled: true))
         XCTAssertFalse(uploader.isUploading)
@@ -218,7 +218,7 @@ final class DirectWatchBridgeTests: XCTestCase {
         try await waitForWatchUpload(uploader)
         XCTAssertEqual(requests.map(\.httpMethod), ["POST", "GET", "POST"])
         XCTAssertEqual(Set(requests.compactMap { $0.url?.host }), [try XCTUnwrap(URL(string: first)?.host)])
-        XCTAssertEqual(uploader.readingStatus(for: reading), .uploaded)
+        XCTAssertEqual(uploader.readingStatus(forId: reading.id), .uploaded)
     }
 
     private func watchUploadTestConfiguration(destination: String, revision: Double, enabled: Bool, token: String = "test") throws -> [String: Any] {
@@ -437,13 +437,13 @@ final class DirectWatchBridgeTests: XCTestCase {
     func testSessionHistoryDoesNotInventResumeGapAfterFirstReadingWasPruned() throws {
         var session = DirectWatchCollectionSession(id: UUID(), connection: configuration().connectionIdentity,
                                                   startedAt: start, isResume: true)
-        var first = reading(seconds: 4900)
-        first.collectionSessionID = session.id
-        first.collectedAt = start.addingTimeInterval(324)
+        var first = try XCTUnwrap(reading(seconds: 4900).asDirectWatchBgReading())
+        first.collectionSessionId = session.id
+        first.watchCollectedAt = start.addingTimeInterval(324)
         session.firstReadingID = first.id
-        var later = reading(seconds: 5200)
-        later.collectionSessionID = session.id
-        later.collectedAt = start.addingTimeInterval(650)
+        var later = try XCTUnwrap(reading(seconds: 5200).asDirectWatchBgReading())
+        later.collectionSessionId = session.id
+        later.watchCollectedAt = start.addingTimeInterval(650)
         XCTAssertEqual(session.intervalBefore(first, in: [first, later]), 324)
         XCTAssertEqual(session.intervalBefore(later, in: [first, later]), 326)
         XCTAssertNil(session.intervalBefore(later, in: [later]))
@@ -455,23 +455,23 @@ final class DirectWatchBridgeTests: XCTestCase {
         XCTAssertNil(legacySession.firstReadingID)
     }
 
-    func testCollectionIntervalsUseResumeAndPreviousAcquisitionWithinTheSameSession() {
+    func testCollectionIntervalsUseResumeAndPreviousAcquisitionWithinTheSameSession() throws {
         let session = DirectWatchCollectionSession(id: UUID(), connection: configuration().connectionIdentity,
                                                   startedAt: start, isResume: true)
-        var first = reading(seconds: 4900)
-        first.collectionSessionID = session.id
-        first.collectedAt = start.addingTimeInterval(324)
-        var next = reading(seconds: 5200)
-        next.collectionSessionID = session.id
-        next.collectedAt = start.addingTimeInterval(650)
+        var first = try XCTUnwrap(reading(seconds: 4900).asDirectWatchBgReading())
+        first.collectionSessionId = session.id
+        first.watchCollectedAt = start.addingTimeInterval(324)
+        var next = try XCTUnwrap(reading(seconds: 5200).asDirectWatchBgReading())
+        next.collectionSessionId = session.id
+        next.watchCollectedAt = start.addingTimeInterval(650)
         // Another session cannot become this session's previous reading.
-        var other = reading(seconds: 5000)
-        other.collectionSessionID = UUID()
-        other.collectedAt = start.addingTimeInterval(640)
+        var other = try XCTUnwrap(reading(seconds: 5000).asDirectWatchBgReading())
+        other.collectionSessionId = UUID()
+        other.watchCollectedAt = start.addingTimeInterval(640)
         XCTAssertEqual(session.intervalBefore(first, in: [first, next, other]), 324)
         XCTAssertEqual(session.intervalBefore(next, in: [first, next, other]), 326)
         XCTAssertNil(session.intervalBefore(other, in: [first, next, other]))
-        next.collectionSessionID = nil
+        next.collectionSessionId = nil
         XCTAssertNil(session.intervalBefore(next, in: [first, next, other]))
     }
 
@@ -692,7 +692,7 @@ final class DirectWatchBridgeTests: XCTestCase {
         uploader.receiveConfiguration(try shareUploadTestConfiguration(username: username, revision: 1, enabled: true))
         XCTAssertTrue(uploader.shouldOwnNewReading(collectedAt: start, phoneReachable: true, phoneSyncDisabled: true))
         XCTAssertFalse(uploader.shouldOwnNewReading(collectedAt: start, phoneReachable: true, phoneSyncDisabled: false))
-        XCTAssertTrue(uploader.stageReading(reading, alongside: []))
+        XCTAssertTrue(uploader.stageReading(id: reading.id, timeStamp: reading.measuredAt, mgDl: reading.mgDl, collectedAt: reading.collectedAt) { nil })
         uploader.reconcileStagedReadings(committedIDs: [reading.id])
         uploader.retryPendingUploads()
         try await waitForShareUpload(uploader)
@@ -707,7 +707,7 @@ final class DirectWatchBridgeTests: XCTestCase {
         try await waitForShareUpload(uploader)
         XCTAssertEqual(postAttempts, 2)
         XCTAssertEqual(uploader.pendingCount, 0)
-        XCTAssertEqual(uploader.readingStatus(for: reading), .uploaded)
+        XCTAssertEqual(uploader.readingStatus(forId: reading.id), .uploaded)
         XCTAssertTrue(requestURLs.allSatisfy { $0.host == URL(string: ConstantsDexcomShare.usBaseShareUrl)?.host })
         XCTAssertEqual(requestURLs.first?.path, "/ShareWebServices/Services/General/AuthenticatePublisherAccount")
         let entries = try XCTUnwrap(uploadedPayload?["Egvs"] as? [[String: Any]])
@@ -715,7 +715,7 @@ final class DirectWatchBridgeTests: XCTestCase {
         XCTAssertEqual(entries.first?["ST"] as? String, "/Date(1790000000000)/")
         XCTAssertEqual(uploadedPayload?["SN"] as? String, "SM12345678")
         let restored = DirectWatchDexcomShareUploader(directory: directory)
-        XCTAssertEqual(restored.readingStatus(for: reading), .uploaded)
+        XCTAssertEqual(restored.readingStatus(forId: reading.id), .uploaded)
     }
 
     @MainActor func testShareAccountChangeDuringLoginKeepsQueuedDeliveriesOnTheirOriginalAccounts() async throws {
@@ -751,7 +751,8 @@ final class DirectWatchBridgeTests: XCTestCase {
                 if authenticationAccounts.count == 1 {
                     let receiver = try XCTUnwrap(receivingUploader)
                     receiver.receiveConfiguration(nextConfiguration)
-                    XCTAssertTrue(receiver.stageReading(secondReading, alongside: [firstReading]))
+                    XCTAssertTrue(receiver.stageReading(id: secondReading.id, timeStamp: secondReading.measuredAt,
+                        mgDl: secondReading.mgDl, collectedAt: secondReading.collectedAt) { (firstReading.measuredAt, firstReading.mgDl) })
                     receiver.reconcileStagedReadings(committedIDs: [secondReading.id])
                 }
                 return (try JSONEncoder().encode(UUID().uuidString), response)
@@ -766,7 +767,8 @@ final class DirectWatchBridgeTests: XCTestCase {
         }
         receivingUploader = uploader
         uploader.receiveConfiguration(try shareUploadTestConfiguration(username: firstAccount, revision: 1, enabled: true))
-        XCTAssertTrue(uploader.stageReading(firstReading, alongside: []))
+        XCTAssertTrue(uploader.stageReading(id: firstReading.id, timeStamp: firstReading.measuredAt,
+            mgDl: firstReading.mgDl, collectedAt: firstReading.collectedAt) { nil })
         uploader.reconcileStagedReadings(committedIDs: [firstReading.id])
         uploader.retryPendingUploads()
         try await waitForShareUpload(uploader)

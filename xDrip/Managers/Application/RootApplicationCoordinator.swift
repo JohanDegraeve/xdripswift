@@ -1117,59 +1117,70 @@ import AppIntents
     }
     
     /// Imports readings through the normal glucose path and acknowledges only saved samples.
-    private func importDirectWatchReadings(_ readings: [DirectWatchReading]) -> [String] {
-        guard UserDefaults.standard.isMaster, calibrator is NoCalibrator,
-              let configuration = DirectWatchSettings.configuration,
-              let sensor = activeSensor, let coreDataManager, let bgReadingsAccessor,
-              let transmitter = bluetoothPeripheralManager?.getCGMTransmitter() as? BluetoothTransmitter,
-              let peripheral = bluetoothPeripheralManager?.getBluetoothPeripheral(for: transmitter),
-              peripheral.blePeripheral.transmitterId == configuration.transmitterID,
-              abs(sensor.startDate.timeIntervalSince(configuration.sensorStartDate)) <= 120 else { return [] }
+    private func importDirectWatchReadings(_ readings: [DirectWatchBgReading]) -> [String] {
+        guard UserDefaults.standard.isMaster, let sensor = activeSensor, let coreDataManager, let bgReadingsAccessor,
+              let session = DirectWatchDexcomPhysicalSensorSession.verifiedImportSession(
+                  calibrator: calibrator, configuration: DirectWatchSettings.configuration, activeSensor: sensor,
+                  peripheralManager: bluetoothPeripheralManager,
+                  sensorSessionIdentityData: UserDefaults.standard.dexcomSensorSessionIdentityData) else { return [] }
 
-        // Both families use the same import path. G6 also supplies its session start counter.
-        let familyMatches = configuration.transmitterFamily == .g7
-            ? transmitter is CGMG7Transmitter && peripheral is DexcomG7
-            : transmitter is CGMG5Transmitter && peripheral is DexcomG5
-        guard familyMatches else { return [] }
-        let identity = UserDefaults.standard.dexcomSensorSessionIdentityData.flatMap { try? JSONDecoder().decode(DexcomSensorSessionIdentity.self, from: $0) }
-        let accepted = readings.filter { reading in
-            guard reading.belongs(to: configuration) else { return false }
-            guard configuration.transmitterFamily == .g6, let identity,
-                  identity.transmitterID == configuration.transmitterID,
-                  identity.activeSensorStartDate == sensor.startDate else { return true }
-            return identity.startCounter == reading.sensorStartCounter
+        let latestAllowedMeasurement = Date().addingTimeInterval(60)
+        let accepted = readings.filter {
+            $0.physicalSensorSessionId == session.physicalSensorSessionId && $0.timeStamp <= latestAllowedMeasurement
+                && $0.mgDl.isFinite && session.allowedMgDlRange.contains($0.mgDl)
         }
         return persistWatchReadings(accepted, sensor: sensor, coreDataManager: coreDataManager, bgReadingsAccessor: bgReadingsAccessor)
     }
 
-    private func persistWatchReadings(_ accepted: [DirectWatchReading], sensor: Sensor,
+    private struct WatchImportOverlap {
+        let fetchBounds: ClosedRange<Date>
+        private let boundsByGlucose: [ObjectIdentifier: ClosedRange<Date>]
+
+        init?(ranges: [(glucose: GlucoseData, bounds: ClosedRange<Date>)]) {
+            guard let lowerBound = ranges.map({ $0.bounds.lowerBound }).min(),
+                  let upperBound = ranges.map({ $0.bounds.upperBound }).max() else { return nil }
+            fetchBounds = lowerBound...upperBound
+            boundsByGlucose = Dictionary(uniqueKeysWithValues: ranges.map { (ObjectIdentifier($0.glucose), $0.bounds) })
+        }
+
+        func matches(_ timeStamp: Date, for glucose: GlucoseData) -> Bool {
+            boundsByGlucose[ObjectIdentifier(glucose)]?.contains(timeStamp) == true
+        }
+    }
+
+    private func persistWatchReadings(_ accepted: [DirectWatchBgReading], sensor: Sensor,
                                       coreDataManager: CoreDataManager, bgReadingsAccessor: BgReadingsAccessor) -> [String] {
-        guard !accepted.isEmpty else { return [] }
         // Phone receipt time explains provenance. Watch acquisition time alone determines
         // backfill, so an hour of offline delivery does not label normal samples as backfill.
         let receivedAt = Date()
-        var data = accepted.sorted { $0.measuredAt > $1.measuredAt }.map { reading in
-            let glucose = GlucoseData(timeStamp: reading.measuredAt, glucoseLevelRaw: reading.mgDl,
-                                      backfilledAt: reading.isWatchBackfill ? reading.collectedAt : nil)
+        let prepared = accepted.compactMap { reading -> (reading: DirectWatchBgReading, glucose: GlucoseData, bounds: ClosedRange<Date>)? in
+            guard let bounds = reading.overlapBounds else { return nil }
+            let glucose = GlucoseData(timeStamp: reading.timeStamp, glucoseLevelRaw: reading.mgDl,
+                                      backfilledAt: reading.isWatchBackfill ? reading.watchCollectedAt : nil)
             glucose.valueIsFromWatch = true
             glucose.watchReceivedAt = receivedAt
-            glucose.watchCollectedAt = reading.collectedAt
+            glucose.watchCollectedAt = reading.watchCollectedAt
             glucose.watchNightscoutOwned = reading.watchNightscoutOwned == true
             glucose.watchDexcomShareOwned = reading.watchDexcomShareOwned == true
-            return glucose
+            return (reading, glucose, bounds)
         }
-        let live = accepted.contains { Date().timeIntervalSince($0.measuredAt) <= ConstantsDirectWatch.readingDelayedAfter }
-        processNewGlucoseData(glucoseData: &data, sensorAge: nil, allowLiveDownstream: live)
+        guard let overlap = WatchImportOverlap(ranges: prepared.map({ ($0.glucose, $0.bounds) })) else { return [] }
+        var data = prepared.map(\.glucose).sorted { $0.timeStamp > $1.timeStamp }
+        let live = prepared.contains { Date().timeIntervalSince($0.reading.timeStamp) <= ConstantsDirectWatch.readingDelayedAfter }
+        processNewGlucoseData(glucoseData: &data, sensorAge: nil, allowLiveDownstream: live, watchImportOverlap: overlap)
         // A saved duplicate is also acknowledged: it confirms secondary Watch collection
         // without replacing the source/value already supplied by the iPhone.
         guard coreDataManager.saveChangesSynchronously() else { return [] }
-        let stored = bgReadingsAccessor.getLatestBgReadings(limit: nil, fromDate: accepted.map(\.measuredAt).min()?.addingTimeInterval(-ConstantsDirectWatch.nativeReadingDuplicateWindow), forSensor: sensor, ignoreRawData: false, ignoreCalculatedValue: true, includingSuppressed: true)
-        let confirmed = accepted.filter { reading in stored.contains { abs($0.timeStamp.timeIntervalSince(reading.measuredAt)) <= ConstantsDirectWatch.nativeReadingDuplicateWindow } }
+        let stored = bgReadingsAccessor.getBgReadings(from: overlap.fetchBounds.lowerBound, to: overlap.fetchBounds.upperBound,
+            on: coreDataManager.mainManagedObjectContext, includingSuppressed: true, includingEndpoints: true)
+            .filter { $0.sensor == sensor && $0.rawData != 0 }
+        let confirmed = prepared.filter { entry in stored.contains { overlap.matches($0.timeStamp, for: entry.glucose) } }
+            .map { $0.reading }
         // Trio checks source communication separately from glucose freshness. Watch imports
         // bypass the iPhone BLE callback, so its old contact time can otherwise stay stale.
         // Use recent Watch acquisition time, never phone sync time. Old buffered batches and
         // legacy readings without acquisition time must not advertise a fresh connection.
-        let latestWatchContact = confirmed.compactMap(\.collectedAt).filter {
+        let latestWatchContact = confirmed.compactMap(\.watchCollectedAt).filter {
             $0.timeIntervalSince1970.isFinite
                 && receivedAt.timeIntervalSince($0) <= ConstantsDirectWatch.readingDelayedAfter
                 && $0 <= receivedAt.addingTimeInterval(60)
@@ -1186,7 +1197,7 @@ import AppIntents
     /// - parameters:
     ///     - glucoseData : array with new readings
     ///     - sensorAge : should be present only if it's the first reading(s) being processed for a specific sensor and is needed if it's a transmitterType that returns true to the function canDetectNewSensor
-    private func processNewGlucoseData(glucoseData: inout [GlucoseData], sensorAge: TimeInterval?, allowLiveDownstream: Bool = true) {
+    private func processNewGlucoseData(glucoseData: inout [GlucoseData], sensorAge: TimeInterval?, allowLiveDownstream: Bool = true, watchImportOverlap: WatchImportOverlap? = nil) {
         // unwrap calibrationsAccessor and coreDataManager and cgmTransmitter
         guard let calibrationsAccessor = calibrationsAccessor, let coreDataManager = coreDataManager, let cgmTransmitter = bluetoothPeripheralManager?.getCGMTransmitter() else {
             trace("in processNewGlucoseData, calibrationsAccessor or coreDataManager or cgmTransmitter is nil", log: log, category: ConstantsLog.categoryRootView, type: .error)
@@ -1229,11 +1240,13 @@ import AppIntents
             
             let isLibre3 = cgmTransmitter.cgmTransmitterType() == .Libre3
             let duplicateReadingWindow = isLibre3 ? TimeInterval(10) : ConstantsDirectWatch.nativeReadingDuplicateWindow
-            let oldestIncomingTimeStamp = glucoseData.map { $0.timeStamp }.min()
-            let newestIncomingTimeStamp = glucoseData.map { $0.timeStamp }.max()
             var existingBgReadingsInIncomingRange = [BgReading]()
             
-            if let oldestIncomingTimeStamp = oldestIncomingTimeStamp, let newestIncomingTimeStamp = newestIncomingTimeStamp {
+            if let bounds = watchImportOverlap?.fetchBounds {
+                existingBgReadingsInIncomingRange = bgReadingsAccessor.getBgReadings(from: bounds.lowerBound, to: bounds.upperBound,
+                    on: coreDataManager.mainManagedObjectContext, includingSuppressed: true, includingEndpoints: true)
+            } else if let oldestIncomingTimeStamp = glucoseData.map(\.timeStamp).min(),
+                      let newestIncomingTimeStamp = glucoseData.map(\.timeStamp).max() {
                 existingBgReadingsInIncomingRange = bgReadingsAccessor.getBgReadings(from: oldestIncomingTimeStamp.addingTimeInterval(-duplicateReadingWindow), to: newestIncomingTimeStamp.addingTimeInterval(duplicateReadingWindow), on: coreDataManager.mainManagedObjectContext, includingSuppressed: true)
             }
             
@@ -1245,7 +1258,9 @@ import AppIntents
                 // we only add new glucose values if 5 minutes - 10 seconds younger than latest already existing reading, or, if it's the latest, it needs to be just younger
                 let checktimestamp = Date(timeInterval: 5.0 * 60.0 - 10.0, since: timeStampLastBgReading)
                 let matchingReading = existingBgReadingsInIncomingRange.filter {
-                    $0.sensor == activeSensor && abs($0.timeStamp.timeIntervalSince(glucose.timeStamp)) <= duplicateReadingWindow
+                    guard $0.sensor == activeSensor else { return false }
+                    return watchImportOverlap?.matches($0.timeStamp, for: glucose)
+                        ?? (abs($0.timeStamp.timeIntervalSince(glucose.timeStamp)) <= duplicateReadingWindow)
                 }.min {
                     abs($0.timeStamp.timeIntervalSince(glucose.timeStamp)) < abs($1.timeStamp.timeIntervalSince(glucose.timeStamp))
                 }

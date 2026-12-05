@@ -274,10 +274,10 @@ struct DirectWatchCollectionSession: Codable, Equatable, Identifiable {
     var firstReadingID: String? = nil
 
     /// Acquisition times keep delayed phone sync and backfill timestamps separate from collection sessions.
-    func intervalBefore(_ reading: DirectWatchReading, in readings: [DirectWatchReading]) -> TimeInterval? {
-        guard reading.collectionSessionID == id, let collectedAt = reading.collectedAt else { return nil }
-        let previous = readings.lazy.filter { $0.collectionSessionID == id && $0.id != reading.id }
-            .compactMap(\.collectedAt).filter { $0 < collectedAt }.max()
+    func intervalBefore(_ reading: DirectWatchBgReading, in readings: [DirectWatchBgReading]) -> TimeInterval? {
+        guard reading.collectionSessionId == id, let collectedAt = reading.watchCollectedAt else { return nil }
+        let previous = readings.lazy.filter { $0.collectionSessionId == id && $0.id != reading.id }
+            .compactMap(\.watchCollectedAt).filter { $0 < collectedAt }.max()
         guard previous != nil || firstReadingID == nil || firstReadingID == reading.id else { return nil }
         return max(0, collectedAt.timeIntervalSince(previous ?? startedAt))
     }
@@ -297,6 +297,7 @@ struct DirectWatchCollectionSession: Codable, Equatable, Identifiable {
 }
 
 struct DirectWatchReading: Codable, Equatable, Identifiable {
+    static let allowedMgDlRange: ClosedRange<Double> = 12...400
     let transmitterID: String
     let sensorStartCounter: UInt32
     let sensorStartDate: Date
@@ -314,14 +315,13 @@ struct DirectWatchReading: Codable, Equatable, Identifiable {
     var watchDexcomShareOwned: Bool? = nil
 
     var id: String { "\(family == .g7 ? "g7:" : "")\(transmitterID):\(sensorStartCounter):\(transmitterSeconds)" }
-    var isUsable: Bool { (state == 6 || state == 7) && mgDl.isFinite && (12...400).contains(mgDl) }
+    var isUsable: Bool { (state == 6 || state == 7) && mgDl.isFinite && Self.allowedMgDlRange.contains(mgDl) }
     var isWatchBackfill: Bool {
         guard let collectedAt else { return false }
         return collectedAt.timeIntervalSince(measuredAt) >= ConstantsDirectWatch.minimumWatchBackfillAge
     }
 
     /// Accept only this transmitter's active sensor, plausible native values and nonfuture samples.
-    /// The phone repeats this validation before importing or acknowledging a Watch batch.
     func belongs(to configuration: DirectWatchConfiguration, now: Date = Date()) -> Bool {
         transmitterID == configuration.transmitterID && (family ?? .g6) == configuration.transmitterFamily && isUsable
             && abs(sensorStartDate.timeIntervalSince(configuration.sensorStartDate)) <= 120

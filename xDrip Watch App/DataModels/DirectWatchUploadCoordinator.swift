@@ -45,10 +45,10 @@ import Foundation
         }
     }
 
-    func readingStatus(for reading: DirectWatchReading, service: DirectWatchUploadService) -> DirectWatchServiceReadingStatus {
+    func readingStatus(forId id: String, service: DirectWatchUploadService) -> DirectWatchServiceReadingStatus {
         switch service {
-        case .nightscout: return nightscoutUploader.readingStatus(for: reading)
-        case .dexcomShare: return dexcomShareUploader.readingStatus(for: reading)
+        case .nightscout: return nightscoutUploader.readingStatus(forId: id)
+        case .dexcomShare: return dexcomShareUploader.readingStatus(forId: id)
         }
     }
 
@@ -72,17 +72,23 @@ import Foundation
     }
 
     /// Mark ownership for each service only if its queue saved the reading.
-    func stageReading(_ reading: DirectWatchReading, alongside readings: [DirectWatchReading],
-               phoneReachable: Bool, phoneSyncDisabled: Bool) -> DirectWatchUploadOwnership {
-        let candidate = shouldOwnNewReading(collectedAt: reading.collectedAt ?? .distantPast,
+    func stageReading(_ reading: DirectWatchBgReading, alongside readings: [DirectWatchBgReading],
+                      phoneReachable: Bool, phoneSyncDisabled: Bool) -> DirectWatchUploadOwnership {
+        let candidate = shouldOwnNewReading(collectedAt: reading.watchCollectedAt ?? .distantPast,
                                             phoneReachable: phoneReachable, phoneSyncDisabled: phoneSyncDisabled)
-        let nightscout = candidate.nightscout && nightscoutUploader.stageReading(reading, alongside: readings)
-        let dexcomShare = candidate.dexcomShare && dexcomShareUploader.stageReading(reading, alongside: readings)
+        let previous: () -> (timeStamp: Date, mgDl: Double)? = {
+            readings.first { $0.timeStamp < reading.timeStamp && $0.physicalSensorSessionId == reading.physicalSensorSessionId }
+                .map { ($0.timeStamp, $0.mgDl) }
+        }
+        let nightscout = candidate.nightscout && nightscoutUploader.stageReading(
+            id: reading.id, timeStamp: reading.timeStamp, mgDl: reading.mgDl, previous: previous)
+        let dexcomShare = candidate.dexcomShare && dexcomShareUploader.stageReading(
+            id: reading.id, timeStamp: reading.timeStamp, mgDl: reading.mgDl, collectedAt: reading.watchCollectedAt, previous: previous)
         return DirectWatchUploadOwnership(nightscout: nightscout, dexcomShare: dexcomShare)
     }
 
     // Only the matching ownership flag can confirm a staged upload after a restart.
-    func reconcileStagedReadings(in readings: [DirectWatchReading]) {
+    func reconcileStagedReadings(in readings: [DirectWatchBgReading]) {
         nightscoutUploader.reconcileStagedReadings(committedIDs: Set(readings.lazy.filter { $0.watchNightscoutOwned == true }.map(\.id)))
         dexcomShareUploader.reconcileStagedReadings(committedIDs: Set(readings.lazy.filter { $0.watchDexcomShareOwned == true }.map(\.id)))
     }
