@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import CryptoKit
 
 // MARK: - Collection policy
 
@@ -157,7 +158,8 @@ struct DirectWatchConnectionEvent: Codable {
 /// Local collection sessions use the time the Watch applies a choice, not the phone's request time.
 struct DirectWatchCollectionSession: Codable, Equatable, Identifiable {
     let id: UUID
-    let connection: DirectWatchConnectionIdentity
+    // A single-link run uses the grant generation as its ID.
+    let connection: DirectWatchConnectionIdentity?
     let startedAt: Date
     let isResume: Bool
     var endedAt: Date?
@@ -178,7 +180,7 @@ struct DirectWatchCollectionSession: Codable, Equatable, Identifiable {
     static func update(_ sessions: inout [Self], collecting: Bool, connection: DirectWatchConnectionIdentity?,
                        paused: Bool, now: Date) {
         if let index = sessions.indices.last, sessions[index].endedAt == nil {
-            if collecting && sessions[index].connection == connection { return }
+            if collecting, let connection, sessions[index].connection == connection { return }
             sessions[index].endedAt = now
             sessions[index].endedByPause = paused
         }
@@ -188,6 +190,14 @@ struct DirectWatchCollectionSession: Codable, Equatable, Identifiable {
         }
     }
 
+    static func updateSingleLink(_ sessions: inout [Self], grantGeneration: UUID, collecting: Bool, now: Date) {
+        if let index = sessions.lastIndex(where: { $0.id == grantGeneration && $0.connection == nil }) {
+            if !collecting, sessions[index].endedAt == nil { sessions[index].endedAt = now }
+        } else if collecting {
+            update(&sessions, collecting: false, connection: nil, paused: false, now: now)
+            sessions.append(Self(id: grantGeneration, connection: nil, startedAt: now, isResume: false))
+        }
+    }
 }
 
 /// Configuration sent over the existing setup channel. Credentials are carried separately
@@ -467,11 +477,6 @@ enum DirectWatchSettings {
         return UserDefaults.standard.data(forKey: configurationKey).flatMap { try? JSONDecoder().decode(DirectWatchConfiguration.self, from: $0) }
     }
 
-    static func writeJSONAtomically<T: Encodable>(_ value: @autoclosure () -> T, to url: URL) throws {
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(value()).write(to: url, options: .atomic)
-    }
-
     @MainActor static func loadWatchStandby() throws -> DirectWatchPolicyControls.Standby? {
         guard let stored = UserDefaults.standard.object(forKey: watchStandbyKey) else { return nil }
         guard let data = stored as? Data else { throw DirectWatchSingleLinkPolicy.StandbyError.unavailable }
@@ -480,6 +485,11 @@ enum DirectWatchSettings {
 
     @MainActor static func saveWatchStandby(_ standby: DirectWatchPolicyControls.Standby) throws {
         UserDefaults.standard.set(try JSONEncoder().encode(standby), forKey: watchStandbyKey)
+    }
+
+    static func writeJSONAtomically<T: Encodable>(_ value: @autoclosure () -> T, to url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(value()).write(to: url, options: .atomic)
     }
 
     /// One setup owns telemetry at a time. Reusing another slot/transmitter's reading age would

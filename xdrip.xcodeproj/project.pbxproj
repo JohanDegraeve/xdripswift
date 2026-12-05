@@ -490,10 +490,13 @@
 		F100A004ABCDEF1234567804 /* DexcomG7AuthSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47F012D52FC9D71700112233 /* DexcomG7AuthSession.swift */; };
 		F100A005ABCDEF1234567805 /* DexcomG7ProofSigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47F012D72FC9D71700112233 /* DexcomG7ProofSigner.swift */; };
 		F100A006ABCDEF1234567806 /* DexcomG7WatchAuthSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100B001ABCDEF1234567801 /* DexcomG7WatchAuthSupport.swift */; };
+		D88136CDD11944BFA77B0E8A /* DirectWatchLibre2Profile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E7478791C4F4ED29960624F /* DirectWatchLibre2Profile.swift */; };
 		5A698167E415403C86E003BC /* DirectWatchDexcomProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AC32FDC17A8456EA41FD389 /* DirectWatchDexcomProfile.swift */; };
+		2FCE142670B241929927F53A /* DirectWatchLibre2Profile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E7478791C4F4ED29960624F /* DirectWatchLibre2Profile.swift */; };
 		294BD0FF5F4F47FA99F38126 /* DirectWatchDexcomProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AC32FDC17A8456EA41FD389 /* DirectWatchDexcomProfile.swift */; };
 		324DC40E69984D31A2DE6353 /* DirectWatchLibre2Phone.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE8BC8D6CEE24B2B99CE1002 /* DirectWatchLibre2Phone.swift */; };
 		C5948C73519F43A3AB7397DA /* DirectWatchDexcomPhone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 896CBAD0ED1B4C0BAD6F437C /* DirectWatchDexcomPhone.swift */; };
+		F0E56242A3E8EEAE344230AF /* DirectWatchLibre2Radio.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3E26EBBD511EE38E8C52FDC /* DirectWatchLibre2Radio.swift */; };
 		7C6B818D3B754980AF624846 /* DirectWatchDexcomRadio.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEBE2F2F022348D7B6878D09 /* DirectWatchDexcomRadio.swift */; };
 		EE23D8D58A582814618DE527 /* BluetoothTransmitter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8F9720123A5915900C3F17D /* BluetoothTransmitter.swift */; };
 		D5507881BA334E653C50584A /* BluetoothTransmitterDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8F9720023A5915900C3F17D /* BluetoothTransmitterDelegate.swift */; };
@@ -1591,9 +1594,11 @@
 		E64C4CC1DCC94C18B184021D /* SettingsSharedUtilities.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SettingsSharedUtilities.swift; sourceTree = "<group>"; };
 		F081BB1D5F106F950C4A8EA4 /* CareLinkAccountState.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CareLinkAccountState.swift; sourceTree = "<group>"; };
 		F100B001ABCDEF1234567801 /* DexcomG7WatchAuthSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DexcomG7WatchAuthSupport.swift; sourceTree = "<group>"; };
+		7E7478791C4F4ED29960624F /* DirectWatchLibre2Profile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchLibre2Profile.swift; sourceTree = "<group>"; };
 		7AC32FDC17A8456EA41FD389 /* DirectWatchDexcomProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchDexcomProfile.swift; sourceTree = "<group>"; };
 		AE8BC8D6CEE24B2B99CE1002 /* DirectWatchLibre2Phone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchLibre2Phone.swift; sourceTree = "<group>"; };
 		896CBAD0ED1B4C0BAD6F437C /* DirectWatchDexcomPhone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchDexcomPhone.swift; sourceTree = "<group>"; };
+		C3E26EBBD511EE38E8C52FDC /* DirectWatchLibre2Radio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchLibre2Radio.swift; sourceTree = "<group>"; };
 		DEBE2F2F022348D7B6878D09 /* DirectWatchDexcomRadio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchDexcomRadio.swift; sourceTree = "<group>"; };
 		F100B002ABCDEF1234567802 /* Watch-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Watch-Bridging-Header.h"; sourceTree = "<group>"; };
 		F227BF182B9DF76D00CEEAAD /* SettingsViewContactImageSettingsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViewContactImageSettingsViewModel.swift; sourceTree = "<group>"; };
@@ -2448,6 +2453,7 @@
 				0CBBA71026694A3BB6BD2C68 /* DirectWatchDexcomSetup.swift */,
 				F5030FB9C5C0400C9B72B587 /* DirectWatchDetailSetup.swift */,
 				0CBBA71026694A3BB6BD2C6D /* DirectWatchLibre2Setup.swift */,
+				7E7478791C4F4ED29960624F /* DirectWatchLibre2Profile.swift */,
 				7AC32FDC17A8456EA41FD389 /* DirectWatchDexcomProfile.swift */,
 				AE8BC8D6CEE24B2B99CE1002 /* DirectWatchLibre2Phone.swift */,
 				896CBAD0ED1B4C0BAD6F437C /* DirectWatchDexcomPhone.swift */,
@@ -2565,6 +2571,7 @@
 				AA2600010000000000000004 /* DirectWatchDexcomShareUploader.swift */,
 				AA2600010000000000000005 /* DirectWatchUploadCoordinator.swift */,
 				F100B001ABCDEF1234567801 /* DexcomG7WatchAuthSupport.swift */,
+				C3E26EBBD511EE38E8C52FDC /* DirectWatchLibre2Radio.swift */,
 				DEBE2F2F022348D7B6878D09 /* DirectWatchDexcomRadio.swift */,
 				F100B002ABCDEF1234567802 /* Watch-Bridging-Header.h */,
 				474822452C01097D0052D4FB /* NotificationController.swift */,
@@ -4841,7 +4848,9 @@
 				F100A004ABCDEF1234567804 /* DexcomG7AuthSession.swift in Sources */,
 				F100A005ABCDEF1234567805 /* DexcomG7ProofSigner.swift in Sources */,
 				F100A006ABCDEF1234567806 /* DexcomG7WatchAuthSupport.swift in Sources */,
+				D88136CDD11944BFA77B0E8A /* DirectWatchLibre2Profile.swift in Sources */,
 				5A698167E415403C86E003BC /* DirectWatchDexcomProfile.swift in Sources */,
+				F0E56242A3E8EEAE344230AF /* DirectWatchLibre2Radio.swift in Sources */,
 				7C6B818D3B754980AF624846 /* DirectWatchDexcomRadio.swift in Sources */,
 				EE23D8D58A582814618DE527 /* BluetoothTransmitter.swift in Sources */,
 				D5507881BA334E653C50584A /* BluetoothTransmitterDelegate.swift in Sources */,
@@ -5271,6 +5280,7 @@
 				0CBBA71026694A3BB6BD2C67 /* DirectWatchDexcomSetup.swift in Sources */,
 				F5030FB9C5C0400C9B72B586 /* DirectWatchDetailSetup.swift in Sources */,
 				0CBBA71026694A3BB6BD2C6C /* DirectWatchLibre2Setup.swift in Sources */,
+				2FCE142670B241929927F53A /* DirectWatchLibre2Profile.swift in Sources */,
 				294BD0FF5F4F47FA99F38126 /* DirectWatchDexcomProfile.swift in Sources */,
 				324DC40E69984D31A2DE6353 /* DirectWatchLibre2Phone.swift in Sources */,
 				C5948C73519F43A3AB7397DA /* DirectWatchDexcomPhone.swift in Sources */,

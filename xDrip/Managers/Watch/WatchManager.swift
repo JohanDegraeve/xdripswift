@@ -13,6 +13,18 @@ import OSLog
 import WatchConnectivity
 import WidgetKit
 
+struct DirectWatchImportBatch {
+    struct Source {
+        let transmitterType: CGMTransmitterType
+        let deviceName: String
+    }
+
+    let readings: [DirectWatchBgReading]
+    /// Supplies the already-calibrated source when the phone transmitter is suspended.
+    let source: Source?
+    let historyOnly: Bool
+}
+
 // WatchConnectivity delegate callbacks can trigger async AGP generation
 // mutable watch payloads are still committed back on the main queue
 final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
@@ -24,17 +36,18 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         .nightscoutUrl, .nightscoutPort, .nightscoutAPIKey, .nightscoutToken, .nightscoutUseSchedule, .nightscoutSchedule,
         .nightscoutEnabled, .masterUploadDataToNightscout,
         .uploadReadingstoDexcomShare, .dexcomShareAccountName, .dexcomSharePassword, .dexcomShareUploadSerialNumber,
-        .useUSDexcomShareurl, .dexcomShareUploadUseSchedule, .dexcomShareUploadSchedule, .isMaster
+        .useUSDexcomShareurl, .dexcomShareUploadUseSchedule, .dexcomShareUploadSchedule, .isMaster, .bloodGlucoseUnitIsMgDl
     ]
     private var directWatchConfigurationSendScheduled = false
     private var directWatchConfigurationHasPublished = false
-
+    private var singleLinkSettingsRefreshPending = false
     let singleLink: DirectWatchSingleLinkPhoneCoordinator
 
     // MARK: - private properties
 
     /// a watch connectivity session instance
     private let session: WCSession
+    private var singleLinkRecoveryObserver: AnyCancellable?
 
     // Only the configuration sender's serial queue accesses this transfer. Replace obsolete
     // queued setup snapshots, while leaving reading acknowledgements and log requests alone.
@@ -63,6 +76,7 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
 
     /// a coreDataManager instance (must be passed from RVC in the initializer)
     private var coreDataManager: CoreDataManager
+    private weak var bluetoothPeripheralManager: BluetoothPeripheralManaging?
 
     /// NightscoutSyncManager instance
     private var nightscoutSyncManager: NightscoutSyncManager
@@ -90,7 +104,13 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
 
     // MARK: - intializer
 
-    init(coreDataManager: CoreDataManager, nightscoutSyncManager: NightscoutSyncManager, singleLinkPhone: any DirectWatchSingleLinkPhone.Type, session: WCSession = .default) {
+    /// Recovery events arrive synchronously on the source's callback queue.
+    init(
+        coreDataManager: CoreDataManager, nightscoutSyncManager: NightscoutSyncManager,
+        singleLinkPhone: any DirectWatchSingleLinkPhone.Type,
+        singleLinkRecoveryEvents: AnyPublisher<Void, Never>,
+        bluetoothPeripheralManager: BluetoothPeripheralManaging? = nil, session: WCSession = .default
+    ) {
         // set coreDataManager and bgReadingsAccessor
         self.coreDataManager = coreDataManager
         self.bgReadingsAccessor = BgReadingsAccessor(coreDataManager: coreDataManager)
@@ -98,7 +118,7 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         self.sensorsAccessor = sensorsAccessor
         self.nightscoutSyncManager = nightscoutSyncManager
         self.statisticsManager = StatisticsManager(coreDataManager: coreDataManager)
-
+        self.bluetoothPeripheralManager = bluetoothPeripheralManager
         self.session = session
         self.singleLink = DirectWatchSingleLinkPhoneCoordinator(
             session: session, coreDataManager: coreDataManager, sensorsAccessor: sensorsAccessor,
@@ -106,6 +126,14 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         )
 
         super.init()
+
+        singleLink.requestConfigurationRefresh = { [weak self] in
+            self?.sendDirectWatchConfiguration(refreshSingleLink: true)
+        }
+        singleLink.scheduleDeferredRevocationRetry = { [weak self] in
+            guard let self else { return }
+            Task { await self.retrySingleLinkRevocation() }
+        }
 
         if WCSession.isSupported() {
             session.delegate = self
@@ -116,6 +144,12 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         UserDefaults.standard.addObserver(self, forKeyPath: UserDefaults.Key.nightscoutDeviceStatusWasUpdated.rawValue, options: .new, context: nil)
         for key in Self.directWatchUploadSettingsKeys {
             UserDefaults.standard.addObserver(self, forKeyPath: key.rawValue, options: .new, context: nil)
+        }
+
+        singleLinkRecoveryObserver = singleLinkRecoveryEvents.sink { [weak self] _ in
+            guard let self else { return }
+            self.singleLink.fenceRecovery()
+            Task { await self.retrySingleLinkRevocation() }
         }
 
         careLinkStatusObserver = CareLinkAccountState.shared.$snapshot
@@ -133,13 +167,13 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
             let keys = [NSInsertedObjectsKey, NSUpdatedObjectsKey, NSDeletedObjectsKey]
             let objects = keys.flatMap { notification.userInfo?[$0] as? Set<NSManagedObject> ?? [] }
             guard objects.contains(where: { $0 is AlertEntry }) else { return }
-            DispatchQueue.main.async { self?.sendDirectWatchConfiguration() }
+            DispatchQueue.main.async { self?.sendDirectWatchConfiguration(refreshSingleLink: true) }
         })
         processWatchUpdate(updateTypes: [.status, .bgReadings], forceComplicationUpdate: false)
         directWatchObservers.append(NotificationCenter.default.addObserver(forName: DirectWatchSettings.changed, object: nil, queue: .main) { [weak self] _ in self?.sendDirectWatchConfiguration() })
         directWatchObservers.append(NotificationCenter.default.addObserver(forName: DirectWatchUploadSettings.changed, object: nil, queue: .main) { [weak self] _ in
             DirectWatchSettings.advanceRevision()
-            self?.sendDirectWatchConfiguration()
+            self?.sendDirectWatchConfiguration(refreshSingleLink: true)
         })
         directWatchObservers.append(NotificationCenter.default.addObserver(forName: DirectWatchSettings.requestLogs, object: nil, queue: .main) { [weak self] notification in
             let requestID = notification.userInfo?[DirectWatchSettings.logRequestIDKey] as? String
@@ -200,7 +234,7 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
             switch service {
             case .nightscout:
                 title = Texts_SettingsView.sectionTitleNightscout
-                isReady = nightscoutUploadSettings(defaults).isReady
+                isReady = DirectWatchPhoneSettings.nightscoutUploadSettings(defaults).isReady
             case .dexcomShare:
                 title = Texts_SettingsView.sectionTitleDexcomShareUpload
                 isReady = dexcomShareUploadSettings(defaults).isReady
@@ -211,11 +245,12 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         }
     }
 
-    private func sendDirectWatchConfiguration() {
+    private func sendDirectWatchConfiguration(refreshSingleLink: Bool = false) {
         guard Thread.isMainThread else {
-            DispatchQueue.main.async { self.sendDirectWatchConfiguration() }
+            DispatchQueue.main.async { self.sendDirectWatchConfiguration(refreshSingleLink: refreshSingleLink) }
             return
         }
+        if refreshSingleLink { singleLinkSettingsRefreshPending = true }
         guard !directWatchConfigurationSendScheduled else { return }
         directWatchConfigurationSendScheduled = true
         // Sensor reconciliation can stop and recreate the internal sensor synchronously.
@@ -223,8 +258,18 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.directWatchConfigurationSendScheduled = false
+            if self.singleLinkSettingsRefreshPending {
+                self.singleLinkSettingsRefreshPending = false
+                self.singleLink.publishSingleLinkSettings()
+            }
             self.publishDirectWatchConfiguration()
         }
+    }
+
+    @MainActor private func retrySingleLinkRevocation() async {
+        await singleLink.retrySingleLinkRevocation()
+        // Keep the session delegate alive across a retry started from WatchManager.
+        withExtendedLifetime(self) {}
     }
 
     private func publishDirectWatchConfiguration() {
@@ -247,15 +292,9 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
             current.isMgDl = UserDefaults.standard.bloodGlucoseUnitIsMgDl
             current.low = UserDefaults.standard.lowMarkValue
             current.high = UserDefaults.standard.highMarkValue
-            let entries = AlertEntriesAccessor(coreDataManager: coreDataManager)
-            let types = AlertTypesAccessor(coreDataManager: coreDataManager)
-            func schedule(_ kind: AlertKind) -> [DirectWatchAlertEntry] {
-                entries.getAllEntries(forAlertKind: kind, alertTypesAccessor: types).map {
-                    DirectWatchAlertEntry(startMinute: Int($0.start), threshold: Double($0.value))
-                }
-            }
-            current.urgentLowSchedule = schedule(.verylow)
-            current.lowSchedule = schedule(.low)
+            let alerts = DirectWatchPhoneSettings.directWatchAlertSettings(coreDataManager: coreDataManager)
+            current.urgentLowSchedule = alerts.urgentLowSchedule
+            current.lowSchedule = alerts.lowSchedule
             refreshed = current
         }
         let configuration: DirectWatchConfiguration?
@@ -298,20 +337,14 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         let masterEnabledSince = defaults.object(forKey: DirectWatchUploadSettings.enabledSinceKey) as? Date ?? .distantPast
         payload[DirectWatchUploadSettings.enabledKey] = cloudUploadEnabled
 
-        let (destination, apiKey, token, nightscoutReady) = Self.nightscoutUploadSettings(defaults)
-        let nightscoutSince = providerEnabledSince(DirectWatchUploadSettings.nightscoutEnabledSinceKey,
-                                                   eligible: nightscoutReady)
-        let nightscout = DirectWatchNightscoutConfiguration(version: DirectWatchNightscoutConfiguration.version,
-            revision: defaults.double(forKey: DirectWatchSettings.revisionKey), enabled: cloudUploadEnabled && nightscoutReady,
-            destination: destination, schedule: defaults.nightscoutUseSchedule ? defaults.nightscoutSchedule : nil,
-            enabledSince: max(masterEnabledSince, nightscoutSince))
+        let (nightscout, credentials) = DirectWatchPhoneSettings.nightscoutConfiguration(defaults, cloudUploadEnabled: cloudUploadEnabled)
         if let data = try? JSONEncoder().encode(nightscout) { payload[DirectWatchUploadSettings.nightscoutConfigurationKey] = data }
-        let credentials = DirectWatchNightscoutCredentials(secretHash: apiKey?.sha1(), token: token)
         if nightscout.enabled, let data = try? JSONEncoder().encode(credentials) { payload[DirectWatchUploadSettings.nightscoutCredentialsKey] = data }
 
         let (username, password, serialNumber, shareBaseURL, shareReady) = Self.dexcomShareUploadSettings(defaults)
-        let shareSince = providerEnabledSince(DirectWatchUploadSettings.dexcomShareEnabledSinceKey,
-                                              eligible: shareReady)
+        let shareSince = DirectWatchPhoneSettings.providerEnabledSince(
+            DirectWatchUploadSettings.dexcomShareEnabledSinceKey, eligible: shareReady
+        )
         let share = DirectWatchDexcomShareConfiguration(version: DirectWatchDexcomShareConfiguration.version,
             revision: defaults.double(forKey: DirectWatchSettings.revisionKey), enabled: cloudUploadEnabled && shareReady,
             baseURL: shareReady ? shareBaseURL : nil, username: username, serialNumber: serialNumber,
@@ -355,8 +388,15 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
                 reply?(DirectWatchCompatibility.outgoing(DirectWatchSettings.collectionControl?.payload ?? [:]))
                 return
             }
-            let acknowledged = DirectWatchSettings.readingImportBlocked ? [] : (self.importDirectWatchReadings?(readings) ?? [])
-            if let latest = readings.filter({ acknowledged.contains($0.id) }).map(\.timeStamp).max() {
+            let singleLinkGrant = self.singleLink.verifiedCollectingSingleLinkGrant()
+            var admitted = readings
+            if let singleLinkGrant, self.singleLink.singleLinkSyncBlockedGrant == singleLinkGrant.id {
+                admitted.removeAll { $0.physicalSensorSessionId == singleLinkGrant.physicalSensorSessionID }
+            }
+            let acknowledged = DirectWatchSettings.readingImportBlocked ? [] : (self.importDirectWatchReadings?(admitted) ?? [])
+            let confirmed = admitted.filter { acknowledged.contains($0.id) }
+            self.singleLink.recordAcknowledgedReadings(confirmed, for: singleLinkGrant)
+            if let latest = confirmed.map(\.timeStamp).max() {
                 DirectWatchSettings.recordContact(latestReadingAt: latest)
             }
             let response = DirectWatchCompatibility.outgoing(["directWatchAcknowledged": acknowledged].merging(DirectWatchSettings.collectionControl?.payload ?? [:], uniquingKeysWith: { _, new in new }))
@@ -372,29 +412,19 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
 
     /// when one of the observed settings get changed, possible actions to take
     override public func observeValue(forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?) {
-        if let keyPath = keyPath {
-            if let keyPathEnum = UserDefaults.Key(rawValue: keyPath) {
-                switch keyPathEnum {
-                case UserDefaults.Key.nightscoutDeviceStatusWasUpdated:
-                    // only ejecute if the key was set to true (to avoid a get-set loop)
-                    // if so, process the watch state and set it back to false
-                    if UserDefaults.standard.nightscoutDeviceStatusWasUpdated {
-                        DispatchQueue.main.async { [weak self] in
-                            self?.processWatchUpdate(updateTypes: [.status], forceComplicationUpdate: false)
-                        }
-                        UserDefaults.standard.nightscoutDeviceStatusWasUpdated = false
-                    }
-                case UserDefaults.Key.nightscoutUrl, .nightscoutPort, .nightscoutAPIKey, .nightscoutToken,
-                     .nightscoutUseSchedule, .nightscoutSchedule, .nightscoutEnabled, .masterUploadDataToNightscout, .uploadReadingstoDexcomShare,
-                     .dexcomShareAccountName, .dexcomSharePassword, .dexcomShareUploadSerialNumber,
-                     .useUSDexcomShareurl, .dexcomShareUploadUseSchedule, .dexcomShareUploadSchedule, .isMaster:
-                    DispatchQueue.main.async { [weak self] in
-                        DirectWatchSettings.advanceRevision()
-                        self?.sendDirectWatchConfiguration()
-                    }
-                default:
-                    break
+        guard let keyPath, let key = UserDefaults.Key(rawValue: keyPath) else { return }
+        if key == .nightscoutDeviceStatusWasUpdated {
+            // Reset the flag only after observing true to avoid a get-set loop.
+            if UserDefaults.standard.nightscoutDeviceStatusWasUpdated {
+                DispatchQueue.main.async { [weak self] in
+                    self?.processWatchUpdate(updateTypes: [.status], forceComplicationUpdate: false)
                 }
+                UserDefaults.standard.nightscoutDeviceStatusWasUpdated = false
+            }
+        } else if Self.directWatchUploadSettingsKeys.contains(key) {
+            DispatchQueue.main.async { [weak self] in
+                DirectWatchSettings.advanceRevision()
+                self?.sendDirectWatchConfiguration(refreshSingleLink: true)
             }
         }
     }
@@ -418,16 +448,6 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         }
     }
 
-    private static func nightscoutUploadSettings(_ defaults: UserDefaults)
-        -> (destination: String?, apiKey: String?, token: String?, isReady: Bool) {
-        let destination = DirectWatchNightscoutConfiguration.normalizedDestination(
-            defaults.nightscoutUrl?.trimmingCharacters(in: .whitespacesAndNewlines), port: defaults.nightscoutPort)
-        let apiKey = defaults.nightscoutAPIKey?.trimmingCharacters(in: .whitespacesAndNewlines).toNilIfLength0()
-        let token = defaults.nightscoutToken?.trimmingCharacters(in: .whitespacesAndNewlines).toNilIfLength0()
-        let isReady = defaults.dataFlowPolicy.exportsGlucoseToNightscout && destination != nil && (apiKey != nil || token != nil)
-        return (destination, apiKey, token, isReady)
-    }
-
     private static func dexcomShareUploadSettings(_ defaults: UserDefaults)
         -> (username: String?, password: String?, serialNumber: String?, baseURL: String, isReady: Bool) {
         let username = defaults.dexcomShareAccountName?.trimmingCharacters(in: .whitespacesAndNewlines).toNilIfLength0()
@@ -437,18 +457,6 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         let isReady = defaults.uploadReadingstoDexcomShare && defaults.isMaster
             && username != nil && password != nil && serialNumber != nil
         return (username, password, serialNumber, baseURL, isReady)
-    }
-
-    private func providerEnabledSince(_ key: String, eligible: Bool) -> Date {
-        guard eligible else {
-            UserDefaults.standard.removeObject(forKey: key)
-            return .distantPast
-        }
-        let defaults = UserDefaults.standard
-        if let saved = defaults.object(forKey: key) as? Date { return saved }
-        let now = Date()
-        defaults.set(now, forKey: key)
-        return now
     }
 
     // MARK: - private functions
@@ -753,9 +761,9 @@ extension WatchManager: WCSessionDelegate {
     }
 
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
-        singleLink.publishWatchStandbyStatus()
         completeSessionActivationRequest()
-        sendDirectWatchConfiguration()
+        sendDirectWatchConfiguration(refreshSingleLink: true)
+        singleLink.publishWatchStandbyStatus()
 
         if let error {
             trace("watch session activation failed, error = %{public}@", log: log, category: ConstantsLog.categoryWatchManager, type: .error, troubleshooting: .detailed(.integration(name: .watch, activity: .failed)), error.localizedDescription)
@@ -767,6 +775,7 @@ extension WatchManager: WCSessionDelegate {
         // send the update that was deferred while the session was activating
         DispatchQueue.main.async { [weak self] in
             self?.processWatchUpdate(updateTypes: [.status, .bgReadings], forceComplicationUpdate: false)
+            Task { await self?.retrySingleLinkRevocation() }
         }
     }
 
@@ -814,8 +823,38 @@ extension WatchManager: WCSessionDelegate {
         receiveDirectWatchPayload(userInfo)
     }
 
-    func session(_: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
         let message = DirectWatchCompatibility.normalized(message)
+        if DirectWatchMessages.HandoffRequest.isHandoffPayload(message) {
+            // A request already delivered before NFC recovery or a Watch switch cannot start a new handoff.
+            let fence = singleLink.handoffFenceSnapshot()
+            guard session === self.session, let request = DirectWatchMessages.HandoffRequest(payload: message) else {
+                replyHandler([:])
+                return
+            }
+            Task { @MainActor in
+                guard let manager = self.bluetoothPeripheralManager else {
+                    replyHandler([:])
+                    return
+                }
+                var reply: [String: Any] = [:]
+                do {
+                    let result = try await self.singleLink.performSingleLinkHandoff(
+                        request.request.direction, for: nil, manager: manager, watchRequest: request.request, watchFence: fence
+                    )
+                    if case .completed(let completed) = result, completed == request.request {
+                        reply = request.payload
+                    }
+                } catch DirectWatchSingleLinkPolicy.HandoffError.blocked(let block) {
+                    reply = request.reply(blockedBy: block)
+                } catch {
+                    // An unconfirmed request has no reply payload.
+                }
+                let isCurrent = self.singleLink.isCurrentFence(fence)
+                replyHandler(isCurrent ? reply : [:])
+            }
+            return
+        }
         if let probe = message["directWatchLinkProbe"] as? Double {
             DispatchQueue.main.async {
                 if let control = DirectWatchCollectionControl.decode(message) {
@@ -854,14 +893,66 @@ extension WatchManager: WCSessionDelegate {
         singleLink.publishWatchStandbyStatus()
         if session.isReachable {
             DispatchQueue.main.async {
+                self.singleLink.publishSingleLinkSettings()
                 self.processWatchUpdate(updateTypes: [.status, .bgReadings], forceComplicationUpdate: false)
+                Task { await self.retrySingleLinkRevocation() }
             }
         }
     }
+
     func sessionWatchStateDidChange(_: WCSession) {
         singleLink.publishWatchStandbyStatus()
     }
+}
 
+/// Builds alert and upload settings for both direct collection modes.
+enum DirectWatchPhoneSettings {
+    static func directWatchAlertSettings(coreDataManager: CoreDataManager) -> DirectWatchMessages.GrantRequest.Settings.Alerts {
+        let entries = AlertEntriesAccessor(coreDataManager: coreDataManager)
+        let types = AlertTypesAccessor(coreDataManager: coreDataManager)
+        func schedule(_ kind: AlertKind) -> [DirectWatchAlertEntry] {
+            entries.getAllEntries(forAlertKind: kind, alertTypesAccessor: types).map {
+                DirectWatchAlertEntry(startMinute: Int($0.start), threshold: Double($0.value))
+            }
+        }
+        return .init(isMgDl: UserDefaults.standard.bloodGlucoseUnitIsMgDl,
+                     urgentLowSchedule: schedule(.verylow), lowSchedule: schedule(.low))
+    }
+
+    static func nightscoutConfiguration(_ defaults: UserDefaults, cloudUploadEnabled: Bool)
+        -> (DirectWatchNightscoutConfiguration, DirectWatchNightscoutCredentials) {
+        let masterEnabledSince = defaults.object(forKey: DirectWatchUploadSettings.enabledSinceKey) as? Date ?? .distantPast
+        let (destination, apiKey, token, nightscoutReady) = Self.nightscoutUploadSettings(defaults)
+        let nightscoutSince = providerEnabledSince(DirectWatchUploadSettings.nightscoutEnabledSinceKey,
+                                                   eligible: nightscoutReady)
+        let nightscout = DirectWatchNightscoutConfiguration(version: DirectWatchNightscoutConfiguration.version,
+            revision: defaults.double(forKey: DirectWatchSettings.revisionKey), enabled: cloudUploadEnabled && nightscoutReady,
+            destination: destination, schedule: defaults.nightscoutUseSchedule ? defaults.nightscoutSchedule : nil,
+            enabledSince: max(masterEnabledSince, nightscoutSince))
+        return (nightscout, DirectWatchNightscoutCredentials(secretHash: apiKey?.sha1(), token: token))
+    }
+
+    static func nightscoutUploadSettings(_ defaults: UserDefaults)
+        -> (destination: String?, apiKey: String?, token: String?, isReady: Bool) {
+        let destination = DirectWatchNightscoutConfiguration.normalizedDestination(
+            defaults.nightscoutUrl?.trimmingCharacters(in: .whitespacesAndNewlines), port: defaults.nightscoutPort)
+        let apiKey = defaults.nightscoutAPIKey?.trimmingCharacters(in: .whitespacesAndNewlines).toNilIfLength0()
+        let token = defaults.nightscoutToken?.trimmingCharacters(in: .whitespacesAndNewlines).toNilIfLength0()
+        let isReady = defaults.dataFlowPolicy.exportsGlucoseToNightscout && destination != nil && (apiKey != nil || token != nil)
+        return (destination, apiKey, token, isReady)
+    }
+
+    static func providerEnabledSince(_ key: String, eligible: Bool) -> Date {
+        guard eligible else {
+            UserDefaults.standard.removeObject(forKey: key)
+            return .distantPast
+        }
+        let defaults = UserDefaults.standard
+        if let saved = defaults.object(forKey: key) as? Date { return saved }
+        let now = Date()
+        defaults.set(now, forKey: key)
+        return now
+    }
 }
 
 /// Keep framework calls off main and retain at most the latest waiting configuration.

@@ -24,6 +24,12 @@ struct DirectWatchSetupContext {
         let confirmation: Confirmation?
     }
 
+    struct SavedSetup {
+        let optionID: Int
+        let binding: DirectWatchConnectionIdentity
+        let sensorStartDate: Date
+    }
+
     let options: [Option]
     let defaultOption: Int
     let optionsTitle: String
@@ -33,7 +39,8 @@ struct DirectWatchSetupContext {
     let unavailableReason: String?
     let missingSensorReason: String
     let noOptionReason: String
-    let savedOption: (DirectWatchConfiguration?) -> Option?
+    let readSavedSetup: () -> SavedSetup?
+    let savedOption: (SavedSetup?) -> Option?
     let addConnection: (Int, Date, Bool, Double, Double) -> Bool
 
     func canAdd(option: Int, activeSensorStart: Date?) -> Bool {
@@ -47,44 +54,78 @@ struct DirectWatchSetupContext {
     }
 }
 
-struct DirectWatchLogsStatus {
-    let receivedAt: Date?
-    let waiting: Bool
-    let failed: Bool
-    let canRequest: Bool
-    let highlightReceipt: Bool
-    let shareURL: URL?
-}
-
 struct DirectWatchSingleLinkSetupView: View {
-    typealias Status = (policy: DirectWatchSingleLinkPolicy.PhoneStatus, canExchange: Bool)
+    struct LiveControls {
+        let uploadServices: Set<DirectWatchUploadService>
+        let syncOverride: @MainActor () -> Bool?
+        let setSyncBlocked: @MainActor (Bool) -> Void
+    }
 
+    typealias Status = (policy: DirectWatchSingleLinkPolicy.PhoneStatus, canExchange: Bool,
+                        handoffDirection: DirectWatchPolicyControls.Direction, canHandoff: Bool)
     let readStatus: @MainActor () -> Status
     let updateStandby: @MainActor (DirectWatchSingleLinkPolicy.StandbyAction) async throws -> Void
+    let handoff: (@MainActor (DirectWatchPolicyControls.Direction) async throws -> Void)?
+    let liveControls: LiveControls
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(DirectWatchUploadSettings.enabledKey) private var cloudUploadEnabled = false
     @State private var displayedStatus: Status?
     @State private var standbyAction: DirectWatchSingleLinkPolicy.StandbyAction?
+    @State private var waitingForHandoff = false
     @State private var failedStandbyAction: DirectWatchSingleLinkPolicy.StandbyAction?
 
     var body: some View {
-        let (status, canExchange) = displayedStatus ?? readStatus()
+        let (status, canExchange, handoffDirection, canHandoff) = displayedStatus ?? readStatus()
         Form {
-            let banner = DirectWatchLinkStateBanner(title: status.phase.bannerTitle)
             Section {
+                let banner = DirectWatchLinkStateBanner(title: status.phase.title)
                 banner
                     .listRowInsets(ConstantsUI.bluetoothPeripheralStatusBannerRowInsets)
                     .listRowBackground(banner.rowBackgroundColor)
-            } footer: {
-                if let phase = status.phase.bannerPhase { Text(phase) }
             }
-            if !status.isPrepared {
+            if status.isPrepared, let handoff {
+                Section {
+                    let isReturn = handoffDirection == .toPhone
+                    let availability = isReturn
+                        ? DirectWatchPolicyControls.HandoffAvailability(isRetry: false, enabled: canHandoff)
+                        : status.handoff
+                    let returnTitle = status.phase == .returnConfirmationPending
+                        ? TextsDirectWatch.retryReturnConfirmation : TextsDirectWatch.returnToPhone
+                    DirectWatchHandoffButton(
+                        availability: availability, waiting: $waitingForHandoff,
+                        title: isReturn ? returnTitle : nil,
+                        failureMessage: isReturn ? TextsDirectWatch.returnUnconfirmed : TextsDirectWatch.handoffUnconfirmed
+                    ) {
+                        try await handoff(handoffDirection)
+                    }
+                    .id(isReturn)
+                    .disabled(!canHandoff || standbyAction != nil)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                }
+            } else if !status.isPrepared {
                 DirectWatchSetupIntro()
                 Section {
                     DirectWatchAddConnectionButton(waiting: standbyAction == .prepare) { changeStandby(.prepare) }
-                    .disabled(!canExchange || !status.canPrepare || standbyAction != nil)
+                    .disabled(!canExchange || !status.canPrepare || standbyAction != nil || waitingForHandoff)
                 } footer: {
                     if failedStandbyAction == .prepare { Text(TextsDirectWatch.standbyUnconfirmed) }
                     else if !canExchange { Text(TextsDirectWatch.openForStatus) }
+                }
+            }
+            if status.isPrepared {
+                DirectWatchUploadReadingsSection(
+                    enabled: Binding(get: { cloudUploadEnabled }, set: { DirectWatchUploadReadingsSection.setEnabled($0) }),
+                    rows: { WatchManager.directWatchUploadRows(for: liveControls.uploadServices, isPaused: false, isAvailable: liveControls.syncOverride() != nil) }
+                )
+            }
+            Section {
+                NavigationLink(TextsDirectWatch.testingLogs) {
+                    DirectWatchToolsView(
+                        diagnostics: nil, availableActions: { _ in liveControls.syncOverride() == nil ? [] : [.setSyncOverride] },
+                        syncOverride: Binding(get: { liveControls.syncOverride() ?? false }, set: { liveControls.setSyncBlocked($0) }),
+                        syncAdvice: TextsDirectWatch.blockSingleLinkSyncAdvice, statusFallback: { readStatus().policy.phase.title }
+                    )
                 }
             }
             if status.isPrepared {
@@ -92,7 +133,7 @@ struct DirectWatchSingleLinkSetupView: View {
                     Button(standbyAction == .remove ? TextsDirectWatch.connecting : TextsDirectWatch.removeConnection, role: .destructive) {
                         changeStandby(.remove)
                     }
-                    .disabled(!canExchange || !status.canRemove || standbyAction != nil)
+                    .disabled(!canExchange || !status.canRemove || standbyAction != nil || waitingForHandoff)
                 } footer: {
                     if failedStandbyAction == .remove { Text(TextsDirectWatch.standbyRemovalUnconfirmed) }
                     else if !canExchange { Text(TextsDirectWatch.openForStatus) }
@@ -102,7 +143,6 @@ struct DirectWatchSingleLinkSetupView: View {
         .directWatchSetupFormStyle()
         .onAppear(perform: refreshStatus)
         .onReceive(NotificationCenter.default.publisher(for: DirectWatchSettings.statusChanged).receive(on: DispatchQueue.main)) { _ in refreshStatus() }
-        .onReceive(Timer.publish(every: 5, on: .main, in: .common).autoconnect()) { _ in refreshStatus() }
         .onReceive(UserDefaults.standard.publisher(for: \.activeSensorStartDate).receive(on: DispatchQueue.main)) { _ in refreshStatus() }
         .onReceive(UserDefaults.standard.publisher(for: \.isMaster).receive(on: DispatchQueue.main)) { _ in refreshStatus() }
         .onChange(of: scenePhase) { phase in
@@ -129,26 +169,17 @@ struct DirectWatchSingleLinkSetupView: View {
 }
 
 private extension DirectWatchSingleLinkPolicy.PhonePhaseStatus {
-    var bannerTitle: String {
-        switch self {
-        case .noConnection: BluetoothPeripheralDisplayStatus.notScanning.fullStatusText
-        default: title
-        }
-    }
-
-    var bannerPhase: String? {
-        switch self {
-        case .noConnection: TextsDirectWatch.collectionInactive
-        case .standby: TextsDirectWatch.phoneOwnsCollection
-        default: nil
-        }
-    }
-
     var title: String {
         switch self {
         case .noConnection: TextsDirectWatch.noConnection
         case .preparingStandby: TextsDirectWatch.preparingStandby
         case .standby: TextsDirectWatch.standby
+        case .handoffPending: TextsDirectWatch.handoffPending
+        case .collecting: TextsDirectWatch.watchHandoffAccepted
+        case .returning: TextsDirectWatch.returningToPhone
+        case .returnConfirmationPending: TextsDirectWatch.returnConfirmationPending
+        case .returned: TextsDirectWatch.returnedToPhone
+        case .revoking: TextsDirectWatch.watchRevocationPending
         }
     }
 
@@ -184,7 +215,7 @@ struct DirectWatchDualLinkSetupView: View {
     let context: DirectWatchSetupContext
     let diagnostics: Diagnostics
     @State private var selectedOption: Int?
-    @State private var configuration: DirectWatchConfiguration?
+    @State private var savedSetup: DirectWatchSetupContext.SavedSetup?
     @State private var pendingConfirmation: DirectWatchSetupContext.Confirmation?
     @State private var showPairingGuidance = false
     @State private var unavailableReason: String?
@@ -195,14 +226,22 @@ struct DirectWatchDualLinkSetupView: View {
     @State private var lastConnectedAt: Date?
     @State private var lastCollectedAt: Date?
 
-    private var savedOption: DirectWatchSetupContext.Option? { context.savedOption(configuration) }
+    private var savedOption: DirectWatchSetupContext.Option? { context.savedOption(savedSetup) }
     private var enabled: Bool { savedOption != nil }
     private var canAdd: Bool {
         guard let selectedOption else { return false }
         return context.canAdd(option: selectedOption, activeSensorStart: UserDefaults.standard.activeSensorStartDate)
     }
+    private func phoneActions(watchCollectionActive: Bool) -> DirectWatchPolicyControls.ActionAvailability {
+        let matchingSetup = enabled
+        return DirectWatchPolicyControls.phoneActions(
+            matchingSetup: matchingSetup, canAdd: !matchingSetup && canAdd, suspended: unavailableReason != nil,
+            paused: watchPaused, watchCollectionActive: watchCollectionActive
+        )
+    }
 
     var body: some View {
+        let availability = phoneActions(watchCollectionActive: false)
         Form {
             Section {
                 statusBanner
@@ -210,9 +249,9 @@ struct DirectWatchDualLinkSetupView: View {
                     .listRowBackground(statusBanner.rowBackgroundColor)
             }
 
-            if enabled {
+            if availability.actions.contains(availability.paused ? .resume : .pause) {
                 Section {
-                    DirectWatchCollectionControlButton(isPaused: watchPaused) {
+                    DirectWatchCollectionControlButton(isPaused: availability.paused) {
                         DirectWatchSettings.pauseWatch(!watchPaused)
                         reload()
                     }
@@ -232,7 +271,7 @@ struct DirectWatchDualLinkSetupView: View {
                             pendingConfirmation = confirmation
                         } else { enable() }
                     }
-                    .disabled(!canAdd)
+                    .disabled(!availability.actions.contains(.bind))
                 } footer: {
                     if let reason = context.addUnavailableReason(activeSensorStart: UserDefaults.standard.activeSensorStartDate) {
                         Text(reason)
@@ -243,9 +282,7 @@ struct DirectWatchDualLinkSetupView: View {
             if enabled {
                 DirectWatchUploadReadingsSection(
                     enabled: Binding(get: { cloudUploadEnabled }, set: {
-                        UserDefaults.standard.set($0, forKey: DirectWatchUploadSettings.enabledKey)
-                        if $0 { UserDefaults.standard.set(Date(), forKey: DirectWatchUploadSettings.enabledSinceKey) }
-                        NotificationCenter.default.post(name: DirectWatchUploadSettings.changed, object: nil)
+                        DirectWatchUploadReadingsSection.setEnabled($0)
                         reload()
                     }),
                     rows: {
@@ -257,11 +294,13 @@ struct DirectWatchDualLinkSetupView: View {
 
             Section {
                 NavigationLink(TextsDirectWatch.testingLogs) {
-                    DirectWatchDualLinkToolsView(diagnostics: diagnostics)
+                    DirectWatchToolsView(diagnostics: diagnostics, availableActions: {
+                        phoneActions(watchCollectionActive: $0).actions
+                    })
                 }
             }
 
-            if enabled {
+            if availability.actions.contains(.unbind) {
                 Section {
                     Button(TextsDirectWatch.removeConnection, role: .destructive) {
                         DirectWatchSettings.removeConnection()
@@ -318,11 +357,11 @@ struct DirectWatchDualLinkSetupView: View {
     // The glucose clock controls status, while resume/connection time controls the counter.
     private var statusBanner: DirectWatchStatusBanner {
         let reading = lastCollectedAt.flatMap { date in
-            date >= (configuration?.sensorStartDate ?? .distantFuture) ? date : nil
+            date >= (savedSetup?.sensorStartDate ?? .distantFuture) ? date : nil
         }
         return DirectWatchStatusBanner(isConfigured: enabled, isSuspended: unavailableReason != nil, isPaused: watchPaused,
                                        latestReadingAt: reading, lastConnectedAt: lastConnectedAt,
-                                       resumedAt: DirectWatchSettings.collectionControl?.resumedAt(for: configuration?.connectionIdentity),
+                                       resumedAt: DirectWatchSettings.collectionControl?.resumedAt(for: savedSetup?.binding),
                                        pausedAt: watchPaused ? DirectWatchSettings.collectionControl?.changedAt : nil, now: statusNow)
     }
 
@@ -332,7 +371,7 @@ struct DirectWatchDualLinkSetupView: View {
         lastConnectedAt = UserDefaults.standard.object(forKey: DirectWatchSettings.lastConnectedDateKey) as? Date
         lastCollectedAt = UserDefaults.standard.object(forKey: DirectWatchSettings.lastCollectedDateKey) as? Date
         unavailableReason = UserDefaults.standard.string(forKey: DirectWatchSettings.unavailableReasonKey)
-        configuration = DirectWatchSettings.configuration
+        savedSetup = context.readSavedSetup()
         cloudUploadEnabled = UserDefaults.standard.bool(forKey: DirectWatchUploadSettings.enabledKey)
         watchPaused = enabled && DirectWatchSettings.watchIsPaused
         if let savedOption { selectedOption = savedOption.id }
@@ -352,6 +391,12 @@ struct DirectWatchDualLinkSetupView: View {
 private struct DirectWatchUploadReadingsSection: View {
     let enabled: Binding<Bool>
     let rows: () -> [DirectWatchUploadRow]
+
+    static func setEnabled(_ enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: DirectWatchUploadSettings.enabledKey)
+        if enabled { UserDefaults.standard.set(Date(), forKey: DirectWatchUploadSettings.enabledSinceKey) }
+        NotificationCenter.default.post(name: DirectWatchUploadSettings.changed, object: nil)
+    }
 
     var body: some View {
         Section {
@@ -439,9 +484,13 @@ private struct DirectWatchSetupOptionRow: View {
     }
 }
 
-private struct DirectWatchDualLinkToolsView: View {
-    let diagnostics: DirectWatchDualLinkSetupView.Diagnostics
-    @State private var watchStatus = TextsDirectWatch.openForStatus
+private struct DirectWatchToolsView: View {
+    let diagnostics: DirectWatchDualLinkSetupView.Diagnostics?
+    let availableActions: @MainActor (Bool) -> Set<DirectWatchPolicyControls.AvailableAction>
+    var syncOverride = Binding(get: { DirectWatchSettings.readingImportBlocked }, set: DirectWatchSettings.blockReadingImport)
+    var syncAdvice = TextsDirectWatch.blockPhoneSyncAdvice
+    var statusFallback: @MainActor () -> String = { TextsDirectWatch.openForStatus }
+    @State private var watchStatus: String?
     @State private var watchStatusDate: Date?
     @State private var phonePaused = false
     @State private var readingSyncBlocked = false
@@ -451,33 +500,81 @@ private struct DirectWatchDualLinkToolsView: View {
     @State private var logsFailed = false
     @State private var requestThrottled = false
     @State private var highlightedReceipt: Date?
-
-    private var watchCollectionIsActive: Bool {
-        diagnostics.isWatchCollectionActive()
-    }
+    @ScaledMetric(relativeTo: .body) private var logActionIconSize: CGFloat = 18
 
     var body: some View {
-        DirectWatchConnectionToolsForm(
-            watchStatus: watchStatus, watchStatusDate: watchStatusDate,
-            phoneCollectionDisabled: Binding(get: { phonePaused }, set: {
-                diagnostics.setPhonePaused($0)
-                reload()
-            }), canChangePhoneCollection: watchCollectionIsActive,
-            phoneCollectionAdvice: TextsDirectWatch.phoneCollectionAdvice, checkingPhoneRelease: false,
-            readingSyncBlocked: Binding(get: { readingSyncBlocked }, set: {
-                DirectWatchSettings.blockReadingImport($0)
-                reload()
-            }), canChangeSync: watchCollectionIsActive, syncAdvice: TextsDirectWatch.blockPhoneSyncAdvice,
-            logs: .init(receivedAt: lastLogsReceivedAt, waiting: waitingForLogs, failed: logsFailed,
-                        canRequest: !requestThrottled, highlightReceipt: highlightedReceipt != nil,
-                        shareURL: hasLogs ? DirectWatchSettings.receivedLogURL : nil),
-            requestLogs: {
-                requestThrottled = true
-                waitingForLogs = true
-                logsFailed = false
-                NotificationCenter.default.post(name: DirectWatchSettings.requestLogs, object: nil)
+        let actions = availableActions(diagnostics?.isWatchCollectionActive() ?? false)
+        let status = watchStatus ?? statusFallback()
+        let shareURL = hasLogs ? DirectWatchSettings.receivedLogURL : nil
+        Form {
+            Section {
+                Text(status)
+            } header: {
+                Text(TextsDirectWatch.watchStatus)
+            } footer: {
+                if let watchStatusDate {
+                    Text(String(format: TextsDirectWatch.receivedFormat, watchStatusDate.formatted(date: .abbreviated, time: .shortened)))
+                }
             }
-        )
+            if let diagnostics {
+                Section {
+                    Toggle(TextsDirectWatch.pausePhone, isOn: Binding(get: { phonePaused }, set: {
+                        diagnostics.setPhonePaused($0)
+                        reload()
+                    }))
+                    .disabled(!actions.contains(.setPhoneOverride))
+                } header: {
+                    Text(TextsDirectWatch.testingDiagnosis)
+                } footer: {
+                    Text(TextsDirectWatch.phoneCollectionAdvice)
+                }
+            }
+            Section {
+                Toggle(TextsDirectWatch.blockPhoneSync, isOn: Binding(get: { readingSyncBlocked }, set: {
+                    syncOverride.wrappedValue = $0
+                    reload()
+                }))
+                .disabled(!actions.contains(.setSyncOverride))
+            } footer: {
+                Text(syncAdvice)
+            }
+            Section(TextsDirectWatch.logs) {
+                Button {
+                    requestThrottled = true
+                    waitingForLogs = true
+                    logsFailed = false
+                    NotificationCenter.default.post(name: DirectWatchSettings.requestLogs, object: nil)
+                } label: {
+                    logActionLabel(TextsDirectWatch.getLogs,
+                        symbol: logsFailed ? "exclamationmark.circle" : "arrow.down.circle",
+                        iconColor: logsFailed ? .red : ConstantsAppColors.navigationTint)
+                }
+                .disabled(requestThrottled)
+                .accessibilityHint(Text(logsFailed ? TextsDirectWatch.logsFailed : ""))
+                HStack {
+                    Text(TextsDirectWatch.lastLogsReceived)
+                        .foregroundStyle(ConstantsAppColors.rowTitleText)
+                    Spacer(minLength: 8)
+                    HStack(spacing: 6) {
+                        if waitingForLogs { ProgressView().controlSize(.small) }
+                        Text(lastLogsReceivedAt?.toStringInUserLocale(timeStyle: .short, dateStyle: .short) ?? "-")
+                            .foregroundStyle(highlightedReceipt != nil ? Color.green : ConstantsAppColors.rowDetailText)
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
+                if let shareURL {
+                    ShareLink(item: shareURL) {
+                        logActionLabel(TextsDirectWatch.shareLogs, symbol: "square.and.arrow.up")
+                    }
+                }
+            }
+            .tint(ConstantsAppColors.navigationTint)
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(ConstantsUI.listBackGroundColor)
+        .colorScheme(.dark)
+        .navigationTitle(TextsDirectWatch.testingLogs)
         .onAppear(perform: reload)
         .onReceive(NotificationCenter.default.publisher(for: DirectWatchSettings.changed)) { _ in reload() }
         .onReceive(NotificationCenter.default.publisher(for: DirectWatchSettings.statusChanged)) { _ in reload() }
@@ -505,9 +602,23 @@ private struct DirectWatchDualLinkToolsView: View {
         }
     }
 
+    // ShareLink's automatic Label style gives its symbol a different size and text inset.
+    // Both actions use one scalable icon box and spacing.
+    private func logActionLabel(_ title: String, symbol: String, iconColor: Color = ConstantsAppColors.navigationTint) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .resizable()
+                .scaledToFit()
+                .frame(width: logActionIconSize, height: logActionIconSize)
+                .foregroundStyle(iconColor)
+            Text(title)
+        }
+        .font(.body)
+    }
+
     private func reload() {
-        readingSyncBlocked = DirectWatchSettings.readingImportBlocked
-        phonePaused = diagnostics.isPhonePaused()
+        readingSyncBlocked = syncOverride.wrappedValue
+        phonePaused = diagnostics?.isPhonePaused() ?? false
         hasLogs = FileManager.default.fileExists(atPath: DirectWatchSettings.receivedLogURL.path)
         // Existing exports predate receipt tracking. Their file date provides a useful
         // initial value, while every new receipt gets an explicit persisted timestamp.
@@ -523,100 +634,5 @@ private struct DirectWatchDualLinkToolsView: View {
                 .replacingOccurrences(of: "; pending=", with: "\n\(TextsDirectWatch.pending): ")
             watchStatusDate = date
         }
-    }
-}
-
-private struct DirectWatchConnectionToolsForm: View {
-    let watchStatus: String
-    let watchStatusDate: Date?
-    let phoneCollectionDisabled: Binding<Bool>
-    let canChangePhoneCollection: Bool
-    let phoneCollectionAdvice: String
-    let checkingPhoneRelease: Bool
-    let readingSyncBlocked: Binding<Bool>
-    let canChangeSync: Bool
-    let syncAdvice: String
-    let logs: DirectWatchLogsStatus
-    let requestLogs: () -> Void
-    @ScaledMetric(relativeTo: .body) private var logActionIconSize: CGFloat = 18
-
-    var body: some View {
-        Form {
-            Section {
-                Text(watchStatus)
-            } header: {
-                Text(TextsDirectWatch.watchStatus)
-            } footer: {
-                if let watchStatusDate {
-                    Text(String(format: TextsDirectWatch.receivedFormat, watchStatusDate.formatted(date: .abbreviated, time: .shortened)))
-                }
-            }
-            Section {
-                Toggle(TextsDirectWatch.pausePhone, isOn: phoneCollectionDisabled)
-                    .disabled(!canChangePhoneCollection)
-            } header: {
-                Text(TextsDirectWatch.testingDiagnosis)
-            } footer: {
-                if checkingPhoneRelease {
-                    HStack {
-                        ProgressView().controlSize(.small)
-                        Text(phoneCollectionAdvice)
-                    }
-                } else {
-                    Text(phoneCollectionAdvice)
-                }
-            }
-            Section {
-                Toggle(TextsDirectWatch.blockPhoneSync, isOn: readingSyncBlocked)
-                    .disabled(!canChangeSync)
-            } footer: {
-                Text(syncAdvice)
-            }
-            Section(TextsDirectWatch.logs) {
-                Button(action: requestLogs) {
-                    logActionLabel(TextsDirectWatch.getLogs,
-                        symbol: logs.failed ? "exclamationmark.circle" : "arrow.down.circle",
-                        iconColor: logs.failed ? .red : ConstantsAppColors.navigationTint)
-                }
-                .disabled(!logs.canRequest)
-                .accessibilityHint(Text(logs.failed ? TextsDirectWatch.logsFailed : ""))
-                HStack {
-                    Text(TextsDirectWatch.lastLogsReceived)
-                        .foregroundStyle(ConstantsAppColors.rowTitleText)
-                    Spacer(minLength: 8)
-                    HStack(spacing: 6) {
-                        if logs.waiting { ProgressView().controlSize(.small) }
-                        Text(logs.receivedAt?.toStringInUserLocale(timeStyle: .short, dateStyle: .short) ?? "-")
-                            .foregroundStyle(logs.highlightReceipt ? Color.green : ConstantsAppColors.rowDetailText)
-                            .multilineTextAlignment(.trailing)
-                    }
-                }
-                if let shareURL = logs.shareURL {
-                    ShareLink(item: shareURL) {
-                        logActionLabel(TextsDirectWatch.shareLogs, symbol: "square.and.arrow.up")
-                    }
-                }
-            }
-            .tint(ConstantsAppColors.navigationTint)
-        }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(ConstantsUI.listBackGroundColor)
-        .colorScheme(.dark)
-        .navigationTitle(TextsDirectWatch.testingLogs)
-    }
-
-    // ShareLink's automatic Label style gives its symbol a different size and text inset.
-    // Both actions use one scalable icon box and spacing.
-    private func logActionLabel(_ title: String, symbol: String, iconColor: Color = ConstantsAppColors.navigationTint) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: symbol)
-                .resizable()
-                .scaledToFit()
-                .frame(width: logActionIconSize, height: logActionIconSize)
-                .foregroundStyle(iconColor)
-            Text(title)
-        }
-        .font(.body)
     }
 }

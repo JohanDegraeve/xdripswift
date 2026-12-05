@@ -70,8 +70,10 @@ struct BluetoothPeripheralDetailView: View {
                             switch link {
                             case let .dualLink(context, diagnostics):
                                 DirectWatchDualLinkSetupView(context: context, diagnostics: diagnostics)
-                            case let .singleLink(readStatus, updateStandby):
-                                DirectWatchSingleLinkSetupView(readStatus: readStatus, updateStandby: updateStandby)
+                            case let .singleLink(readStatus, updateStandby, handoff, liveControls):
+                                DirectWatchSingleLinkSetupView(
+                                    readStatus: readStatus, updateStandby: updateStandby, handoff: handoff, liveControls: liveControls
+                                )
                             }
                         } label: {
                             if let readingStatus {

@@ -26,6 +26,7 @@ enum TextsDirectWatch {
     static var cloudUploadAdvice: String { text("directWatchCloudUploadAdvice", "When enabled, the Watch will attempt to upload readings to each configured cloud service when an internet connection is available.") }
     static var blockPhoneSync: String { text("directWatchBlockPhoneSync", "Disable Watch Sync") }
     static var blockPhoneSyncAdvice: String { text("directWatchBlockPhoneSyncAdvice", "Disable Watch Sync will stop syncing Watch readings back to the iPhone so you can test uploading from the Watch if this feature is enabled.") }
+    static var blockSingleLinkSyncAdvice: String { text("directWatchBlockSingleLinkSyncAdvice", "Keep readings on the Watch while sync is off. Turn sync back on to send them to the iPhone.") }
 
     static var title: String { text("directWatchTitle", "Direct to Watch") }
     static var activationAdvice: String {
@@ -33,6 +34,7 @@ enum TextsDirectWatch {
     }
     static var noConnection: String { text("directWatchNoConnection", "No Connection Added") }
     static var suspended: String { text("directWatchSuspended", "Collection suspended") }
+    static var collectionInactive: String { text("directWatchCollectionInactive", "Collection inactive") }
     static var collectedReadings: String { text("directWatchCollectedReadings", "Collected Readings") }
     static var connectionDetails: String { text("directWatchConnectionDetails", "Connection details") }
     static var cgmType: String { text("directWatchCGMType", "CGM Type") }
@@ -49,6 +51,9 @@ enum TextsDirectWatch {
     static var cancel: String { text("directWatchCancel", "Cancel") }
     static var resetConnectionExplanation: String {
         text("directWatchResetConnectionExplanation", "Clears saved connection details and searches for the transmitter again. You may need to accept a Bluetooth pairing request.")
+    }
+    static var resetSingleLinkConnectionExplanation: String {
+        text("directWatchResetSingleLinkConnectionExplanation", "Reconnects to the current sensor and keeps collection on the Watch.")
     }
     static func sessionBoundary(_ session: DirectWatchCollectionSession, ending: Bool) -> String {
         let date = ending ? session.endedAt ?? session.startedAt : session.startedAt
@@ -92,6 +97,24 @@ enum TextsDirectWatch {
     static var testingLogs: String { text("directWatchTestingLogs", "Testing and Logs") }
     static var addConnection: String { text("directWatchAddConnection", "Add Watch connection") }
     static var removeConnection: String { text("directWatchRemoveConnection", "Remove Watch connection") }
+    static var preparingStandby: String { text("directWatchPreparingStandby", "Preparing Watch Standby") }
+    static var standby: String { text("directWatchStandbyStatus", "Standby") }
+    static var standbyUnconfirmed: String { text("directWatchStandbyUnconfirmed", "Watch preparation could not be confirmed. Open the Watch app and try again.") }
+    static var standbyRemovalUnconfirmed: String { text("directWatchStandbyRemovalUnconfirmed", "Watch removal could not be confirmed. Open the Watch app and try again.") }
+    static var handoff: String { text("directWatchHandoff", "Handoff") }
+    static var handoffRetry: String { text("directWatchHandoffRetry", "Handoff (retry)") }
+    static var handoffPending: String { text("directWatchHandoffPending", "Handoff pending") }
+    static var watchHandoffAccepted: String { text("directWatchWatchHandoffAccepted", "Watch handoff accepted") }
+    static var returnToPhone: String { text("directWatchReturnToPhone", "Return to iPhone") }
+    static var retryReturnConfirmation: String { text("directWatchRetryReturnConfirmation", "Retry confirmation") }
+    static var returnUnconfirmed: String { text("directWatchReturnUnconfirmed", "Return to iPhone could not be confirmed. Retry when the Watch is reachable.") }
+    static var returningToPhone: String { text("directWatchReturningToPhone", "Returning to iPhone") }
+    static var returnConfirmationPending: String { text("directWatchReturnConfirmationPending", "Returned to iPhone, Watch confirmation pending") }
+    static var returnedToPhone: String { text("directWatchReturnedToPhone", "Returned to iPhone") }
+    static var watchRevocationPending: String { text("directWatchWatchRevocationPending", "Watch revocation pending") }
+    static var handoffUnconfirmed: String { text("directWatchHandoffUnconfirmed", "Handoff could not be confirmed. Retry, or use Connect and scan the saved sensor on the iPhone.") }
+    static var handoffRequiresNativeAlgorithm: String { text("directWatchHandoffRequiresNativeAlgorithm", "Set Algorithm Type to Native Algorithm on the iPhone to collect on Watch.") }
+    static var handoffNeedsRecovery: String { text("directWatchHandoffNeedsRecovery", "Use Connect and scan the saved sensor on the iPhone to resume collection.") }
     static var medicalSlot: String { text("directWatchMedicalSlot", "Medical device slot") }
     static var watchSlot: String { text("directWatchWatchSlot", "Watch slot") }
     static var confirmUnusedSlot: String { text("directWatchConfirmUnusedSlot", "Slot unused: add Watch") }
@@ -111,6 +134,10 @@ enum TextsDirectWatch {
     static var pausePhone: String { text("directWatchPausePhone", "Disable iPhone Collection") }
     static var forTesting: String { text("directWatchForTesting", "For testing Watch collection") }
     static var phoneCollectionAdvice: String { text("directWatchPhoneCollectionAdvice", "Disable iPhone Collection stops Bluetooth readings from this transmitter on the iPhone so you can test Watch-only collection.") }
+    static var releasePhoneCollectionAdvice: String { text("directWatchReleasePhoneCollectionAdvice", "Disable iPhone Collection stops Bluetooth readings on this iPhone and checks that the sensor has disconnected. To resume iPhone readings, tap Connect on the saved sensor’s device page and scan the same sensor.") }
+    static var checkingBluetoothRelease: String { text("directWatchCheckingBluetoothRelease", "Checking that the sensor has disconnected…") }
+    static var bluetoothReleaseConfirmed: String { text("directWatchBluetoothReleaseConfirmed", "Sensor disconnection confirmed. To resume iPhone readings, tap Connect on the saved sensor’s device page and scan the same sensor.") }
+    static var bluetoothReleaseUnconfirmed: String { text("directWatchBluetoothReleaseUnconfirmed", "Sensor disconnection unconfirmed. Check the sensor’s status in Settings → Bluetooth.") }
     static var getLogs: String { text("directWatchGetLogs", "Get Watch logs") }
     static var logs: String { text("directWatchLogs", "Watch Logs") }
     static var shareLogs: String { text("directWatchShareLogs", "Share Watch logs") }
@@ -190,10 +217,4 @@ enum TextsDirectWatch {
     static var lowGlucose: String { String(format: text("directWatchLowGlucose", "%@: low glucose"), title) }
     static var urgentLowGlucose: String { String(format: text("directWatchUrgentLowGlucose", "%@: urgent low glucose"), title) }
     static var exportFailedFormat: String { text("directWatchExportFailedFormat", "Cannot export Watch log: %@") }
-    static var collectionInactive: String { text("directWatchCollectionInactive", "Collection inactive") }
-    static var phoneOwnsCollection: String { text("directWatchPhoneOwnsCollection", "iPhone owns collection") }
-    static var preparingStandby: String { text("directWatchPreparingStandby", "Preparing Watch Standby") }
-    static var standby: String { text("directWatchStandbyStatus", "Standby") }
-    static var standbyUnconfirmed: String { text("directWatchStandbyUnconfirmed", "Watch preparation could not be confirmed. Open the Watch app and try again.") }
-    static var standbyRemovalUnconfirmed: String { text("directWatchStandbyRemovalUnconfirmed", "Watch removal could not be confirmed. Open the Watch app and try again.") }
 }

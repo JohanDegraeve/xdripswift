@@ -196,18 +196,6 @@ extension DirectWatchCollectionControlButton {
 }
 
 /// Single-link status comes from the owner's domain state and has no reading counter.
-struct DirectWatchButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(Color("colorPrimary"))
-            .padding(.horizontal, 7)
-            .padding(.vertical, 9)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .background(ConstantsDirectWatch.buttonBackground, in: RoundedRectangle(cornerRadius: 10))
-    }
-}
-
-/// Single-link status comes from the owner's domain state and has no reading counter.
 struct DirectWatchLinkStateBanner: View {
     let title: String
 
@@ -223,5 +211,50 @@ struct DirectWatchLinkStateBanner: View {
         DirectWatchBannerLayout(title: title, symbol: "applewatch", color: .secondary, rowBackgroundColor: rowBackgroundColor) {
             EmptyView()
         }
+    }
+}
+
+struct DirectWatchHandoffButton: View {
+    let availability: DirectWatchPolicyControls.HandoffAvailability
+    @Binding var waiting: Bool
+    var title: String? = nil
+    var failureMessage = TextsDirectWatch.handoffUnconfirmed
+    let handoff: @MainActor () async throws -> Void
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var failure: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            DirectWatchCollectionControlButton(
+                title: title ?? (availability.isRetry ? TextsDirectWatch.handoffRetry : TextsDirectWatch.handoff),
+                symbol: "arrow.left.arrow.right.circle", loading: waiting
+            ) {
+                waiting = true
+                failure = nil
+                Task { @MainActor in
+                    defer { waiting = false }
+                    do { try await handoff() }
+                    catch DirectWatchSingleLinkPolicy.HandoffError.blocked(_) { failure = TextsDirectWatch.handoffRequiresNativeAlgorithm }
+                    catch { failure = failureMessage }
+                }
+            }
+            .disabled(!availability.enabled || waiting)
+            .opacity(isEnabled && (availability.enabled || waiting) ? 1 : 0.6)
+            if let failure {
+                Text(failure).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// All collection actions share the same muted blue surface, including disabled actions.
+struct DirectWatchButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(Color("colorPrimary"))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(ConstantsDirectWatch.buttonBackground, in: RoundedRectangle(cornerRadius: 10))
     }
 }

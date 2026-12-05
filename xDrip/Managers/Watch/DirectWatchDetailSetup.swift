@@ -6,7 +6,9 @@ struct DirectWatchDetailSetup {
         case dualLink(context: DirectWatchSetupContext, diagnostics: DirectWatchDualLinkSetupView.Diagnostics)
         case singleLink(
             readStatus: @MainActor () -> DirectWatchSingleLinkSetupView.Status,
-            updateStandby: @MainActor (DirectWatchSingleLinkPolicy.StandbyAction) async throws -> Void
+            updateStandby: @MainActor (DirectWatchSingleLinkPolicy.StandbyAction) async throws -> Void,
+            handoff: (@MainActor (DirectWatchPolicyControls.Direction) async throws -> Void)?,
+            liveControls: DirectWatchSingleLinkSetupView.LiveControls
         )
     }
 
@@ -31,6 +33,9 @@ struct DirectWatchDetailSetup {
     @MainActor static func listReadingStatus(
         for peripheral: BluetoothPeripheral, at date: Date, watchManager: WatchManager?
     ) -> DirectWatchReadingStatus? {
+        if let status = DirectWatchLibre2Setup.readingStatus(for: peripheral, at: date, watchManager: watchManager) {
+            return status == .off ? nil : status
+        }
         return DirectWatchDexcomSetup.readingStatus(for: peripheral, at: date)
     }
 }
