@@ -17,7 +17,7 @@ import WidgetKit
 // mutable watch payloads are still committed back on the main queue
 final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
     /// Returns only identities confirmed in the phone's persistent glucose store.
-    var importDirectWatchReadings: (([DirectWatchReading]) -> [String])?
+    var importDirectWatchReadings: (([DirectWatchBgReading]) -> [String])?
     private var directWatchObservers: [NSObjectProtocol] = []
     private var lastWatchUploadStatus: [DirectWatchUploadService: DirectWatchUploadServiceStatus] = [:]
     private static let directWatchUploadSettingsKeys: [UserDefaults.Key] = [
@@ -332,12 +332,12 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
                 self.traceWatchUploadStatus(services)
             }
             guard let data = payload["directWatchReadings"] as? Data, data.count <= 100_000,
-                  let readings = try? JSONDecoder().decode([DirectWatchReading].self, from: data), readings.count <= ConstantsDirectWatch.maximumSyncBatchReadings else {
+                  let readings = try? JSONDecoder().decode([DirectWatchBgReading].self, from: data), readings.count <= ConstantsDirectWatch.maximumSyncBatchReadings else {
                 reply?(DirectWatchCompatibility.outgoing(DirectWatchSettings.collectionControl?.payload ?? [:]))
                 return
             }
             let acknowledged = DirectWatchSettings.readingImportBlocked ? [] : (self.importDirectWatchReadings?(readings) ?? [])
-            if let latest = readings.filter({ acknowledged.contains($0.id) }).map(\.measuredAt).max() {
+            if let latest = readings.filter({ acknowledged.contains($0.id) }).map(\.timeStamp).max() {
                 DirectWatchSettings.recordContact(latestReadingAt: latest)
             }
             let response = DirectWatchCompatibility.outgoing(["directWatchAcknowledged": acknowledged].merging(DirectWatchSettings.collectionControl?.payload ?? [:], uniquingKeysWith: { _, new in new }))

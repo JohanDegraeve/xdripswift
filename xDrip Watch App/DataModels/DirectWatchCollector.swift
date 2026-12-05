@@ -18,7 +18,7 @@ import WatchKit
 @MainActor final class DirectWatchCollector: NSObject, ObservableObject, @preconcurrency CBCentralManagerDelegate, @preconcurrency CBPeripheralDelegate, @preconcurrency DexcomG7AuthSessionTransport {
     struct CollectionFeedback: Equatable { let id = UUID(); let isPaused: Bool }
     @Published private(set) var status = TextsDirectWatch.collectionOff
-    @Published private(set) var readings: [DirectWatchReading] = []
+    @Published private(set) var readings: [DirectWatchBgReading] = []
     @Published private(set) var collectionSessions: [DirectWatchCollectionSession] = []
     @Published private(set) var pendingCount = 0
     @Published private(set) var lastConnectedAt: Date?
@@ -43,14 +43,24 @@ import WatchKit
     private var collectionIsEnabled: Bool { isConfigured && configuration != nil && !isPaused }
     var collectionAllowsCloudUpload: Bool { collectionIsEnabled && !storageFailed }
 
-    var latestReadingAt: Date? {
-        guard let configuration else { return nil }
-        return readings.first { $0.belongs(to: configuration) }?.measuredAt
+    var activePhysicalSensorSessionId: String? {
+        guard isConfigured, let configuration, let sensorSessionBinding,
+              sensorSessionBinding.matches(configuration) else { return nil }
+        return sensorSessionBinding.physicalSensorSessionId
     }
+
+    func currentReadings(at now: Date = .now) -> LazyFilterSequence<[DirectWatchBgReading]> {
+        let sessionId = activePhysicalSensorSessionId
+        let latestMeasurement = now.addingTimeInterval(60)
+        return readings.lazy.filter { $0.physicalSensorSessionId == sessionId && $0.timeStamp <= latestMeasurement }
+    }
+
+    var latestReadingAt: Date? { currentReadings().first?.timeStamp }
 
     @Published private(set) var isConfigured = false
     private(set) var configuration: DirectWatchConfiguration?
     private var connectionIdentity: DirectWatchConnectionIdentity?
+    private var sensorSessionBinding: SensorSessionBinding?
     private var central: CBCentralManager?
     private var peripheral: CBPeripheral?
     private var auth: CBCharacteristic?
@@ -106,6 +116,21 @@ import WatchKit
     private let storeURL = DirectWatchCompatibility.collectorStoreURL(in: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])
     private let logURL = DirectWatchCompatibility.logURL(in: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0])
 
+    private struct SensorSessionBinding: Codable {
+        let physicalSensorSessionId: String
+        let connection: DirectWatchConnectionIdentity
+        let sensorStartDate: Date
+
+        func matches(_ configuration: DirectWatchConfiguration) -> Bool {
+            connection == configuration.connectionIdentity && sensorStartDate == configuration.sensorStartDate
+        }
+
+        func retained(for configuration: DirectWatchConfiguration?, isConfigured: Bool) -> Self? {
+            guard isConfigured, configuration.map(matches) != false else { return nil }
+            return self
+        }
+    }
+
     // Bluetooth objects are transient. Persist only their identifier and recovery clocks so
     // watchOS restoration can reuse the same pending connection after an app update.
     private struct Store: Codable {
@@ -113,7 +138,8 @@ import WatchKit
         var collectionSessions: [DirectWatchCollectionSession]?
         var configuration: DirectWatchConfiguration?
         var revision: Double
-        var readings: [DirectWatchReading]
+        var readings: [DirectWatchBgReading]
+        var sensorSessionBinding: SensorSessionBinding?
         var pendingIDs: Set<String>
         var peripheralID: UUID?
         var connectionRequestedAt: Date?
@@ -176,11 +202,10 @@ import WatchKit
     }
 
     // A single snapshot defines both the on-disk format and rollback after a failed save.
-    // Keep old optional fields decodable: phone and Watch updates need not happen together.
     private var storedState: Store {
         Store(collectionControl: collectionControl, collectionSessions: collectionSessions,
               configuration: configuration, revision: configurationRevision,
-              readings: readings, pendingIDs: pendingIDs, peripheralID: peripheralID,
+              readings: readings, sensorSessionBinding: sensorSessionBinding, pendingIDs: pendingIDs, peripheralID: peripheralID,
               connectionRequestedAt: connectionRequestedAt, lastConnectedAt: lastConnectedAt,
               lastCycleCompletedAt: lastCycleCompletedAt, delayOptionUnavailable: delayOptionUnavailable,
               connectionIdentity: connectionIdentity, isConfigured: isConfigured)
@@ -200,6 +225,7 @@ import WatchKit
         delayOptionUnavailable = store.delayOptionUnavailable ?? false
         connectionIdentity = store.connectionIdentity ?? store.configuration?.connectionIdentity
         isConfigured = store.isConfigured ?? (store.configuration != nil)
+        sensorSessionBinding = store.sensorSessionBinding?.retained(for: store.configuration, isConfigured: isConfigured)
         pendingCount = pendingIDs.count
     }
 
@@ -293,7 +319,7 @@ import WatchKit
         DirectWatchCollectionSession.update(&collectionSessions, collecting: collectionIsEnabled,
                                             connection: connectionIdentity, paused: isPaused, now: Date())
         // Retain recent empty sessions and every session referenced by stored readings.
-        let referenced = Set(readings.compactMap(\.collectionSessionID))
+        let referenced = Set(readings.compactMap(\.collectionSessionId))
         let recent = Set(collectionSessions.suffix(ConstantsDirectWatch.maximumRecentCollectionSessions).map(\.id))
         collectionSessions.removeAll { !recent.contains($0.id) && !referenced.contains($0.id) }
     }
@@ -378,6 +404,7 @@ import WatchKit
         }
         configuration = next
         isConfigured = configured
+        sensorSessionBinding = sensorSessionBinding?.retained(for: next, isConfigured: configured)
         if restartBluetooth { configureG7Authentication() }
         configurationRevision = revision
         // Apply configuration and any newer pause choice in one durable snapshot. In particular,
@@ -1002,7 +1029,7 @@ import WatchKit
                                          sensorStartDate: clock.epoch.addingTimeInterval(Double(clock.start)),
                                          transmitterSeconds: glucose.seconds,
                                          measuredAt: clock.epoch.addingTimeInterval(Double(glucose.seconds)), mgDl: glucose.value, state: glucose.state)
-            if reading.belongs(to: configuration) { accept(reading) }
+            if reading.belongs(to: configuration), let admitted = reading.asDirectWatchBgReading() { accept(admitted) }
             else {
                 status = String(format: TextsDirectWatch.g6StateFormat, Int(glucose.state))
                 log("No usable reading: state=\(glucose.state), session match=\(abs(reading.sensorStartDate.timeIntervalSince(configuration.sensorStartDate)) <= 120)")
@@ -1051,7 +1078,7 @@ import WatchKit
         guard data.first == 0x4E else { return }
         cycleCompletedThisConnection = true
         failedConnectionAttempts = 0
-        if let reading = DexcomG7WatchProtocol.reading(data, configuration: configuration) { accept(reading) }
+        if let reading = DexcomG7WatchProtocol.reading(data, configuration: configuration)?.asDirectWatchBgReading() { accept(reading) }
         else { log("G7 reading rejected: status=\(data.count > 1 ? data[1] : 0), state=\(data.count > 14 ? data[14] : 0), invalid or mismatched session") }
         if let peripheral { central?.cancelPeripheralConnection(peripheral) }
     }
@@ -1187,8 +1214,8 @@ import WatchKit
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: DirectWatchCompatibility.missedReadingNotificationIDs)
         guard missedReadingNotificationsEnabled, collectionIsEnabled, !storageFailed,
-              let configuration else { return }
-        let collectedAt = readings.first(where: { $0.belongs(to: configuration) })?.collectedAt
+              configuration != nil else { return }
+        let collectedAt = currentReadings().first?.watchCollectedAt
         guard let reference = [collectedAt, collectionResumedAt, collectionSessions.last?.startedAt].compactMap({ $0 }).max() else { return }
         let content = UNMutableNotificationContent()
         content.title = TextsDirectWatch.noRecentReading
@@ -1201,14 +1228,25 @@ import WatchKit
 
     /// Commit the sample and pending identity together before publishing glucose or alarms.
     /// A local storage failure stops collection instead of displaying an unsaved sample.
-    private func accept(_ incoming: DirectWatchReading) {
+    private func accept(_ incoming: DirectWatchBgReading) {
         var reading = incoming
-        if reading.collectedAt == nil { reading.collectedAt = Date() }
-        guard collectionIsEnabled else { return }
-        guard !readings.contains(where: { $0.id == reading.id }) else { return }
+        if reading.watchCollectedAt == nil { reading.watchCollectedAt = Date() }
+        guard collectionIsEnabled, let admittedConfiguration = configuration else { return }
+        let sessionId = activePhysicalSensorSessionId
+        let admittedBinding = SensorSessionBinding(physicalSensorSessionId: reading.physicalSensorSessionId,
+            connection: admittedConfiguration.connectionIdentity, sensorStartDate: admittedConfiguration.sensorStartDate)
+        if let stored = readings.first(where: { $0.id == reading.id }) {
+            // A validated replay can recover a missing binding without staging another upload.
+            guard sessionId == nil, stored.physicalSensorSessionId == reading.physicalSensorSessionId else { return }
+            let previousBinding = sensorSessionBinding
+            sensorSessionBinding = admittedBinding
+            if save() { updateMissedReadingNotification() }
+            else { sensorSessionBinding = previousBinding }
+            return
+        }
         let phoneReachable = WCSession.default.activationState == .activated && WCSession.default.isReachable
         let phoneSyncDisabled = UserDefaults.standard.bool(forKey: DirectWatchUploadSettings.blockPhoneSyncKey)
-        reading.collectionSessionID = collectionSessions.last.flatMap { $0.endedAt == nil ? $0.id : nil }
+        reading.collectionSessionId = collectionSessions.last.flatMap { $0.endedAt == nil ? $0.id : nil }
         let ownership = uploadCoordinator.stageReading(reading, alongside: readings,
             phoneReachable: phoneReachable, phoneSyncDisabled: phoneSyncDisabled)
         reading.watchNightscoutOwned = ownership.nightscout
@@ -1216,21 +1254,24 @@ import WatchKit
         let previousReadings = readings
         let previousPending = pendingIDs
         let previousSessions = collectionSessions
+        let previousBinding = sensorSessionBinding
+        if sessionId == nil { sensorSessionBinding = admittedBinding }
         if let index = collectionSessions.indices.last, collectionSessions[index].endedAt == nil,
            collectionSessions[index].firstReadingID == nil,
-           !readings.contains(where: { $0.collectionSessionID == collectionSessions[index].id }) {
+           !readings.contains(where: { $0.collectionSessionId == collectionSessions[index].id }) {
             // Older sessions without this field retain their existing, unknown first boundary.
             collectionSessions[index].firstReadingID = reading.id
         }
         readings.append(reading)
-        readings.sort { $0.measuredAt > $1.measuredAt }
+        readings.sort { $0.timeStamp > $1.timeStamp }
         pendingIDs.insert(reading.id)
-        readings.removeAll { $0.measuredAt < Date().addingTimeInterval(-ConstantsDirectWatch.localReadingRetention) && !pendingIDs.contains($0.id) }
+        readings.removeAll { $0.timeStamp < Date().addingTimeInterval(-ConstantsDirectWatch.localReadingRetention) && !pendingIDs.contains($0.id) }
         guard save() else {
             if ownership.nightscout || ownership.dexcomShare { uploadCoordinator.reconcileStagedReadings(in: []) }
             readings = previousReadings
             pendingIDs = previousPending
             collectionSessions = previousSessions
+            sensorSessionBinding = previousBinding
             storageFailed = true
             clearNotifications(ConstantsDirectWatch.notificationIDs)
             central?.stopScan()
@@ -1242,14 +1283,14 @@ import WatchKit
         }
         let nightscout = uploadCoordinator.nightscoutUploader
         let share = uploadCoordinator.dexcomShareUploader
-        log("Cloud upload route: measuredAt=\(reading.measuredAt.ISO8601Format()), iPhoneReachable=\(phoneReachable), phoneSyncDisabled=\(phoneSyncDisabled), enabled=\(uploadCoordinator.cloudUploadEnabled), Nightscout(queued=\(ownership.nightscout), ready=\(nightscout.isReady), scheduleActive=\(nightscout.scheduleIsActive), pending=\(nightscout.pendingCount)), DexcomShare(queued=\(ownership.dexcomShare), ready=\(share.isReady), scheduleActive=\(share.scheduleIsActive), pending=\(share.pendingCount))")
+        log("Cloud upload route: measuredAt=\(reading.timeStamp.ISO8601Format()), iPhoneReachable=\(phoneReachable), phoneSyncDisabled=\(phoneSyncDisabled), enabled=\(uploadCoordinator.cloudUploadEnabled), Nightscout(queued=\(ownership.nightscout), ready=\(nightscout.isReady), scheduleActive=\(nightscout.scheduleIsActive), pending=\(nightscout.pendingCount)), DexcomShare(queued=\(ownership.dexcomShare), ready=\(share.isReady), scheduleActive=\(share.scheduleIsActive), pending=\(share.pendingCount))")
         status = TextsDirectWatch.readingReceived
-        log("Stored Watch reading at \(reading.measuredAt), mg/dL=\(reading.mgDl), pending=\(pendingCount)")
+        log("Stored Watch reading at \(reading.timeStamp), mg/dL=\(reading.mgDl), pending=\(pendingCount)")
         updateMissedReadingNotification()
         let now = Date()
         if DirectWatchAlertPolicy.mayNotify(collecting: collectionIsEnabled && !storageFailed,
                                             lastPhoneContact: lastPhoneContactAt, now: now), let configuration,
-           let alert = DirectWatchAlertPolicy.glucoseAlert(value: reading.mgDl, measuredAt: reading.measuredAt, now: now,
+           let alert = DirectWatchAlertPolicy.glucoseAlert(value: reading.mgDl, measuredAt: reading.timeStamp, now: now,
                 urgent: DirectWatchAlertEntry.current(in: configuration.urgentLowSchedule, at: now),
                 low: DirectWatchAlertEntry.current(in: configuration.lowSchedule, at: now),
                 urgentEnabled: urgentLowNotificationsEnabled, lowEnabled: lowNotificationsEnabled,
@@ -1358,9 +1399,10 @@ import WatchKit
     /// Send oldest unsynced samples first, prioritising the active sensor. Never discard old
     /// pending identities merely because their configuration is temporarily unavailable.
     private func pendingBatch() -> (count: Int, payload: [String: Any])? {
-        let pending = readings.filter { pendingIDs.contains($0.id) }
-        let current = pending.filter { reading in configuration.map { reading.belongs(to: $0) } ?? false }
-        let batch = Array((current.isEmpty ? pending : current).suffix(ConstantsDirectWatch.maximumSyncBatchReadings))
+        let pendingIDs = self.pendingIDs
+        let current = Array(currentReadings().filter { pendingIDs.contains($0.id) })
+        let pending = current.isEmpty ? readings.filter { pendingIDs.contains($0.id) } : current
+        let batch = Array(pending.suffix(ConstantsDirectWatch.maximumSyncBatchReadings))
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         guard !batch.isEmpty, let data = try? encoder.encode(batch) else { return nil }

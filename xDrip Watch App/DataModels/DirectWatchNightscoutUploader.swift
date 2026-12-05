@@ -165,26 +165,23 @@ import Security
 
     /// Save the pending upload before the collector marks the reading as Watch-owned.
     /// Wait for the collector to save the reading before sending it.
-    func stageReading(_ reading: DirectWatchReading, alongside readings: [DirectWatchReading]) -> Bool {
-        guard reading.isUsable, let configuration = store.configuration, configuration.enabled,
-              let destination = configuration.destination, store.deliveries[reading.id] == nil else { return false }
+    func stageReading(id: String, timeStamp: Date, mgDl: Double,
+                      previous: () -> (timeStamp: Date, mgDl: Double)?) -> Bool {
+        guard let value = Int(exactly: mgDl.rounded()), let configuration = store.configuration, configuration.enabled,
+              let destination = configuration.destination, store.deliveries[id] == nil else { return false }
         guard canAcceptNewReading else {
             store.lastError = "Nightscout upload queue is full"
             publish()
             return false
         }
-        let previous = readings.first { $0.measuredAt < reading.measuredAt
-            && $0.transmitterID == reading.transmitterID
-            && $0.sensorStartCounter == reading.sensorStartCounter
-            && $0.family == reading.family }
-        let minutes = previous.map { reading.measuredAt.timeIntervalSince($0.measuredAt) / 60 }
-        let direction = Self.direction(current: reading.mgDl, previous: previous?.mgDl, minutes: minutes)
-        let payload = Payload(sampleID: reading.id, date: reading.measuredAt, value: Int(reading.mgDl.rounded()),
-                              direction: direction, device: "xDrip Direct to Watch")
-        store.deliveries[reading.id] = Delivery(payload: payload, destination: destination, awaitingReadingCommit: true, attempted: false)
+        let previousReading = previous()
+        let minutes = previousReading.map { timeStamp.timeIntervalSince($0.timeStamp) / 60 }
+        let direction = Self.direction(current: mgDl, previous: previousReading?.mgDl, minutes: minutes)
+        let payload = Payload(sampleID: id, date: timeStamp, value: value, direction: direction, device: "xDrip Direct to Watch")
+        store.deliveries[id] = Delivery(payload: payload, destination: destination, awaitingReadingCommit: true, attempted: false)
         guard save() else {
-            store.deliveries.removeValue(forKey: reading.id)
-            diagnose("Queue save failed: measuredAt=\(reading.measuredAt.ISO8601Format())")
+            store.deliveries.removeValue(forKey: id)
+            diagnose("Queue save failed: measuredAt=\(timeStamp.ISO8601Format())")
             publish()
             return false
         }
@@ -211,8 +208,8 @@ import Security
         if !isUploading { scheduleRetry() }
     }
 
-    func readingStatus(for reading: DirectWatchReading) -> DirectWatchServiceReadingStatus {
-        guard let delivery = store.deliveries[reading.id] else { return isReady ? .notTracked : .disabled }
+    func readingStatus(forId id: String) -> DirectWatchServiceReadingStatus {
+        guard let delivery = store.deliveries[id] else { return isReady ? .notTracked : .disabled }
         if delivery.uploadedAt != nil { return .uploaded }
         if delivery.authenticationBlocked || delivery.error != nil { return .error }
         return .pending
