@@ -231,6 +231,9 @@ struct DirectWatchConfiguredRadioRecovery {
     private var lastQueuedBatchData: Data?
     private var lastQueuedBatchAt = Date.distantPast
     private var lastSync = Date.distantPast
+    private let readingContextQueue = DispatchQueue(label: "DirectWatchCollector.readingContext", qos: .utility)
+    private var readingContextInFlight = false
+    private var lastReadingContextSubmissionID: String?
     // Separate timers let an Urgent Low alert follow a Low alert immediately.
     private var lastUrgentLowAlert = UserDefaults.standard.object(forKey: ConstantsDirectWatch.lastUrgentLowAlertKey) as? Date
     private var lastLowAlert = UserDefaults.standard.object(forKey: ConstantsDirectWatch.lastLowAlertKey) as? Date
@@ -1356,6 +1359,7 @@ struct DirectWatchConfiguredRadioRecovery {
             }
         }
         let session = WCSession.default
+        offerLatestReadingContext()
         if let id = liveSyncID, let startedAt = liveSyncStartedAt, Date().timeIntervalSince(startedAt) >= DirectWatchCollectionPolicy.liveSyncReplyTimeout {
             expireLiveSync(id)
             return
@@ -1397,6 +1401,38 @@ struct DirectWatchConfiguredRadioRecovery {
         } else { queueBatch(payload) }
     }
 
+    private func offerLatestReadingContext() {
+        guard !readingContextInFlight, WCSession.default.activationState == .activated else { return }
+        let grantGeneration = activeSingleLink?.id.generation
+        // Select the latest in this collection scope before checking whether it is still pending.
+        let latest = currentReadings().first { grantGeneration == nil || $0.collectionSessionId == grantGeneration }
+        guard let reading = latest, pendingIDs.contains(reading.id), reading.id != lastReadingContextSubmissionID,
+              let data = encodeSyncReadings([reading]) else { return }
+        let readingID = reading.id
+        readingContextInFlight = true
+        let complete: @MainActor @Sendable (Bool) -> Void = { [weak self] submitted in
+            guard let self else { return }
+            self.readingContextInFlight = false
+            guard submitted else {
+                self.log("Latest reading context submission failed")
+                return
+            }
+            self.lastReadingContextSubmissionID = readingID
+            self.log("Submitted latest reading context")
+            self.offerLatestReadingContext()
+        }
+        readingContextQueue.async {
+            let session = WCSession.default
+            var submitted = false
+            if session.activationState == .activated {
+                let context = DirectWatchCompatibility.outgoing(["directWatchReadings": data])
+                submitted = (try? session.updateApplicationContext(context)) != nil
+            }
+            let didSubmit = submitted
+            DispatchQueue.main.async { complete(didSubmit) }
+        }
+    }
+
     // A late reply can still acknowledge its own saved identities, but must not end a newer
     // batch's timeout. The UUID scopes completion independently of the actual reading IDs.
     private func finishLiveSync(_ id: UUID) {
@@ -1420,16 +1456,21 @@ struct DirectWatchConfiguredRadioRecovery {
         let pendingIDs = self.pendingIDs
         let current = isConfigured ? Array(currentReadings().filter { pendingIDs.contains($0.id) }) : []
         let pending = current.isEmpty ? readings.filter { pendingIDs.contains($0.id) } : current
+        let batch = pending.suffix(ConstantsDirectWatch.maximumSyncBatchReadings)
+        guard !batch.isEmpty, let data = encodeSyncReadings(batch) else { return nil }
+        return (batch.count, ["directWatchReadings": data].merging(connectionEventPayload, uniquingKeysWith: { _, new in new }))
+    }
+
+    private func encodeSyncReadings(_ readings: some Sequence<DirectWatchBgReading>) -> Data? {
         let localRunIDs = Set(collectionSessions.lazy.filter { $0.connection == nil }.map(\.id))
-        let batch = pending.suffix(ConstantsDirectWatch.maximumSyncBatchReadings).map { reading in
+        let batch = readings.map { reading in
             var outgoing = reading
             if let id = reading.collectionSessionId, localRunIDs.contains(id) { outgoing.collectionSessionId = nil }
             return outgoing
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        guard !batch.isEmpty, let data = try? encoder.encode(batch) else { return nil }
-        return (batch.count, ["directWatchReadings": data].merging(connectionEventPayload, uniquingKeysWith: { _, new in new }))
+        return try? encoder.encode(batch)
     }
 
     private func queuePendingBatch() {

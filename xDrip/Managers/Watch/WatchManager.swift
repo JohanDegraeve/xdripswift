@@ -414,11 +414,15 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
 
     private func receiveDirectWatchPayload(
         _ payload: [String: Any], reply: (([String: Any]) -> Void)? = nil,
-        statusSource: (fence: DirectWatchSingleLinkPhoneCoordinator.SingleLinkFence, directory: URL?)? = nil
+        statusSource: (fence: DirectWatchSingleLinkPhoneCoordinator.SingleLinkFence, directory: URL?)? = nil,
+        contextFence: DirectWatchSingleLinkPhoneCoordinator.SingleLinkFence? = nil
     ) {
         let payload = DirectWatchCompatibility.normalized(payload)
         let receivedAt = Date()
         DispatchQueue.main.async {
+            if let contextFence {
+                guard self.session.activationState == .activated, self.singleLink.isCurrentFence(contextFence) else { return }
+            }
             if payload["directWatchLogFailed"] as? Bool == true,
                let requestID = payload[DirectWatchSettings.logRequestIDKey] as? String {
                 DirectWatchSettings.recordLogRequest(queued: false, requestID: requestID)
@@ -445,7 +449,8 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
                 self.traceWatchUploadStatus(services)
             }
             guard let data = payload["directWatchReadings"] as? Data, data.count <= 100_000,
-                  let readings = try? JSONDecoder().decode([DirectWatchBgReading].self, from: data), readings.count <= ConstantsDirectWatch.maximumSyncBatchReadings else {
+                  let readings = try? JSONDecoder().decode([DirectWatchBgReading].self, from: data),
+                  contextFence == nil ? readings.count <= ConstantsDirectWatch.maximumSyncBatchReadings : readings.count == 1 else {
                 reply?(DirectWatchCompatibility.outgoing(DirectWatchSettings.collectionControl?.payload ?? [:]))
                 return
             }
@@ -456,14 +461,20 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
             }
             let acknowledged = DirectWatchSettings.readingImportBlocked ? [] : (self.importDirectWatchReadings?(admitted) ?? [])
             let confirmed = admitted.filter { acknowledged.contains($0.id) }
-            self.singleLink.recordAcknowledgedReadings(confirmed, for: singleLinkGrant)
+            if contextFence == nil {
+                self.singleLink.recordAcknowledgedReadings(confirmed, for: singleLinkGrant)
+            }
             if let latest = confirmed.map(\.timeStamp).max() {
                 DirectWatchSettings.recordContact(latestReadingAt: latest)
             }
-            let response = DirectWatchCompatibility.outgoing(["directWatchAcknowledged": acknowledged].merging(DirectWatchSettings.collectionControl?.payload ?? [:], uniquingKeysWith: { _, new in new }))
-            if let reply { reply(response) }
-            else if !acknowledged.isEmpty { self.session.transferUserInfo(response) }
-            trace("Direct to Watch batch received: %{public}@ readings, %{public}@ acknowledged", log: self.log, category: ConstantsLog.categoryWatchManager, type: .info, readings.count.description, acknowledged.count.description)
+            if contextFence == nil {
+                let response = DirectWatchCompatibility.outgoing(["directWatchAcknowledged": acknowledged].merging(DirectWatchSettings.collectionControl?.payload ?? [:], uniquingKeysWith: { _, new in new }))
+                if let reply { reply(response) }
+                else if !acknowledged.isEmpty { self.session.transferUserInfo(response) }
+                trace("Direct to Watch batch received: %{public}@ readings, %{public}@ acknowledged", log: self.log, category: ConstantsLog.categoryWatchManager, type: .info, readings.count.description, acknowledged.count.description)
+            } else if !confirmed.isEmpty {
+                trace("Direct to Watch latest reading confirmed from context", log: self.log, category: ConstantsLog.categoryWatchManager, type: .info)
+            }
             self.processWatchUpdate(updateTypes: [.status, .bgReadings], forceComplicationUpdate: false)
         }
     }
@@ -975,7 +986,18 @@ extension WatchManager: WCSessionDelegate {
     }
 
     func session(_: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        if DirectWatchCompatibility.normalized(userInfo)["directWatchReadings"] is Data {
+            trace("Direct to Watch readings received via queued user info", log: log, category: ConstantsLog.categoryWatchManager, type: .info)
+        }
         receiveDirectWatchPayload(userInfo)
+    }
+
+    func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        let fence = singleLink.handoffFenceSnapshot()
+        guard session === self.session,
+              let data = DirectWatchCompatibility.normalized(applicationContext)["directWatchReadings"] as? Data else { return }
+        trace("Direct to Watch readings received via application context", log: log, category: ConstantsLog.categoryWatchManager, type: .info)
+        receiveDirectWatchPayload(["directWatchReadings": data], contextFence: fence)
     }
 
     func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
