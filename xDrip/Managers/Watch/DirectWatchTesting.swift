@@ -67,9 +67,18 @@ struct DirectWatchTestRequest: Codable {
         case dualLink(connection: DirectWatchConnectionIdentity, sensorStart: Date, controlID: String?)
     }
 
+    enum DiscoveryConnectTimeout: Int, CaseIterable, Codable, Sendable {
+        case fiveSeconds = 5
+        case thirtySeconds = 30
+
+        static let standard: Self = .fiveSeconds
+    }
+
     enum Action: Codable {
         case setLocation(DirectWatchTestLocation)
         case setBLEProbe(UUID?)
+        case readDiscoveryConnectTimeout
+        case setDiscoveryConnectTimeout(DiscoveryConnectTimeout)
     }
 
     let id: UUID
@@ -104,34 +113,41 @@ struct DirectWatchTestRequest: Codable {
         enum Result: String, Codable {
             case locationUpdated, openWatch, unavailable
             case bleProbeUpdated
+            case discoveryConnectTimeout
         }
 
         let id: UUID
         let result: Result
         let report: DirectWatchTestLocation.Report
+        let discoveryConnectTimeout: DiscoveryConnectTimeout?
     }
 
-    func reply(result: Reply.Result, report: DirectWatchTestLocation.Report) -> [String: Any] {
-        guard report.scope == scope, accepts(result, location: report.status.settings) else { return [:] }
-        return DirectWatchTestingPayload.encode(Reply(id: id, result: result, report: report), key: Self.replyKey)
+    func reply(
+        result: Reply.Result, report: DirectWatchTestLocation.Report, discoveryConnectTimeout: DiscoveryConnectTimeout? = nil
+    ) -> [String: Any] {
+        let reply = Reply(id: id, result: result, report: report, discoveryConnectTimeout: discoveryConnectTimeout)
+        guard report.scope == scope, accepts(reply) else { return [:] }
+        return DirectWatchTestingPayload.encode(reply, key: Self.replyKey)
     }
 
     func reply(in payload: [String: Any]) -> Reply? {
         guard isFresh(), payload.count == 1,
               let reply = DirectWatchTestingPayload.decode(Reply.self, from: payload, key: Self.replyKey),
               reply.id == id, reply.report.scope == scope, reply.report.isFresh(),
-              accepts(reply.result, location: reply.report.status.settings) else { return nil }
+              accepts(reply) else { return nil }
         return reply
     }
 
-    private func accepts(_ result: Reply.Result, location: DirectWatchTestLocation) -> Bool {
-        switch (action, result) {
+    private func accepts(_ reply: Reply) -> Bool {
+        switch (action, reply.result) {
         case (.setLocation(let settings), .locationUpdated):
-            return settings == location
-        case (.setBLEProbe(_), .bleProbeUpdated), (.setBLEProbe(.some(_)), .openWatch):
-            return true
-        case (_, .unavailable):
-            return true
+            return settings == reply.report.status.settings && reply.discoveryConnectTimeout == nil
+        case (.setBLEProbe(_), .bleProbeUpdated), (.setBLEProbe(.some(_)), .openWatch), (_, .unavailable):
+            return reply.discoveryConnectTimeout == nil
+        case (.readDiscoveryConnectTimeout, .discoveryConnectTimeout):
+            return reply.discoveryConnectTimeout != nil
+        case (.setDiscoveryConnectTimeout(let timeout), .discoveryConnectTimeout):
+            return reply.discoveryConnectTimeout == timeout
         default:
             return false
         }

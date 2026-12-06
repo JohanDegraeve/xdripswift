@@ -73,7 +73,7 @@ enum DirectWatchCompatibility {
 /// Live replies stay below WatchConnectivity's message limit while retaining the complete log.
 enum DirectWatchLogReply {
     static let requestTimeout: TimeInterval = 8
-    static let maximumBytes = 2_000_000
+    static let maximumBytes = 4_000_000
     // Outgoing replies also carry legacy aliases, so leave room for both copies.
     static let chunkBytes = 24_000
     static let requestIDKey = "directWatchLogRequestID"

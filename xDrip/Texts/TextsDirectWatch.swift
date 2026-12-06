@@ -193,6 +193,14 @@ enum TextsDirectWatch {
         text("directWatchWatchBLEProbeAdvice", "Uses Bluetooth test signals to help xDrip deliver readings to the iPhone in the background. This can increase battery use. xDrip sends one signal after each saved Watch reading.")
     }
     static var watchBLEProbeWaiting: String { text("directWatchWatchBLEProbeWaiting", "Waiting for a Bluetooth test signal.") }
+    static var discoveryConnectTimeout: String { text("directWatchDiscoveryConnectTimeout", "FDE3 connection timeout") }
+    static var checkDiscoveryConnectTimeout: String { text("directWatchCheckDiscoveryConnectTimeout", "Check Watch timeout") }
+    static var discoveryConnectTimeoutAdvice: String {
+        text("directWatchDiscoveryConnectTimeoutAdvice", "Sets how long the Watch waits to connect after FDE3 discovery finds the sensor. The default is 5 seconds.")
+    }
+    static func discoveryConnectTimeoutSeconds(_ seconds: Int) -> String {
+        String(format: text("directWatchDiscoveryConnectTimeoutSeconds", "%d seconds"), seconds)
+    }
     static func watchBLEProbeReceived(at receipt: Date) -> String {
         String(format: text("directWatchWatchBLEProbeReceivedFormat", "Last probe received on the iPhone at %@."),
                receipt.formatted(watchTestReceiptTime))

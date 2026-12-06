@@ -143,7 +143,7 @@ struct DirectWatchSingleLinkSetupView: View {
                         isPhoneCollectionDisabled: liveControls.isPhoneCollectionDisabled,
                         syncOverride: Binding(get: { liveControls.syncOverride() ?? false }, set: { liveControls.setSyncBlocked($0) }),
                         statusFallback: { readStatus().policy.phase.title },
-                        testing: liveControls.testing
+                        testing: liveControls.testing, showsDiscoveryConnectTimeout: true
                     )
                 }
             }
@@ -534,6 +534,7 @@ private struct DirectWatchToolsView: View {
     var syncOverride = Binding(get: { DirectWatchSettings.readingImportBlocked }, set: DirectWatchSettings.blockReadingImport)
     var statusFallback: @MainActor () -> String = { TextsDirectWatch.openForStatus }
     let testing: WatchManager.WatchTesting?
+    var showsDiscoveryConnectTimeout = false
     @State private var watchStatus: String?
     @State private var watchStatusDate: Date?
     @State private var phonePaused = false
@@ -542,6 +543,8 @@ private struct DirectWatchToolsView: View {
     @State private var testingNow = Date()
     @State private var updatingLocation = false
     @State private var locationUnconfirmed = false
+    @State private var updatingDiscoveryConnectTimeout = false
+    @State private var discoveryConnectTimeoutReadAttempt: WatchManager.WatchTesting.Target?
     @State private var hasLogs = false
     @State private var lastLogsReceivedAt: Date?
     @State private var waitingForLogs = false
@@ -586,6 +589,7 @@ private struct DirectWatchToolsView: View {
             }
             watchLocationSection(testingSnapshot)
             watchBLEProbeSection(testingSnapshot)
+            if showsDiscoveryConnectTimeout { discoveryConnectTimeoutSection }
             Section(TextsDirectWatch.logs) {
                 Button {
                     requestThrottled = true
@@ -634,6 +638,10 @@ private struct DirectWatchToolsView: View {
             }
         }
         .onReceive(Timer.publish(every: 5, on: .main, in: .common).autoconnect()) { _ in reload() }
+        .task(id: discoveryConnectTimeoutReadTarget) {
+            guard let target = discoveryConnectTimeoutReadTarget, discoveryConnectTimeoutReadAttempt != target else { return }
+            await updateDiscoveryConnectTimeout(.readDiscoveryConnectTimeout, target: target)
+        }
         .task(id: requestThrottled) {
             guard requestThrottled else { return }
             do {
@@ -650,6 +658,53 @@ private struct DirectWatchToolsView: View {
         }
     }
 
+    private var discoveryConnectTimeoutReadTarget: WatchManager.WatchTesting.Target? {
+        guard showsDiscoveryConnectTimeout, let snapshot = testingSnapshot,
+              snapshot.canSend, snapshot.discoveryConnectTimeout == nil else { return nil }
+        return snapshot.target
+    }
+
+    private var discoveryConnectTimeoutSection: some View {
+        Section {
+            if let snapshot = testingSnapshot {
+                if let timeout = snapshot.discoveryConnectTimeout {
+                    Picker(TextsDirectWatch.discoveryConnectTimeout, selection: Binding(get: { timeout }, set: { value in
+                        guard value != timeout else { return }
+                        Task { await updateDiscoveryConnectTimeout(.setDiscoveryConnectTimeout(value), target: snapshot.target) }
+                    })) {
+                        ForEach(DirectWatchTestRequest.DiscoveryConnectTimeout.allCases, id: \.self) {
+                            Text(TextsDirectWatch.discoveryConnectTimeoutSeconds($0.rawValue)).tag($0)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                } else {
+                    Button(TextsDirectWatch.checkDiscoveryConnectTimeout) {
+                        Task { await updateDiscoveryConnectTimeout(.readDiscoveryConnectTimeout, target: snapshot.target) }
+                    }
+                }
+            } else {
+                Text(TextsDirectWatch.watchTestWaitingForCollection)
+            }
+        } header: {
+            Text(TextsDirectWatch.discoveryConnectTimeout)
+        } footer: {
+            Text(TextsDirectWatch.discoveryConnectTimeoutAdvice)
+        }
+        .disabled(updatingDiscoveryConnectTimeout || updatingLocation || testingSnapshot?.canSend != true)
+    }
+
+    @MainActor private func updateDiscoveryConnectTimeout(
+        _ action: DirectWatchTestRequest.Action, target: WatchManager.WatchTesting.Target
+    ) async {
+        guard let testing, !updatingDiscoveryConnectTimeout, !updatingLocation else { return }
+        if case .readDiscoveryConnectTimeout = action { discoveryConnectTimeoutReadAttempt = target }
+        else { discoveryConnectTimeoutReadAttempt = nil }
+        updatingDiscoveryConnectTimeout = true
+        _ = await testing.run(action, target)
+        updatingDiscoveryConnectTimeout = false
+        reload()
+    }
+
     @ViewBuilder private func watchBLEProbeSection(_ snapshot: WatchManager.WatchTesting.Snapshot?) -> some View {
         let status = snapshot?.bleProbe ?? .off
         Section {
@@ -658,7 +713,7 @@ private struct DirectWatchToolsView: View {
                 testing.setBLEProbe(enabled, snapshot.target)
                 reload()
             }))
-            .disabled(!status.isOn && (updatingLocation || snapshot?.canSend != true))
+            .disabled(!status.isOn && (updatingLocation || updatingDiscoveryConnectTimeout || snapshot?.canSend != true))
         } footer: {
             switch status {
             case .arming: Text("Setting up the probe on your Watch.")
@@ -676,7 +731,7 @@ private struct DirectWatchToolsView: View {
         let report = snapshot?.location
         let location = report?.status.settings ?? DirectWatchTestLocation()
         let isFresh = report?.isFresh(at: testingNow) == true
-        let busy = updatingLocation || snapshot?.canSend != true
+        let busy = updatingLocation || updatingDiscoveryConnectTimeout || snapshot?.canSend != true
         Section {
             Toggle(TextsDirectWatch.watchLocation, isOn: Binding(get: { location.enabled }, set: {
                 setWatchLocation(.init(enabled: $0, accuracy: location.accuracy), target: snapshot?.target)
@@ -751,6 +806,7 @@ private struct DirectWatchToolsView: View {
         let snapshot = testing?.snapshot()
         if snapshot?.target != testingSnapshot?.target {
             locationUnconfirmed = false
+            discoveryConnectTimeoutReadAttempt = nil
         }
         testingSnapshot = snapshot
         phonePaused = diagnostics?.isPhonePaused() ?? isPhoneCollectionDisabled()
