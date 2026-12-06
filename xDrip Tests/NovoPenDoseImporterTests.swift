@@ -209,7 +209,7 @@ final class NovoPenDoseImporterTests: XCTestCase {
         await model.scan(serial: "EGDO2U")
 
         XCTAssertEqual(try treatments(store).count, 0)
-        XCTAssertEqual(model.state, .done(message: Texts_NovoPen.wrongPen))
+        XCTAssertFalse(model.isShowingResult)
         let history = NovoPenScanHistory(defaults: defaults)
         XCTAssertEqual(history.scans(for: "EGDO2U").first?.diagnostic, .wrongPen)
         XCTAssertTrue(history.scans(for: "OTHER").isEmpty)
@@ -248,7 +248,7 @@ final class NovoPenDoseImporterTests: XCTestCase {
 
         await model.scan()
 
-        XCTAssertEqual(model.state, .done(message: Texts_NovoPen.unregisteredPen))
+        XCTAssertFalse(model.isShowingResult)
         XCTAssertTrue(try treatments(store).isEmpty)
         XCTAssertTrue(NovoPenScanHistory(defaults: defaults).scans(for: "EGDO2U").isEmpty)
     }
@@ -409,14 +409,15 @@ final class NovoPenDoseImporterTests: XCTestCase {
     }
 
     @MainActor
-    func testIncompleteReadImportsAndSaysScanAgain() async throws {
+    func testIncompleteReadImportsWithoutResultAlert() async throws {
         let (model, store, defaults) = makeScanModel { _ in self.result([self.dose(-60, 3)], completed: false) }
         defaults.registeredNovoPens = ["EGDO2U": .init(kind: .bolus)]
         await model.scan(serial: "EGDO2U")
         XCTAssertEqual(try treatments(store).count, 1)
-        guard case .done(let message) = model.state else { return XCTFail("\(model.state)") }
-        XCTAssertTrue(message.contains(Texts_NovoPen.readIncomplete), message)
-        XCTAssertEqual(model.resultTitle, Texts_NovoPen.scanResultTitle)
+        XCTAssertFalse(model.isShowingResult)
+        let scan = NovoPenScanHistory(defaults: defaults).scans(for: "EGDO2U").first
+        XCTAssertEqual(scan?.status, .partial)
+        XCTAssertEqual(scan?.outcome?.created, 1)
     }
 
     @MainActor
@@ -464,18 +465,16 @@ final class NovoPenDoseImporterTests: XCTestCase {
     }
 
     @MainActor
-    func testReadErrorShowsScanFailed() async throws {
+    func testReadErrorIsLoggedWithoutResultAlert() async throws {
         let (model, store, defaults) = makeScanModel { _ in throw NovoPenError.status(0x6A82) }
         defaults.registeredNovoPens = ["EGDO2U": .init(kind: .bolus)]
         await model.scan(serial: "EGDO2U")
         let scan = NovoPenScanHistory(defaults: defaults).scans(for: "EGDO2U").first
         XCTAssertEqual(scan?.status, .failed)
         XCTAssertEqual(scan?.apduStatus, 0x6A82)
-        XCTAssertEqual(model.state, .done(message: Texts_NovoPen.scanFailed))
+        XCTAssertFalse(model.isShowingResult)
+        XCTAssertNil(model.resultMessage)
         XCTAssertEqual(try treatments(store).count, 0)
-        XCTAssertTrue(model.isShowingResult)
-        model.isShowingResult = false
-        XCTAssertEqual(model.state, .idle)
     }
 
     @MainActor

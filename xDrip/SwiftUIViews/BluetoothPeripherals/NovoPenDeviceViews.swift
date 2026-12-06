@@ -110,10 +110,8 @@ struct NovoPenAddView: View {
                 } else {
                     message = Texts_NovoPen.penAlreadyAdded
                 }
-            } catch is CancellationError {
-                // CoreNFC has already dismissed its sheet. Keep the selection for a retry.
             } catch {
-                message = Texts_NovoPen.scanFailed
+                // CoreNFC handles scan errors. Keep the selection for a retry.
             }
         }
     }
