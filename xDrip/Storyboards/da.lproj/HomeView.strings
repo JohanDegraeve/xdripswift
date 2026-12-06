@@ -36,7 +36,7 @@
 "success" = "Success";
 "failed" = "Failed";
 "dexcomBatteryTooLow" = "The Transmitter battery is too low!";
-"enterSensorCode" = "Indtast sensorkoden manuelt, scan sensorens etiket, eller vælg et foto.\n\nHvis du ikke har koden eller vil bruge en sensorsession, der allerede kører på senderen, skal du vælge Brug uden kode.";
+"enterSensorCode" = "Scan sensorens etiket, eller vælg et foto for at læse sensorkoden.";
 "stopSensorConfirmation" = "Are you sure you want to stop the sensor?";
 
 /////////////////////////////////////////////////////////////////////////////////////////////
@@ -74,6 +74,7 @@
 "postProcessingAlgorithm" = "Algorithm";
 "sensorLifetimeRemainingFormat" = "%@ tilbage";
 "postProcessingAlgorithmSavitzkyGolay" = "Savitzky-Golay";
+"postProcessingAlgorithmSavitzkyGolayDescription" = "Et Hampel-filter dæmper først enkeltstående afvigelser. Derefter udjævner Savitzky-Golay kurven og bevarer den overordnede form af toppe og dale.";
 
 "sensorManagementNoiseTitle" = "Sensorstøj";
 "sensorManagementNoiseShortTerm" = "Seneste 30 minutter";
@@ -114,7 +115,7 @@
 "sensorHealthPersistentNoiseTitle" = "Meget høj sensorstøj";
 "sensorHealthPersistentNoiseGuidance" = "Meget høj støj i 12 timer. Overvej at udskifte sensoren, hvis det fortsætter.";
 "sensorHealthFlatlineTitle" = "Sensorsignalet er fladt";
-"sensorHealthFlatlineGuidance" = "Målingerne har været uændrede i 30 minutter. Det betyder normalt, at sensoren er defekt/udløbet.";
+"sensorHealthFlatlineGuidance" = "Uændrede målinger i 30 min. Sensoren kan være defekt eller udløbet.";
 "sensorHealthTemporaryIssueTitle" = "Midlertidigt sensorproblem";
 "sensorHealthTemporaryIssueGuidance" = "Midlertidigt sensorproblem i 3 timer. Kontrollér med et blodsukkerapparat, og følg producentens vejledning.";
 "sensorHealthSensorFailedTitle" = "Sensorfejl";
@@ -173,11 +174,62 @@
 "sensorManufactureDate" = "Fremstillingsdato";
 "sensorExpirationDate" = "Udløbsdato";
 "sensorManagementWaitingForSensorStart" = "Venter på sensorstart";
+"sensorManagementTransmitterExpiredTitle" = "Senderen er udløbet";
+"sensorManagementTransmitterExpiredMessage" = "Denne sender er udløbet. En ny sensorsession kan ikke startes.";
+"sensorManagementAnubisRestartSuggestion" = "Genstart Anubis-senderen, før du prøver at starte en ny sensorsession.";
 "sensorManagementStatusWarmingUp" = "Varmer op";
 "sensorCodeContinue" = "Fortsæt";
 "useWithoutSensorCode" = "Brug uden kode";
 "noSensorCode" = "Ingen kode (0000)";
-"dexcomG7SelectSensorCodeMessage" = "Indtast den firecifrede parringskode manuelt, scan den aktuelle applikator, eller vælg et foto. Kontrollér den valgte kode, og tryk på Fortsæt.";
+"dexcomG7SelectSensorCodeMessage" = "Scan den aktuelle applikator, eller vælg et foto for at læse den firecifrede parringskode. Kontrollér den valgte kode, og tryk på Fortsæt.";
 "noSensorCodeSelectedTitle" = "Fortsæt uden sensorkode?";
 "noSensorCodeSelectedMessage" = "Hvis en sensorsession allerede kører på senderen, bruger appen den session med dens eksisterende kalibreringskrav.\n\nEn ny session uden kode kræver kalibreringer efter opvarmning og derefter med jævne mellemrum. Disse krav forsvinder ikke, når appens kalibreringspåmindelse slås fra.";
 "showHideGlucoseChartTitle" = "Graf";
+"manualSensorCodeEntryFooter" = "Hvis du ikke kan scanne etiketten eller bruge et foto, skal du indtaste den firecifrede kode manuelt.";
+"useWithoutSensorCodeFooter" = "Hvis du ikke har koden eller vil bruge en sensorsession, der allerede kører på senderen, skal du vælge Brug uden kode.";
+
+// Glucose adjustment safety and separate curve controls
+"postProcessingAdjustment" = "Glukosejustering";
+"postProcessingSmoothing" = "Glukoseudjævning";
+"postProcessingCurveAdjustment" = "Kurvejustering";
+"postProcessingEnableGlucoseAdjustment" = "Aktivér glukosejustering?";
+"postProcessingEnableCurveAdjustment" = "Aktivér kurvejustering?";
+"postProcessingEnableGlucoseSmoothing" = "Aktivér glukoseudjævning?";
+"postProcessingGlucoseAdjustmentWarning" = "Glukosejustering lægger en fast forskydning til eller trækker den fra sensorværdierne. Aktivér kun efter at have bekræftet en ensartet forskel i forhold til fingerprikmålinger, når glukosen er stabil. Store eller vedvarende forskelle kan tyde på en upålidelig sensor.";
+"postProcessingCurveAdjustmentWarning" = "Kurvejustering er en avanceret funktion, som ændrer skaleringen af glukoseværdier. Aktivér kun, hvis du forstår, hvordan skala og vægtning påvirker dine værdier.";
+"postProcessingGlucoseSmoothingWarning" = "Glukoseudjævning reducerer spring, støj og udsving i sensorværdierne, men kan forsinke eller dæmpe hurtige glukoseændringer. Aktivér kun, hvis du forstår, hvordan det påvirker dine værdier. Udjævning kan ikke korrigere en unøjagtig sensor.";
+"postProcessingLargeOffsetWarning" = "Stor glukoseforskydning. Kontrollér med et fingerprik, når glukosen er stabil. Vedvarende store forskelle kan tyde på en upålidelig sensor.";
+"postProcessingOffsetLimit" = "Forskydningen overstiger maksimum på ±%@. Reducer forskydningen for at anvende justeringen.";
+"postProcessingOffsetAccessibility" = "Glukoseforskydning: %@";
+"postProcessingInvalidAdjustment" = "Justeringen kunne ikke anvendes. Kontrollér forskydning og skala.";
+
+"postProcessingAdjustmentUnavailableNativeCalibration" = "Justering af forskydning og form er ikke tilgængelig, fordi denne CGM bruger sin egen kalibrering.";
+
+"postProcessingWarningAgreement" = "Tryk kun på OK, hvis du forstår denne funktion og accepterer at aktivere den.";
+
+"postProcessingPreviousReadings" = "Udjævn tidligere målinger";
+"postProcessingPreviousReadingsFooter" = "Udjævner tidligere målinger i grafen, når der kommer nye målinger. Den seneste måling påvirkes ikke.";
+"postProcessingLatestReading" = "Udjævn seneste måling";
+"postProcessingLatestReadingFooter" = "Dæmper uventede stigninger eller fald i den seneste glukosemåling ud fra de sidste 10–20 minutters målinger. Når funktionen er slået til, påvirker den kun den seneste måling.";
+"postProcessingLatestReadingOff" = "Fra";
+"postProcessingLatestReadingDisabled" = "Udjævning af seneste måling er slået fra";
+"postProcessingLatestReadingWarning" = "Udjævning af den seneste måling kan dæmpe eller forsinke visningen af reelle glukoseændringer og påvirke, hvornår glukosealarmer udløses. Den viste værdi kan afvige fra værdien for samme måling i andre apps.";
+
+"postProcessingOffset" = "Forskydning";
+"postProcessingCurve" = "Kurve";
+"postProcessingBoth" = "Begge";
+"postProcessingOffsetAndCurve" = "Forskydning og kurve";
+"postProcessingMode" = "Tilstand";
+"postProcessingUnavailable" = "Ikke tilgængelig";
+"postProcessingExpanded" = "Udvidet";
+"postProcessingCollapsed" = "Skjult";
+"postProcessingReferenceGlucose" = "Referenceglukose";
+"postProcessingEnterReferenceGlucose" = "Indtast referenceglukose";
+"postProcessingDecrease" = "Sænk %@";
+"postProcessingIncrease" = "Hæv %@";
+"postProcessingLight" = "Let";
+"postProcessingMedium" = "Mellem";
+"postProcessingStrong" = "Kraftig";
+"postProcessingCurveShape" = "Form";
+"postProcessingOffsetBgCheckHint" = "Én nylig blodsukkermåling anbefales";
+"postProcessingScaleBgCheckHint" = "To nylige blodsukkermålinger anbefales";

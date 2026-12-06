@@ -104,7 +104,7 @@
 "failedToSendEmail" = "Failed to Send Email";
 
 /// in Settings, to enable debug level in trace file
-"debugLevel" = "Include Debug Level";
+"debugLevel" = "Uporabi raven razhroščevanja";
 
 /// shown on top of the first settings screen
 "m5stack_settingsviews_settingstitle" = "M5 Stack Settings";
@@ -173,7 +173,7 @@
 "settingsviews_sectiontitleNotifications" = "Notifications";
 
 /// in Settings, row title to send settings
-"sendTraceFile" = "Pošlji poročilo o težavi";
+"sendTraceFile" = "Pošlji po e-pošti";
 "settingsviews_issueReportTitle" = "Poročilo o težavi";
 
 /// transmitter settings, to explain that settings is about resetting the transmitter
@@ -228,8 +228,6 @@
 /// dexcom share settings, section title
 "settingsviews_sectiontitledexcomshareupload" = "Dexcom Share";
 
-/// Text in pop up shown when user wants to send the trace file
-"describeProblem" = "Explain why you need to send the trace file with as much detail as possible. If you have already reported your problem in the Facebook support group '%@', then mention your facebook name in the e-mail";
 
 /// general settings, when switching from master to follower, if confirmation is asked, this message will be shown.
 "warningChangeFromMasterToFollower" = "Switching from Master to Follower will stop your current sensor. Do you want to continue?";
@@ -394,8 +392,6 @@
 /////   Translation needed - remove this header after translation                       /////
 /////////////////////////////////////////////////////////////////////////////////////////////
 
-/// Settings screen for loop delay
-"Select Time" = "Select Time";
 
 /// transmitter settings, to explain that the reset option only works for certain transmitters
 "settingsviews_resetDexcomTransmitterMessage" = "This option will attempt to reset your Anubis transmitter on the next connection.";
@@ -409,8 +405,6 @@
 /// data source settings, keep-alive mode is set to disabled
 "settingsviews_followerKeepAliveTypeDisabledMessage" = "Ohranjanje aktivnosti is disabled.\n\nWhen the app is not on screen, no alarms, app badges, notifications or BG updates will take place.\n\nThe app will remain sleeping until you open it again.\n\nThis mode has very little impact on the battery of your device.";
 
-/// Settings screen for loop delay, explanatory text for value
-"expanatoryTextSelectValue" = "Delay in minutes, applied to readings shared with OS-AID";
 
 /// statistics settings, prefer time in tight range
 "settingsviews_timeInRangeTypeTightRange" = "Tight Range";
@@ -437,8 +431,6 @@
 
 /// When clicking the interval setting, a pop up asks for minimum number of minutes between two calendar events, this is the pop up message - this is used for setting the interval between two calendar events, Speak readings, Apple Watch
 
-/// When user creates new loopdelay, with a timestamp that already exists - this is the warning text
-"warningLoopDelayAlreadyExists" = "There is already a loopDelay for this time.";
 
 /// statistics settings, prefer user-defined range
 "settingsviews_timeInRangeTypeUserDefinedRange" = "User Range";
@@ -495,11 +487,7 @@
 /// When enabled, then it should be possible to run xDrip4iOS/Libre 2 in parallel with other app(s)
 "suppressUnLockPayLoad" = "Suppress Unlock Payload";
 
-/// Settings screen for loop delay
-"Select Value" = "Select Value";
 
-/// Settings screen for loop delay, explanatory text for time
-"expanatoryTextSelectTime" = "As of what time should the value apply";
 
 /// data source settings, data source region
 "settingsviews_labelFollowerDataSourceRegion" = "Region";
@@ -826,3 +814,25 @@
 /* Speak Glucose wording and preview. */
 "speak.introduction" = "Izgovori uvod";
 "speak.preview" = "Preizkusi izgovor glukoze";
+
+/* Issue Report */
+"settingsviews_includeWatchLogs" = "Vključi dnevnike Watch";
+"settingsviews_reportWatchFooter" = "Pridobi dnevnike Direct to Watch s povezane ure Watch.";
+"settingsviews_reportSendFooter" = "Pripravi e-pošto za razvijalce xDrip4iOS.";
+"settingsviews_requestingWatchLogs" = "Zahtevanje...";
+"settingsviews_watchLogsNotReceived" = "Dnevniki Watch niso prejeti";
+"settingsviews_watchLogsTimeout" = "Dnevniki Watch niso bili prejeti v 8 sekundah. Poskusite znova ali pošljite poročilo brez njih.";
+"settingsviews_watchLogsFailure" = "Dnevnikov Watch ni bilo mogoče prejeti. Poskusite znova ali pošljite poročilo brez njih.";
+"settingsviews_openWatchApp" = "Odprite aplikacijo Watch";
+"settingsviews_confirmWatchAppOpen" = "Odprite %@ na uri Watch in jo pustite odprto, dokler dnevniki ne prispejo.\n\nJe zdaj odprta?";
+"settingsviews_reportShareFooter" = "Deli dnevniške datoteke.";
+"settingsviews_shareReport" = "Deli poročilo";
+"settingsviews_shareIssueReport" = "Deli poročilo o težavi";
+"settingsviews_reportShareFailed" = "Dnevniških datotek ni bilo mogoče pripraviti. Poskusite znova.";
+
+"settingsviews_loopShareSmoothedLatestReading" = "Deli zglajeno vrednost";
+"settingsviews_loopShareSmoothedLatestReadingConfirmationTitle" = "Želite deliti zglajene vrednosti?";
+"settingsviews_loopShareSmoothedLatestReadingAction" = "Deli";
+"settingsviews_loopShareSmoothedLatestReadingDifferenceMessage" = "Aplikacija AID bo prejela zadnjo meritev glukoze brez glajenja. Zato se lahko prikazani vrednosti v aplikacijah razlikujeta.";
+"settingsviews_loopShareSmoothedLatestReadingEnabledMessage" = "Aplikacija AID prejema zglajeno vrednost glukoze, prikazano v aplikaciji %@. Uporabila jo bo pri odločanju o odmerku inzulina.\n\nHitri porasti ali padci se lahko pokažejo z manjšo zakasnitvijo, vendar glajenje ublaži šum in nenadne skoke signala.";
+"settingsviews_loopShareSmoothedLatestReadingWarning" = "Če glajenje spremeni zadnjo meritev glukoze, bo aplikacija AID prejela prilagojeno vrednost in jo uporabila pri odločanju o odmerku inzulina.";

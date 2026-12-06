@@ -168,9 +168,8 @@
 "settingsviews_displayTrendInContactImage" = "Trend";
 "settingsviews_contactImageCreatedByString" = "Contact automatically created by";
 "sectionTitleTrace" = "Issue Reporting";
-"sendTraceFile" = "Send Issue Report";
+"sendTraceFile" = "Send by Email";
 "settingsviews_issueReportTitle" = "Issue Report";
-"describeProblem" = "Explain why you need to send the trace file with as much detail as possible. If you have already reported your problem in the Facebook support group '%@', then mention your facebook name in the e-mail";
 "emailNotConfigured" = "You must configure an e-mail account on your iOS device.";
 "emailbodyText" = "Problem Description: ";
 "failedToSendEmail" = "Failed to Send Email";
@@ -178,7 +177,7 @@
 "volumeTestiOSSoundExplanation" = "An alarm sound is now being played with the same volume that will be used for an Alarm Type with 'Override Mute' = Off\n\n(Also used always for Missed Reading alarms which use the iOS volume.)\n\nPress one of the volume buttons to stop the sound, then change the volume with the volume buttons to the desired volume and test again.";
 "volumeTestSoundPlayer" = "When Silent Mode is enabled";
 "volumeTestiOSSound" = "When Silent Mode is disabled";
-"debugLevel" = "Include Debug Level";
+"debugLevel" = "Use Debug Level";
 "warningChangeFromMasterToFollower" = "Switching from Master to Follower will stop your current sensor. Do you want to continue?";
 "warningChangeFromMasterToFollowerDexcomShare" = "Switch from Master to Dexcom Share Follower will stop your current sensor and will also disable 'Upload to Dexcom Share'. Do you want to continue?";
 "warningChangeToFollowerDexcomShare" = "Switching to Dexcom Share Follower mode will disable 'Upload to Dexcom Share'.";
@@ -198,11 +197,6 @@
 "settingsviews_housekeeperRetentionPeriod" = "Retention Period";
 "settingsviews_housekeeperRetentionPeriodMessage" = "For how many days should data be stored? (Min 90, Max 365)\n\n(Recommended: 90 days)";
 "suppressUnLockPayLoad" = "Suppress Unlock Payload";
-"Select Time" = "Select Time";
-"Select Value" = "Select Value";
-"expanatoryTextSelectTime" = "As of what time should the value apply";
-"expanatoryTextSelectValue" = "Delay in minutes, applied to readings shared with OS-AID";
-"warningLoopDelayAlreadyExists" = "There is already a loopDelay for this time.";
 
 "settingsviews_storeFrequentReadingsInNightscout" = "Frequent Nightscout Uploads";
 "settingsviews_storeFrequentReadingsInHealthKitMessage" = "This option will override the 5-minute upload limits and allow much frequent BG data to be uploaded to Nightscout. Such as for 60-second Libre 2 Direct values.\n\nPlease only enable this option if you really need/want more frequent data. Most users should leave this option disabled.";
@@ -552,3 +546,25 @@
 /* Speak Glucose wording and preview. */
 "speak.introduction" = "Speak Introduction";
 "speak.preview" = "Preview Speak Glucose";
+
+/* Issue Report */
+"settingsviews_includeWatchLogs" = "Include Watch Logs";
+"settingsviews_reportWatchFooter" = "Fetch Direct to Watch logs from your connected Watch.";
+"settingsviews_reportSendFooter" = "Prepare an email to send to the xDrip4iOS developers.";
+"settingsviews_requestingWatchLogs" = "Requesting...";
+"settingsviews_watchLogsNotReceived" = "Watch Logs Not Received";
+"settingsviews_watchLogsTimeout" = "Watch logs were not received within 8 seconds. Try again or send the report without them.";
+"settingsviews_watchLogsFailure" = "Watch logs could not be received. Try again or send the report without them.";
+"settingsviews_openWatchApp" = "Open the Watch App";
+"settingsviews_confirmWatchAppOpen" = "Open %@ on your Watch and keep it open until the logs arrive.\n\nIs it open now?";
+"settingsviews_reportShareFooter" = "Share the log files.";
+"settingsviews_shareReport" = "Share Report";
+"settingsviews_shareIssueReport" = "Share Issue Report";
+"settingsviews_reportShareFailed" = "Unable to prepare the log files. Please try again.";
+
+"settingsviews_loopShareSmoothedLatestReading" = "Share Smoothed Reading";
+"settingsviews_loopShareSmoothedLatestReadingConfirmationTitle" = "Share smoothed readings?";
+"settingsviews_loopShareSmoothedLatestReadingAction" = "Share";
+"settingsviews_loopShareSmoothedLatestReadingDifferenceMessage" = "Your AID app will receive the latest glucose reading without any smoothing applied. This may cause different readings to be shown in both apps.";
+"settingsviews_loopShareSmoothedLatestReadingEnabledMessage" = "Your AID app is receiving the smoothed glucose value displayed in %@. It will use this value for insulin dosing decisions.\n\nThe smoothed value may cause fast rises or drops to lag slightly, but will protect against sudden noise and jumps.";
+"settingsviews_loopShareSmoothedLatestReadingWarning" = "If smoothing changes the latest glucose reading, your AID app will receive this adjusted value and will use it for insulin dosing decisions.";

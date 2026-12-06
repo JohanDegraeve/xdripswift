@@ -218,7 +218,7 @@ enum Texts_HomeView {
             "sensorHealthFlatlineGuidance",
             tableName: filename,
             bundle: Bundle.main,
-            value: "Readings unchanged for 30 minutes. This usually indicates that the sensor has failed/expired.",
+            value: "No change for 30 min. Sensor may have failed or expired.",
             comment: "compact sensor health guidance for suspected flatline readings"
         )
     }()
@@ -376,6 +376,10 @@ enum Texts_HomeView {
     static let sensorManagementStatusExpired:String = {
         return NSLocalizedString("sensorManagementStatusExpired", tableName: filename, bundle: Bundle.main, value: "Expired", comment: "sensor management status label")
     }()
+
+    static let sensorManagementTransmitterExpiredTitle = NSLocalizedString("sensorManagementTransmitterExpiredTitle", tableName: filename, bundle: .main, value: "Transmitter Expired", comment: "alert title when a Dexcom G6 transmitter has expired")
+    static let sensorManagementTransmitterExpiredMessage = NSLocalizedString("sensorManagementTransmitterExpiredMessage", tableName: filename, bundle: .main, value: "This transmitter has expired. A new sensor session cannot be started.", comment: "alert message when a Dexcom G6 transmitter has expired")
+    static let sensorManagementAnubisRestartSuggestion = NSLocalizedString("sensorManagementAnubisRestartSuggestion", tableName: filename, bundle: .main, value: "Restart the Anubis transmitter before trying to start a new sensor session.", comment: "suggestion shown when an Anubis transmitter has expired")
 
     static let sensorManagementStatusNotStarted:String = {
         return NSLocalizedString("sensorManagementStatusNotStarted", tableName: filename, bundle: Bundle.main, value: "Not Started", comment: "sensor management status label")
@@ -773,13 +777,15 @@ enum Texts_HomeView {
     }()
     
     static let enterSensorCode: String = {
-        return NSLocalizedString("enterSensorCode", tableName: filename, bundle: Bundle.main, value: "Enter the sensor code manually, scan the sensor label, or choose a photo.\n\nIf you don't have the code, or want to use a sensor session already running on the transmitter, choose Use Without Code.", comment: "Instructions on the G6 sensor-code selection screen")
+        return NSLocalizedString("enterSensorCode", tableName: filename, bundle: Bundle.main, value: "Scan the sensor label or choose a photo to read the sensor code.", comment: "Instructions on the G6 sensor-code selection screen")
     }()
 
     static let sensorCodeContinue = NSLocalizedString("sensorCodeContinue", tableName: filename, bundle: .main, value: "Continue", comment: "Common advance action after reviewing a G6 or G7 sensor-code selection")
     static let useWithoutSensorCode = NSLocalizedString("useWithoutSensorCode", tableName: filename, bundle: .main, value: "Use Without Code", comment: "Select the G6 no-code option without advancing")
     static let noSensorCode = NSLocalizedString("noSensorCode", tableName: filename, bundle: .main, value: "No code (0000)", comment: "Selected G6 no-code option before confirmation")
-    static let dexcomG7SelectSensorCodeMessage = NSLocalizedString("dexcomG7SelectSensorCodeMessage", tableName: filename, bundle: .main, value: "Enter the four-digit pairing code manually, scan the current applicator, or choose a photo. Check the selected code, then tap Continue.", comment: "Instructions on the G7 pairing-code selection screen")
+    static let dexcomG7SelectSensorCodeMessage = NSLocalizedString("dexcomG7SelectSensorCodeMessage", tableName: filename, bundle: .main, value: "Scan the current applicator or choose a photo to read the four-digit pairing code. Check the selected code, then tap Continue.", comment: "Instructions on the G7 pairing-code selection screen")
+    static let manualSensorCodeEntryFooter = NSLocalizedString("manualSensorCodeEntryFooter", tableName: filename, bundle: .main, value: "If you can’t scan the label or use a photo, enter the four-digit code manually.", comment: "Footer explaining manual entry as a fallback for G6 and G7 codes")
+    static let useWithoutSensorCodeFooter = NSLocalizedString("useWithoutSensorCodeFooter", tableName: filename, bundle: .main, value: "If you don't have the code, or want to use a sensor session already running on the transmitter, choose Use Without Code.", comment: "Footer explaining the G6 no-code option")
 
     static let scanWithCamera = NSLocalizedString("scanWithCamera", tableName: filename, bundle: .main, value: "Scan with Camera", comment: "button to scan a Dexcom G6 sensor label")
     static let manuallyEnterSensorCode = NSLocalizedString("manuallyEnterSensorCode", tableName: filename, bundle: .main, value: "Manually Enter Code", comment: "label for the manual Dexcom sensor-code entry field")
@@ -924,7 +930,51 @@ enum Texts_HomeView {
     }()
 
     static let postProcessingAdjustment: String = {
-        return NSLocalizedString("postProcessingAdjustment", tableName: filename, bundle: Bundle.main, value: "Adjustment", comment: "post processing section title for adjustment")
+        return NSLocalizedString("postProcessingAdjustment", tableName: filename, bundle: Bundle.main, value: "Glucose Adjustment", comment: "post processing section title for adjustment")
+    }()
+
+    static let postProcessingCurveAdjustment: String = {
+        return NSLocalizedString("postProcessingCurveAdjustment", tableName: filename, bundle: Bundle.main, value: "Curve Adjustment", comment: "section title for curve adjustment settings")
+    }()
+
+    static let postProcessingEnableGlucoseAdjustment: String = {
+        return NSLocalizedString("postProcessingEnableGlucoseAdjustment", tableName: filename, bundle: Bundle.main, value: "Enable Glucose Adjustment?", comment: "confirmation alert title before enabling the glucose offset")
+    }()
+
+    static let postProcessingEnableCurveAdjustment: String = {
+        return NSLocalizedString("postProcessingEnableCurveAdjustment", tableName: filename, bundle: Bundle.main, value: "Enable Curve Adjustment?", comment: "confirmation alert title before enabling scale and emphasis adjustments")
+    }()
+
+    static let postProcessingGlucoseAdjustmentWarning: String = {
+        return NSLocalizedString("postProcessingGlucoseAdjustmentWarning", tableName: filename, bundle: Bundle.main, value: "Glucose Adjustment adds or subtracts a fixed offset from your sensor readings. Only enable it after confirming a consistent difference against fingerstick readings when glucose is stable. Large or persistent differences may indicate an unreliable sensor.", comment: "warning shown before enabling a fixed glucose offset")
+    }()
+
+    static let postProcessingCurveAdjustmentWarning: String = {
+        return NSLocalizedString("postProcessingCurveAdjustmentWarning", tableName: filename, bundle: Bundle.main, value: "Curve Adjustment is an advanced feature that changes how glucose values are scaled. Only enable it if you understand how Scale and Emphasis affect your readings.", comment: "warning shown before enabling glucose curve adjustments")
+    }()
+
+    static let postProcessingWarningAgreement: String = {
+        return NSLocalizedString("postProcessingWarningAgreement", tableName: filename, bundle: Bundle.main, value: "Tap OK only if you understand and agree to enable this feature.", comment: "explicit agreement required to enable a glucose post-processing feature")
+    }()
+
+    static let postProcessingLargeOffsetWarning: String = {
+        return NSLocalizedString("postProcessingLargeOffsetWarning", tableName: filename, bundle: Bundle.main, value: "Large glucose offset. Confirm against a fingerstick when glucose is stable. Persistent large differences may indicate an unreliable sensor.", comment: "inline warning shown when the absolute offset exceeds 30 mg/dL")
+    }()
+
+    static let postProcessingOffsetLimit: String = {
+        return NSLocalizedString("postProcessingOffsetLimit", tableName: filename, bundle: Bundle.main, value: "Offset exceeds the maximum of ±%@. Reduce the offset to apply this adjustment.", comment: "validation message with the maximum allowed offset and glucose unit")
+    }()
+
+    static let postProcessingOffsetAccessibility: String = {
+        return NSLocalizedString("postProcessingOffsetAccessibility", tableName: filename, bundle: Bundle.main, value: "Glucose offset: %@", comment: "accessibility label for the signed offset and its glucose unit")
+    }()
+
+    static let postProcessingInvalidAdjustment: String = {
+        return NSLocalizedString("postProcessingInvalidAdjustment", tableName: filename, bundle: Bundle.main, value: "The adjustment could not be applied. Check the offset and scale values.", comment: "alert shown when post-processing values fail validation")
+    }()
+
+    static let postProcessingAdjustmentUnavailableNativeCalibration: String = {
+        return NSLocalizedString("postProcessingAdjustmentUnavailableNativeCalibration", tableName: filename, bundle: Bundle.main, value: "Offset and shape adjustment are unavailable because this CGM uses native calibration.", comment: "explanation shown in place of adjustment controls when native CGM calibration disables them")
     }()
 
     static let postProcessingOffset: String = {
@@ -967,9 +1017,25 @@ enum Texts_HomeView {
         return NSLocalizedString("postProcessingSofterLowsDescription", tableName: filename, bundle: Bundle.main, value: "Applies more of the scale effect at lower glucose values and less at higher values.", comment: "post processing explanation for lows emphasis option")
     }()
 
-    static let postProcessingSmoothing: String = {
-        return NSLocalizedString("postProcessingSmoothing", tableName: filename, bundle: Bundle.main, value: "Smoothing", comment: "post processing section title for smoothing")
-    }()
+    static let postProcessingPreviousReadings = NSLocalizedString("postProcessingPreviousReadings", tableName: filename, bundle: Bundle.main, value: "Smooth Previous Readings", comment: "Section title for historical glucose smoothing")
+    static let postProcessingPreviousReadingsFooter = NSLocalizedString("postProcessingPreviousReadingsFooter", tableName: filename, bundle: Bundle.main, value: "Smooth previous readings on the chart as new readings arrive. This will not affect the latest reading.", comment: "Historical glucose smoothing footer")
+    static let postProcessingLatestReading = NSLocalizedString("postProcessingLatestReading", tableName: filename, bundle: Bundle.main, value: "Smooth Latest Reading", comment: "Section title for smoothing the current glucose reading")
+    static let postProcessingLatestReadingFooter = NSLocalizedString("postProcessingLatestReadingFooter", tableName: filename, bundle: Bundle.main, value: "Soften unexpected rises or drops in the latest glucose reading using the last 10–20 minutes of readings. This affects only the latest reading when enabled.", comment: "Current glucose smoothing footer")
+    static let postProcessingLatestReadingOff = NSLocalizedString("postProcessingLatestReadingOff", tableName: filename, bundle: Bundle.main, value: "Off", comment: "Turns latest reading smoothing off")
+    static let postProcessingCurve = NSLocalizedString("postProcessingCurve", tableName: filename, bundle: Bundle.main, value: "Curve", comment: "Curve-only adjustment mode")
+    static let postProcessingBoth = NSLocalizedString("postProcessingBoth", tableName: filename, bundle: Bundle.main, value: "Both", comment: "Apply both offset and curve adjustments")
+    static let postProcessingOffsetAndCurve = NSLocalizedString("postProcessingOffsetAndCurve", tableName: filename, bundle: Bundle.main, value: "Offset & Curve", comment: "Glucose adjustment section title")
+    static let postProcessingMode = NSLocalizedString("postProcessingMode", tableName: filename, bundle: Bundle.main, value: "Mode", comment: "Label for the glucose adjustment mode picker")
+    static let postProcessingUnavailable = NSLocalizedString("postProcessingUnavailable", tableName: filename, bundle: Bundle.main, value: "Unavailable", comment: "Glucose adjustment is unavailable for this source")
+    static let postProcessingExpanded = NSLocalizedString("postProcessingExpanded", tableName: filename, bundle: Bundle.main, value: "Expanded", comment: "VoiceOver value for an expanded settings section")
+    static let postProcessingCollapsed = NSLocalizedString("postProcessingCollapsed", tableName: filename, bundle: Bundle.main, value: "Collapsed", comment: "VoiceOver value for a collapsed settings section")
+    static let postProcessingReferenceGlucose = NSLocalizedString("postProcessingReferenceGlucose", tableName: filename, bundle: Bundle.main, value: "Reference Glucose", comment: "Reference glucose field in the offset entry sheet")
+    static let postProcessingEnterReferenceGlucose = NSLocalizedString("postProcessingEnterReferenceGlucose", tableName: filename, bundle: Bundle.main, value: "Enter Reference Glucose", comment: "Accessibility label for the reference glucose entry button")
+    static let postProcessingDecrease = NSLocalizedString("postProcessingDecrease", tableName: filename, bundle: Bundle.main, value: "Decrease %@", comment: "VoiceOver label for a minus button. The placeholder is Offset or Scale")
+    static let postProcessingIncrease = NSLocalizedString("postProcessingIncrease", tableName: filename, bundle: Bundle.main, value: "Increase %@", comment: "VoiceOver label for a plus button. The placeholder is Offset or Scale")
+    static let postProcessingCurveShape = NSLocalizedString("postProcessingCurveShape", tableName: filename, bundle: Bundle.main, value: "Shape", comment: "Curve shape picker title")
+    static let postProcessingLatestReadingDisabled = NSLocalizedString("postProcessingLatestReadingDisabled", tableName: filename, bundle: Bundle.main, value: "Live smoothing disabled", comment: "Preview status when latest reading smoothing is off")
+    static let postProcessingLatestReadingWarning = NSLocalizedString("postProcessingLatestReadingWarning", tableName: filename, bundle: Bundle.main, value: "Smoothing the latest reading can soften or delay the display of real glucose changes and affect when glucose alerts trigger. The value shown here may differ from the value shown in other apps for the same reading.", comment: "Confirmation before enabling smoothing of the live glucose reading")
 
     static let postProcessingStrength: String = {
         return NSLocalizedString("postProcessingStrength", tableName: filename, bundle: Bundle.main, value: "Strength", comment: "post processing smoothing strength picker title")
@@ -984,7 +1050,7 @@ enum Texts_HomeView {
     }()
 
     static let postProcessingAlgorithmSavitzkyGolayDescription: String = {
-        return NSLocalizedString("postProcessingAlgorithmSavitzkyGolayDescription", tableName: filename, bundle: Bundle.main, value: "Savitzky-Golay smooths the glucose curve by fitting short local windows while preserving the general shape of peaks and troughs.", comment: "post processing footer text explaining the selected Savitzky-Golay smoothing algorithm")
+        return NSLocalizedString("postProcessingAlgorithmSavitzkyGolayDescription", tableName: filename, bundle: Bundle.main, value: "A Hampel filter first reduces isolated outliers. Savitzky-Golay then smooths the curve while preserving the general shape of peaks and troughs.", comment: "post processing footer text explaining the selected Savitzky-Golay smoothing algorithm")
     }()
 
     static let postProcessingAlgorithmExponential: String = {
@@ -1009,14 +1075,6 @@ enum Texts_HomeView {
 
     static let postProcessingAlgorithmLoessDescription: String = {
         return NSLocalizedString("postProcessingAlgorithmLoessDescription", tableName: filename, bundle: Bundle.main, value: "LOESS fits a small weighted regression around each reading, usually preserving ramps and bends while looking smoother and less rigid than a simple filter pass.", comment: "post processing footer text explaining the selected LOESS smoothing algorithm")
-    }()
-
-    static let postProcessingAlgorithmHampelSavitzkyGolay: String = {
-        return NSLocalizedString("postProcessingAlgorithmHampelSavitzkyGolay", tableName: filename, bundle: Bundle.main, value: "Hampel + Savitzky-Golay", comment: "post processing Hampel plus Savitzky-Golay smoothing algorithm")
-    }()
-
-    static let postProcessingAlgorithmHampelSavitzkyGolayDescription: String = {
-        return NSLocalizedString("postProcessingAlgorithmHampelSavitzkyGolayDescription", tableName: filename, bundle: Bundle.main, value: "This hybrid first suppresses isolated spike-like outliers with a Hampel pass, then applies Savitzky-Golay smoothing to keep the broader glucose curve natural.", comment: "post processing footer text explaining the selected Hampel plus Savitzky-Golay smoothing algorithm")
     }()
 
     static let postProcessingLight: String = {
@@ -1108,11 +1166,11 @@ enum Texts_HomeView {
     }()
     
     static let postProcessingOffsetBgCheckHint: String = {
-        return NSLocalizedString("postProcessingOffsetBgCheckHint", tableName: filename, bundle: Bundle.main, value: "At least one recent BG check recommended", comment: "post processing hint shown when no BG check is visible in the preview while adjusting offset")
+        return NSLocalizedString("postProcessingOffsetBgCheckHint", tableName: filename, bundle: Bundle.main, value: "One recent BG check recommended", comment: "post processing hint shown when no BG check is visible in the preview while adjusting offset")
     }()
     
     static let postProcessingScaleBgCheckHint: String = {
-        return NSLocalizedString("postProcessingScaleBgCheckHint", tableName: filename, bundle: Bundle.main, value: "At least two recent BG checks recommended", comment: "post processing hint shown when fewer than two BG checks are visible in the preview while adjusting scale or emphasis")
+        return NSLocalizedString("postProcessingScaleBgCheckHint", tableName: filename, bundle: Bundle.main, value: "Two recent BG checks recommended", comment: "post processing hint shown when fewer than two BG checks are visible in the preview while adjusting scale or emphasis")
     }()
     
     static let postProcessingAdjustmentDisabledBecauseSensorIsCalibrated: String = {

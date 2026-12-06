@@ -129,7 +129,7 @@
 "settingsviews_alerts_section_footer" = "Сигнали визначають, коли застосунок має повідомляти про рівні глюкози, пропущені показники та інші умови.";
 
 /// in Settings, row title to send settings
-"sendTraceFile" = "Надіслати звіт про проблему";
+"sendTraceFile" = "Надіслати поштою";
 "settingsviews_issueReportTitle" = "Звіт про проблему";
 
 /// M5 stack bluetooth  settings, pop up that asks user to enter the password
@@ -221,7 +221,7 @@
 "testUrlAndAPIKey" = "Перевірити з’єднання";
 
 /// in Settings, to enable debug level in trace file
-"debugLevel" = "Include Debug Level";
+"debugLevel" = "Використовувати рівень налагодження";
 
 /// help settings, restart needed
 
@@ -297,8 +297,6 @@
 /// about settings, section title
 "settingsviews_sectiontitleAbout" = "About %@";
 
-/// Text in pop up shown when user wants to send the trace file
-"describeProblem" = "Explain why you need to send the trace file with as much detail as possible. If you have already reported your problem in the Facebook support group '%@', then mention your facebook name in the e-mail";
 
 /// help settings, open the online help
 "settingsviews_showOnlineHelp" = "Open Online Help";
@@ -349,8 +347,6 @@
 /////   Translation needed - remove this header after translation                       /////
 /////////////////////////////////////////////////////////////////////////////////////////////
 
-/// Settings screen for loop delay
-"Select Time" = "Select Time";
 
 /// transmitter settings, to explain that the reset option only works for certain transmitters
 "settingsviews_resetDexcomTransmitterMessage" = "This option will attempt to reset your Anubis transmitter on the next connection.";
@@ -364,8 +360,6 @@
 /// data source settings, keep-alive mode is set to disabled
 "settingsviews_followerKeepAliveTypeDisabledMessage" = "Підтримка активності is disabled.\n\nWhen the app is not on screen, no alarms, app badges, notifications or BG updates will take place.\n\nThe app will remain sleeping until you open it again.\n\nThis mode has very little impact on the battery of your device.";
 
-/// Settings screen for loop delay, explanatory text for value
-"expanatoryTextSelectValue" = "Delay in minutes, applied to readings shared with OS-AID";
 
 /// statistics settings, prefer time in tight range
 "settingsviews_timeInRangeTypeTightRange" = "Tight Range";
@@ -392,8 +386,6 @@
 
 /// When clicking the interval setting, a pop up asks for minimum number of minutes between two calendar events, this is the pop up message - this is used for setting the interval between two calendar events, Speak readings, Apple Watch
 
-/// When user creates new loopdelay, with a timestamp that already exists - this is the warning text
-"warningLoopDelayAlreadyExists" = "There is already a loopDelay for this time.";
 
 /// statistics settings, prefer user-defined range
 "settingsviews_timeInRangeTypeUserDefinedRange" = "User Range";
@@ -450,11 +442,7 @@
 /// When enabled, then it should be possible to run xDrip4iOS/Libre 2 in parallel with other app(s)
 "suppressUnLockPayLoad" = "Suppress Unlock Payload";
 
-/// Settings screen for loop delay
-"Select Value" = "Select Value";
 
-/// Settings screen for loop delay, explanatory text for time
-"expanatoryTextSelectTime" = "As of what time should the value apply";
 
 /// data source settings, data source region
 "settingsviews_labelFollowerDataSourceRegion" = "Region";
@@ -781,3 +769,25 @@
 /* Speak Glucose wording and preview. */
 "speak.introduction" = "Промовляти вступ";
 "speak.preview" = "Прослухати приклад озвучення глюкози";
+
+/* Issue Report */
+"settingsviews_includeWatchLogs" = "Додати журнали Watch";
+"settingsviews_reportWatchFooter" = "Отримати журнали Direct to Watch із підключеного Watch.";
+"settingsviews_reportSendFooter" = "Підготувати лист розробникам xDrip4iOS.";
+"settingsviews_requestingWatchLogs" = "Запит...";
+"settingsviews_watchLogsNotReceived" = "Журнали Watch не отримано";
+"settingsviews_watchLogsTimeout" = "Журнали Watch не отримано протягом 8 секунд. Спробуйте ще раз або надішліть звіт без них.";
+"settingsviews_watchLogsFailure" = "Не вдалося отримати журнали Watch. Спробуйте ще раз або надішліть звіт без них.";
+"settingsviews_openWatchApp" = "Відкрийте застосунок Watch";
+"settingsviews_confirmWatchAppOpen" = "Відкрийте %@ на Watch і не закривайте застосунок до отримання журналів.\n\nВін зараз відкритий?";
+"settingsviews_reportShareFooter" = "Поділитися файлами журналів.";
+"settingsviews_shareReport" = "Поділитися звітом";
+"settingsviews_shareIssueReport" = "Поділитися звітом про проблему";
+"settingsviews_reportShareFailed" = "Не вдалося підготувати файли журналів. Спробуйте ще раз.";
+
+"settingsviews_loopShareSmoothedLatestReading" = "Передавати згладжені значення";
+"settingsviews_loopShareSmoothedLatestReadingConfirmationTitle" = "Передавати згладжені значення?";
+"settingsviews_loopShareSmoothedLatestReadingAction" = "Передавати";
+"settingsviews_loopShareSmoothedLatestReadingDifferenceMessage" = "Застосунок AID отримає останній показник глюкози без згладжування. Через це два застосунки можуть показувати різні значення.";
+"settingsviews_loopShareSmoothedLatestReadingEnabledMessage" = "Застосунок AID отримує згладжене значення глюкози, яке показує %@. Він використовуватиме це значення для визначення дози інсуліну.\n\nШвидкі підйоми або падіння рівня глюкози можуть відображатися з невеликою затримкою, але згладжування пригнічує шум і раптові стрибки сигналу.";
+"settingsviews_loopShareSmoothedLatestReadingWarning" = "Якщо згладжування змінить останній показник глюкози, застосунок AID отримає скориговане значення й використає його для визначення дози інсуліну.";

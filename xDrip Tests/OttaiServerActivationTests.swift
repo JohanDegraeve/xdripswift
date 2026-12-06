@@ -7,9 +7,45 @@
 
 import XCTest
 import CryptoKit
+import CoreData
 @testable import xdrip
 
 final class OttaiServerActivationTests: XCTestCase {
+
+    func testUpgradeFromOttaiV38PreservesSensorPairing() throws {
+        let models = try XCTUnwrap(Bundle.main.url(forResource: "xdrip", withExtension: "momd"))
+        let previous = try XCTUnwrap(NSManagedObjectModel(contentsOf: models.appendingPathComponent("xdrip v38 Ottai.mom")))
+        let current = try XCTUnwrap(NSManagedObjectModel(contentsOf: models))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("xdrip.sqlite")
+
+        let previousCoordinator = NSPersistentStoreCoordinator(managedObjectModel: previous)
+        let previousStore = try previousCoordinator.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil, at: url)
+        let context = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
+        context.persistentStoreCoordinator = previousCoordinator
+        try context.performAndWait {
+            let sensor = Ottai(address: "saved-address", name: "Syai", alias: nil, nsManagedObjectContext: context)
+            sensor.ottaiSensorId = "6CA04230E260"
+            try context.save()
+            context.reset()
+        }
+        try previousCoordinator.remove(previousStore)
+
+        let coordinator = NSPersistentStoreCoordinator(managedObjectModel: current)
+        let store = try coordinator.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil, at: url,
+            options: [NSMigratePersistentStoresAutomaticallyOption: true, NSInferMappingModelAutomaticallyOption: true])
+        defer { try? coordinator.remove(store) }
+        let migrated = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
+        migrated.persistentStoreCoordinator = coordinator
+        try migrated.performAndWait {
+            let sensor = try XCTUnwrap(migrated.fetch(Ottai.fetchRequest()).first)
+            XCTAssertEqual(sensor.ottaiSensorId, "6CA04230E260")
+            XCTAssertEqual(sensor.blePeripheral.address, "saved-address")
+            XCTAssertEqual(sensor.blePeripheral.ottai, sensor)
+        }
+    }
 
     func testServerSignatureRejectionRetriesThenScansForAnotherSensor() {
         let code = "DEVICE_AUTH_SIGN_ERROR"

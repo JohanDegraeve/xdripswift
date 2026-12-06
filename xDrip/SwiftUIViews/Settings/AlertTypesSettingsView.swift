@@ -141,13 +141,17 @@ final class AlertTypeEditorViewModel: ObservableObject {
     init(
         alertType: AlertType?,
         coreDataManager: CoreDataManager,
-        soundPlayer: SoundPlayer = SoundPlayer(),
+        soundPlayer: SoundPlayer? = nil,
         close: @escaping () -> Void
     ) {
         // Keep edits in the draft until Save is tapped.
         self.alertType = alertType
         self.coreDataManager = coreDataManager
-        self.soundPlayer = soundPlayer
+        if let soundPlayer {
+            self.soundPlayer = soundPlayer
+        } else {
+            self.soundPlayer = SoundPlayer()
+        }
         self.close = close
 
         if let alertType {

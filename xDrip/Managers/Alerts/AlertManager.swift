@@ -741,7 +741,10 @@ public class AlertManager: NSObject {
     func presentImmediateSound(alertKind: AlertKind, alertType: AlertType, entry: AlertEntry?, soundFileName: String?, content: UNMutableNotificationContent) {
         guard soundFileName != "" else { return }
         if let active = activeAlarm, active.repeats {
-            guard active.kind != alertKind else { return }
+            if active.kind == alertKind {
+                soundPlayer?.retryInterruptedPlayback()
+                return
+            }
             guard alertKind.alertUrgencyType().rawValue <= active.kind.alertUrgencyType().rawValue else { return }
         }
 
@@ -777,7 +780,7 @@ public class AlertManager: NSObject {
         soundPlayer?.stopPlaying()
     }
 
-    /// Check saved settings without treating the repeat throttle as a user snooze.
+    /// Check saved settings and retry interrupted playback without changing the snooze.
     func validateRepeatingAlarm() {
         guard let active = activeAlarm, active.repeats else { return }
         let type = active.alertType
@@ -785,6 +788,8 @@ public class AlertManager: NSObject {
             || active.entry?.isDeleted == true || active.entry?.isDisabled == true
             || (active.entry != nil && active.entry?.alertType !== type) {
             stopAlarmSound(alertKind: active.kind, cycleID: active.cycleID)
+        } else {
+            soundPlayer?.retryInterruptedPlayback()
         }
     }
 
@@ -1027,7 +1032,7 @@ public class AlertManager: NSObject {
                     var previousValueInUserUnit = 0.0
                     var actualValueInUserUnit = 0.0
                     
-                    previousValueInUserUnit = bgReadings[1].finalValue.mgDlToMmol(mgDl: isMgDl)
+                    previousValueInUserUnit = bgReadings[0].previousLiveValue(for: bgReadings[1]).mgDlToMmol(mgDl: isMgDl)
                     actualValueInUserUnit = bgReadings[0].finalValue.mgDlToMmol(mgDl: isMgDl)
                     
                     // if the values are in mmol/L, then round them to the nearest decimal point in order to get the same precision out of the next operation

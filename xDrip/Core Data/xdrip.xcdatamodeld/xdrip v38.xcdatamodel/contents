@@ -57,6 +57,7 @@
         <attribute name="phoneCollectedLive" optional="YES" attributeType="Boolean" usesScalarValueType="NO"/>
         <attribute name="watchCollectedLive" optional="YES" attributeType="Boolean" usesScalarValueType="NO"/>
         <attribute name="watchCollectedAt" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="watchNightscoutOwned" optional="NO" attributeType="Boolean" usesScalarValueType="YES" defaultValueString="NO"/>
         <attribute name="watchReceivedAt" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
         <relationship name="calibration" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="Calibration" inverseName="bgreadings" inverseEntity="Calibration"/>
         <relationship name="sensor" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="Sensor" inverseName="readings" inverseEntity="Sensor"/>
@@ -85,7 +86,6 @@
         <relationship name="medtrumTouchCareNano" optional="YES" maxCount="1" deletionRule="Cascade" destinationEntity="MedtrumTouchCareNano" inverseName="blePeripheral" inverseEntity="MedtrumTouchCareNano"/>
         <relationship name="miaoMiao" optional="YES" maxCount="1" deletionRule="Cascade" destinationEntity="MiaoMiao" inverseName="blePeripheral" inverseEntity="MiaoMiao"/>
         <relationship name="omniPodHeartBeat" optional="YES" maxCount="1" deletionRule="Cascade" destinationEntity="OmniPodHeartBeat" inverseName="blePeripheral" inverseEntity="OmniPodHeartBeat"/>
-        <relationship name="ottai" optional="YES" maxCount="1" deletionRule="Cascade" destinationEntity="Ottai" inverseName="blePeripheral" inverseEntity="Ottai"/>
     </entity>
     <entity name="BatteryHistorySample" representedClassName=".BatteryHistorySample" syncable="YES">
         <attribute name="batteryStatusRaw" optional="YES" attributeType="Integer 16"/>
@@ -317,9 +317,5 @@
         <attribute name="uploaded" optional="YES" attributeType="Boolean" usesScalarValueType="YES"/>
         <attribute name="value" optional="YES" attributeType="Double" defaultValueString="0.0" usesScalarValueType="YES"/>
         <attribute name="valueSecondary" optional="YES" attributeType="Double" defaultValueString="0.0" usesScalarValueType="YES"/>
-    </entity>
-    <entity name="Ottai" representedClassName=".Ottai" syncable="YES">
-        <attribute name="ottaiSensorId" optional="YES" attributeType="String"/>
-        <relationship name="blePeripheral" optional="YES" maxCount="1" deletionRule="Cascade" destinationEntity="BLEPeripheral" inverseName="ottai" inverseEntity="BLEPeripheral"/>
     </entity>
 </model>

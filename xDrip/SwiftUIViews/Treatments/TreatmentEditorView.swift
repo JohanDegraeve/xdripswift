@@ -166,16 +166,15 @@ struct TreatmentEditorView: View {
                     LabeledContent(Texts_TreatmentsView.value) {
                         HStack(spacing: 6) {
                             TextField(viewModel.valuePlaceholder, text: $viewModel.enteredValue)
-                                .keyboardType(viewModel.selectedType == .BasalInjection ? .numberPad : .decimalPad)
+                                .keyboardType(.decimalPad)
                                 .multilineTextAlignment(.trailing)
                                 .textFieldStyle(.plain)
                                 .foregroundStyle(Color(.colorSecondary))
-                                .frame(minWidth: 72, maxWidth: 96, alignment: .trailing)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
 
                             Text(viewModel.unitText)
                                 .foregroundStyle(Color(.colorTertiary))
                         }
-                        .fixedSize(horizontal: true, vertical: false)
                     }
                 }
 
@@ -215,7 +214,7 @@ struct TreatmentEditorView: View {
                         .multilineTextAlignment(.trailing)
                         .textFieldStyle(.plain)
                         .foregroundStyle(Color(.colorSecondary))
-                        .frame(minWidth: 120, maxWidth: 220, alignment: .trailing)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
 

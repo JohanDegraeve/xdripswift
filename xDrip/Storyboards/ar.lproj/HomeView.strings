@@ -36,7 +36,7 @@
 "screenlocktitle" = "تم تفعيل قفل الشاشة";
 "screenlockinfo" = "سيؤدي هذا إلى إبقاء الشاشة في حالة نشاط حتى تنتقل إلى تطبيق آخر أو تنقر فوق إلغاء القفل.\r\n\nيوصى بإبقاء الهاتف متصلاً بالشاحن لمنع استنزاف البطارية.";
 "stopSensorConfirmation" = "هل أنت متأكد أنك تريد إيقاف الحساس؟";
-"enterSensorCode" = "أدخل رمز المستشعر يدويًا، أو امسح ملصق المستشعر، أو اختر صورة.\n\nإذا لم يكن لديك الرمز، أو أردت استخدام جلسة مستشعر تعمل بالفعل على جهاز الإرسال، فاختر استخدام بدون رمز.";
+"enterSensorCode" = "امسح ملصق المستشعر أو اختر صورة لقراءة رمز المستشعر.";
 
 /// status info : literally 'Sensor End'
 "sensorend" = "ينتهي الحساس";
@@ -76,6 +76,7 @@
 "postProcessingAlgorithm" = "Algorithm";
 "sensorLifetimeRemainingFormat" = "متبقي %@";
 "postProcessingAlgorithmSavitzkyGolay" = "Savitzky-Golay";
+"postProcessingAlgorithmSavitzkyGolayDescription" = "يخفف مرشح Hampel أولًا القيم الشاذة المعزولة. ثم ينعّم Savitzky-Golay المنحنى مع الحفاظ على الشكل العام للقمم والانخفاضات.";
 
 "sensorManagementNoiseTitle" = "ضوضاء المستشعر";
 "sensorManagementNoiseShortTerm" = "آخر 30 دقيقة";
@@ -116,7 +117,7 @@
 "sensorHealthPersistentNoiseTitle" = "تشويش المستشعر مرتفع جدًا";
 "sensorHealthPersistentNoiseGuidance" = "تشويش مرتفع جدًا لمدة 12 ساعة. فكّر في استبدال المستشعر إذا استمر.";
 "sensorHealthFlatlineTitle" = "إشارة المستشعر ثابتة";
-"sensorHealthFlatlineGuidance" = "لم تتغير القراءات منذ 30 دقيقة. يشير هذا عادةً إلى تعطل/انتهاء صلاحية المستشعر.";
+"sensorHealthFlatlineGuidance" = "القراءات ثابتة منذ 30 دقيقة. ربما تعطل المستشعر أو انتهت صلاحيته.";
 "sensorHealthTemporaryIssueTitle" = "مشكلة مؤقتة في المستشعر";
 "sensorHealthTemporaryIssueGuidance" = "مشكلة مؤقتة في المستشعر منذ 3 ساعات. تحقق بجهاز قياس السكر واتبع إرشادات الشركة المصنّعة.";
 "sensorHealthSensorFailedTitle" = "فشل المستشعر";
@@ -175,11 +176,62 @@
 "sensorManufactureDate" = "تاريخ التصنيع";
 "sensorExpirationDate" = "تاريخ انتهاء الصلاحية";
 "sensorManagementWaitingForSensorStart" = "في انتظار بدء تشغيل المستشعر";
+"sensorManagementTransmitterExpiredTitle" = "انتهت صلاحية جهاز الإرسال";
+"sensorManagementTransmitterExpiredMessage" = "انتهت صلاحية جهاز الإرسال هذا. لا يمكن بدء جلسة مستشعر جديدة.";
+"sensorManagementAnubisRestartSuggestion" = "أعد تشغيل جهاز إرسال Anubis قبل محاولة بدء جلسة مستشعر جديدة.";
 "sensorManagementStatusWarmingUp" = "جارٍ الإحماء";
 "sensorCodeContinue" = "متابعة";
 "useWithoutSensorCode" = "استخدام بدون رمز";
 "noSensorCode" = "بدون رمز (0000)";
-"dexcomG7SelectSensorCodeMessage" = "أدخل رمز الاقتران المكون من أربعة أرقام يدويًا، أو امسح أداة إدخال المستشعر الحالي، أو اختر صورة. تحقق من الرمز المحدد، ثم اضغط على متابعة.";
+"dexcomG7SelectSensorCodeMessage" = "امسح أداة إدخال المستشعر الحالي أو اختر صورة لقراءة رمز الاقتران المكون من أربعة أرقام. تحقق من الرمز المحدد، ثم اضغط على متابعة.";
 "noSensorCodeSelectedTitle" = "هل تريد المتابعة بدون رمز مستشعر؟";
 "noSensorCodeSelectedMessage" = "إذا كانت هناك جلسة مستشعر تعمل بالفعل على جهاز الإرسال، فسيستخدم التطبيق تلك الجلسة مع متطلبات المعايرة الحالية الخاصة بها.\n\nيتطلب بدء جلسة جديدة بدون رمز إجراء معايرات بعد الإحماء وبشكل دوري بعد ذلك. لا يؤدي إيقاف تذكير المعايرة في التطبيق إلى إلغاء هذه المتطلبات.";
 "showHideGlucoseChartTitle" = "الرسم البياني";
+"manualSensorCodeEntryFooter" = "إذا لم تتمكن من مسح الملصق أو استخدام صورة، فأدخل الرمز المكون من أربعة أرقام يدويًا.";
+"useWithoutSensorCodeFooter" = "إذا لم يكن لديك الرمز، أو أردت استخدام جلسة مستشعر تعمل بالفعل على جهاز الإرسال، فاختر استخدام بدون رمز.";
+
+// Glucose adjustment safety and separate curve controls
+"postProcessingAdjustment" = "تعديل الجلوكوز";
+"postProcessingSmoothing" = "تنعيم الجلوكوز";
+"postProcessingCurveAdjustment" = "تعديل المنحنى";
+"postProcessingEnableGlucoseAdjustment" = "تمكين تعديل الجلوكوز؟";
+"postProcessingEnableCurveAdjustment" = "تمكين تعديل المنحنى؟";
+"postProcessingEnableGlucoseSmoothing" = "تمكين تنعيم الجلوكوز؟";
+"postProcessingGlucoseAdjustmentWarning" = "يضيف تعديل الجلوكوز إزاحة ثابتة إلى قراءات المستشعر أو يطرحها منها. لا تفعّله إلا بعد التأكد من وجود فرق ثابت مقارنة بقياسات وخز الإصبع عندما يكون الجلوكوز مستقرًا. قد تشير الفروق الكبيرة أو المستمرة إلى مستشعر غير موثوق.";
+"postProcessingCurveAdjustmentWarning" = "تعديل المنحنى ميزة متقدمة تغيّر مقياس قيم الجلوكوز. لا تفعّله إلا إذا كنت تفهم كيف يؤثر المقياس والتركيز على قراءاتك.";
+"postProcessingGlucoseSmoothingWarning" = "يقلل تنعيم الجلوكوز القفزات والضوضاء والتقلبات في قراءات المستشعر، لكنه قد يؤخر التغيرات السريعة في الجلوكوز أو يخففها. لا تفعّله إلا إذا كنت تفهم تأثيره على قراءاتك. لا يمكن للتنعيم تصحيح مستشعر غير دقيق.";
+"postProcessingLargeOffsetWarning" = "إزاحة كبيرة للجلوكوز. تحقق بقياس وخز الإصبع عندما يكون الجلوكوز مستقرًا. قد تشير الفروق الكبيرة المستمرة إلى مستشعر غير موثوق.";
+"postProcessingOffsetLimit" = "تتجاوز الإزاحة الحد الأقصى ±%@. قلل الإزاحة لتطبيق هذا التعديل.";
+"postProcessingOffsetAccessibility" = "إزاحة الجلوكوز: %@";
+"postProcessingInvalidAdjustment" = "تعذر تطبيق التعديل. تحقق من قيم الإزاحة والمقياس.";
+
+"postProcessingAdjustmentUnavailableNativeCalibration" = "يتعذر ضبط الإزاحة والشكل لأن جهاز CGM هذا يستخدم المعايرة الأصلية.";
+
+"postProcessingWarningAgreement" = "اضغط على «موافق» فقط إذا كنت تفهم هذه الميزة وتوافق على تفعيلها.";
+
+"postProcessingPreviousReadings" = "تنعيم القراءات السابقة";
+"postProcessingPreviousReadingsFooter" = "ينعّم القراءات السابقة في المخطط عند وصول قراءات جديدة. لا يؤثر ذلك في أحدث قراءة.";
+"postProcessingLatestReading" = "تنعيم أحدث قراءة";
+"postProcessingLatestReadingFooter" = "يخفف الارتفاعات أو الانخفاضات غير المتوقعة في أحدث قراءة للغلوكوز باستخدام قراءات آخر 10–20 دقيقة. عند تفعيله يؤثر في أحدث قراءة فقط.";
+"postProcessingLatestReadingOff" = "إيقاف";
+"postProcessingLatestReadingDisabled" = "تنعيم أحدث قراءة متوقف";
+"postProcessingLatestReadingWarning" = "قد يؤدي تنعيم أحدث قراءة إلى تخفيف التغيرات الحقيقية في الغلوكوز أو تأخير ظهورها، وقد يؤثر في توقيت تنبيهات الغلوكوز. قد تختلف القيمة المعروضة هنا عن القيمة التي تعرضها التطبيقات الأخرى للقراءة نفسها.";
+
+"postProcessingOffset" = "الإزاحة";
+"postProcessingCurve" = "المنحنى";
+"postProcessingBoth" = "كلاهما";
+"postProcessingOffsetAndCurve" = "الإزاحة والمنحنى";
+"postProcessingMode" = "الوضع";
+"postProcessingUnavailable" = "غير متاح";
+"postProcessingExpanded" = "موسّع";
+"postProcessingCollapsed" = "مطوي";
+"postProcessingReferenceGlucose" = "الغلوكوز المرجعي";
+"postProcessingEnterReferenceGlucose" = "أدخل الغلوكوز المرجعي";
+"postProcessingDecrease" = "خفض %@";
+"postProcessingIncrease" = "زيادة %@";
+"postProcessingLight" = "خفيف";
+"postProcessingMedium" = "متوسط";
+"postProcessingStrong" = "قوي";
+"postProcessingCurveShape" = "الشكل";
+"postProcessingOffsetBgCheckHint" = "يُوصى بقياس حديث لسكر الدم";
+"postProcessingScaleBgCheckHint" = "يُوصى بقياسين حديثين لسكر الدم";

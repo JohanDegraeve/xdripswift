@@ -96,9 +96,8 @@
 "displayUnitInCalendarEvent" = "Enhed";
 "displayDeltaInCalendarEvent" = "Delta";
 "sectionTitleTrace" = "Issue Reporting";
-"sendTraceFile" = "Send problemrapport";
+"sendTraceFile" = "Send via e-mail";
 "settingsviews_issueReportTitle" = "Problemrapport";
-"describeProblem" = "Explain why you need to send the trace file with as much detail as possible. If you have already reported your problem in the Facebook support group '%@', then mention your facebook name in the e-mail";
 "emailNotConfigured" = "You must configure an e-mail account on your iOS device.";
 "emailbodyText" = "Problem Description: ";
 "failedToSendEmail" = "Failed to Send Email";
@@ -106,7 +105,7 @@
 "volumeTestiOSSoundExplanation" = "An alarm sound is now being played with the same volume that will be used for an Alarm Type with 'Override Mute' = Off\n\n(Also used always for Missed Reading alarms which use the iOS volume.)\n\nPress one of the volume buttons to stop the sound, then change the volume with the volume buttons to the desired volume and test again.";
 "volumeTestSoundPlayer" = "Når lydløs tilstand er slået til";
 "volumeTestiOSSound" = "Når lydløs tilstand er slået fra";
-"debugLevel" = "Include Debug Level";
+"debugLevel" = "Brug fejlfindingsniveau";
 "warningChangeFromMasterToFollower" = "Switching from Master to Follower will stop your current sensor. Do you want to continue?";
 "nightscoutPort" = "Port";
 "developerSettings" = "Avancerede indstillinger";
@@ -138,8 +137,6 @@
 /////   Translation needed - remove this header after translation                       /////
 /////////////////////////////////////////////////////////////////////////////////////////////
 
-/// Settings screen for loop delay
-"Select Time" = "Select Time";
 
 /// transmitter settings, to explain that the reset option only works for certain transmitters
 "settingsviews_resetDexcomTransmitterMessage" = "This option will attempt to reset your Anubis transmitter on the next connection.";
@@ -153,8 +150,6 @@
 /// data source settings, keep-alive mode is set to disabled
 "settingsviews_followerKeepAliveTypeDisabledMessage" = "Hold aktiv is disabled.\n\nWhen the app is not on screen, no alarms, app badges, notifications or BG updates will take place.\n\nThe app will remain sleeping until you open it again.\n\nThis mode has very little impact on the battery of your device.";
 
-/// Settings screen for loop delay, explanatory text for value
-"expanatoryTextSelectValue" = "Delay in minutes, applied to readings shared with OS-AID";
 
 /// statistics settings, prefer time in tight range
 "settingsviews_timeInRangeTypeTightRange" = "Tight Range";
@@ -181,8 +176,6 @@
 
 /// When clicking the interval setting, a pop up asks for minimum number of minutes between two calendar events, this is the pop up message - this is used for setting the interval between two calendar events, Speak readings, Apple Watch
 
-/// When user creates new loopdelay, with a timestamp that already exists - this is the warning text
-"warningLoopDelayAlreadyExists" = "There is already a loopDelay for this time.";
 
 /// statistics settings, prefer user-defined range
 "settingsviews_timeInRangeTypeUserDefinedRange" = "User Range";
@@ -239,11 +232,7 @@
 /// When enabled, then it should be possible to run xDrip4iOS/Libre 2 in parallel with other app(s)
 "suppressUnLockPayLoad" = "Suppress Unlock Payload";
 
-/// Settings screen for loop delay
-"Select Value" = "Select Value";
 
-/// Settings screen for loop delay, explanatory text for time
-"expanatoryTextSelectTime" = "As of what time should the value apply";
 
 /// data source settings, data source region
 "settingsviews_labelFollowerDataSourceRegion" = "Region";
@@ -570,3 +559,25 @@
 /* Speak Glucose wording and preview. */
 "speak.introduction" = "Sig indledning";
 "speak.preview" = "Prøv glukoseoplæsning";
+
+/* Issue Report */
+"settingsviews_includeWatchLogs" = "Medtag Watch-logfiler";
+"settingsviews_reportWatchFooter" = "Hent Direct to Watch-logfiler fra dit tilsluttede Watch.";
+"settingsviews_reportSendFooter" = "Forbered en e-mail til udviklerne af xDrip4iOS.";
+"settingsviews_requestingWatchLogs" = "Anmoder...";
+"settingsviews_watchLogsNotReceived" = "Watch-logfiler ikke modtaget";
+"settingsviews_watchLogsTimeout" = "Watch-logfilerne blev ikke modtaget inden for 8 sekunder. Prøv igen, eller send rapporten uden dem.";
+"settingsviews_watchLogsFailure" = "Watch-logfilerne kunne ikke modtages. Prøv igen, eller send rapporten uden dem.";
+"settingsviews_openWatchApp" = "Åbn Watch-appen";
+"settingsviews_confirmWatchAppOpen" = "Åbn %@ på dit Watch, og hold appen åben, indtil logfilerne er modtaget.\n\nEr den åben nu?";
+"settingsviews_reportShareFooter" = "Del logfilerne.";
+"settingsviews_shareReport" = "Del rapport";
+"settingsviews_shareIssueReport" = "Del fejlrapport";
+"settingsviews_reportShareFailed" = "Logfilerne kunne ikke klargøres. Prøv igen.";
+
+"settingsviews_loopShareSmoothedLatestReading" = "Del udjævnet værdi";
+"settingsviews_loopShareSmoothedLatestReadingConfirmationTitle" = "Del udjævnede værdier?";
+"settingsviews_loopShareSmoothedLatestReadingAction" = "Del";
+"settingsviews_loopShareSmoothedLatestReadingDifferenceMessage" = "Din AID-app modtager den seneste glukosemåling uden udjævning. Derfor kan de to apps vise forskellige værdier.";
+"settingsviews_loopShareSmoothedLatestReadingEnabledMessage" = "Din AID-app modtager den udjævnede glukoseværdi, som vises i %@. Appen bruger værdien til at bestemme insulindosen.\n\nHurtige stigninger eller fald kan ses med en lille forsinkelse, men udjævningen dæmper pludselig støj og spring i signalet.";
+"settingsviews_loopShareSmoothedLatestReadingWarning" = "Hvis udjævningen ændrer den seneste glukosemåling, modtager din AID-app den justerede værdi og bruger den til at bestemme insulindosen.";

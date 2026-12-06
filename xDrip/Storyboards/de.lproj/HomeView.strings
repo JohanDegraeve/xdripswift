@@ -110,7 +110,7 @@
 "stopSensorConfirmation" = "Are you sure you want to stop the sensor?";
 
 /// When user needs to enter sensor code, to start firefly sensor
-"enterSensorCode" = "Gib den Sensorcode manuell ein, scanne das Sensoretikett oder wähle ein Foto aus.\n\nWenn du den Code nicht hast oder eine bereits auf dem Transmitter laufende Sensorsitzung verwenden möchtest, wähle Ohne Code verwenden.";
+"enterSensorCode" = "Scanne das Sensoretikett oder wähle ein Foto aus, um den Sensorcode zu lesen.";
 
 /////////////////////////////////////////////////////////////////////////////////////////////
 /////   Translation needed - remove this header after translation                       /////
@@ -153,6 +153,7 @@
 "postProcessingAlgorithm" = "Algorithm";
 "sensorLifetimeRemainingFormat" = "%@ verbleibend";
 "postProcessingAlgorithmSavitzkyGolay" = "Savitzky-Golay";
+"postProcessingAlgorithmSavitzkyGolayDescription" = "Ein Hampel-Filter dämpft zunächst einzelne Ausreißer. Anschließend glättet Savitzky-Golay die Kurve und erhält dabei die allgemeine Form der Spitzen und Täler.";
 
 "sensorManagementNoiseTitle" = "Sensorrauschen";
 "sensorManagementNoiseShortTerm" = "Letzte 30 Minuten";
@@ -216,7 +217,7 @@
 "sensorHealthPersistentNoiseTitle" = "Sehr starkes Sensorrauschen";
 "sensorHealthPersistentNoiseGuidance" = "Seit 12 Stunden sehr starkes Rauschen. Bei Fortbestehen Sensorwechsel erwägen.";
 "sensorHealthFlatlineTitle" = "Sensorsignal ist unverändert";
-"sensorHealthFlatlineGuidance" = "Messwerte seit 30 Minuten unverändert. Dies deutet meist auf einen ausgefallenen/abgelaufenen Sensor hin.";
+"sensorHealthFlatlineGuidance" = "Seit 30 Min. unverändert. Sensor möglicherweise defekt oder abgelaufen.";
 "sensorHealthTemporaryIssueTitle" = "Vorübergehendes Sensorproblem";
 "sensorHealthTemporaryIssueGuidance" = "Vorübergehendes Sensorproblem seit 3 Stunden. Mit Blutzuckermessgerät prüfen und Herstellerhinweise beachten.";
 "sensorHealthSensorFailedTitle" = "Sensor ausgefallen";
@@ -275,11 +276,62 @@
 "sensorManufactureDate" = "Herstellungsdatum";
 "sensorExpirationDate" = "Verfallsdatum";
 "sensorManagementWaitingForSensorStart" = "Warten auf Sensorstart";
+"sensorManagementTransmitterExpiredTitle" = "Transmitter abgelaufen";
+"sensorManagementTransmitterExpiredMessage" = "Dieser Transmitter ist abgelaufen. Eine neue Sensorsitzung kann nicht gestartet werden.";
+"sensorManagementAnubisRestartSuggestion" = "Starten Sie den Anubis-Transmitter neu, bevor Sie versuchen, eine neue Sensorsitzung zu starten.";
 "sensorManagementStatusWarmingUp" = "Aufwärmphase";
 "sensorCodeContinue" = "Weiter";
 "useWithoutSensorCode" = "Ohne Code verwenden";
 "noSensorCode" = "Kein Code (0000)";
-"dexcomG7SelectSensorCodeMessage" = "Gib den vierstelligen Kopplungscode manuell ein, scanne den aktuellen Applikator oder wähle ein Foto aus. Prüfe den ausgewählten Code und tippe auf Weiter.";
+"dexcomG7SelectSensorCodeMessage" = "Scanne den aktuellen Applikator oder wähle ein Foto aus, um den vierstelligen Kopplungscode zu lesen. Prüfe den ausgewählten Code und tippe auf Weiter.";
 "noSensorCodeSelectedTitle" = "Ohne Sensorcode fortfahren?";
 "noSensorCodeSelectedMessage" = "Wenn auf dem Transmitter bereits eine Sensorsitzung läuft, verwendet die App diese Sitzung mit ihren bestehenden Kalibrierungsanforderungen.\n\nEine neue Sitzung ohne Code erfordert Kalibrierungen nach der Aufwärmphase und danach in regelmäßigen Abständen. Das Ausschalten der Kalibrierungserinnerung der App hebt diese Anforderungen nicht auf.";
 "showHideGlucoseChartTitle" = "Diagramm";
+"manualSensorCodeEntryFooter" = "Wenn du das Etikett nicht scannen oder kein Foto verwenden kannst, gib den vierstelligen Code manuell ein.";
+"useWithoutSensorCodeFooter" = "Wenn du den Code nicht hast oder eine bereits auf dem Transmitter laufende Sensorsitzung verwenden möchtest, wähle Ohne Code verwenden.";
+
+// Glucose adjustment safety and separate curve controls
+"postProcessingAdjustment" = "Glukoseanpassung";
+"postProcessingSmoothing" = "Glukoseglättung";
+"postProcessingCurveAdjustment" = "Kurvenanpassung";
+"postProcessingEnableGlucoseAdjustment" = "Glukoseanpassung aktivieren?";
+"postProcessingEnableCurveAdjustment" = "Kurvenanpassung aktivieren?";
+"postProcessingEnableGlucoseSmoothing" = "Glukoseglättung aktivieren?";
+"postProcessingGlucoseAdjustmentWarning" = "Die Glukoseanpassung addiert oder subtrahiert einen festen Offset zu den Sensorwerten. Aktiviere sie nur, wenn du bei stabiler Glukose eine gleichbleibende Abweichung zu blutigen Messungen bestätigt hast. Große oder anhaltende Abweichungen können auf einen unzuverlässigen Sensor hinweisen.";
+"postProcessingCurveAdjustmentWarning" = "Die Kurvenanpassung ist eine erweiterte Funktion, die die Skalierung der Glukosewerte verändert. Aktiviere sie nur, wenn du verstehst, wie Skalierung und Gewichtung deine Messwerte beeinflussen.";
+"postProcessingGlucoseSmoothingWarning" = "Die Glukoseglättung reduziert Sprünge, Rauschen und Schwankungen der Sensorwerte, kann jedoch schnelle Glukoseänderungen verzögern oder abschwächen. Aktiviere sie nur, wenn du ihre Auswirkungen auf deine Messwerte verstehst. Eine Glättung kann einen ungenauen Sensor nicht korrigieren.";
+"postProcessingLargeOffsetWarning" = "Großer Glukose-Offset. Prüfe bei stabiler Glukose mit einer blutigen Messung. Anhaltende große Abweichungen können auf einen unzuverlässigen Sensor hinweisen.";
+"postProcessingOffsetLimit" = "Der Offset überschreitet das Maximum von ±%@. Verringere ihn, um diese Anpassung anzuwenden.";
+"postProcessingOffsetAccessibility" = "Glukose-Offset: %@";
+"postProcessingInvalidAdjustment" = "Die Anpassung konnte nicht angewendet werden. Prüfe die Werte für Offset und Skalierung.";
+
+"postProcessingAdjustmentUnavailableNativeCalibration" = "Offset- und Formanpassung sind nicht verfügbar, da dieses CGM eine eigene Kalibrierung verwendet.";
+
+"postProcessingWarningAgreement" = "Tippe nur auf „OK“, wenn du diese Funktion verstehst und ihrer Aktivierung zustimmst.";
+
+"postProcessingPreviousReadings" = "Frühere Messwerte glätten";
+"postProcessingPreviousReadingsFooter" = "Glättet frühere Messwerte im Diagramm, sobald neue Messwerte eintreffen. Der neueste Messwert bleibt unverändert.";
+"postProcessingLatestReading" = "Neuesten Messwert glätten";
+"postProcessingLatestReadingFooter" = "Dämpft unerwartete Anstiege oder Abfälle im neuesten Glukosemesswert anhand der Messwerte der letzten 10–20 Minuten. Ist die Funktion aktiviert, betrifft sie nur den neuesten Messwert.";
+"postProcessingLatestReadingOff" = "Aus";
+"postProcessingLatestReadingDisabled" = "Glättung des neuesten Messwerts ist aus";
+"postProcessingLatestReadingWarning" = "Das Glätten des neuesten Messwerts kann tatsächliche Glukoseänderungen abgeschwächt oder verzögert anzeigen und beeinflussen, wann Glukosealarme ausgelöst werden. Andere Apps können für dieselbe Messung einen anderen Wert anzeigen.";
+
+"postProcessingOffset" = "Versatz";
+"postProcessingCurve" = "Kurve";
+"postProcessingBoth" = "Beides";
+"postProcessingOffsetAndCurve" = "Versatz und Kurve";
+"postProcessingMode" = "Modus";
+"postProcessingUnavailable" = "Nicht verfügbar";
+"postProcessingExpanded" = "Ausgeklappt";
+"postProcessingCollapsed" = "Eingeklappt";
+"postProcessingReferenceGlucose" = "Referenzglukose";
+"postProcessingEnterReferenceGlucose" = "Referenzglukose eingeben";
+"postProcessingDecrease" = "%@ verringern";
+"postProcessingIncrease" = "%@ erhöhen";
+"postProcessingLight" = "Leicht";
+"postProcessingMedium" = "Mittel";
+"postProcessingStrong" = "Stark";
+"postProcessingCurveShape" = "Form";
+"postProcessingOffsetBgCheckHint" = "Eine aktuelle Blutzuckermessung empfohlen";
+"postProcessingScaleBgCheckHint" = "Zwei aktuelle Blutzuckermessungen empfohlen";
