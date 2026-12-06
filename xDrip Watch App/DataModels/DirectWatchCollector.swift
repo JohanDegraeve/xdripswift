@@ -286,7 +286,7 @@ struct DirectWatchConfiguredRadioRecovery {
     private var singleLinkBlocksConfiguredRadio: Bool { DirectWatchSingleLinkPolicy.blocksConfiguredRadio(watchGrant) }
     private var requestedNotifications = false
     private lazy var testingRuntime: DirectWatchTestingRuntime = {
-        let runtime = DirectWatchTestingRuntime()
+        let runtime = DirectWatchTestingRuntime(logBLEProbe: { [weak self] in self?.log($0) })
         runtime.locationStatusChanged = { [weak self] in
             guard let self, self.watchTestingScope != nil else { return }
             self.sendStatus()
@@ -984,12 +984,14 @@ struct DirectWatchConfiguredRadioRecovery {
         log("App active, status=\(status)")
         if collectionIsEnabled { start() }
         refreshWatchTestingScope()
+        testingRuntime.foregroundBLEProbe()
         sync()
     }
 
     func background() {
         configuredRadio.background()
         log("App entered background, status=\(status)")
+        testingRuntime.backgroundBLEProbe()
         flushJournal()
     }
 
@@ -1221,6 +1223,7 @@ struct DirectWatchConfiguredRadioRecovery {
             clearNotifications(ConstantsDirectWatch.notificationIDs)
             return false
         }
+        testingRuntime.sendBLEProbe(for: watchTestingScope)
         if ownership.nightscout || ownership.dexcomShare {
             uploadCoordinator.reconcileStagedReadings(in: [reading])
             uploadCoordinator.retryPendingUploads()
@@ -1321,9 +1324,10 @@ struct DirectWatchConfiguredRadioRecovery {
 
     func runWatchTest(_ request: DirectWatchTestRequest, isLive: () -> Bool) async -> [String: Any] {
         func isCurrent() -> Bool { isLive() && watchTestingScope == request.scope }
-        guard isCurrent(), let result = await testingRuntime.run(request, isCurrent: isCurrent),
+        guard isCurrent(), let result = testingRuntime.run(request, isCurrent: isCurrent),
               isCurrent(), request.isFresh() else { return [:] }
-        let report = DirectWatchTestLocation.Report(scope: request.scope, status: testingRuntime.locationStatus)
+        let report = DirectWatchTestLocation.Report(scope: request.scope, status: testingRuntime.locationStatus,
+                                                    lastUpdateReceivedAt: testingRuntime.lastUpdateReceivedAt)
         return request.reply(result: result, report: report)
     }
 
@@ -1341,7 +1345,8 @@ struct DirectWatchConfiguredRadioRecovery {
             payload.merge(report.payload, uniquingKeysWith: { _, new in new })
         }
         if let scope = watchTestingScope {
-            let report = DirectWatchTestLocation.Report(scope: scope, status: testingRuntime.locationStatus)
+            let report = DirectWatchTestLocation.Report(scope: scope, status: testingRuntime.locationStatus,
+                                                        lastUpdateReceivedAt: testingRuntime.lastUpdateReceivedAt)
             payload.merge(report.payload, uniquingKeysWith: { _, new in new })
         }
         session.sendMessage(DirectWatchCompatibility.outgoing(payload), replyHandler: replyHandler, errorHandler: nil)

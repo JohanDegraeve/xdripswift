@@ -32,11 +32,13 @@ struct DirectWatchTestLocation: Codable, Equatable, Sendable {
         let scope: DirectWatchTestRequest.Scope
         let status: Status
         let observedAt: Date
+        let lastUpdateReceivedAt: Date?
 
-        init(scope: DirectWatchTestRequest.Scope, status: Status, observedAt: Date = .now) {
+        init(scope: DirectWatchTestRequest.Scope, status: Status, observedAt: Date = .now, lastUpdateReceivedAt: Date? = nil) {
             self.scope = scope
             self.status = status
             self.observedAt = observedAt
+            self.lastUpdateReceivedAt = lastUpdateReceivedAt
         }
 
         var payload: [String: Any] { DirectWatchTestingPayload.encode(self, key: Self.key) }
@@ -67,7 +69,7 @@ struct DirectWatchTestRequest: Codable {
 
     enum Action: Codable {
         case setLocation(DirectWatchTestLocation)
-        case notification
+        case setBLEProbe(UUID?)
     }
 
     let id: UUID
@@ -100,7 +102,8 @@ struct DirectWatchTestRequest: Codable {
 
     struct Reply: Codable {
         enum Result: String, Codable {
-            case locationUpdated, notificationScheduled, openWatch, notificationsDisabled, unavailable
+            case locationUpdated, openWatch, unavailable
+            case bleProbeUpdated
         }
 
         let id: UUID
@@ -125,7 +128,9 @@ struct DirectWatchTestRequest: Codable {
         switch (action, result) {
         case (.setLocation(let settings), .locationUpdated):
             return settings == location
-        case (_, .unavailable), (.notification, .notificationScheduled), (.notification, .openWatch), (.notification, .notificationsDisabled):
+        case (.setBLEProbe(_), .bleProbeUpdated), (.setBLEProbe(.some(_)), .openWatch):
+            return true
+        case (_, .unavailable):
             return true
         default:
             return false

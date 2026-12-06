@@ -26,7 +26,6 @@ enum TextsDirectWatch {
     static var cloudUploadAdvice: String { text("directWatchCloudUploadAdvice", "When enabled, the Watch will attempt to upload readings to each configured cloud service when an internet connection is available.") }
     static var blockPhoneSync: String { text("directWatchBlockPhoneSync", "Disable Watch Sync") }
     static var blockPhoneSyncAdvice: String { text("directWatchBlockPhoneSyncAdvice", "Disable Watch Sync will stop syncing Watch readings back to the iPhone so you can test uploading from the Watch if this feature is enabled.") }
-    static var blockSingleLinkSyncAdvice: String { text("directWatchBlockSingleLinkSyncAdvice", "Keep readings on the Watch while sync is off. Turn sync back on to send them to the iPhone.") }
 
     static var title: String { text("directWatchTitle", "Direct to Watch") }
     static var activationAdvice: String {
@@ -160,7 +159,6 @@ enum TextsDirectWatch {
     static var pausePhone: String { text("directWatchPausePhone", "Disable iPhone Collection") }
     static var forTesting: String { text("directWatchForTesting", "For testing Watch collection") }
     static var phoneCollectionAdvice: String { text("directWatchPhoneCollectionAdvice", "Disable iPhone Collection stops Bluetooth readings from this transmitter on the iPhone so you can test Watch-only collection.") }
-    static var phoneCollectionFollowsHandoff: String { text("directWatchPhoneCollectionFollowsHandoff", "Use Handoff or Return to iPhone to change which device collects.") }
     static var releasePhoneCollectionAdvice: String { text("directWatchReleasePhoneCollectionAdvice", "Disable iPhone Collection stops Bluetooth readings on this iPhone and checks that the sensor has disconnected. To resume iPhone readings, tap Connect on the saved sensor’s device page and scan the same sensor.") }
     static var checkingBluetoothRelease: String { text("directWatchCheckingBluetoothRelease", "Checking that the sensor has disconnected…") }
     static var bluetoothReleaseConfirmed: String { text("directWatchBluetoothReleaseConfirmed", "Sensor disconnection confirmed. To resume iPhone readings, tap Connect on the saved sensor’s device page and scan the same sensor.") }
@@ -170,38 +168,36 @@ enum TextsDirectWatch {
     static var shareLogs: String { text("directWatchShareLogs", "Share Watch logs") }
     static var pending: String { text("directWatchPending", "Pending") }
     static var receivedFormat: String { text("directWatchReceivedFormat", "Received %@") }
-    static var watchBackgroundCollection: String { text("directWatchBackgroundCollection", "Watch background collection") }
-    static var useWatchLocation: String { text("directWatchUseWatchLocation", "Use Location for Background Collection") }
+    static var watchBackgroundCollection: String { text("directWatchBackgroundCollection", "Background collection and delivery") }
+    static var watchLocation: String { text("directWatchWatchLocation", "Watch Location") }
     static var watchLocationAccuracy: String { text("directWatchWatchLocationAccuracy", "Location Accuracy") }
     static var approximateLocation: String { text("directWatchApproximateLocation", "Approximate") }
     static var watchLocationAdvice: String {
-        text("directWatchWatchLocationAdvice", "Uses Apple Watch location updates to give xDrip more time to collect readings in the background. This can increase battery use. xDrip discards location coordinates after each update.")
+        text("directWatchWatchLocationAdvice", "Uses location updates to help xDrip collect readings on the Watch in the background. This can increase battery use. xDrip discards location coordinates.")
     }
     static var watchLocationUpdating: String { text("directWatchWatchLocationUpdating", "Updating Watch location settings…") }
     static var watchLocationUnconfirmed: String { text("directWatchWatchLocationUnconfirmed", "Couldn’t confirm the location setting. Open xDrip on your Watch and try again.") }
-    static var watchLocationWaiting: String { text("directWatchWatchLocationWaiting", "Waiting for the Watch to collect.") }
-    static var watchLocationOpen: String { text("directWatchWatchLocationOpen", "Open xDrip on your Watch to start location updates.") }
+    static var watchTestWaitingForCollection: String { text("directWatchWatchLocationWaiting", "Waiting for the Watch to collect.") }
+    static var watchTestOpenWatch: String { text("directWatchWatchTestOpenWatch", "Open xDrip on your Watch and try again.") }
     static var watchLocationPermission: String { text("directWatchWatchLocationPermission", "Allow location access in xDrip on your Watch.") }
     static var watchLocationDenied: String { text("directWatchWatchLocationDenied", "Location access is off. Check xDrip’s location permission on your Watch.") }
-    static var watchLocationStarting: String { text("directWatchWatchLocationStarting", "Waiting for a Watch location update.") }
-    static var watchLocationReceiving: String { text("directWatchWatchLocationReceiving", "Location updates received on the Watch.") }
+    static var watchLocationStarting: String { text("directWatchWatchLocationStarting", "Waiting for a location update.") }
+    static func watchLocationReceived(at receipt: Date?) -> String {
+        guard let receipt else { return text("directWatchWatchLocationReceiving", "Location update received on the Watch.") }
+        return String(format: text("directWatchWatchLocationReceivedFormat", "Last location update received on the Watch at %@."),
+                      receipt.formatted(watchTestReceiptTime))
+    }
     static var watchLocationUnavailable: String { text("directWatchWatchLocationUnavailable", "Watch location is currently unavailable.") }
-    static var watchSyncTest: String { text("directWatchWatchSyncTest", "Watch-to-iPhone sync") }
-    static var testWatchNotification: String { text("directWatchTestWatchNotification", "Test Watch Notification") }
-    static var testNotificationAdvice: String {
-        text("directWatchTestNotificationAdvice", "Schedules one notification on your Watch in 30 seconds. Use this when the Watch has fresh readings and the iPhone is behind.")
+    static var watchBLEProbe: String { text("directWatchWatchBLEProbe", "Watch BLE Probe") }
+    static var watchBLEProbeAdvice: String {
+        text("directWatchWatchBLEProbeAdvice", "Uses Bluetooth test signals to help xDrip deliver readings to the iPhone in the background. This can increase battery use. xDrip sends one signal after each saved Watch reading.")
     }
-    static var testNotificationScheduled: String {
-        text("directWatchTestNotificationScheduled", "Notification scheduled. Return to the Watch face and lock your iPhone. Let the notification appear, then check whether iPhone readings catch up.")
+    static var watchBLEProbeWaiting: String { text("directWatchWatchBLEProbeWaiting", "Waiting for a Bluetooth test signal.") }
+    static func watchBLEProbeReceived(at receipt: Date) -> String {
+        String(format: text("directWatchWatchBLEProbeReceivedFormat", "Last probe received on the iPhone at %@."),
+               receipt.formatted(watchTestReceiptTime))
     }
-    static var testNotificationUnconfirmed: String { text("directWatchTestNotificationUnconfirmed", "Couldn’t confirm scheduling. Check your Watch before trying again.") }
-    static var testNotificationOpenWatch: String { text("directWatchTestNotificationOpenWatch", "Open xDrip on your Watch to allow notifications, then try again.") }
-    static var testNotificationsDisabled: String { text("directWatchTestNotificationsDisabled", "Enable xDrip notifications on your Watch, then try again.") }
-    static var testNotificationSyncDisabled: String { text("directWatchTestNotificationSyncDisabled", "Turn Watch sync back on to test delivery to the iPhone.") }
-    static var testNotificationTitle: String { text("directWatchTestNotificationTitle", "Watch Sync Test") }
-    static var testNotificationMessage: String {
-        text("directWatchTestNotificationMessage", "Leave both apps in the background. In a few minutes, check whether your iPhone has received the latest Watch readings.")
-    }
+    private static let watchTestReceiptTime: Date.FormatStyle = .dateTime.hour().minute().second()
     static var selectedFormat: String { text("directWatchSelectedFormat", "%@, selected") }
     static var intro: String { text("directWatchIntro", "Your Watch can collect readings directly when your iPhone is away. Sensor controls stay on your iPhone.") }
     static var backgroundAdvice: String { text("directWatchBackgroundAdvice", "Background collection depends on watchOS. Test it on your Watch before relying on it away from your iPhone.") }

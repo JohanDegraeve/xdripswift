@@ -142,7 +142,7 @@ struct DirectWatchSingleLinkSetupView: View {
                         diagnostics: nil, availableActions: { _ in liveControls.syncOverride() == nil ? [] : [.setSyncOverride] },
                         isPhoneCollectionDisabled: liveControls.isPhoneCollectionDisabled,
                         syncOverride: Binding(get: { liveControls.syncOverride() ?? false }, set: { liveControls.setSyncBlocked($0) }),
-                        syncAdvice: TextsDirectWatch.blockSingleLinkSyncAdvice, statusFallback: { readStatus().policy.phase.title },
+                        statusFallback: { readStatus().policy.phase.title },
                         testing: liveControls.testing
                     )
                 }
@@ -532,7 +532,6 @@ private struct DirectWatchToolsView: View {
     let availableActions: @MainActor (Bool) -> Set<DirectWatchPolicyControls.AvailableAction>
     var isPhoneCollectionDisabled: @MainActor () -> Bool = { false }
     var syncOverride = Binding(get: { DirectWatchSettings.readingImportBlocked }, set: DirectWatchSettings.blockReadingImport)
-    var syncAdvice = TextsDirectWatch.blockPhoneSyncAdvice
     var statusFallback: @MainActor () -> String = { TextsDirectWatch.openForStatus }
     let testing: WatchManager.WatchTesting?
     @State private var watchStatus: String?
@@ -541,9 +540,8 @@ private struct DirectWatchToolsView: View {
     @State private var readingSyncBlocked = false
     @State private var testingSnapshot: WatchManager.WatchTesting.Snapshot?
     @State private var testingNow = Date()
-    @State private var testingAction: DirectWatchTestRequest.Action?
+    @State private var updatingLocation = false
     @State private var locationUnconfirmed = false
-    @State private var notificationResult: DirectWatchTestRequest.Reply.Result?
     @State private var hasLogs = false
     @State private var lastLogsReceivedAt: Date?
     @State private var waitingForLogs = false
@@ -575,7 +573,7 @@ private struct DirectWatchToolsView: View {
             } header: {
                 Text(TextsDirectWatch.testingDiagnosis)
             } footer: {
-                Text(diagnostics == nil ? TextsDirectWatch.phoneCollectionFollowsHandoff : TextsDirectWatch.phoneCollectionAdvice)
+                Text(TextsDirectWatch.phoneCollectionAdvice)
             }
             Section {
                 Toggle(TextsDirectWatch.blockPhoneSync, isOn: Binding(get: { readingSyncBlocked }, set: {
@@ -584,9 +582,10 @@ private struct DirectWatchToolsView: View {
                 }))
                 .disabled(!actions.contains(.setSyncOverride))
             } footer: {
-                Text(syncAdvice)
+                Text(TextsDirectWatch.blockPhoneSyncAdvice)
             }
-            watchTestSections(testingSnapshot)
+            watchLocationSection(testingSnapshot)
+            watchBLEProbeSection(testingSnapshot)
             Section(TextsDirectWatch.logs) {
                 Button {
                     requestThrottled = true
@@ -651,21 +650,43 @@ private struct DirectWatchToolsView: View {
         }
     }
 
-    @ViewBuilder private func watchTestSections(_ snapshot: WatchManager.WatchTesting.Snapshot?) -> some View {
+    @ViewBuilder private func watchBLEProbeSection(_ snapshot: WatchManager.WatchTesting.Snapshot?) -> some View {
+        let status = snapshot?.bleProbe ?? .off
+        Section {
+            Toggle(TextsDirectWatch.watchBLEProbe, isOn: Binding(get: { status.isOn }, set: { enabled in
+                guard let snapshot, let testing else { return }
+                testing.setBLEProbe(enabled, snapshot.target)
+                reload()
+            }))
+            .disabled(!status.isOn && (updatingLocation || snapshot?.canSend != true))
+        } footer: {
+            switch status {
+            case .arming: Text("Setting up the probe on your Watch.")
+            case .waiting: Text(TextsDirectWatch.watchBLEProbeWaiting)
+            case .received(let receipt): Text(TextsDirectWatch.watchBLEProbeReceived(at: receipt))
+            case .openWatch: Text(TextsDirectWatch.watchTestOpenWatch)
+            case .unavailable: Text("Couldn’t confirm probe setup on your Watch.")
+            case .off:
+                Text(snapshot == nil ? TextsDirectWatch.watchTestWaitingForCollection : TextsDirectWatch.watchBLEProbeAdvice)
+            }
+        }
+    }
+
+    @ViewBuilder private func watchLocationSection(_ snapshot: WatchManager.WatchTesting.Snapshot?) -> some View {
         let report = snapshot?.location
         let location = report?.status.settings ?? DirectWatchTestLocation()
         let isFresh = report?.isFresh(at: testingNow) == true
-        let busy = testingAction != nil || snapshot?.canSend != true
+        let busy = updatingLocation || snapshot?.canSend != true
         Section {
-            Toggle(TextsDirectWatch.useWatchLocation, isOn: Binding(get: { location.enabled }, set: {
-                runTest(.setLocation(.init(enabled: $0, accuracy: location.accuracy)), target: snapshot?.target)
+            Toggle(TextsDirectWatch.watchLocation, isOn: Binding(get: { location.enabled }, set: {
+                setWatchLocation(.init(enabled: $0, accuracy: location.accuracy), target: snapshot?.target)
             }))
             if location.enabled {
                 if isFresh && report?.status.approximate == true {
                     LabeledContent(TextsDirectWatch.watchLocationAccuracy, value: TextsDirectWatch.approximateLocation)
                 } else {
                     Picker(TextsDirectWatch.watchLocationAccuracy, selection: Binding(get: { location.accuracy }, set: {
-                        runTest(.setLocation(.init(enabled: true, accuracy: $0)), target: snapshot?.target)
+                        setWatchLocation(.init(enabled: true, accuracy: $0), target: snapshot?.target)
                     })) {
                         ForEach(DirectWatchTestLocation.Accuracy.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
@@ -674,62 +695,39 @@ private struct DirectWatchToolsView: View {
         } header: {
             Text(TextsDirectWatch.watchBackgroundCollection)
         } footer: {
-            Text(locationFooter(isFresh ? report?.status.phase : nil))
-            if snapshot == nil { Text(TextsDirectWatch.watchLocationWaiting) }
+            Text(locationFooter(isFresh ? report : nil))
+            if snapshot == nil { Text(TextsDirectWatch.watchTestWaitingForCollection) }
             if !isFresh, let report {
                 Text("\(TextsDirectWatch.lastReported) \(TextsDirectWatch.connectionClock(report.observedAt, at: testingNow))")
             }
         }
         .disabled(busy)
-
-        Section {
-            Button(TextsDirectWatch.testWatchNotification) { runTest(.notification, target: snapshot?.target) }
-                .disabled(busy || readingSyncBlocked)
-        } header: {
-            Text(TextsDirectWatch.watchSyncTest)
-        } footer: {
-            Text(snapshot == nil ? TextsDirectWatch.watchLocationWaiting : notificationFooter)
-        }
     }
 
-    private func locationFooter(_ phase: DirectWatchTestLocation.Status.Phase?) -> String {
-        if case .setLocation? = testingAction { return TextsDirectWatch.watchLocationUpdating }
+    private func locationFooter(_ report: DirectWatchTestLocation.Report?) -> String {
+        if updatingLocation { return TextsDirectWatch.watchLocationUpdating }
         if locationUnconfirmed { return TextsDirectWatch.watchLocationUnconfirmed }
-        switch phase {
-        case .waitingForCollection: return TextsDirectWatch.watchLocationWaiting
-        case .openWatch: return TextsDirectWatch.watchLocationOpen
+        switch report?.status.phase {
+        case .waitingForCollection: return TextsDirectWatch.watchTestWaitingForCollection
+        case .openWatch: return TextsDirectWatch.watchTestOpenWatch
         case .permissionRequired: return TextsDirectWatch.watchLocationPermission
         case .permissionDenied: return TextsDirectWatch.watchLocationDenied
         case .starting: return TextsDirectWatch.watchLocationStarting
-        case .receiving: return TextsDirectWatch.watchLocationReceiving
+        case .receiving: return TextsDirectWatch.watchLocationReceived(at: report?.lastUpdateReceivedAt)
         case .unavailable: return TextsDirectWatch.watchLocationUnavailable
         case .off, nil: return TextsDirectWatch.watchLocationAdvice
         }
     }
 
-    private var notificationFooter: String {
-        if readingSyncBlocked { return TextsDirectWatch.testNotificationSyncDisabled }
-        switch notificationResult {
-        case .notificationScheduled: return TextsDirectWatch.testNotificationScheduled
-        case .openWatch: return TextsDirectWatch.testNotificationOpenWatch
-        case .notificationsDisabled: return TextsDirectWatch.testNotificationsDisabled
-        case .unavailable: return TextsDirectWatch.testNotificationUnconfirmed
-        case .locationUpdated, nil: return TextsDirectWatch.testNotificationAdvice
-        }
-    }
-
-    private func runTest(_ action: DirectWatchTestRequest.Action, target: WatchManager.WatchTesting.Target?) {
-        guard let testing, let target, testingAction == nil else { return }
-        testingAction = action
+    private func setWatchLocation(_ settings: DirectWatchTestLocation, target: WatchManager.WatchTesting.Target?) {
+        guard let testing, let target, !updatingLocation else { return }
+        updatingLocation = true
         Task { @MainActor in
-            let result = await testing.run(action, target)
+            let result = await testing.run(.setLocation(settings), target)
             reload()
-            testingAction = nil
+            updatingLocation = false
             guard testingSnapshot?.target == target else { return }
-            switch action {
-            case .setLocation: locationUnconfirmed = result != .locationUpdated
-            case .notification: notificationResult = result ?? .unavailable
-            }
+            locationUnconfirmed = result != .locationUpdated
         }
     }
 
@@ -753,7 +751,6 @@ private struct DirectWatchToolsView: View {
         let snapshot = testing?.snapshot()
         if snapshot?.target != testingSnapshot?.target {
             locationUnconfirmed = false
-            notificationResult = nil
         }
         testingSnapshot = snapshot
         phonePaused = diagnostics?.isPhonePaused() ?? isPhoneCollectionDisabled()

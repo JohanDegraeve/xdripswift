@@ -45,10 +45,23 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
             let target: Target
             let location: DirectWatchTestLocation.Report?
             let canSend: Bool
+            let bleProbe: BLEProbeStatus
         }
 
         let snapshot: @MainActor () -> Snapshot?
         let run: @MainActor (DirectWatchTestRequest.Action, Target) async -> DirectWatchTestRequest.Reply.Result?
+        enum BLEProbeStatus {
+            case off, arming, waiting, received(Date), openWatch, unavailable
+
+            var isOn: Bool {
+                switch self {
+                case .arming, .waiting, .received: return true
+                case .off, .openWatch, .unavailable: return false
+                }
+            }
+        }
+
+        let setBLEProbe: @MainActor (Bool, Target) -> Void
     }
 
     private struct PendingWatchTest {
@@ -59,6 +72,12 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
 
     @MainActor private var pendingWatchTest: PendingWatchTest?
     @MainActor private var latestWatchTestReport: (target: WatchTesting.Target, report: DirectWatchTestLocation.Report)?
+    @MainActor private var watchBLEProbe: (target: WatchTesting.Target, serviceID: UUID, status: WatchTesting.BLEProbeStatus)?
+    @MainActor private var pendingWatchBLEProbeStop: (target: WatchTesting.Target, device: WatchTestDevice)?
+    @MainActor private lazy var phoneBLEProbe = DirectWatchBLEProbe.Phone(log: { [weak self] message in
+        guard let self else { return }
+        trace("Direct to Watch: %{public}@", log: self.log, category: ConstantsLog.categoryWatchManager, type: .info, message)
+    })
 
     /// Returns only identities confirmed in the phone's persistent glucose store.
     var importDirectWatchReadings: (([DirectWatchBgReading]) -> [String])?
@@ -211,6 +230,9 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         })
         processWatchUpdate(updateTypes: [.status, .bgReadings], forceComplicationUpdate: false)
         directWatchObservers.append(NotificationCenter.default.addObserver(forName: DirectWatchSettings.changed, object: nil, queue: .main) { [weak self] _ in self?.sendDirectWatchConfiguration() })
+        directWatchObservers.append(NotificationCenter.default.addObserver(forName: DirectWatchSettings.statusChanged, object: nil, queue: .main) { [weak self] _ in
+            DispatchQueue.main.async { self?.invalidateWatchBLEProbeIfNeeded() }
+        })
         directWatchObservers.append(NotificationCenter.default.addObserver(forName: DirectWatchUploadSettings.changed, object: nil, queue: .main) { [weak self] _ in
             DirectWatchSettings.advanceRevision()
             self?.sendDirectWatchConfiguration(refreshSingleLink: true)
@@ -307,12 +329,14 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
     }
 
     @MainActor private func retrySingleLinkRevocation() async {
+        invalidateWatchBLEProbeIfNeeded()
         await singleLink.retrySingleLinkRevocation()
         // Keep the session delegate alive across a retry started from WatchManager.
         withExtendedLifetime(self) {}
     }
 
     @MainActor private func publishDirectWatchConfiguration() {
+        defer { invalidateWatchBLEProbeIfNeeded() }
         guard session.activationState == .activated else { return }
         if !directWatchConfigurationHasPublished {
             // Invalidate snapshots still queued from the previous phone process, including
@@ -481,13 +505,18 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
 
     func watchTesting(for device: WatchTestDevice) -> WatchTesting {
         .init(snapshot: { [weak self] in self?.watchTestSnapshot(for: device) },
-              run: { [weak self] in await self?.runWatchTest($0, target: $1, device: device) })
+              run: { [weak self] in await self?.runWatchTest($0, target: $1, device: device) },
+              setBLEProbe: { [weak self] in self?.setWatchBLEProbe($0, target: $1, device: device) })
     }
 
     @MainActor private func watchTestSnapshot(for device: WatchTestDevice) -> WatchTesting.Snapshot? {
+        invalidateWatchBLEProbeIfNeeded()
         guard let target = watchTestTarget(for: device) else { return nil }
         let location = latestWatchTestReport.flatMap { $0.target == target ? $0.report : nil }
-        return .init(target: target, location: location, canSend: session.isReachable && pendingWatchTest == nil)
+        var bleProbe = watchBLEProbe.flatMap { $0.target == target ? $0.status : nil } ?? .off
+        if case .waiting = bleProbe, let receipt = phoneBLEProbe.lastReceiptAt { bleProbe = .received(receipt) }
+        return .init(target: target, location: location, canSend: session.isReachable && pendingWatchTest == nil,
+                     bleProbe: bleProbe)
     }
 
     @MainActor private func watchTestTarget(for device: WatchTestDevice? = nil) -> WatchTesting.Target? {
@@ -520,12 +549,6 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         _ action: DirectWatchTestRequest.Action, target: WatchTesting.Target, device: WatchTestDevice
     ) async -> DirectWatchTestRequest.Reply.Result? {
         guard pendingWatchTest == nil, session.isReachable, watchTestTarget(for: device) == target else { return nil }
-        if case .notification = action {
-            switch device {
-            case .singleLink(let id): guard singleLink.singleLinkSyncOverride(for: id) == false else { return nil }
-            case .dualLink: guard !DirectWatchSettings.readingImportBlocked else { return nil }
-            }
-        }
         let request = DirectWatchTestRequest(scope: target.scope, action: action)
         let payload = request.payload
         guard !payload.isEmpty else { return nil }
@@ -562,6 +585,60 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         pendingWatchTest = nil
         pending.timeout.cancel()
         pending.continuation.resume(returning: response)
+        if pendingWatchBLEProbeStop != nil {
+            Task { await sendPendingWatchBLEProbeStop() }
+        }
+    }
+
+    @MainActor private func setWatchBLEProbe(_ enabled: Bool, target: WatchTesting.Target, device: WatchTestDevice) {
+        invalidateWatchBLEProbeIfNeeded()
+        guard watchTestTarget(for: device) == target else { return }
+        if !enabled {
+            guard watchBLEProbe?.target == target, watchBLEProbe?.status.isOn == true else { return }
+            watchBLEProbe = nil
+            phoneBLEProbe.stop()
+            pendingWatchBLEProbeStop = (target, device)
+            Task { await sendPendingWatchBLEProbeStop() }
+            return
+        }
+        guard watchBLEProbe?.status.isOn != true, session.isReachable, pendingWatchTest == nil else { return }
+        pendingWatchBLEProbeStop = nil
+        let serviceID = UUID()
+        watchBLEProbe = (target, serviceID, .arming)
+        phoneBLEProbe.start(serviceID: serviceID)
+        Task { [weak self] in
+            guard let self, self.watchBLEProbe?.serviceID == serviceID else { return }
+            let result = await self.runWatchTest(.setBLEProbe(serviceID), target: target, device: device)
+            self.invalidateWatchBLEProbeIfNeeded()
+            guard self.watchBLEProbe?.serviceID == serviceID else { return }
+            if result == .bleProbeUpdated {
+                self.watchBLEProbe?.status = .waiting
+            } else {
+                self.phoneBLEProbe.stop()
+                self.watchBLEProbe?.status = result == .openWatch ? .openWatch : .unavailable
+                self.pendingWatchBLEProbeStop = (target, device)
+            }
+            NotificationCenter.default.post(name: DirectWatchSettings.statusChanged, object: nil)
+            await self.sendPendingWatchBLEProbeStop()
+        }
+    }
+
+    @MainActor private func invalidateWatchBLEProbeIfNeeded() {
+        guard watchBLEProbe != nil || pendingWatchBLEProbeStop != nil else { return }
+        let target = watchTestTarget()
+        if let probe = watchBLEProbe, probe.target != target {
+            if probe.status.isOn { phoneBLEProbe.stop() }
+            watchBLEProbe = nil
+        }
+        if pendingWatchBLEProbeStop?.target != target { pendingWatchBLEProbeStop = nil }
+    }
+
+    @MainActor private func sendPendingWatchBLEProbeStop() async {
+        invalidateWatchBLEProbeIfNeeded()
+        guard let stop = pendingWatchBLEProbeStop, session.isReachable, pendingWatchTest == nil else { return }
+        // Keep only one live disarm for the same scope. A new opt-in supersedes a deferred stop.
+        pendingWatchBLEProbeStop = nil
+        _ = await runWatchTest(.setBLEProbe(nil), target: stop.target, device: stop.device)
     }
 
     @MainActor private func recordWatchTestReport(_ report: DirectWatchTestLocation.Report, for target: WatchTesting.Target) {
@@ -1074,6 +1151,7 @@ extension WatchManager: WCSessionDelegate {
                 self.singleLink.publishSingleLinkSettings()
                 self.processWatchUpdate(updateTypes: [.status, .bgReadings], forceComplicationUpdate: false)
                 Task { await self.retrySingleLinkRevocation() }
+                Task { await self.sendPendingWatchBLEProbeStop() }
             }
         }
     }

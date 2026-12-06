@@ -1,23 +1,18 @@
 import CoreLocation
-import UserNotifications
 import WatchKit
 
 /// Owns the optional Watch experiments while either collection policy is eligible.
 @MainActor final class DirectWatchTestingRuntime: NSObject, @preconcurrency CLLocationManagerDelegate {
     private static let locationKey = "directWatch.testLocation"
-    private static let notificationID = "directWatch.syncTest"
 
     private struct LocationSelection: Codable {
         let scope: DirectWatchTestRequest.Scope
         let settings: DirectWatchTestLocation
     }
 
-    private let notifications = UNUserNotificationCenter.current()
     private var collectionScope: DirectWatchTestRequest.Scope?
-    private var collectionGeneration = UUID()
     // Keep the latest accepted wire order across scope changes so a delayed retry cannot run again.
     private var latestRequest: (sentAt: Date, id: UUID)?
-    private var isRunningTest = false
     private var locationManager: CLLocationManager?
     private var isUpdatingLocation = false
     private var requestedAuthorization = false
@@ -25,12 +20,13 @@ import WatchKit
     private var locationSelection = UserDefaults.standard.data(forKey: DirectWatchTestingRuntime.locationKey)
         .flatMap { try? JSONDecoder().decode(LocationSelection.self, from: $0) }
     private var lastReportedLocationStatus: DirectWatchTestLocation.Status?
+    private(set) var lastUpdateReceivedAt: Date?
     var locationStatusChanged: (() -> Void)?
+    private let bleProbe: DirectWatchBLEProbe.Watch
 
-    override init() {
+    init(logBLEProbe: @escaping (String) -> Void) {
+        bleProbe = .init(log: logBLEProbe)
         super.init()
-        // A notification from a prior process can no longer be tied to a live collection scope.
-        cancelNotification()
     }
 
     var locationStatus: DirectWatchTestLocation.Status {
@@ -46,33 +42,40 @@ import WatchKit
     func updateCollectionScope(_ scope: DirectWatchTestRequest.Scope?) {
         if collectionScope != scope {
             collectionScope = scope
-            collectionGeneration = UUID()
-            cancelNotification()
             discardLocationManager()
             lastReportedLocationStatus = nil
+            bleProbe.stop()
         }
         refreshLocation()
     }
 
-    /// Recheck both the caller's authority and the local generation across every suspension.
-    func run(_ request: DirectWatchTestRequest, isCurrent: () -> Bool) async -> DirectWatchTestRequest.Reply.Result? {
-        let generation = collectionGeneration
+    func run(_ request: DirectWatchTestRequest, isCurrent: () -> Bool) -> DirectWatchTestRequest.Reply.Result? {
         func isRequestCurrent() -> Bool {
-            collectionScope == request.scope && collectionGeneration == generation && request.isFresh() && isCurrent()
+            collectionScope == request.scope && request.isFresh() && isCurrent()
         }
         guard isRequestCurrent() else { return nil }
         if let latestRequest, request.id == latestRequest.id || request.sentAt <= latestRequest.sentAt { return nil }
         latestRequest = (request.sentAt, request.id)
-        guard !isRunningTest else { return .unavailable }
-        isRunningTest = true
-        defer { isRunningTest = false }
-
-        let result: DirectWatchTestRequest.Reply.Result?
+        let result: DirectWatchTestRequest.Reply.Result
         switch request.action {
         case .setLocation(let settings): result = setLocation(settings, in: request.scope)
-        case .notification: result = await scheduleNotification(isCurrent: isRequestCurrent)
+        case .setBLEProbe(let serviceID):
+            if let serviceID {
+                result = bleProbe.start(serviceID: serviceID) ? .bleProbeUpdated : .openWatch
+            } else {
+                bleProbe.stop()
+                result = .bleProbeUpdated
+            }
         }
         return isRequestCurrent() ? result : nil
+    }
+
+    func foregroundBLEProbe() { bleProbe.foreground() }
+    func backgroundBLEProbe() { bleProbe.background() }
+
+    func sendBLEProbe(for currentScope: DirectWatchTestRequest.Scope?) {
+        guard let currentScope, currentScope == collectionScope else { return }
+        bleProbe.sendProbe()
     }
 
     private func setLocation(
@@ -132,6 +135,7 @@ import WatchKit
         locationManager?.delegate = nil
         if isUpdatingLocation { locationManager?.stopUpdatingLocation() }
         isUpdatingLocation = false
+        lastUpdateReceivedAt = nil
         locationManager = nil
         requestedAuthorization = false
     }
@@ -139,6 +143,7 @@ import WatchKit
     private func stopLocation(phase: DirectWatchTestLocation.Status.Phase) {
         let wasUpdatingLocation = isUpdatingLocation
         isUpdatingLocation = false
+        lastUpdateReceivedAt = nil
         locationPhase = phase
         if wasUpdatingLocation { locationManager?.stopUpdatingLocation() }
     }
@@ -158,6 +163,7 @@ import WatchKit
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard manager === locationManager, isUpdatingLocation, !locations.isEmpty else { return }
+        lastUpdateReceivedAt = .now
         locationPhase = .receiving
         reportLocationChange()
     }
@@ -166,35 +172,5 @@ import WatchKit
         guard manager === locationManager, isUpdatingLocation else { return }
         locationPhase = .unavailable
         reportLocationChange()
-    }
-
-    private func scheduleNotification(isCurrent: () -> Bool) async -> DirectWatchTestRequest.Reply.Result? {
-        do {
-            var settings = await notifications.notificationSettings()
-            guard isCurrent() else { return nil }
-            if settings.authorizationStatus == .notDetermined {
-                guard WKApplication.shared().applicationState == .active else { return .openWatch }
-                let granted = try await notifications.requestAuthorization(options: [.alert, .sound])
-                guard isCurrent() else { return nil }
-                guard granted else { return .notificationsDisabled }
-                settings = await notifications.notificationSettings()
-            }
-            guard isCurrent() else { return nil }
-            guard settings.authorizationStatus == .authorized, settings.alertSetting == .enabled else { return .notificationsDisabled }
-
-            let content = UNMutableNotificationContent()
-            content.title = TextsDirectWatch.testNotificationTitle
-            content.body = TextsDirectWatch.testNotificationMessage
-            content.sound = .default
-            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 30, repeats: false)
-            // An enqueue can finish after the scope change already tried to cancel it.
-            defer { if !isCurrent() { cancelNotification() } }
-            try await notifications.add(UNNotificationRequest(identifier: Self.notificationID, content: content, trigger: trigger))
-            return .notificationScheduled
-        } catch { return .unavailable }
-    }
-
-    private func cancelNotification() {
-        notifications.removePendingNotificationRequests(withIdentifiers: [Self.notificationID])
     }
 }
