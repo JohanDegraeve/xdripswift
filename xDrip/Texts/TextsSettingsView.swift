@@ -645,6 +645,18 @@ class Texts_SettingsView {
         return NSLocalizedString("settingsviews_alarm_minimum_volume", tableName: filename, bundle: Bundle.main, value: "Minimum Alarm Volume", comment: "alerting settings, row title for the lowest volume used for alarms played by the app")
     }()
 
+    static let appleAlarms: String = {
+        return NSLocalizedString("settingsviews_apple_alarms", tableName: filename, bundle: Bundle.main, value: "Apple Alarms", comment: "alerting settings, row title for the switch that makes alarms ring as Apple alarms")
+    }()
+
+    static let appleAlarmsFooter: String = {
+        return NSLocalizedString("settingsviews_apple_alarms_footer", tableName: filename, bundle: Bundle.main, value: "Apple Alarms apply to alarms with Override Mute active.", comment: "alerting settings, footer saying which alarms the Apple Alarms switch applies to")
+    }()
+
+    static let appleAlarmsStop: String = {
+        return NSLocalizedString("settingsviews_apple_alarms_stop", tableName: filename, bundle: Bundle.main, value: "Stop", comment: "button that stops a ringing Apple alarm")
+    }()
+
     static let alertTypesSectionFooter: String = {
         return NSLocalizedString("settingsviews_alert_types_section_footer", tableName: filename, bundle: Bundle.main, value: "Alarm Types define how alarms behave, including sound, vibration, snooze and mute override settings.", comment: "alerting settings, footer explaining alarm types")
     }()

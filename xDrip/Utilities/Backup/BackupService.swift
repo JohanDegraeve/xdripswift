@@ -48,6 +48,9 @@ final class BackupService: @unchecked Sendable {
         UserDefaults.Key.careLinkVersion.rawValue,
         UserDefaults.Key.libreLinkUpReAcceptNeeded.rawValue,
         UserDefaults.Key.libreLinkUpIs15DaySensor.rawValue,
+        // Each phone gives its own permission for Apple alarms and holds its own alarms.
+        UserDefaults.Key.appleAlarmsEnabled.rawValue,
+        AppleAlarmManager.identifiersKey,
         UserDefaults.Key.snoozeAllAlertsFromDate.rawValue,
         UserDefaults.Key.snoozeAllAlertsUntilDate.rawValue,
         UserDefaults.Key.enableAdjustment.rawValue,

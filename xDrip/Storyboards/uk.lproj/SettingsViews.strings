@@ -126,6 +126,9 @@
 "settingsviews_row_alert_types" = "Alarm Types";
 "settingsviews_volume_tests_section_title" = "Перевірити гучність сигналу";
 "settingsviews_alarm_minimum_volume" = "Мінімальна гучність сигналу";
+"settingsviews_apple_alarms" = "Сигнали Apple";
+"settingsviews_apple_alarms_footer" = "Сигнали Apple застосовуються до сигналів з увімкненим Override Mute.";
+"settingsviews_apple_alarms_stop" = "Зупинити";
 "settingsviews_alert_types_section_footer" = "Типи сигналів визначають поведінку сигналів, зокрема звук, вібрацію, відкладання та обхід тихого режиму.";
 "settingsviews_alerts_section_footer" = "Сигнали визначають, коли застосунок має повідомляти про рівні глюкози, пропущені показники та інші умови.";
 

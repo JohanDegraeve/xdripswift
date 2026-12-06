@@ -43,6 +43,9 @@
 "settingsviews_row_alerts" = "Alarmes";
 "settingsviews_volume_tests_section_title" = "Tester le volume de l'alarme";
 "settingsviews_alarm_minimum_volume" = "Volume minimum de l'alarme";
+"settingsviews_apple_alarms" = "Alarmes Apple";
+"settingsviews_apple_alarms_footer" = "Les alarmes Apple s'appliquent aux alarmes dont l'option 'Outrepasser le mode Silence' est active.";
+"settingsviews_apple_alarms_stop" = "Arrêter";
 "settingsviews_alert_types_section_footer" = "Les types d'alarme définissent le comportement des alarmes, notamment le son, la vibration, le rappel et l'ignorance du mode silencieux.";
 "settingsviews_alerts_section_footer" = "Les alarmes définissent quand l'app doit vous avertir pour les niveaux de glucose, les lectures manquantes et d'autres conditions.";
 "settingsviews_sectiontitlehealthkit" = "Apple Health";

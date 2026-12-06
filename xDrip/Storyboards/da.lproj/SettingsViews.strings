@@ -54,6 +54,9 @@
 "settingsviews_row_alerts" = "Alarms";
 "settingsviews_volume_tests_section_title" = "Test alarmvolumen";
 "settingsviews_alarm_minimum_volume" = "Mindste alarmvolumen";
+"settingsviews_apple_alarms" = "Apple-alarmer";
+"settingsviews_apple_alarms_footer" = "Apple-alarmer gælder for alarmer med Override Mute aktiveret.";
+"settingsviews_apple_alarms_stop" = "Stop";
 "settingsviews_alert_types_section_footer" = "Alarmtyper definerer, hvordan alarmer opfører sig, herunder lyd, vibration, snooze og tilsidesættelse af lydløs tilstand.";
 "settingsviews_alerts_section_footer" = "Alarmer definerer, hvornår appen skal give besked om glukoseniveauer, manglende aflæsninger og andre forhold.";
 "settingsviews_sectiontitlehealthkit" = "Apple Health";

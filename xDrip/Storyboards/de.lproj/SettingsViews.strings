@@ -115,6 +115,9 @@
 "settingsviews_row_alert_types" = "Eigene Alarme";
 "settingsviews_volume_tests_section_title" = "Alarmlautstärke testen";
 "settingsviews_alarm_minimum_volume" = "Minimale Alarmlautstärke";
+"settingsviews_apple_alarms" = "Apple-Alarme";
+"settingsviews_apple_alarms_footer" = "Apple-Alarme gelten für Alarme mit aktivem 'Ruhemodus überschreiben'.";
+"settingsviews_apple_alarms_stop" = "Stopp";
 "settingsviews_alert_types_section_footer" = "Alarmtypen legen fest, wie Alarme funktionieren, einschließlich Ton, Vibration, Schlummern und Überschreiben des Stummmodus.";
 "settingsviews_alerts_section_footer" = "Alarme legen fest, wann die App bei Glukosewerten, fehlenden Messwerten und anderen Bedingungen benachrichtigen soll.";
 

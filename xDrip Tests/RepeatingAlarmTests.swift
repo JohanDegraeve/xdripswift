@@ -253,13 +253,13 @@ final class RepeatingAlarmTests: XCTestCase {
         XCTAssertEqual(h.players[1].starts, 0)
     }
 
-    private func setupAlarm(notificationCenter: TestAlertNotificationCenter = TestAlertNotificationCenter()) -> (CoreDataManager, AlertManager, AlertType, AudioHarness) {
+    private func setupAlarm(notificationCenter: TestAlertNotificationCenter = TestAlertNotificationCenter(), appleAlarmManager: AppleAlarmManager? = nil) -> (CoreDataManager, AlertManager, AlertType, AudioHarness) {
         let core = CoreDataManager(inMemoryModelName: "xdrip")
         let type = AlertType(enabled: true, name: "Repeating alarm", overrideMute: true, snooze: true,
                              snoozePeriod: 30, vibrate: false, soundName: "xDrip", alertEntries: nil,
                              nsManagedObjectContext: core.mainManagedObjectContext, repeatSound: true)
         let h = AudioHarness()
-        let manager = AlertManager(coreDataManager: core, soundPlayer: h.sound, notificationCenter: notificationCenter)
+        let manager = AlertManager(coreDataManager: core, soundPlayer: h.sound, notificationCenter: notificationCenter, appleAlarmManager: appleAlarmManager)
         return (core, manager, type, h)
     }
 
@@ -1077,6 +1077,173 @@ final class RepeatingAlarmTests: XCTestCase {
         selectOption?(7)
         XCTAssertEqual(UserDefaults.standard.alarmMinimumVolume, 70)
         XCTAssertEqual(options().filter(\.isSelected).map(\.title), ["70%"])
+    }
+
+    // MARK: - Apple alarms
+
+    /// An alert manager whose Apple alarms go to a stand-in for Apple's alarm system.
+    private func setupAppleAlarm(switchedOn: Bool = true) -> (CoreDataManager, AlertManager, AlertType, AudioHarness, FakeAppleAlarmSystem) {
+        setAppleAlarms(switchedOn)
+        let system = FakeAppleAlarmSystem()
+        let (core, manager, type, h) = setupAlarm(appleAlarmManager: AppleAlarmManager(system: system, userDefaults: temporaryDefaults()))
+        return (core, manager, type, h, system)
+    }
+
+    func testWithAppleAlarmsOffAnAlarmPlaysItsOwnSoundAndAppleAlarmsAreNeverReached() async {
+        let (core, manager, type, h, system) = setupAppleAlarm(switchedOn: false)
+        defer {
+            manager.stopAlarmSound()
+            withExtendedLifetime(core) {}
+        }
+        _ = present(manager, type, .low)
+        h.activate()
+        XCTAssertEqual(h.players.first?.starts, 1)
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        _ = present(manager, type, .low)
+        manager.snooze(alertKind: .low, snoozePeriodInMinutes: 30, response: nil)
+        _ = manager.checkAlerts(maxAgeOfLastBgReadingInSeconds: 60)
+        await system.settled()
+        XCTAssertEqual(system.calls, 0)
+    }
+
+    func testWithAppleAlarmsOnAnOverrideMuteAlarmRingsAsAnAppleAlarmAndNotThroughTheSoundPlayer() async throws {
+        let (core, manager, type, h, system) = setupAppleAlarm()
+        defer { withExtendedLifetime((core, h)) {} }
+        let content = UNMutableNotificationContent()
+        content.title = "Low Alert"
+        manager.presentImmediateSound(alertKind: .low, alertType: type, entry: nil, soundFileName: "xdripalert.aif", content: content)
+        await system.settled()
+        XCTAssertEqual(system.scheduled.count, 1)
+        let alarm = try XCTUnwrap(system.scheduled.first)
+        XCTAssertEqual(alarm.kind, .low)
+        XCTAssertEqual(alarm.title, "Low Alert")
+        XCTAssertEqual(alarm.soundFileName, "xdripalert.aif")
+        XCTAssertTrue(h.players.isEmpty)
+        XCTAssertTrue(h.activations.isEmpty)
+        XCTAssertNil(manager.protectedAlarmNotificationIdentifier)
+    }
+
+    func testAlarmTypeWithoutOverrideMuteKeepsItsNotificationSoundWithAppleAlarmsOn() async {
+        let (core, manager, type, h, system) = setupAppleAlarm()
+        defer { withExtendedLifetime((core, h)) {} }
+        type.overridemute = false
+        let content = present(manager, type, .low)
+        await system.settled()
+        XCTAssertNotNil(content.sound)
+        XCTAssertTrue(h.players.isEmpty)
+        XCTAssertEqual(system.calls, 0)
+    }
+
+    func testWithoutPermissionForAppleAlarmsTheAlarmPlaysItsOwnSound() async {
+        let (core, manager, type, h, system) = setupAppleAlarm()
+        defer {
+            manager.stopAlarmSound()
+            withExtendedLifetime(core) {}
+        }
+        system.authorized = false
+        _ = present(manager, type, .low)
+        XCTAssertEqual(h.activations.count, 1)
+        h.activate()
+        XCTAssertEqual(h.players.first?.starts, 1)
+        await system.settled()
+        XCTAssertTrue(system.scheduled.isEmpty)
+    }
+
+    func testAlarmRefusedByIOSPlaysItsOwnSoundUnderTheCycleOfItsNotification() async {
+        let (core, manager, type, h, system) = setupAppleAlarm()
+        defer {
+            manager.stopAlarmSound()
+            withExtendedLifetime(core) {}
+        }
+        system.scheduleError = CocoaError(.featureUnsupported)
+        let content = present(manager, type, .low)
+        XCTAssertTrue(h.activations.isEmpty)
+        await system.settled()
+        XCTAssertEqual(h.activations.count, 1)
+        h.activate()
+        XCTAssertEqual(h.players.first?.starts, 1)
+        XCTAssertTrue(h.sound.isPlaying())
+        manager.stopAlarmSound(alertKind: .low, content: content)
+        XCTAssertFalse(h.sound.isPlaying())
+    }
+
+    func testRefusedLessUrgentAlarmDoesNotTakeOverFromAMoreUrgentRepeatingOne() async {
+        let (core, manager, type, h, system) = setupAppleAlarm()
+        defer {
+            manager.stopAlarmSound()
+            withExtendedLifetime(core) {}
+        }
+        system.scheduleError = CocoaError(.featureUnsupported)
+        system.heldBack = [.verylow, .low]
+        _ = present(manager, type, .verylow)
+        _ = present(manager, type, .low)
+        await system.settled()
+        XCTAssertTrue(h.players.isEmpty)
+        system.answer(.verylow)
+        await system.settled()
+        system.answer(.low)
+        await system.settled()
+        XCTAssertEqual(h.players.count, 1)
+        XCTAssertEqual(manager.protectedAlarmNotificationIdentifier, AlertKind.verylow.notificationIdentifier())
+    }
+
+    func testActingOnAnAlarmInTheAppSilencesItsRingingAppleAlarm() async throws {
+        let (core, manager, type, h, system) = setupAppleAlarm()
+        defer { withExtendedLifetime((core, h)) {} }
+        _ = present(manager, type, .low)
+        await system.settled()
+        let low = try XCTUnwrap(system.identifier(of: .low))
+        system.startRinging(low)
+        manager.snooze(alertKind: .high, snoozePeriodInMinutes: 30, response: nil)
+        XCTAssertTrue(system.stopped.isEmpty)
+        manager.snooze(alertKind: .low, snoozePeriodInMinutes: 30, response: nil)
+        XCTAssertEqual(system.stopped, [low])
+    }
+
+    func testCancellingTheSnoozePickerSilencesTheRingingAppleAlarm() async throws {
+        let (core, manager, type, h, system) = setupAppleAlarm()
+        defer { withExtendedLifetime((core, h)) {} }
+        _ = present(manager, type, .low)
+        await system.settled()
+        let low = try XCTUnwrap(system.identifier(of: .low))
+        system.startRinging(low)
+        manager.createPickerViewData(forAlertKind: .low, content: nil, actionHandler: nil, cancelHandler: nil).cancelHandler?()
+        XCTAssertEqual(system.stopped, [low])
+    }
+
+    func testOpeningTheAppSilencesRingingAppleAlarms() async throws {
+        let (core, manager, type, h, system) = setupAppleAlarm()
+        defer { withExtendedLifetime((core, h)) {} }
+        _ = present(manager, type, .low)
+        await system.settled()
+        let low = try XCTUnwrap(system.identifier(of: .low))
+        system.startRinging(low)
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        XCTAssertEqual(system.stopped, [low])
+        withExtendedLifetime(manager) {}
+    }
+
+    func testSnoozeAllSilencesRingingAppleAlarms() async throws {
+        let (core, manager, type, h, system) = setupAppleAlarm()
+        let saved = UserDefaults.standard.snoozeAllAlertsUntilDate
+        defer {
+            UserDefaults.standard.snoozeAllAlertsUntilDate = saved
+            withExtendedLifetime((core, h)) {}
+        }
+        _ = present(manager, type, .low)
+        await system.settled()
+        let low = try XCTUnwrap(system.identifier(of: .low))
+        system.startRinging(low)
+        UserDefaults.standard.snoozeAllAlertsUntilDate = Date().addingTimeInterval(3600)
+        XCTAssertEqual(system.stopped, [low])
+        withExtendedLifetime(manager) {}
+    }
+
+    func testSnoozeOnAnAppleAlarmOffersTheSnoozePickerAndStopDoesNot() {
+        let (core, manager, _, h, _) = setupAppleAlarm()
+        defer { withExtendedLifetime((core, h)) {} }
+        XCTAssertNil(manager.appleAlarmButtonPressed(.stop, alertKind: .low))
+        XCTAssertEqual(manager.appleAlarmButtonPressed(.snooze, alertKind: .low)?.mainTitle, AlertKind.low.configurationTitle())
     }
 
     func testLegacyBackupDefaultsToSinglePlaybackAndNewFieldRoundTrips() throws {

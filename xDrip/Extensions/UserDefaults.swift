@@ -290,6 +290,8 @@ extension UserDefaults {
         case preferLargeSnoozeScreen = "preferLargeSnoozeScreen"
         /// lowest volume in percent for alarms played by the app, 0 leaves the system volume alone
         case alarmMinimumVolume = "alarmMinimumVolume"
+        /// should alarms that override mute ring as Apple alarms
+        case appleAlarmsEnabled = "appleAlarmsEnabled"
 
         // Housekeeper settings
 
@@ -1990,6 +1992,12 @@ extension UserDefaults {
     var alarmMinimumVolume: Int {
         get { integer(forKey: Key.alarmMinimumVolume.rawValue) }
         set { set(newValue, forKey: Key.alarmMinimumVolume.rawValue) }
+    }
+
+    /// Should alarms that override mute ring as Apple alarms? Default false.
+    var appleAlarmsEnabled: Bool {
+        get { bool(forKey: Key.appleAlarmsEnabled.rawValue) }
+        set { set(newValue, forKey: Key.appleAlarmsEnabled.rawValue) }
     }
 
 

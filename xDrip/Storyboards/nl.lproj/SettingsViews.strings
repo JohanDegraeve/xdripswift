@@ -51,6 +51,9 @@
 "settingsviews_row_alerts" = "Alarmen";
 "settingsviews_volume_tests_section_title" = "Alarmvolume testen";
 "settingsviews_alarm_minimum_volume" = "Minimaal alarmvolume";
+"settingsviews_apple_alarms" = "Apple-alarmen";
+"settingsviews_apple_alarms_footer" = "Apple-alarmen gelden voor alarmen waarbij 'Dempen negeren' actief is.";
+"settingsviews_apple_alarms_stop" = "Stop";
 "settingsviews_alert_types_section_footer" = "Alarmtypes bepalen hoe alarmen werken, inclusief geluid, trillen, snooze en stille modus negeren.";
 "settingsviews_alerts_section_footer" = "Alarmen bepalen wanneer de app je moet waarschuwen voor glucosewaarden, gemiste metingen en andere situaties.";
 "settingsviews_sectiontitlehealthkit" = "Apple Gezondheid";
