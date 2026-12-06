@@ -109,11 +109,11 @@ enum OttaiSyaiClient {
                       headers: ["timestamp": ts], productModel: true)
     }
 
-    /// Fetch keys before activation. This API uses seconds and newBindType=2.
+    /// Fetch keys before activation. Both Syai binds send activeTime in milliseconds.
     static func bindForPreparation(mac: String, firmware: String) -> [String: Any]? {
         authed("POST", path: "deviceBind/composite/bindV3", body: [
             "mac": mac, "deviceType": "cgm", "deviceVersion": firmware,
-            "userId": userId, "activeTime": nowMs() / 1000, "newBindType": 2,
+            "userId": userId, "activeTime": nowMs(), "newBindType": 2,
         ])
     }
 
