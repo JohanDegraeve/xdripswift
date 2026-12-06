@@ -41,7 +41,7 @@ final class NovoPenScanModel: ObservableObject {
     @Published private(set) var isScanning = false
 
     /// `read` gets whether a serial is an added pen, so it can stop before the doses of one that is not.
-    /// It throws `CancellationError` for a scan the user backed out of, which ends quietly. Any other error shows `scanFailed`.
+    /// It throws `CancellationError` for a scan the user backed out of, which ends quietly. Other errors are recorded without a result alert.
     init(importer: NovoPenDoseImporter, defaults: UserDefaults = .standard,
          read: @escaping (_ isKnown: @escaping (String) -> Bool) async throws -> NovoPenReadResult) {
         self.importer = importer
@@ -75,7 +75,6 @@ final class NovoPenScanModel: ObservableObject {
                 let activity: TroubleshootingNovoPenActivity = serial == nil ? .penNotRegistered : .scanFailed(.wrongPen)
                 trace("NovoPen: rejected pen %{public}@ (requested %{public}@)", log: log, category: ConstantsLog.categoryNovoPen,
                       type: .info, troubleshooting: .standard(.novoPen(activity)), result.serial, serial ?? "registered pen")
-                state = .done(message: serial == nil ? Texts_NovoPen.unregisteredPen : Texts_NovoPen.wrongPen)
                 return
             }
             guard let pen = defaults.registeredNovoPens[result.serial] else {
@@ -107,7 +106,6 @@ final class NovoPenScanModel: ObservableObject {
             }
             trace("NovoPen: scan failed (%{public}@): %{public}@", log: log, category: ConstantsLog.categoryNovoPen, type: .error,
                   troubleshooting: .standard(.novoPen(.scanFailed(diagnostic))), diagnostic.rawValue, String(describing: error))
-            state = .done(message: Texts_NovoPen.scanFailed)
         }
     }
 
@@ -132,10 +130,12 @@ final class NovoPenScanModel: ObservableObject {
                   serial, result.diagnostic?.rawValue ?? "none", result.transferResponse.map { String($0) } ?? "none",
                   outcome.alreadyRecorded, outcome.outsideImportWindow)
 
+            // Keep doses recovered from a partial read, but let the NFC sheet report the interruption.
+            guard result.completed else { return }
+
             let importFormat = pen.kind == .bolus ? Texts_NovoPen.importedBoluses : Texts_NovoPen.importedBasal
             var message = String.localizedStringWithFormat(importFormat, outcome.created)
             if result.skipped > 0 { message += String.localizedStringWithFormat(Texts_NovoPen.skippedEntries, result.skipped) }
-            if !result.completed { message += "\n" + (result.diagnostic?.title ?? Texts_NovoPen.readIncomplete) }
             if outcome.possiblePurgeShots > 0 {
                 message += "\n\n" + String.localizedStringWithFormat(Texts_NovoPen.ignoredPurgeShots, outcome.possiblePurgeShots)
             }
@@ -146,7 +146,6 @@ final class NovoPenScanModel: ObservableObject {
                                  transferResponse: result.transferResponse, validEntries: result.doses.count, invalidEntries: result.skipped))
             trace("NovoPen: %{public}@ import failed: %{public}@", log: log, category: ConstantsLog.categoryNovoPen, type: .error,
                   troubleshooting: .standard(.novoPen(.scanFailed(.importFailed))), serial, String(describing: error))
-            state = .done(message: Texts_NovoPen.importFailed)
         }
     }
 }

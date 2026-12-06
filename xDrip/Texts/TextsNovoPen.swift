@@ -32,7 +32,7 @@ enum Texts_NovoPen {
     }()
 
     static let readIncomplete: String = {
-        return NSLocalizedString("novopen_readIncomplete", tableName: filename, bundle: Bundle.main, value: "Read interrupted – scan again for the rest", comment: "Added to the result alert when the pen read was cut short.")
+        return NSLocalizedString("novopen_readIncomplete", tableName: filename, bundle: Bundle.main, value: "Read interrupted – scan again for the rest", comment: "Shown in the NFC sheet when the pen read was cut short.")
     }()
 
     static let importedBoluses = NSLocalizedString("novopen_importedBoluses", tableName: filename, bundle: .main, value: "%d new boluses imported", comment: "Scan result count for new bolus entries.")
