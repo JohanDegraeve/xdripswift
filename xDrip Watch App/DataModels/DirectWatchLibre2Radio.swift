@@ -14,6 +14,9 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
                                   @preconcurrency BluetoothTransmitterDelegate,
                                   @preconcurrency CGMLibre2TransmitterDelegate,
                                   @preconcurrency CGMTransmitterDelegate {
+    // Keep the existing filename so saved Watch grants can still resume.
+    static let restartRecordFileName = "direct-watch-libre2-restart.json"
+
     var deviceID: String { profile.binding.deviceID }
     var sensorStartDate: Date { profile.sensorStartDate }
     var physicalSensorSessionId: String { profile.physicalSensorSessionId }
@@ -30,16 +33,22 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
     private var isObservingConnection = false
     private var connectionRevision = 0
     private let profile: DirectWatchLibre2Profile
+    private let log: @MainActor @Sendable (String) -> Void
     private let onSample: (any DirectWatchSingleLinkRadio, DirectWatchBgReading) -> Void
-    private var transmitter: CGMLibre2Transmitter?
+    private var hasLoggedDecodedCallback = false
+    private var transmitter: DirectWatchLibre2DiagnosticTransmitter?
     private var retiringTransmitter: CGMLibre2Transmitter?
     private var releasedPeripheral: (id: UUID, service: CBUUID, evidence: DirectWatchStoppedPeripheralEvidence?)?
     private var bluetoothIsPoweredOn = false
     private var restoresKnownPeripheral = false
     private var isHandlingBluetoothWake = false
 
-    private init(profile: DirectWatchLibre2Profile, onSample: @escaping (any DirectWatchSingleLinkRadio, DirectWatchBgReading) -> Void) {
+    private init(
+        profile: DirectWatchLibre2Profile, log: @escaping @MainActor @Sendable (String) -> Void,
+        onSample: @escaping (any DirectWatchSingleLinkRadio, DirectWatchBgReading) -> Void
+    ) {
         self.profile = profile
+        self.log = log
         self.onSample = onSample
     }
 
@@ -56,10 +65,11 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
     static func prepare(
         for binding: DirectWatchPolicyControls.Binding,
         adoption: Data,
+        log: @escaping @MainActor @Sendable (String) -> Void,
         onSample: @escaping (any DirectWatchSingleLinkRadio, DirectWatchBgReading) -> Void
     ) -> (any DirectWatchSingleLinkRadio)? {
         guard let profile = decodeProfile(adoption, for: binding) else { return nil }
-        return DirectWatchLibre2Radio(profile: profile, onSample: onSample)
+        return DirectWatchLibre2Radio(profile: profile, log: log, onSample: onSample)
     }
 
     /// The caller saves the grant before invoking this method. The stock initializer starts its Bluetooth central.
@@ -104,11 +114,8 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
     }
 
     private func startTransmitter(peripheralID: UUID?) {
-        transmitter = CGMLibre2Transmitter(
-            address: peripheralID?.uuidString, name: nil, bluetoothTransmitterDelegate: self, cGMLibre2TransmitterDelegate: self,
-            sensorSerialNumber: profile.binding.deviceID, cGMTransmitterDelegate: self,
-            nonFixedSlopeEnabled: profile.nonFixedSlopeEnabled, webOOPEnabled: profile.webOOPEnabled
-        )
+        hasLoggedDecodedCallback = false
+        transmitter = DirectWatchLibre2DiagnosticTransmitter(peripheralID: peripheralID, profile: profile, radio: self, log: log)
     }
 
     func handleBluetoothWake(isCurrent: () -> Bool, log: (String) -> Void) async {
@@ -125,7 +132,7 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
         isHandlingBluetoothWake = true
         defer { isHandlingBluetoothWake = false }
 
-        func currentTransmitter() -> CGMLibre2Transmitter? {
+        func currentTransmitter() -> DirectWatchLibre2DiagnosticTransmitter? {
             guard isCurrent(), bluetoothIsPoweredOn, let wakeTransmitter, transmitter === wakeTransmitter else { return nil }
             return wakeTransmitter
         }
@@ -169,7 +176,7 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
     }
 
     private func bluetoothWakeState(
-        of currentTransmitter: () -> CGMLibre2Transmitter?, scanIfIdle: Bool = false
+        of currentTransmitter: () -> DirectWatchLibre2DiagnosticTransmitter?, scanIfIdle: Bool = false
     ) async -> (state: BluetoothWakeState, requestedScan: Bool)? {
         let advertisementName = profile.advertisementName
         return await withCheckedContinuation { continuation in
@@ -183,8 +190,8 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
                     return
                 }
                 if state == .unknownIdle { transmitter.updateExpectedDeviceName(name: advertisementName) }
-                transmitter.startBLEScanning()
-                continuation.resume(returning: (BluetoothWakeState(transmitter: transmitter), true))
+                let requestedScan = transmitter.startFilteredDiscovery()
+                continuation.resume(returning: (BluetoothWakeState(transmitter: transmitter), requestedScan))
             }
         }
     }
@@ -217,7 +224,7 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
                 guard let transmitter, BluetoothWakeState(transmitter: transmitter) == .unknownIdle else { return }
                 transmitter.updateExpectedDeviceName(name: profile.advertisementName)
                 let requestedAt = Date()
-                transmitter.startBLEScanning()
+                guard transmitter.startFilteredDiscovery() else { return }
                 DispatchQueue.main.async { [weak self, weak transmitter] in
                     guard let self, let transmitter, self.transmitter === transmitter,
                           self.connectionRevision == revision, self.observedConnection.state.isWaiting else { return }
@@ -374,10 +381,10 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
             guard let transmitter else { return }
             if transmitter.deviceAddress == nil {
                 transmitter.updateExpectedDeviceName(name: advertisementName)
-                transmitter.startBLEScanning()
+                transmitter.startFilteredDiscovery()
             } else if restoresKnownPeripheral, transmitter.getConnectionStatus() == nil {
                 // The stock scan retains exact UUID filtering when retrieval has no handle.
-                transmitter.startBLEScanning()
+                transmitter.startFilteredDiscovery()
             }
         }
         observeConnection()
@@ -434,11 +441,17 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
         glucoseData: inout [GlucoseData], transmitterBatteryInfo: TransmitterBatteryInfo?, sensorAge: TimeInterval?
     ) {
         let collectedAt = Date()
+        let isFirstDecodedCallback = !hasLoggedDecodedCallback
+        hasLoggedDecodedCallback = true
         guard let sample = glucoseData.first, let sensorAge,
               sample.glucoseLevelRaw.isFinite, sample.glucoseLevelRaw > 0,
               sample.timeStamp.timeIntervalSince1970.isFinite,
               let minute = UInt16(exactly: sensorAge / 60),
-              Double(minute) >= ConstantsMaster.minimumSensorWarmUpRequiredInMinutes else { return }
+              Double(minute) >= ConstantsMaster.minimumSensorWarmUpRequiredInMinutes else {
+            if isFirstDecodedCallback { log("Libre 2 first decoded callback: sample rejected by Watch validation") }
+            return
+        }
+        if isFirstDecodedCallback { log("Libre 2 first decoded callback: sample passed Watch validation") }
         onSample(self, DirectWatchBgReading(
             id: profile.readingIDPrefix + String(minute),
             physicalSensorSessionId: profile.physicalSensorSessionId,
@@ -451,6 +464,7 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
 
     func didConnectTo(bluetoothTransmitter: BluetoothTransmitter) {
         guard bluetoothTransmitter === transmitter, bluetoothIsPoweredOn else { return }
+        hasLoggedDecodedCallback = false
         connectionRevision += 1
         updateConnectionState(.connected, recordsConnection: true)
     }
@@ -473,4 +487,211 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
     func sensorStopDetected() {}
     func sensorNotDetected() {}
     func errorOccurred(xDripError: XdripError) {}
+}
+
+/// Adds Watch discovery and diagnostics on the stock transmitter's central queue.
+private final class DirectWatchLibre2DiagnosticTransmitter: CGMLibre2Transmitter {
+    private enum ConnectionOrigin: String {
+        case filteredDiscovery = "FDE3 discovery"
+        case knownPeripheralReconnect = "known-peripheral reconnect"
+        case unattributed
+    }
+
+    private let journalLog: @MainActor @Sendable (String) -> Void
+    private let writeUUID = CBUUID(string: "F001")
+    private weak var discoveryManager: CBCentralManager?
+    private var filteredDiscoveryActive = false
+    private var pendingConnection: (id: UUID, origin: ConnectionOrigin)?
+    private var hasLoggedFragment = false
+    private var hasLoggedFragmentFailure = false
+
+    init(
+        peripheralID: UUID?, profile: DirectWatchLibre2Profile, radio: DirectWatchLibre2Radio,
+        log: @escaping @MainActor @Sendable (String) -> Void
+    ) {
+        journalLog = log
+        super.init(
+            address: peripheralID?.uuidString, name: nil, bluetoothTransmitterDelegate: radio, cGMLibre2TransmitterDelegate: radio,
+            sensorSerialNumber: profile.binding.deviceID, cGMTransmitterDelegate: radio,
+            nonFixedSlopeEnabled: profile.nonFixedSlopeEnabled, webOOPEnabled: profile.webOOPEnabled
+        )
+    }
+
+    /// Returns true when the stock central receives a service-filtered scan request.
+    @discardableResult
+    func startFilteredDiscovery() -> Bool {
+        assertOnCentral()
+        guard let discoveryManager, discoveryManager.delegate === self,
+              discoveryManager.state == .poweredOn, !discoveryManager.isScanning else { return false }
+        let connectionStatus = getConnectionStatus()
+        guard connectionStatus == nil || connectionStatus == .disconnected else { return false }
+        let service = getCBUUID_Service()
+        // A retained handle can still get a callback from an earlier request.
+        filteredDiscoveryActive = pendingConnection == nil || connectionStatus == nil
+        pendingConnection = nil
+        discoveryManager.scanForPeripherals(withServices: [CBUUID(string: service)], options: scanOptions())
+        enqueueLog("BLE discovery submitted for \(service)")
+        return true
+    }
+
+    override func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        discoveryManager = central
+        clearConnectionOrigin()
+        super.centralManagerDidUpdateState(central)
+    }
+
+    override func connect() {
+        // The stock UUID lookup and its connection request are private to the base class.
+        runOnCentralQueue { [weak self] in
+            guard let self else { return }
+            self.clearConnectionOrigin()
+            if let id = self.deviceAddress.flatMap(UUID.init(uuidString:)) {
+                self.pendingConnection = (id, .unattributed)
+            }
+        }
+        super.connect()
+    }
+
+    override func centralManager(_ central: CBCentralManager, willRestoreState dict: [String: Any]) {
+        clearConnectionOrigin()
+        super.centralManager(central, willRestoreState: dict)
+    }
+
+    private func clearConnectionOrigin() {
+        filteredDiscoveryActive = false
+        pendingConnection = nil
+    }
+
+    private func ownsPeripheral(_ peripheral: CBPeripheral) -> Bool {
+        peripheral.delegate === self && deviceAddress == peripheral.identifier.uuidString
+    }
+
+    override func centralManager(
+        _ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber
+    ) {
+        let isFilteredDiscovery = filteredDiscoveryActive && central === discoveryManager && central.isScanning
+        let connectionStatus = getConnectionStatus()
+        let mayAccept = isFilteredDiscovery && pendingConnection == nil
+            && (connectionStatus == nil || connectionStatus == .disconnected)
+            && (peripheral.state == .disconnected || peripheral.state == .connected)
+        // Stock can call didConnect inline. Arm provisionally and let that callback validate and consume the marker.
+        if mayAccept { pendingConnection = (peripheral.identifier, .filteredDiscovery) }
+        super.centralManager(central, didDiscover: peripheral, advertisementData: advertisementData, rssi: RSSI)
+        if isFilteredDiscovery, !central.isScanning { filteredDiscoveryActive = false }
+        if mayAccept, central.isScanning || !ownsPeripheral(peripheral) { pendingConnection = nil }
+    }
+
+    private func recordKnownReconnect(on central: CBCentralManager, id: UUID) {
+        guard central === discoveryManager, central.delegate === self, central.state == .poweredOn,
+              !central.isScanning, getConnectionStatus() == .disconnected, deviceAddress == id.uuidString else { return }
+        pendingConnection = (id, .knownPeripheralReconnect)
+    }
+
+    override func reconnectAfterDisconnect(_ central: CBCentralManager) {
+        // Stock reconnects its retained peripheral, which can differ from the disconnect callback's peripheral.
+        if let id = deviceAddress.flatMap(UUID.init(uuidString:)) { recordKnownReconnect(on: central, id: id) }
+        super.reconnectAfterDisconnect(central)
+    }
+
+    override func stopConnectAndRestartScanning(forgetDeviceOnTimeout: Bool) {
+        clearConnectionOrigin()
+        super.stopConnectAndRestartScanning(forgetDeviceOnTimeout: forgetDeviceOnTimeout)
+    }
+
+    private func enqueueLog(_ message: String, error: Error? = nil) {
+        let result = (error as NSError?).map { " error=\($0.domain)/\($0.code)" } ?? ""
+        DispatchQueue.main.async { [journalLog] in journalLog("Libre 2 \(message)\(result)") }
+    }
+
+    override func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        hasLoggedFragment = false
+        hasLoggedFragmentFailure = false
+        let state = peripheral.state
+        let origin: ConnectionOrigin
+        if let pendingConnection, pendingConnection.id == peripheral.identifier, central === discoveryManager,
+           !central.isScanning, state == .connected, ownsPeripheral(peripheral) {
+            origin = pendingConnection.origin
+        } else {
+            origin = .unattributed
+        }
+        clearConnectionOrigin()
+        let event = state == .connected ? "BLE connected" : "BLE connect callback state=\(state.description())"
+        enqueueLog("\(event) origin=\(origin.rawValue)")
+        super.centralManager(central, didConnect: peripheral)
+    }
+
+    override func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        clearConnectionOrigin()
+        if peripheral.state == .disconnected, ownsPeripheral(peripheral) {
+            recordKnownReconnect(on: central, id: peripheral.identifier)
+        }
+        enqueueLog("BLE connection failed", error: error)
+        super.centralManager(central, didFailToConnect: peripheral, error: error)
+    }
+
+    override func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+        clearConnectionOrigin()
+        enqueueLog("BLE disconnected", error: error)
+        super.centralManager(central, didDisconnectPeripheral: peripheral, error: error)
+    }
+
+    override func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        let found = peripheral.services?.contains { $0.uuid == CBUUID(string: getCBUUID_Service()) } == true
+        enqueueLog("BLE services discovered: FDE3=\(found)", error: error)
+        super.peripheral(peripheral, didDiscoverServices: error)
+    }
+
+    override func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
+        let foundWrite = service.characteristics?.contains { $0.uuid == writeUUID } == true
+        let foundReceive = service.characteristics?.contains { $0.uuid == CBUUID(string: getCBUUID_Receive()) } == true
+        enqueueLog("BLE characteristics discovered: F001=\(foundWrite) F002=\(foundReceive)", error: error)
+        super.peripheral(peripheral, didDiscoverCharacteristicsFor: service, error: error)
+    }
+
+    override func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
+        if characteristic.uuid == CBUUID(string: getCBUUID_Receive()) {
+            enqueueLog("F002 notification state: enabled=\(characteristic.isNotifying)", error: error)
+        }
+        super.peripheral(peripheral, didUpdateNotificationStateFor: characteristic, error: error)
+    }
+
+    override func writeDataToPeripheral(data: Data, type: CBCharacteristicWriteType) -> Bool {
+        let submitted = super.writeDataToPeripheral(data: data, type: type)
+        enqueueLog("F001 write submitted=\(submitted)")
+        return submitted
+    }
+
+    override func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
+        if characteristic.uuid == writeUUID { enqueueLog("F001 write response: succeeded=\(error == nil)", error: error) }
+        super.peripheral(peripheral, didWriteValueFor: characteristic, error: error)
+    }
+
+    override func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard characteristic.uuid == CBUUID(string: getCBUUID_Receive()) else {
+            super.peripheral(peripheral, didUpdateValueFor: characteristic, error: error)
+            return
+        }
+        if !(hasLoggedFragment && hasLoggedFragmentFailure) {
+            if error == nil, let value = characteristic.value {
+                if !hasLoggedFragment {
+                    hasLoggedFragment = true
+                    enqueueLog("F002 first fragment: \(value.count) bytes")
+                }
+            } else if !hasLoggedFragmentFailure {
+                hasLoggedFragmentFailure = true
+                let message = error == nil ? "F002 fragment callback had no value" : "F002 fragment callback failed"
+                enqueueLog(message, error: error)
+            }
+        }
+        WatchTrace.withObserver({ category, template in
+            guard category == ConstantsLog.categoryCGMLibre2 else { return }
+            if template.hasPrefix("Libre 2 partial frame timed out:") {
+                self.enqueueLog("F002 incomplete frame: assembly timed out")
+            } else if template.hasPrefix("in peripheral didUpdateValueFor, error while parsing/decrypting data = ") {
+                self.enqueueLog("F002 complete frame: decryption failed")
+            }
+        }) {
+            super.peripheral(peripheral, didUpdateValueFor: characteristic, error: error)
+        }
+    }
 }

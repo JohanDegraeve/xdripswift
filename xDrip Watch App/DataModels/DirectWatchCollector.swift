@@ -98,10 +98,13 @@ struct DirectWatchConfiguredRadioRecovery {
 }
 
 @MainActor protocol DirectWatchSingleLinkRadioFactory {
+    static var restartRecordFileName: String { get }
+
     static func isValidAdoption(_ adoption: Data, for binding: DirectWatchPolicyControls.Binding) -> Bool
     /// Validate and prepare the radio without starting Bluetooth.
     static func prepare(
         for binding: DirectWatchPolicyControls.Binding, adoption: Data,
+        log: @escaping @MainActor @Sendable (String) -> Void,
         onSample: @escaping (any DirectWatchSingleLinkRadio, DirectWatchBgReading) -> Void
     ) -> (any DirectWatchSingleLinkRadio)?
     static func matchesStoppedPeripheral(
@@ -442,7 +445,7 @@ struct DirectWatchConfiguredRadioRecovery {
     }
 
     private var singleLinkRestartURL: URL {
-        storeURL.deletingLastPathComponent().appendingPathComponent("direct-watch-libre2-restart.json")
+        storeURL.deletingLastPathComponent().appendingPathComponent(singleLinkRadioFactory.restartRecordFileName)
     }
 
     private func readSingleLinkRestart() throws -> SingleLinkRestart {
@@ -454,7 +457,7 @@ struct DirectWatchConfiguredRadioRecovery {
             try DirectWatchSettings.writeJSONAtomically(restart, to: singleLinkRestartURL)
             return true
         } catch {
-            log("Libre 2 restart record save failed: \(error.localizedDescription)")
+            log("Single-link restart record save failed: \(error.localizedDescription)")
             return false
         }
     }
@@ -466,7 +469,7 @@ struct DirectWatchConfiguredRadioRecovery {
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
             return
         } catch {
-            log("Libre 2 restart record invalidation failed: \(error.localizedDescription)")
+            log("Single-link restart record invalidation failed: \(error.localizedDescription)")
         }
     }
 
@@ -583,7 +586,9 @@ struct DirectWatchConfiguredRadioRecovery {
     // MARK: - Configuration
 
     private func prepareSingleLinkRadio(for id: DirectWatchPolicyControls.Grant.ID, adoption: Data) -> (any DirectWatchSingleLinkRadio)? {
-        let radio = singleLinkRadioFactory.prepare(for: id.standby.binding, adoption: adoption) { [weak self] radio, reading in
+        let radio = singleLinkRadioFactory.prepare(for: id.standby.binding, adoption: adoption, log: { [weak self] message in
+            self?.log(message)
+        }) { [weak self] radio, reading in
             self?.acceptSingleLinkReading(reading, from: radio, grantID: id)
         }
         var previousConnectionState: DirectWatchSingleLinkConnection.State?
@@ -1138,9 +1143,14 @@ struct DirectWatchConfiguredRadioRecovery {
     private func acceptSingleLinkReading(
         _ incoming: DirectWatchBgReading, from radio: any DirectWatchSingleLinkRadio, grantID: DirectWatchPolicyControls.Grant.ID
     ) {
-        guard singleLinkReset == nil, let activeSingleLink, activeSingleLink.id == grantID, activeSingleLink.radio === radio,
-              incoming.physicalSensorSessionId == radio.physicalSensorSessionId,
-              storedReading(withID: incoming.id) == nil else { return }
+        guard singleLinkReset == nil, let activeSingleLink, activeSingleLink.id == grantID, activeSingleLink.radio === radio else {
+            log("Single-link reading skipped: grant or radio unavailable")
+            return
+        }
+        guard incoming.physicalSensorSessionId == radio.physicalSensorSessionId, storedReading(withID: incoming.id) == nil else {
+            log("Single-link reading skipped: session mismatch or duplicate")
+            return
+        }
         let saved = storeAndDeliver(incoming, collectionSessionId: grantID.generation, alerts: alertSettings,
                                     phoneSyncDisabled: activeSingleLink.settings?.phoneSyncDisabled == true) { [self] in
             // An upgraded collecting grant gains a run with its first newly saved sample.
