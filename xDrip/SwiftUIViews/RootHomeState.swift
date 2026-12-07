@@ -390,7 +390,7 @@ final class RootHomeStateModel: ObservableObject {
     }
 
     func refreshWatchCollectorStatus() {
-        let enabled = watchCollectorIsEnabled()
+        let enabled = DirectWatchDexcomPhone.hasActiveWatchSource(peripheralManager: bluetoothPeripheralManager)
         let health = enabled ? DirectWatchSettings.readingStatus() : .off
         guard state.dataSource.showsWatchCollectorIcon != enabled
                 || state.dataSource.watchCollectorHealth != health else { return }
@@ -927,7 +927,8 @@ final class RootHomeStateModel: ObservableObject {
 
         var dataSource = RootHomeDataSourceState(
             title: title,
-            showsWatchCollectorIcon: isMaster && activeSensor != nil && watchCollectorIsEnabled(),
+            showsWatchCollectorIcon: isMaster && activeSensor != nil
+                && DirectWatchDexcomPhone.hasActiveWatchSource(peripheralManager: bluetoothPeripheralManager),
             watchCollectorHealth: DirectWatchSettings.readingStatus(),
             dexcomConnectionMode: isMaster ? dexcomConnectionMode : nil,
             detail: detail,
@@ -956,18 +957,6 @@ final class RootHomeStateModel: ObservableObject {
         }
 
         return dataSource
-    }
-
-    private func watchCollectorIsEnabled() -> Bool {
-        guard UserDefaults.standard.isMaster,
-              let configuration = DirectWatchSettings.configuration,
-              let sensorStart = UserDefaults.standard.activeSensorStartDate,
-              abs(sensorStart.timeIntervalSince(configuration.sensorStartDate)) <= 120,
-              let transmitter = bluetoothPeripheralManager?.getCGMTransmitter() as? BluetoothTransmitter,
-              let peripheral = bluetoothPeripheralManager?.getBluetoothPeripheral(for: transmitter)
-        else { return false }
-        return peripheral.blePeripheral.transmitterId == configuration.transmitterID
-            && (configuration.transmitterFamily == .g7 ? peripheral is DexcomG7 : peripheral is DexcomG5)
     }
 
     private func sensorAgeColor(timeLeftInMinutes: Double) -> Color {

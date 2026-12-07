@@ -85,6 +85,7 @@ struct RootTabDependencies {
     let sensorNoiseManager: SensorNoiseManager
     let sensorHealthIssueManager: SensorHealthIssueManager
     let bluetoothPeripheralManager: BluetoothPeripheralManaging
+    let watchManager: WatchManager?
     let soundPlayer: SoundPlayer
     let nightscoutSyncManager: NightscoutSyncManager
     let rootHomeStateModel: RootHomeStateModel
@@ -279,6 +280,7 @@ struct RootTabDependencies {
         sensorNoiseManager: SensorNoiseManager,
         sensorHealthIssueManager: SensorHealthIssueManager,
         bluetoothPeripheralManager: BluetoothPeripheralManaging,
+        watchManager: WatchManager?,
         soundPlayer: SoundPlayer,
         nightscoutSyncManager: NightscoutSyncManager,
         rootHomeStateModel: RootHomeStateModel,
@@ -305,6 +307,7 @@ struct RootTabDependencies {
             sensorNoiseManager: sensorNoiseManager,
             sensorHealthIssueManager: sensorHealthIssueManager,
             bluetoothPeripheralManager: bluetoothPeripheralManager,
+            watchManager: watchManager,
             soundPlayer: soundPlayer,
             nightscoutSyncManager: nightscoutSyncManager,
             rootHomeStateModel: rootHomeStateModel,
@@ -538,6 +541,7 @@ struct RootTabView: View {
                         BluetoothPeripheralsNavigationView(
                             coreDataManager: dependencies.coreDataManager,
                             bluetoothPeripheralManager: dependencies.bluetoothPeripheralManager,
+                            watchManager: dependencies.watchManager,
                             sensorProvider: stateModel.sensorProvider,
                             novoPenDevices: novoPenDevices,
                             sensorHealthDetailRequest: bluetoothDetailNavigationRequest

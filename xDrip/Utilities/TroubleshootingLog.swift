@@ -1,5 +1,7 @@
 import Foundation
+#if os(iOS)
 import UIKit
+#endif
 
 // Consumer-log pipeline:
 //
@@ -100,6 +102,7 @@ enum TroubleshootingLogSource: String, Codable {
         }
     }
 
+    #if os(iOS)
     /// Converts a setup-screen Bluetooth choice into a safe CGM name before a device exists.
     ///
     /// The setup flow knows only a controlled peripheral type and, for Dexcom, the entered family
@@ -138,6 +141,7 @@ enum TroubleshootingLogSource: String, Codable {
             return nil
         }
     }
+    #endif
 
     /// Stable English wording used by both the on-screen rows and exported plain text.
     var name: String {
@@ -391,18 +395,31 @@ enum TroubleshootingDexcomBluetoothChannel: String, Codable {
     }
 
     var name: String {
+        #if os(watchOS)
+        // Keep the numeric channel name used by Watch G7 authentication logging.
+        let slot: UInt8
+        switch self {
+        case .mobileApp: slot = DexcomG7BluetoothSlot.mobileApp.rawValue
+        case .receiverOrPump, .medicalDevice: slot = DexcomG7BluetoothSlot.medicalDevice.rawValue
+        case .anubisExperimental: slot = DexcomG6BluetoothSlot.anubisExperimental.rawValue
+        case .smartWatch: slot = DexcomG7BluetoothSlot.smartWatch.rawValue
+        }
+        return "Slot \(slot)"
+        #else
         switch self {
         case .mobileApp: return "Slot 2: Mobile App (Default)"
         case .receiverOrPump, .medicalDevice: return "Slot 1: Receiver or Pump"
         case .anubisExperimental: return "Slot 3: Anubis Extra"
         case .smartWatch: return "Slot 3: Smart Watch"
         }
+        #endif
     }
 }
 
 enum TroubleshootingTherapySource: String, Codable {
     case automatic, none, nightscout, careLink
 
+    #if os(iOS)
     init(_ value: TherapyDataSourceType) {
         switch value {
         case .automatic: self = .automatic
@@ -411,6 +428,7 @@ enum TroubleshootingTherapySource: String, Codable {
         case .careLink: self = .careLink
         }
     }
+    #endif
 
     var name: String {
         switch self {
@@ -440,6 +458,7 @@ enum TroubleshootingLiveActivityMode: String, Codable {
 enum TroubleshootingAIDFollowerMode: String, Codable {
     case none, loop, openAPS
 
+    #if os(iOS)
     init(_ value: NightscoutFollowType) {
         switch value {
         case .none: self = .none
@@ -447,6 +466,7 @@ enum TroubleshootingAIDFollowerMode: String, Codable {
         case .openAPS: self = .openAPS
         }
     }
+    #endif
 
     var name: String {
         switch self {
@@ -465,9 +485,11 @@ enum TroubleshootingCredentialField: String, Codable {
 enum TroubleshootingSmoothingAlgorithm: String, Codable {
     case savitzkyGolay, exponential, kalman, loess, hampelSavitzkyGolay
 
+    #if os(iOS)
     init(_ value: BgSmoothingAlgorithm) {
         self = TroubleshootingSmoothingAlgorithm(rawValue: value.rawValue) ?? .savitzkyGolay
     }
+    #endif
 
     var name: String {
         switch self {
@@ -488,6 +510,7 @@ enum TroubleshootingSmoothingAlgorithm: String, Codable {
 enum TroubleshootingAdjustmentEmphasis: String, Codable {
     case highs, normal, lows
 
+    #if os(iOS)
     init(_ value: BgAdjustmentShapeType) {
         switch value {
         case .softerLows: self = .highs
@@ -495,6 +518,7 @@ enum TroubleshootingAdjustmentEmphasis: String, Codable {
         case .softerHighs: self = .lows
         }
     }
+    #endif
 
     var name: String {
         switch self {
@@ -621,6 +645,7 @@ enum TroubleshootingTreatmentKind: String, Codable {
     case pumpBatteryChange
     case note
 
+    #if os(iOS)
     init(_ treatmentType: TreatmentType) {
         switch treatmentType {
         case .Insulin: self = .insulin
@@ -636,6 +661,7 @@ enum TroubleshootingTreatmentKind: String, Codable {
         case .Note: self = .note
         }
     }
+    #endif
 
     var name: String {
         switch self {
@@ -706,6 +732,7 @@ enum TroubleshootingNovoPenActivity: Codable, Equatable {
 enum TroubleshootingSensorNoiseStatus: String, Codable {
     case collecting, low, elevated, veryHigh, extreme, flatlineSuspected
 
+    #if os(iOS)
     init(_ value: SensorNoiseState) {
         switch value {
         case .collecting: self = .collecting
@@ -716,6 +743,7 @@ enum TroubleshootingSensorNoiseStatus: String, Codable {
         case .flatlineSuspected: self = .flatlineSuspected
         }
     }
+    #endif
 
     var name: String {
         switch self {
@@ -1046,6 +1074,7 @@ struct TroubleshootingLogEntry: Codable, Equatable, Identifiable {
     }
 }
 
+#if os(iOS)
 extension Notification.Name {
     /// Posted on the main queue after the useful history changes so an open viewer can refresh.
     static let troubleshootingLogDidChange = Notification.Name("troubleshootingLogDidChange")
@@ -2562,3 +2591,4 @@ struct TroubleshootingLogReportBuilder {
         return formatter
     }
 }
+#endif

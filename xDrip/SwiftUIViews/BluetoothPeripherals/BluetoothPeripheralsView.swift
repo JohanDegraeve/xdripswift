@@ -19,24 +19,27 @@ struct BluetoothPeripheralsNavigationView: View {
 
     private let coreDataManager: CoreDataManager
     private let bluetoothPeripheralManager: BluetoothPeripheralManaging
+    private let watchManager: WatchManager?
     private let sensorProvider: ActiveSensorProviding?
     private let sensorHealthDetailRequest: Int
 
     init(
         coreDataManager: CoreDataManager,
         bluetoothPeripheralManager: BluetoothPeripheralManaging,
+        watchManager: WatchManager?,
         sensorProvider: ActiveSensorProviding?,
         novoPenDevices: NovoPenDevicesModel,
         sensorHealthDetailRequest: Int = 0
     ) {
         self.coreDataManager = coreDataManager
         self.bluetoothPeripheralManager = bluetoothPeripheralManager
+        self.watchManager = watchManager
         self.sensorProvider = sensorProvider
         self.sensorHealthDetailRequest = sensorHealthDetailRequest
         self.novoPenDevices = novoPenDevices
         _router = StateObject(wrappedValue: BluetoothPeripheralsRouter())
         _viewModel = StateObject(wrappedValue: BluetoothPeripheralsViewModel(
-            bluetoothPeripheralManager: bluetoothPeripheralManager
+            bluetoothPeripheralManager: bluetoothPeripheralManager, watchManager: watchManager
         ))
     }
 
@@ -142,6 +145,7 @@ struct BluetoothPeripheralsNavigationView: View {
                 startLibre3AfterNFC: startLibre3AfterNFC,
                 coreDataManager: coreDataManager,
                 bluetoothPeripheralManager: bluetoothPeripheralManager,
+                watchManager: watchManager,
                 sensorProvider: sensorProvider,
                 router: router,
                 viewModel: viewModel
@@ -200,6 +204,7 @@ private struct BluetoothIPadPlaceholderView: View {
 /// Owns one peripheral detail state for as long as its NavigationStack destination is visible.
 private struct BluetoothPeripheralDetailContainerView: View {
     @StateObject private var state: BluetoothPeripheralDetailState
+    private let watchManager: WatchManager?
     private let isOnboarding: Bool
     private let closeOnboarding: () -> Void
 
@@ -210,10 +215,12 @@ private struct BluetoothPeripheralDetailContainerView: View {
         startLibre3AfterNFC: Bool,
         coreDataManager: CoreDataManager,
         bluetoothPeripheralManager: BluetoothPeripheralManaging,
+        watchManager: WatchManager?,
         sensorProvider: ActiveSensorProviding?,
         router: BluetoothPeripheralsRouter,
         viewModel: BluetoothPeripheralsViewModel
     ) {
+        self.watchManager = watchManager
         isOnboarding = dexcomConfiguration != nil
         closeOnboarding = {
             router.path.removeAll()
@@ -251,7 +258,7 @@ private struct BluetoothPeripheralDetailContainerView: View {
     }
 
     var body: some View {
-        BluetoothPeripheralDetailView(state: state)
+        BluetoothPeripheralDetailView(state: state, watchManager: watchManager)
             .navigationBarBackButtonHidden(isOnboarding)
             .toolbar {
                 if isOnboarding {

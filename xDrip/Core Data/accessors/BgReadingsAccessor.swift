@@ -326,10 +326,11 @@ class BgReadingsAccessor: ObservableObject {
     /// - returns:
     ///        readings sorted by timestamp, ascending (ie first is oldest)
     /// - parameters:
-    ///     - to : if specified, only return readings with timestamp  smaller than fromDate (not equal to)
-    ///     - from : if specified, only return readings with timestamp greater than fromDate (not equal to)
+    ///     - to : if specified, only return readings with timestamps before this date
+    ///     - from : if specified, only return readings with timestamps after this date
     ///     - managedObjectContext : the ManagedObjectContext to use
-    func getBgReadings(from: Date?, to: Date?, on managedObjectContext: NSManagedObjectContext, includingSuppressed: Bool = false) -> [BgReading] {
+    ///     - includingEndpoints : include both dates when a bounded range is supplied
+    func getBgReadings(from: Date?, to: Date?, on managedObjectContext: NSManagedObjectContext, includingSuppressed: Bool = false, includingEndpoints: Bool = false) -> [BgReading] {
 
         let fetchRequest: NSFetchRequest<BgReading> = BgReading.fetchRequest()
         fetchRequest.sortDescriptors = [NSSortDescriptor(key: #keyPath(BgReading.timeStamp), ascending: true)]
@@ -337,7 +338,9 @@ class BgReadingsAccessor: ObservableObject {
         // create predicate
         var subPredicates = [NSPredicate]()
 
-        if let from = from, to == nil {
+        if includingEndpoints, let from, let to {
+            subPredicates.append(NSPredicate(format: "timeStamp >= %@ AND timeStamp <= %@", from as NSDate, to as NSDate))
+        } else if let from = from, to == nil {
             subPredicates.append(NSPredicate(format: "timeStamp > %@", NSDate(timeIntervalSince1970: from.timeIntervalSince1970)))
         } else if let to = to, from == nil {
             subPredicates.append(NSPredicate(format: "timeStamp < %@", NSDate(timeIntervalSince1970: to.timeIntervalSince1970)))

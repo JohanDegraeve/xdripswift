@@ -4,6 +4,7 @@ import os
 
 #if canImport(CoreNFC)
 import CoreNFC
+#endif
 
 @objcMembers
 class CGMLibre2Transmitter: BluetoothTransmitter, CGMTransmitter {
@@ -96,6 +97,7 @@ class CGMLibre2Transmitter: BluetoothTransmitter, CGMTransmitter {
     // MARK: - overriden  BluetoothTransmitter functions
     
     override func startScanning() -> BluetoothTransmitter.startScanningResult {
+        #if canImport(CoreNFC)
         // For Libre 2, a user-requested scan starts with NFC because the NFC read enables
         // Bluetooth streaming and refreshes the unlock state before BLE reconnects.
         
@@ -138,6 +140,7 @@ class CGMLibre2Transmitter: BluetoothTransmitter, CGMTransmitter {
             }
         }
         
+        #endif
         // start the NFC scan (not BLE scanning)
         return .nfcScanNeeded
     }
@@ -428,13 +431,6 @@ class CGMLibre2Transmitter: BluetoothTransmitter, CGMTransmitter {
         return CBUUID_ReceiveCharacteristic_Libre2
     }
 }
-
-#else
-
-@objcMembers
-class CGMLibre2Transmitter: BluetoothTransmitter, CGMTransmitter {}
-
-#endif
 
 // MARK: - LibreNFCDelegate functions
 

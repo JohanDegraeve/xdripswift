@@ -9,36 +9,9 @@
 import Foundation
 import CryptoKit
 
-// MARK: - Transmitter roles and collection policy
-
-enum DirectWatchTransmitterFamily: String, Codable {
-    case g6
-    case g7
-
-    func availableSlots(isAnubis: Bool) -> [UInt8] {
-        self == .g7 || isAnubis ? [1, 2, 3] : [1, 2]
-    }
-}
+// MARK: - Collection policy
 
 enum DirectWatchCollectionPolicy {
-    enum InvalidConnectionRecovery: Equatable {
-        case retryWithoutOptions
-        case stopInvalidRequest
-    }
-
-    static func invalidConnectionRecovery(usedDelayOption: Bool) -> InvalidConnectionRecovery {
-        usedDelayOption ? .retryWithoutOptions : .stopInvalidRequest
-    }
-    enum PendingRecovery: Equatable {
-        case wait
-        case retrySavedPeripheral
-        case discoverInForeground
-    }
-
-    // Retry a stalled connection before it blocks another reading cycle.
-    static let pendingConnectionLimit: TimeInterval = 2 * 60
-    static let discoveryFallbackLimit: TimeInterval = 6 * 60
-    static let savedPeripheralRetriesBeforeDiscovery = 2
     static let phoneLinkTimeout: TimeInterval = 60
     static let liveSyncReplyTimeout: TimeInterval = 30
 
@@ -52,41 +25,6 @@ enum DirectWatchCollectionPolicy {
         return max(0, now.timeIntervalSince(reference))
     }
 
-    /// Let G6 finish its current advertising window without repeatedly authenticating
-    /// the same sample. CoreBluetooth owns this delay even while watchOS suspends us.
-    static func reconnectDelay(family: DirectWatchTransmitterFamily, completedAt: Date?, failedAttempts: Int, now: Date) -> TimeInterval {
-        let cycleDelay: TimeInterval
-        if family == .g6, let completedAt {
-            // Clamp backward clock changes as well as the completed advertising window.
-            let elapsed = max(0, now.timeIntervalSince(completedAt))
-            cycleDelay = max(0, 60 - elapsed)
-        } else { cycleDelay = 0 }
-        let failureDelay: TimeInterval = failedAttempts > 0 ? min(30, pow(2, Double(min(failedAttempts, 5)))) : 0
-        return max(cycleDelay, failureDelay)
-    }
-
-    static func pendingRecovery(startedAt: Date?, now: Date, isForeground: Bool, savedRetryCount: Int) -> PendingRecovery {
-        guard let startedAt else { return .wait }
-        let age = now.timeIntervalSince(startedAt)
-        if !isForeground {
-            // A restored request can remain connecting for hours without a failure callback.
-            // Use an execution opportunity already granted by watchOS to retry the same bond,
-            // once it has exceeded the normal connection wait. Issuing the retry resets
-            // startedAt, so repeated phone messages cannot create a cancellation loop.
-            // Discovery and central-manager recreation remain foreground-only recovery.
-            return age >= pendingConnectionLimit ? .retrySavedPeripheral : .wait
-        }
-        guard age >= pendingConnectionLimit else { return .wait }
-        return savedRetryCount < savedPeripheralRetriesBeforeDiscovery ? .retrySavedPeripheral : .discoverInForeground
-    }
-
-    static func requiresBluetoothRestart(previous: DirectWatchConfiguration?, next: DirectWatchConfiguration?) -> Bool {
-        previous?.transmitterID != next?.transmitterID
-            || previous?.transmitterFamily != next?.transmitterFamily
-            || previous?.slot != next?.slot
-            || previous?.sensorStartDate != next?.sensorStartDate
-            || previous?.pairingCode != next?.pairingCode
-    }
 }
 
 // MARK: - Local Watch alert policy
@@ -146,13 +84,6 @@ enum DirectWatchAlertPolicy {
 
 // MARK: - Setup and cross-device controls
 
-/// Identifies the Bluetooth binding independently of sensor dates and display settings.
-struct DirectWatchConnectionIdentity: Codable, Equatable {
-    let transmitterID: String
-    let family: DirectWatchTransmitterFamily
-    let slot: UInt8
-}
-
 /// A separate clock keeps offline Watch choices independent of phone configuration updates.
 /// UUID ordering resolves simultaneous changes consistently on both devices.
 struct DirectWatchCollectionControl: Codable, Equatable {
@@ -205,7 +136,7 @@ struct DirectWatchConnectionEvent: Codable {
     let connectedAt: Date
     let controlID: String?
 
-    func matches(_ configuration: DirectWatchConfiguration, control: DirectWatchCollectionControl?, now: Date) -> Bool {
+    func matches(_ configuration: some DirectWatchSetup, control: DirectWatchCollectionControl?, now: Date) -> Bool {
         connection == configuration.connectionIdentity && controlID == control?.id
             && connectedAt.timeIntervalSince1970.isFinite && connectedAt >= configuration.sensorStartDate
             && connectedAt <= now.addingTimeInterval(60)
@@ -222,49 +153,13 @@ struct DirectWatchConnectionEvent: Codable {
     }
 }
 
-/// Configuration shared by the phone and Watch, without Core Data or Bluetooth objects.
-struct DirectWatchConfiguration: Codable, Equatable {
-    let transmitterID: String
-    let slot: UInt8
-    let isAnubis: Bool
-    var sensorStartDate: Date
-    var isMgDl: Bool
-    var low: Double
-    var high: Double
-    // Older stored configurations may not contain the family or pairing code.
-    var family: DirectWatchTransmitterFamily? = nil
-    var pairingCode: String? = nil
-    var deviceName: String? = nil
-    // Optional so older phone and Watch builds can still exchange collection configuration.
-    // Missing or invalid schedules silence their alerts without stopping Bluetooth collection.
-    var urgentLowSchedule: [DirectWatchAlertEntry]? = nil
-    var lowSchedule: [DirectWatchAlertEntry]? = nil
-
-    var transmitterFamily: DirectWatchTransmitterFamily { family ?? .g6 }
-    var connectionIdentity: DirectWatchConnectionIdentity {
-        DirectWatchConnectionIdentity(transmitterID: transmitterID, family: transmitterFamily, slot: slot)
-    }
-
-    func isValid(phoneSlot: UInt8? = nil) -> Bool {
-        guard transmitterFamily.availableSlots(isAnubis: isAnubis).contains(slot), slot != phoneSlot,
-              sensorStartDate.timeIntervalSince1970.isFinite,
-              low.isFinite, high.isFinite, low > 0, high > low else { return false }
-        switch transmitterFamily {
-        case .g6:
-            return transmitterID.count == 6 && transmitterID.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
-        case .g7:
-            return transmitterID.uppercased().hasPrefix("DX") && transmitterID.count >= 4
-                && pairingCode?.count == 4 && pairingCode?.allSatisfy(\.isNumber) == true
-        }
-    }
-}
-
 // MARK: - Durable readings and local session boundaries
 
 /// Local collection sessions use the time the Watch applies a choice, not the phone's request time.
 struct DirectWatchCollectionSession: Codable, Equatable, Identifiable {
     let id: UUID
-    let connection: DirectWatchConnectionIdentity
+    // A single-link run uses the grant generation as its ID.
+    let connection: DirectWatchConnectionIdentity?
     let startedAt: Date
     let isResume: Bool
     var endedAt: Date?
@@ -274,10 +169,10 @@ struct DirectWatchCollectionSession: Codable, Equatable, Identifiable {
     var firstReadingID: String? = nil
 
     /// Acquisition times keep delayed phone sync and backfill timestamps separate from collection sessions.
-    func intervalBefore(_ reading: DirectWatchReading, in readings: [DirectWatchReading]) -> TimeInterval? {
-        guard reading.collectionSessionID == id, let collectedAt = reading.collectedAt else { return nil }
-        let previous = readings.lazy.filter { $0.collectionSessionID == id && $0.id != reading.id }
-            .compactMap(\.collectedAt).filter { $0 < collectedAt }.max()
+    func intervalBefore(_ reading: DirectWatchBgReading, in readings: [DirectWatchBgReading]) -> TimeInterval? {
+        guard reading.collectionSessionId == id, let collectedAt = reading.watchCollectedAt else { return nil }
+        let previous = readings.lazy.filter { $0.collectionSessionId == id && $0.id != reading.id }
+            .compactMap(\.watchCollectedAt).filter { $0 < collectedAt }.max()
         guard previous != nil || firstReadingID == nil || firstReadingID == reading.id else { return nil }
         return max(0, collectedAt.timeIntervalSince(previous ?? startedAt))
     }
@@ -285,7 +180,7 @@ struct DirectWatchCollectionSession: Codable, Equatable, Identifiable {
     static func update(_ sessions: inout [Self], collecting: Bool, connection: DirectWatchConnectionIdentity?,
                        paused: Bool, now: Date) {
         if let index = sessions.indices.last, sessions[index].endedAt == nil {
-            if collecting && sessions[index].connection == connection { return }
+            if collecting, let connection, sessions[index].connection == connection { return }
             sessions[index].endedAt = now
             sessions[index].endedByPause = paused
         }
@@ -294,39 +189,14 @@ struct DirectWatchCollectionSession: Codable, Equatable, Identifiable {
             sessions.append(Self(id: UUID(), connection: connection, startedAt: now, isResume: isResume))
         }
     }
-}
 
-struct DirectWatchReading: Codable, Equatable, Identifiable {
-    let transmitterID: String
-    let sensorStartCounter: UInt32
-    let sensorStartDate: Date
-    let transmitterSeconds: UInt32
-    let measuredAt: Date
-    let mgDl: Double
-    let state: UInt8
-    var family: DirectWatchTransmitterFamily? = nil
-    /// When the Watch obtained this value from the transmitter, independent of phone sync.
-    var collectedAt: Date? = nil
-    // Older readings stay ungrouped. Backfilled values belong to the session that collected them.
-    var collectionSessionID: UUID? = nil
-    /// Ownership is recorded per upload service so the phone can continue other destinations.
-    var watchNightscoutOwned: Bool? = nil
-    var watchDexcomShareOwned: Bool? = nil
-
-    var id: String { "\(family == .g7 ? "g7:" : "")\(transmitterID):\(sensorStartCounter):\(transmitterSeconds)" }
-    var isUsable: Bool { (state == 6 || state == 7) && mgDl.isFinite && (12...400).contains(mgDl) }
-    var isWatchBackfill: Bool {
-        guard let collectedAt else { return false }
-        return collectedAt.timeIntervalSince(measuredAt) >= ConstantsDirectWatch.minimumWatchBackfillAge
-    }
-
-    /// Accept only this transmitter's active sensor, plausible native values and nonfuture samples.
-    /// The phone repeats this validation before importing or acknowledging a Watch batch.
-    func belongs(to configuration: DirectWatchConfiguration, now: Date = Date()) -> Bool {
-        transmitterID == configuration.transmitterID && (family ?? .g6) == configuration.transmitterFamily && isUsable
-            && abs(sensorStartDate.timeIntervalSince(configuration.sensorStartDate)) <= 120
-            && measuredAt >= sensorStartDate && measuredAt <= now.addingTimeInterval(60)
-            && transmitterSeconds >= sensorStartCounter && sensorStartCounter > 0
+    static func updateSingleLink(_ sessions: inout [Self], grantGeneration: UUID, collecting: Bool, now: Date) {
+        if let index = sessions.lastIndex(where: { $0.id == grantGeneration && $0.connection == nil }) {
+            if !collecting, sessions[index].endedAt == nil { sessions[index].endedAt = now }
+        } else if collecting {
+            update(&sessions, collecting: false, connection: nil, paused: false, now: now)
+            sessions.append(Self(id: grantGeneration, connection: nil, startedAt: now, isResume: false))
+        }
     }
 }
 
@@ -340,6 +210,7 @@ struct DirectWatchNightscoutConfiguration: Codable, Equatable, Sendable {
     let destination: String?
     let schedule: String?
     let enabledSince: Date
+    var returnedGrantID: DirectWatchPolicyControls.Grant.ID? = nil
 
     func scheduleIsOn(at date: Date, calendar: Calendar = .current) -> Bool {
         DirectWatchUploadSchedule.isOn(schedule, at: date, calendar: calendar)
@@ -401,6 +272,17 @@ struct DirectWatchDexcomShareCredentials: Codable, Equatable, Sendable {
 enum DirectWatchUploadService: String, Codable, CaseIterable {
     case nightscout
     case dexcomShare
+}
+
+struct DirectWatchUploadRow: Identifiable {
+    enum Status {
+        case enabled, paused, disabled
+    }
+
+    let service: DirectWatchUploadService
+    let title: String
+    let status: Status
+    var id: DirectWatchUploadService { service }
 }
 
 struct DirectWatchUploadOwnership {
@@ -473,6 +355,7 @@ enum DirectWatchServiceReadingStatus: Equatable {
 enum DirectWatchSettings {
     static let changed = Notification.Name("DirectWatchConfigurationChanged")
     static let statusChanged = Notification.Name("DirectWatchStatusChanged")
+    private static let watchStandbyKey = "directWatch.watchStandby"
     static let requestLogs = Notification.Name("DirectWatchRequestLogs")
     static let logsChanged = Notification.Name("DirectWatchLogsChanged")
     static let logRequestIDKey = "directWatchLogRequestID"
@@ -494,7 +377,9 @@ enum DirectWatchSettings {
 
     static var readingImportBlocked: Bool { UserDefaults.standard.bool(forKey: DirectWatchUploadSettings.blockPhoneSyncKey) }
     static func blockReadingImport(_ blocked: Bool) {
-        guard !blocked || configuration.map({ watchCollectionIsActive(for: $0.transmitterID) }) == true else { return }
+        guard DirectWatchPolicyControls.canSetTestingOverride(
+            blocked, watchCollectionActive: configuration.map { watchCollectionIsActive(for: $0.transmitterID) } == true
+        ) else { return }
         UserDefaults.standard.set(blocked, forKey: DirectWatchUploadSettings.blockPhoneSyncKey)
         advanceRevision()
         NotificationCenter.default.post(name: changed, object: nil)
@@ -519,30 +404,34 @@ enum DirectWatchSettings {
         return !watchIsPaused && UserDefaults.standard.string(forKey: unavailableReasonKey) == nil
     }
 
+    private static var controlState: DirectWatchDualLinkPolicy.PhoneControlState {
+        (binding: configuration?.connectionIdentity, control: collectionControl,
+         clock: UserDefaults.standard.double(forKey: collectionControlClockKey))
+    }
+
     static func pauseWatch(_ paused: Bool) {
-        guard let configuration else { return }
-        let control = DirectWatchCollectionControl(connection: configuration.connectionIdentity, isPaused: paused,
-                                                    previousRevision: UserDefaults.standard.double(forKey: collectionControlClockKey))
-        _ = receiveCollectionControl(control)
+        DirectWatchDualLinkPolicy.setWatchPausedFromPhone(paused, state: controlState, saveAcceptedControl: saveAcceptedControl)
     }
 
     @discardableResult static func receiveCollectionControl(_ control: DirectWatchCollectionControl) -> Bool {
-        guard let configuration, control.supersedes(collectionControl, for: configuration.connectionIdentity),
-              let data = try? JSONEncoder().encode(control) else { return false }
+        DirectWatchDualLinkPolicy.receivePhoneControl(control, state: controlState, saveAcceptedControl: saveAcceptedControl)
+    }
+
+    private static func saveAcceptedControl(_ control: DirectWatchCollectionControl) -> Bool {
+        guard let data = try? JSONEncoder().encode(control) else { return false }
         UserDefaults.standard.set(data, forKey: collectionControlKey)
         UserDefaults.standard.set(max(control.revision, UserDefaults.standard.double(forKey: collectionControlClockKey)), forKey: collectionControlClockKey)
         if control.isPaused { clearTestingOverrides() }
-        NotificationCenter.default.post(name: changed, object: nil)
-        NotificationCenter.default.post(name: statusChanged, object: nil)
+        notifyConfigurationChanged()
         return true
     }
 
     /// Test-only phone overrides must never outlive the Watch collection they control.
     @discardableResult private static func clearTestingOverrides() -> Bool {
         let defaults = UserDefaults.standard
-        let hadPhonePause = defaults.string(forKey: pausedKey) != nil
-        let hadBlockedSync = defaults.bool(forKey: DirectWatchUploadSettings.blockPhoneSyncKey)
-        guard hadPhonePause || hadBlockedSync else { return false }
+        guard DirectWatchPolicyControls.shouldClearOverrides(
+            storedPhonePauseID: defaults.string(forKey: pausedKey), readingImportBlocked: readingImportBlocked
+        ) else { return false }
         defaults.removeObject(forKey: pausedKey)
         defaults.set(false, forKey: DirectWatchUploadSettings.blockPhoneSyncKey)
         advanceRevision()
@@ -559,10 +448,11 @@ enum DirectWatchSettings {
     /// Connection events carry the current control identity. Old queued events cannot reset a
     /// resume counter for a later pause/resume choice or for another Bluetooth slot.
     static func recordConnection(_ event: DirectWatchConnectionEvent, now: Date = .now) {
-        guard let configuration, event.matches(configuration, control: collectionControl, now: now) else { return }
-        let previous = UserDefaults.standard.object(forKey: lastConnectedDateKey) as? Date ?? .distantPast
-        guard event.connectedAt > previous else { return }
-        UserDefaults.standard.set(event.connectedAt, forKey: lastConnectedDateKey)
+        guard let configuration, let connectedAt = DirectWatchPolicyControls.recordConnection(
+            event, configuration: configuration, control: collectionControl,
+            lastConnectedAt: UserDefaults.standard.object(forKey: lastConnectedDateKey) as? Date, now: now
+        ) else { return }
+        UserDefaults.standard.set(connectedAt, forKey: lastConnectedDateKey)
         NotificationCenter.default.post(name: statusChanged, object: nil)
     }
 
@@ -588,6 +478,21 @@ enum DirectWatchSettings {
         return UserDefaults.standard.data(forKey: configurationKey).flatMap { try? JSONDecoder().decode(DirectWatchConfiguration.self, from: $0) }
     }
 
+    @MainActor static func loadWatchStandby() throws -> DirectWatchPolicyControls.Standby? {
+        guard let stored = UserDefaults.standard.object(forKey: watchStandbyKey) else { return nil }
+        guard let data = stored as? Data else { throw DirectWatchSingleLinkPolicy.StandbyError.unavailable }
+        return try JSONDecoder().decode(DirectWatchPolicyControls.Standby.self, from: data)
+    }
+
+    @MainActor static func saveWatchStandby(_ standby: DirectWatchPolicyControls.Standby) throws {
+        UserDefaults.standard.set(try JSONEncoder().encode(standby), forKey: watchStandbyKey)
+    }
+
+    static func writeJSONAtomically<T: Encodable>(_ value: @autoclosure () -> T, to url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(value()).write(to: url, options: .atomic)
+    }
+
     /// One setup owns telemetry at a time. Reusing another slot/transmitter's reading age would
     /// make a newly added connection appear healthy before it has collected anything.
     static func clearTelemetry(in defaults: UserDefaults = .standard) {
@@ -597,22 +502,32 @@ enum DirectWatchSettings {
         }
     }
 
-    static func save(_ configuration: DirectWatchConfiguration?) {
-        DirectWatchCompatibility.migrateSettings()
-        let previous = self.configuration
-        let bindingChanged = previous?.connectionIdentity != configuration?.connectionIdentity
-        let sensorChanged = previous?.sensorStartDate != configuration?.sensorStartDate
-        UserDefaults.standard.set(configuration.flatMap { try? JSONEncoder().encode($0) }, forKey: configurationKey)
+    static func addConnection(_ configuration: DirectWatchConfiguration, phoneSlot: UInt8) -> Bool {
+        guard DirectWatchDualLinkPolicy.addConnection(
+            configuration, replacing: self.configuration, canBind: configuration.usesDistinctSlot(from: phoneSlot),
+            saveSetup: persistSetup, readControlState: { controlState }, saveAcceptedControl: saveAcceptedControl
+        ) else { return false }
+        notifyConfigurationChanged()
+        return true
+    }
+
+    static func removeConnection() {
+        DirectWatchDualLinkPolicy.removeConnection(configuration, saveSetup: saveSetup)
+    }
+
+    static func saveSetup(_ change: DirectWatchPolicyControls.SetupChange<DirectWatchConfiguration>) {
+        persistSetup(change)
+        notifyConfigurationChanged()
+    }
+
+    private static func persistSetup(_ change: DirectWatchPolicyControls.SetupChange<DirectWatchConfiguration>) {
+        UserDefaults.standard.set(change.configuration.flatMap { try? JSONEncoder().encode($0) }, forKey: configurationKey)
         advanceRevision()
-        if bindingChanged || sensorChanged { clearTelemetry() }
-        if configuration == nil {
-            _ = clearTestingOverrides()
-        } else if bindingChanged {
-            // Keep the independent control clock monotonic, but start the new binding enabled.
-            // A queued pause from the previous binding must never pause this one.
-            _ = clearTestingOverrides()
-            pauseWatch(false)
-        }
+        if change.clearTelemetry { clearTelemetry() }
+        if change.clearTestingOverrides { clearTestingOverrides() }
+    }
+
+    private static func notifyConfigurationChanged() {
         NotificationCenter.default.post(name: changed, object: nil)
         NotificationCenter.default.post(name: statusChanged, object: nil)
     }
@@ -635,7 +550,9 @@ enum DirectWatchSettings {
 
     static func pausePhone(_ paused: Bool, transmitterID: String) {
         DirectWatchCompatibility.migrateSettings()
-        guard !paused || watchCollectionIsActive(for: transmitterID) else { return }
+        guard DirectWatchPolicyControls.canSetTestingOverride(
+            paused, watchCollectionActive: watchCollectionIsActive(for: transmitterID)
+        ) else { return }
         UserDefaults.standard.set(paused ? transmitterID : nil, forKey: pausedKey)
         advanceRevision()
         NotificationCenter.default.post(name: changed, object: nil)
@@ -706,6 +623,20 @@ enum DirectWatchSettings {
 
 
 // MARK: - Shared status presentation
+
+enum DirectWatchGlucoseTrend {
+    static func classify(slopeMgDlPerMinute slope: Double) -> (ordinal: Int, direction: String) {
+        switch slope {
+        case ...(-3.5): return (7, "DoubleDown")
+        case ...(-2): return (6, "SingleDown")
+        case ...(-1): return (5, "FortyFiveDown")
+        case ...1: return (4, "Flat")
+        case ...2: return (3, "FortyFiveUp")
+        case ...3.5: return (2, "SingleUp")
+        default: return (1, "DoubleUp")
+        }
+    }
+}
 
 /// Reading freshness is shared by both status banners. Communication alone cannot reset it.
 enum DirectWatchReadingStatus: Equatable {

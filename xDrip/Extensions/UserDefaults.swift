@@ -1,4 +1,5 @@
 import Foundation
+#if os(iOS)
 import UIKit
 import ActivityKit
 
@@ -17,8 +18,11 @@ enum AutomaticBasalRenderingStyle: Int, CaseIterable {
     }
 }
 
+#endif
+
 extension UserDefaults {
 
+    #if os(iOS)
     /// shared user defaults
     private static let sharedUserDefaults = UserDefaults(suiteName: Bundle.main.appGroupSuiteName)
 
@@ -31,6 +35,8 @@ extension UserDefaults {
         }
 
     }
+
+    #endif
 
     /// keys for settings and user defaults. For reading and writing settings, the keys should not be used, the specific functions kan be used.
     public enum Key: String {
@@ -642,6 +648,8 @@ extension UserDefaults {
         /// should the landscape chart view show statistics info or just a large chart
         case showStatisticsOnLandscapeChart = "showStatisticsOnLandscapeChart"
     }
+
+    #if os(iOS)
 
 
     // MARK: - =====  User Configurable Settings ======
@@ -1987,6 +1995,8 @@ extension UserDefaults {
         }
     }
 
+    #endif
+
     /// active transmitter ID. Optional as should be set to nil if there is no transmitter connected. Used for the UI to configure sensor type in case no sensor serial number is availabel (for example Dexcom).
     @objc dynamic var activeSensorTransmitterId: String? {
         get {
@@ -1997,6 +2007,7 @@ extension UserDefaults {
         }
     }
 
+    #if os(iOS)
     /// Local session identity only; never exported or restored onto another app/device.
     var dexcomSensorSessionIdentityData: Data? {
         get { data(forKey: Key.dexcomSensorSessionIdentityData.rawValue) }
@@ -2013,6 +2024,8 @@ extension UserDefaults {
         }
     }
 
+    #endif
+
     /// active sensor max sensor days. Optional as should be set to nil if no successful login has happened and/or if no active sensor is returned
     var activeSensorMaxSensorAgeInDays: Double? {
         get {
@@ -2023,6 +2036,7 @@ extension UserDefaults {
         }
     }
 
+    #if os(iOS)
     /// overriden active sensor max sensor days. Optional as should be set to nil if the user isn't using a G6 and hasn't overriden manually the max days
     var activeSensorMaxSensorAgeInDaysOverridenAnubis: Double? {
         get {
@@ -3082,6 +3096,8 @@ extension UserDefaults {
         }
     }
 
+    #endif
+
     /// for Libre 2 : suppress sending unlockPayLoad, this will allow to run xDrip4iOS/Libre 2 in parallel with other app(s)
     var suppressUnLockPayLoad: Bool {
         get {
@@ -3091,6 +3107,8 @@ extension UserDefaults {
             set(newValue, forKey: Key.suppressUnLockPayLoad.rawValue)
         }
     }
+
+    #if os(iOS)
 
     /// LibreLinkUp version
     @objc dynamic var libreLinkUpVersion: String? {
@@ -3243,6 +3261,8 @@ extension UserDefaults {
         }
     }
 
+    #endif
+
     /// used for storing data read with Libre 2 direct
     var previousRawGlucoseValues: [Int]? {
         get {
@@ -3288,6 +3308,8 @@ extension UserDefaults {
         }
     }
 
+    #if os(iOS)
+
     /// addDebugLevelLogsInTraceFileAndNSLog - default false
     var addDebugLevelLogsInTraceFileAndNSLog: Bool {
         get {
@@ -3297,6 +3319,8 @@ extension UserDefaults {
             set(newValue, forKey: Key.addDebugLevelLogsInTraceFileAndNSLog.rawValue)
         }
     }
+
+    #endif
 
     /// will be set to true when UIApplication.willEnterForegroundNotification is triggered. And to false when app goes back to background
     ///
@@ -3310,6 +3334,8 @@ extension UserDefaults {
         }
     }
 
+    #if os(iOS)
+
     /// to merge from 3.x to 4.x, can be deleted once 3.x is not used anymore
     var cgmTransmitterDeviceAddress: String? {
         get {
@@ -3319,6 +3345,8 @@ extension UserDefaults {
             set(newValue, forKey: Key.cgmTransmitterDeviceAddress.rawValue)
         }
     }
+
+    #endif
 
     /// web oop parameters, only for bubble, miaomiao and Libre 2
     var libre1DerivedAlgorithmParameters: Libre1DerivedAlgorithmParameters? {
@@ -3414,6 +3442,8 @@ extension UserDefaults {
         }
     }
 
+    #if os(iOS)
+
     /// in case the user disconnects a transmitter with integrated sensor (e.g. Libre 2), this value will be set to true.
     /// RootViewController will observe this value and if it becomes set to true, it will stop the active sensor session
     @objc dynamic var stopActiveSensor: Bool {
@@ -3469,4 +3499,5 @@ extension UserDefaults {
             set(newValue, forKey: Key.didMigrateAlertSnoozePeriodsToReducedOptions.rawValue)
         }
     }
+    #endif
 }
