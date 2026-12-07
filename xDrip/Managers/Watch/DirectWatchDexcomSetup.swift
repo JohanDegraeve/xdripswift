@@ -1,3 +1,13 @@
+//
+//  DirectWatchDexcomSetup.swift
+//  xdripswift
+//
+//  Created by Reinier Nederstigt on 5/12/26.
+//  Copyright © 2026 Johan Degraeve. All rights reserved.
+//
+
+// Builds Dexcom setup options from the selected iPhone peripheral and its saved pairing state.
+
 import Foundation
 
 /// Resolves Dexcom setup inputs from the selected peripheral and its existing transmitter.
@@ -11,33 +21,32 @@ struct DirectWatchDexcomSetup {
     private var deviceName: String? = nil
 
     static func detail(
-        for peripheral: BluetoothPeripheral, manager: BluetoothPeripheralManaging?, deviceName: @autoclosure () -> String,
-        watchManager: WatchManager?
+        for peripheral: BluetoothPeripheral, manager: BluetoothPeripheralManaging?, deviceName: @autoclosure () -> String
     ) -> DirectWatchDetailSetup? {
         guard let family = family(for: peripheral) else { return nil }
         let sectionID = family == .g7 ? "dexcom-g7-bluetooth-slot" : "dexcom-g6-bluetooth-slot"
 
-        // A saved connection can still report readings when this peripheral cannot open setup.
-        let isEnabled: () -> Bool = {
-            guard let id = peripheral.blePeripheral.transmitterId,
-                  let configuration = DirectWatchSettings.configuration else { return false }
-            return configuration.matches(transmitterID: id, family: family)
+        let status: (Date) -> DirectWatchReadingStatus = { date in
+            Self.readingStatus(for: peripheral, at: date) ?? .off
         }
-        let readingStatus = DirectWatchDetailSetup.ReadingStatus(isEnabled: isEnabled, at: { date in
-            isEnabled() ? DirectWatchSettings.readingStatus(at: date) : .off
-        })
+        let readingStatus = DirectWatchDetailSetup.ReadingStatus(isEnabled: { status(.now) != .off }, at: status)
 
         let setup = resolve(for: peripheral, deviceName: deviceName()) { g6 in
             manager?.getBluetoothTransmitter(for: g6, createANewOneIfNecesssary: false) as? CGMG5Transmitter
         }
-        return DirectWatchDetailSetup(sectionID: sectionID, link: setup?.link(watchManager: watchManager), readingStatus: readingStatus)
+        let link = setup?.link { now in
+            sensorReadiness(for: peripheral, at: now)
+        }
+        return DirectWatchDetailSetup(sectionID: sectionID, link: link, readingStatus: readingStatus)
     }
 
-    /// Devices rows use the saved match even when setup cannot be opened.
+    /// Devices and sensor detail show a badge only for an available Watch connection.
     static func readingStatus(for peripheral: BluetoothPeripheral, at date: Date) -> DirectWatchReadingStatus? {
-        guard let family = family(for: peripheral), let configuration = DirectWatchSettings.configuration,
+        guard peripheral.blePeripheral.shouldconnect, let family = family(for: peripheral),
+              let configuration = DirectWatchSettings.configuration,
               configuration.matches(transmitterID: peripheral.blePeripheral.transmitterId, family: family) else { return nil }
-        return DirectWatchSettings.readingStatus(at: date)
+        let status = DirectWatchSettings.readingStatus(at: date)
+        return status == .off ? nil : status
     }
 
     private static func family(for peripheral: BluetoothPeripheral) -> DirectWatchTransmitterFamily? {
@@ -46,17 +55,13 @@ struct DirectWatchDexcomSetup {
         return nil
     }
 
-    private func link(watchManager: WatchManager?) -> DirectWatchDetailSetup.Link {
-        let testing = watchManager?.watchTesting(for: .dualLink(binding: {
-            guard let configuration = DirectWatchSettings.configuration,
-                  configuration.matches(transmitterID: transmitterID, family: family) else { return nil }
-            return configuration.connectionIdentity
-        }))
-        return .dualLink(context: context, diagnostics: .init(
+    private func link(
+        sensorReadiness: @escaping @MainActor (Date) -> DirectWatchSensorReadiness?
+    ) -> DirectWatchDetailSetup.Link {
+        return .dualLink(context: context(sensorReadiness: sensorReadiness), diagnostics: .init(
             isWatchCollectionActive: { DirectWatchSettings.watchCollectionIsActive(for: transmitterID, family: family) },
             isPhonePaused: { DirectWatchSettings.phoneIsPaused(transmitterID) },
-            setPhonePaused: { DirectWatchSettings.pausePhone($0, transmitterID: transmitterID) },
-            testing: testing
+            setPhonePaused: { DirectWatchSettings.pausePhone($0, transmitterID: transmitterID) }
         ))
     }
 
@@ -78,7 +83,35 @@ struct DirectWatchDexcomSetup {
                     nativeGlucose: transmitter.map { $0.isWebOOPEnabled() || $0.overruleIsWebOOPEnabled() } ?? false)
     }
 
-    private var context: DirectWatchSetupContext {
+    private static func sensorReadiness(for peripheral: BluetoothPeripheral, at now: Date) -> DirectWatchSensorReadiness? {
+        let reportedStatus: String?
+        let start: Date?
+        let warmupMinutes: Double
+        if let g7 = peripheral as? DexcomG7 {
+            reportedStatus = g7.sensorStatus
+            start = g7.sensorStartDate
+            warmupMinutes = ConstantsMaster.minimumSensorWarmUpRequiredInMinutesDexcomG7
+            if reportedStatus == DexcomAlgorithmState.okay.description,
+               UserDefaults.standard.activeSensorStartDate == nil {
+                return .waitingForReading
+            }
+        } else if let g6 = peripheral as? DexcomG5 {
+            reportedStatus = g6.sensorStatus
+            start = g6.sensorStartDate
+            warmupMinutes = g6.isAnubis ? ConstantsMaster.minimumSensorWarmUpRequiredInMinutesDexcomG6Anubis
+                : ConstantsMaster.minimumSensorWarmUpRequiredInMinutesDexcomG5G6
+        } else {
+            return nil
+        }
+
+        if reportedStatus == DexcomAlgorithmState.SensorWarmup.description { return .warmingUp }
+        // A start time can arrive before the first algorithm report.
+        guard reportedStatus == nil || reportedStatus == DexcomAlgorithmState.None.description,
+              let start, now >= start, now < start.addingTimeInterval(warmupMinutes * 60) else { return nil }
+        return .warmingUp
+    }
+
+    private func context(sensorReadiness: @escaping @MainActor (Date) -> DirectWatchSensorReadiness?) -> DirectWatchSetupContext {
         let availableSlots = family.availableSlots(isAnubis: isAnubis).filter { $0 != phoneSlot }
         return DirectWatchSetupContext(
             options: (1...3).map { option(for: $0, isAvailable: availableSlots.contains(UInt8($0)), isSaved: false) },
@@ -87,6 +120,7 @@ struct DirectWatchDexcomSetup {
             pairingGuidance: TextsDirectWatch.pairingGuidance, uploadServices: Set(DirectWatchDexcomProfile.uploadServices),
             unavailableReason: nativeGlucose ? nil : TextsDirectWatch.nativeRequired,
             missingSensorReason: TextsDirectWatch.startSensor, noOptionReason: TextsDirectWatch.noSlot,
+            sensorReadiness: sensorReadiness,
             readSavedSetup: {
                 guard let configuration = DirectWatchSettings.configuration else { return nil }
                 return .init(optionID: Int(configuration.slot), binding: configuration.connectionIdentity,

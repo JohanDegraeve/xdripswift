@@ -255,11 +255,7 @@ struct RootHomeDataSourceView: View {
                 }
 
                 if state.showsWatchCollectorIcon {
-                    Image(systemName: ConstantsDirectWatch.watchSymbol(for: state.watchCollectorHealth))
-                        .font(.system(size: 14))
-                        .foregroundStyle(ConstantsDirectWatch.statusColor(for: state.watchCollectorHealth))
-                        .fixedSize()
-                        .accessibilityLabel(state.watchCollectorHealth.title)
+                    DirectWatchReadingIcon(status: state.watchCollectorHealth, size: 14)
                 }
 
                 Text(state.title)

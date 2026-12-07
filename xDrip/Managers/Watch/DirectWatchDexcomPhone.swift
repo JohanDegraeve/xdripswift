@@ -1,3 +1,13 @@
+//
+//  DirectWatchDexcomPhone.swift
+//  xdripswift
+//
+//  Created by Reinier Nederstigt on 5/12/26.
+//  Copyright © 2026 Johan Degraeve. All rights reserved.
+//
+
+// Validates Dexcom source bindings and converts Watch readings into the existing iPhone import batch.
+
 import Foundation
 
 enum DirectWatchDexcomPhone {
@@ -59,7 +69,7 @@ enum DirectWatchDexcomPhone {
               let transmitter = peripheralManager?.getCGMTransmitter() as? BluetoothTransmitter,
               let peripheral = peripheralManager?.getBluetoothPeripheral(for: transmitter)
         else { return false }
-        return peripheral.blePeripheral.transmitterId == configuration.transmitterID
+        return peripheral.blePeripheral.shouldconnect && peripheral.blePeripheral.transmitterId == configuration.transmitterID
             && (configuration.transmitterFamily == .g7 ? peripheral is DexcomG7 : peripheral is DexcomG5)
     }
 

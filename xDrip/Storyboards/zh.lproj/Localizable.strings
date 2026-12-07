@@ -10,6 +10,7 @@
 "directWatchOverdue" = "读数超时";
 "directWatchDiagnosis" = "诊断";
 "directWatchAdded" = "已添加 Watch 连接";
+"directWatchReady" = "就绪";
 "directWatchPairingGuidance" = "在 Watch 上向下滚动到“直连 Watch”屏幕。如果这是首次添加此发射器，请接受蓝牙配对请求。\n\n发射器连接可能需要最多五分钟。";
 
 // Direct to Watch collection control
@@ -93,3 +94,44 @@
 "directWatchBlockPhoneSyncAdvice" = "停用 Watch 同步将停止把 Watch 读数同步回 iPhone，以便在启用上传功能时测试从 Watch 上传。";
 "directWatchCloudUpload" = "允许上传到云端";
 "directWatchCloudUploadAdvice" = "启用后，如果有互联网连接，Apple Watch 会尝试将读数上传到每个已配置的云服务。";
+
+// Direct to Watch setup, handoff and status
+"directWatchBluetoothUnavailable" = "蓝牙不可用";
+"directWatchLastReportedFormat" = "上次报告：%@";
+"directWatchConnectionReportStale" = "Watch 的连接状态已过时。";
+"directWatchWatchIsCurrentlyCollector" = "Watch 正在采集";
+"directWatchPhoneIsCurrentlyCollector" = "iPhone 正在采集";
+"directWatchLinkConnecting" = "正在连接…";
+"directWatchLinkNotScanning" = "未扫描";
+"directWatchLinkScanning" = "正在扫描…";
+"directWatchLinkReconnecting" = "正在重新连接…";
+"directWatchCollectingOnWatch" = "Watch 正在接收读数";
+"directWatchWatchReadingOverdue" = "Watch 读数已延迟";
+"directWatchConnectionQueued" = "Watch 连接已排队";
+"directWatchQueuedConnectionAdvice" = "在 Watch 上打开 xDrip4iOS 以完成设置。iPhone 会继续接收读数。";
+"directWatchAddConnectionUnconfirmed" = "无法添加 Watch 连接。请在 Watch 上打开 xDrip4iOS，然后重试。";
+"directWatchStandbyRemovalUnconfirmed" = "无法确认是否已移除 Watch 连接。请在 Watch 上打开 xDrip4iOS，然后重试。";
+"directWatchSwitchToWatch" = "切换到 Watch";
+"directWatchHandoffRetry" = "重试切换到 Watch";
+"directWatchHandoffPending" = "正在切换到 Watch…";
+"directWatchWatchHandoffAccepted" = "Watch 已接受切换";
+"directWatchSwitchToPhone" = "切换到 iPhone";
+"directWatchSwitchToPhoneForConnection" = "要在此 iPhone 上接收读数，请在“直连 Watch”中选择“切换到 iPhone”。";
+"directWatchSwitchBackBeforeConnecting" = "更改传感器连接之前，请先在“直连 Watch”中将读数采集切换到 iPhone。";
+"directWatchRetryReturnConfirmation" = "重试确认";
+"directWatchReturnUnconfirmed" = "无法确认是否已切回 iPhone。请在 Watch 可连接时重试。";
+"directWatchReturningToPhone" = "正在切换到 iPhone…";
+"directWatchReturnConfirmationPending" = "已切回 iPhone，等待 Watch 确认";
+"directWatchReturnedToPhone" = "已切回 iPhone";
+"directWatchWatchRevocationPending" = "正在等待停用 Watch 连接";
+"directWatchHandoffUnconfirmed" = "无法确认切换是否完成。请在两台设备均可连接时重试。";
+"directWatchHandoffRequiresNativeAlgorithm" = "要在 Watch 上接收读数，请在 iPhone 的“算法类型”中选择“原生算法”。";
+"directWatchAddWatchConnectionAdvice" = "轻点“切换到 Watch”之前，iPhone 会继续接收读数。";
+"directWatchWaitingForSensorReading" = "正在等待传感器读数";
+"directWatchWaitForPhoneReading" = "测试 Watch 采集前，请先等待 iPhone 收到此传感器的读数。";
+"directWatchWaitForPhoneSensor" = "切换采集设备前，请等待 iPhone 连接到当前传感器。";
+"directWatchCancelQueuedSwitch" = "取消切换";
+"directWatchQueuedSwitchAdvice" = "切换已排队。请在 Watch 上打开 xDrip4iOS 并保持屏幕亮起，直到切换完成。";
+"directWatchOpenWatchForHandoff" = "Watch 可连接时会开始切换。在切换完成前，请在 Watch 上保持 xDrip4iOS 打开并让屏幕保持亮起。";
+"directWatchCheckWatchForStandby" = "请确认 Watch 已配对且已安装 xDrip4iOS。";
+"directWatchChecking" = "正在检查";

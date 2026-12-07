@@ -1,3 +1,13 @@
+//
+//  DirectWatchDualLinkPolicy.swift
+//  xdripswift
+//
+//  Created by Reinier Nederstigt on 5/12/26.
+//  Copyright © 2026 Johan Degraeve. All rights reserved.
+//
+
+// Applies shared setup and pause controls to independent Dexcom iPhone and Watch collectors.
+
 /// Phone and Watch actions for dual-link collection.
 enum DirectWatchDualLinkPolicy {
     typealias PhoneControlState = (binding: DirectWatchConnectionIdentity?, control: DirectWatchCollectionControl?, clock: Double)

@@ -144,6 +144,7 @@ struct RootHomeView: View {
             }
             requestChartState(forceReset: true)
             requestMiniChartState(forceReset: true)
+            stateModel.refreshWatchCollectorStatus()
         }
         .onDisappear {
             scrollCoordinator.stopDeceleration()
@@ -151,7 +152,9 @@ struct RootHomeView: View {
             miniChartStateManager.cleanUpMemory()
             historicalDataCache.cleanUpMemory()
         }
-        .onReceive(NotificationCenter.default.publisher(for: DirectWatchSettings.changed)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: DirectWatchSettings.changed)
+            .merge(with: NotificationCenter.default.publisher(for: DirectWatchSettings.statusChanged))
+            .receive(on: DispatchQueue.main)) { _ in
             stateModel.refreshWatchCollectorStatus()
         }
         .onReceive(watchCollectorStatusTimer) { _ in

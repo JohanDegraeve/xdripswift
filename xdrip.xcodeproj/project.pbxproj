@@ -401,8 +401,6 @@
 		909CEF817B142EF554C59BA5 /* Libre3.strings in Resources */ = {isa = PBXBuildFile; fileRef = C19B5D64EF24AAE602E8BE80 /* Libre3.strings */; };
 		80E1D0059E8A3DED391995B1 /* AuthRequestTxMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8F971C323A5915900C3F17D /* AuthRequestTxMessage.swift */; };
 		9AC8880079DB42D5B61C6905 /* DirectWatchBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32AB35C1DDA74999ABEF88B9 /* DirectWatchBridge.swift */; };
-		B468527647E74569A97A6FA2 /* DirectWatchBLEProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = B31701E56A8347BCAFC6E434 /* DirectWatchBLEProbe.swift */; };
-		A1D1EC779001000000000006 /* DirectWatchTesting.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D1EC779001000000000004 /* DirectWatchTesting.swift */; };
 		0CBBA71026694A3BB6BD2C61 /* DirectWatchPolicyControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CBBA71026694A3BB6BD2C63 /* DirectWatchPolicyControls.swift */; };
 		0CBBA71026694A3BB6BD2C69 /* DirectWatchDualLinkPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CBBA71026694A3BB6BD2C6B /* DirectWatchDualLinkPolicy.swift */; };
 		0CBBA71026694A3BB6BD2C64 /* DirectWatchSingleLinkPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CBBA71026694A3BB6BD2C66 /* DirectWatchSingleLinkPolicy.swift */; };
@@ -475,15 +473,13 @@
 		D0D1303DCCC9823DC753DB78 /* Libre3FrameAssembler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BA73FFBD3D66403A8FD7234 /* Libre3FrameAssembler.swift */; };
 		D25CFAE63D81FEFEEE8C4373 /* Libre3PairingFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 008DD8362C3D359B7EA1B6BD /* Libre3PairingFlow.swift */; };
 		CBA81ED48E274298933D189D /* DirectWatchBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32AB35C1DDA74999ABEF88B9 /* DirectWatchBridge.swift */; };
-		97BF61ED20374689A69BC58B /* DirectWatchBLEProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = B31701E56A8347BCAFC6E434 /* DirectWatchBLEProbe.swift */; };
-		A1D1EC779001000000000005 /* DirectWatchTesting.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D1EC779001000000000004 /* DirectWatchTesting.swift */; };
 		0CBBA71026694A3BB6BD2C62 /* DirectWatchPolicyControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CBBA71026694A3BB6BD2C63 /* DirectWatchPolicyControls.swift */; };
 		0CBBA71026694A3BB6BD2C6A /* DirectWatchDualLinkPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CBBA71026694A3BB6BD2C6B /* DirectWatchDualLinkPolicy.swift */; };
 		0CBBA71026694A3BB6BD2C65 /* DirectWatchSingleLinkPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CBBA71026694A3BB6BD2C66 /* DirectWatchSingleLinkPolicy.swift */; };
 		6491D2DCAEBF4EADB7C0CF45 /* DirectWatchSingleLinkPhoneCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B515480EF57F465EA9322D87 /* DirectWatchSingleLinkPhoneCoordinator.swift */; };
 		0CBBA71026694A3BB6BD2C67 /* DirectWatchDexcomSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CBBA71026694A3BB6BD2C68 /* DirectWatchDexcomSetup.swift */; };
 		F5030FB9C5C0400C9B72B586 /* DirectWatchDetailSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5030FB9C5C0400C9B72B587 /* DirectWatchDetailSetup.swift */; };
-		0CBBA71026694A3BB6BD2C6C /* DirectWatchLibre2Setup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CBBA71026694A3BB6BD2C6D /* DirectWatchLibre2Setup.swift */; };
+		0CBBA71026694A3BB6BD2C6C /* DirectWatchLibreSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CBBA71026694A3BB6BD2C6D /* DirectWatchLibreSetup.swift */; };
 		0CBBA71026694A3BB6BD2C6E /* DirectWatchMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4C6818C15234488AB7FD2C6 /* DirectWatchMessages.swift */; };
 		FEBA0C3FA479463C913C3A58 /* DirectWatchBgReading.swift in Sources */ = {isa = PBXBuildFile; fileRef = 025B2DC89B524CB9BC3663FD /* DirectWatchBgReading.swift */; };
 		CC1EA9B85F7A487E86867E63 /* DirectWatchBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D5DC293D34647658C22BE59 /* DirectWatchBridgeTests.swift */; };
@@ -573,7 +569,6 @@
 		396447DC1BD24F7FA986D0D1 /* DirectWatchNightscoutUploader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F19F795E4364D6E8759575C /* DirectWatchNightscoutUploader.swift */; };
 		396447DC1BD24F7FA986D0D2 /* DirectWatchNightscoutUploader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F19F795E4364D6E8759575C /* DirectWatchNightscoutUploader.swift */; };
 		F1DDE78411DC49FEBFA54BE0 /* DirectWatchCollector.swift in Sources */ = {isa = PBXBuildFile; fileRef = F68FDB0D4F77457D858968F8 /* DirectWatchCollector.swift */; };
-		A1D1EC779001000000000008 /* DirectWatchTestingRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D1EC779001000000000007 /* DirectWatchTestingRuntime.swift */; };
 		FB35C6D744EC4DD3B64EEF27 /* DirectWatchMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4C6818C15234488AB7FD2C6 /* DirectWatchMessages.swift */; };
 		F227BF192B9DF76D00CEEAAD /* SettingsViewContactImageSettingsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F227BF182B9DF76D00CEEAAD /* SettingsViewContactImageSettingsViewModel.swift */; };
 		F227BF1C2B9E426B00CEEAAD /* ContactImageManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F227BF1B2B9E426B00CEEAAD /* ContactImageManager.swift */; };
@@ -1013,7 +1008,37 @@
 		AA2600010000000000000002 /* DirectWatchUploadCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2600010000000000000005 /* DirectWatchUploadCoordinator.swift */; };
 		AA2600010000000000000003 /* ConstantsDexcomShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A1587222EDC893007F5B5D /* ConstantsDexcomShare.swift */; };
 		AA2600010000000000000006 /* DirectWatchDexcomShareUploader.swift in Tests */ = {isa = PBXBuildFile; fileRef = AA2600010000000000000004 /* DirectWatchDexcomShareUploader.swift */; };
-	/* End PBXBuildFile section */
+		D697F55446D5477E9F7480B6 /* DirectWatchLibre3Profile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C893D049853481CAFD4A172 /* DirectWatchLibre3Profile.swift */; };
+		8EC3091ABAD245D1B998A6D3 /* DirectWatchLibre3Profile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C893D049853481CAFD4A172 /* DirectWatchLibre3Profile.swift */; };
+		70D5238169ED4CFE94DCD36A /* DirectWatchLibre3Phone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E82260C08754C5A97D5151F /* DirectWatchLibre3Phone.swift */; };
+		BFB5A224AF8C4211824347F4 /* DirectWatchLibre3Radio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50DFB14F67C04FA583AE58CA /* DirectWatchLibre3Radio.swift */; };
+		10407D5150CD4B15A8644E99 /* CGMLibre3Transmitter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88036E8AE21152391912A037 /* CGMLibre3Transmitter.swift */; };
+		EA376211441041138BF18C70 /* Libre3AESCCM.swift in Sources */ = {isa = PBXBuildFile; fileRef = 047632E443AF0F5D48EC5CE9 /* Libre3AESCCM.swift */; };
+		0D48B580EA7D4749A5A6F0BF /* Libre3AuthTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1B34AFE2709EB70DFFEA520 /* Libre3AuthTransport.swift */; };
+		493300BC4D794443A5675605 /* Libre3ChallengeMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42BAE07714E020686C55A23B /* Libre3ChallengeMessage.swift */; };
+		107F74084C9D4DD28394EC9A /* Libre3ClinicalReadingRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45E1BF6C45B60B81D33AD7F6 /* Libre3ClinicalReadingRecord.swift */; };
+		4982CA66453643C2A8BCF27A /* Libre3CredentialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C485212BD6A40E6FD781747 /* Libre3CredentialStore.swift */; };
+		6279AF7F1E464FB4AAEC901C /* Libre3DataFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5ABD04B5655B0E6DFA81575 /* Libre3DataFrame.swift */; };
+		11729276518049A4919A08F5 /* Libre3DataPlaneCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7592060DD5E2AAE577D378FB /* Libre3DataPlaneCrypto.swift */; };
+		B11F23FA58E642A68093302E /* Libre3DataPlaneDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BA0089597B41151AFB66BF5 /* Libre3DataPlaneDecoder.swift */; };
+		267188DD8BD648A6B4048180 /* Libre3EphemeralExchange.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A2AC649F4810090B27021F7 /* Libre3EphemeralExchange.swift */; };
+		4EA642EF5C1F457892E5DEE7 /* Libre3FrameAssembler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BA73FFBD3D66403A8FD7234 /* Libre3FrameAssembler.swift */; };
+		5537684C24D849A0844A0739 /* Libre3HistoricalBackfill.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFE7AB5B458803F795CE6EA9 /* Libre3HistoricalBackfill.swift */; };
+		F05D0B137E9A4CA992D40A1D /* Libre3HistoricalReadingPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAE9D53EDF7C9B2239B733AA /* Libre3HistoricalReadingPage.swift */; };
+		B97D515D6331419F897DFA0D /* Libre3LibreSensorGATT.swift in Sources */ = {isa = PBXBuildFile; fileRef = 614A12EB399C9C25791C5870 /* Libre3LibreSensorGATT.swift */; };
+		FF92F1B63BFD48C1971F2DE6 /* Libre3PairingFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 008DD8362C3D359B7EA1B6BD /* Libre3PairingFlow.swift */; };
+		E1841043A8834E369F3353FF /* Libre3PairingTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63C88269D9960C2B59BABCAD /* Libre3PairingTransport.swift */; };
+		3B97828D432F4871BDD1986F /* Libre3PatchControlCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF320075EB600CCA1DE1440F /* Libre3PatchControlCommand.swift */; };
+		6198773440054C70AD7A8027 /* Libre3PatchStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB94A2D461B70758B5A7076D /* Libre3PatchStatus.swift */; };
+		1CDD12B253D74A04A80E8DEC /* Libre3Phase6Response.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A5CBF51446B1701E1DF6773 /* Libre3Phase6Response.swift */; };
+		8D30AEC1933441AABE78BCA0 /* Libre3PhoneCert.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9475ACF6F7D798F550BDF96 /* Libre3PhoneCert.swift */; };
+		C077E30CFC944EA0AA2B7828 /* Libre3RealtimeGlucoseReading.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3433E474CC80A6F6F070C545 /* Libre3RealtimeGlucoseReading.swift */; };
+		7F994344DCED414287B61326 /* Libre3ReceiverID.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFEA1ADD2CF92F8ADB019B9E /* Libre3ReceiverID.swift */; };
+		48FEC3137DAE401A8A9E3960 /* Libre3SensorCert.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E708561906838D16B044415 /* Libre3SensorCert.swift */; };
+		C7D46C6E8C7C4EE69303734C /* Libre3SensorLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC95CEE9854B691243696072 /* Libre3SensorLifecycle.swift */; };
+		CCC1B6306D21487DBAFCD53D /* Libre3SessionKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = D184A5AC2BBFEC04647F27B7 /* Libre3SessionKey.swift */; };
+		BBEFFA0415EA4BF78F9530F1 /* TextsLibre3.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5DB745379C8D9E0C71E5AD /* TextsLibre3.swift */; };
+/* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
 		4716A4FC2B406C3F00419052 /* PBXContainerItemProxy */ = {
@@ -1193,15 +1218,13 @@
 		34D9952479A5C8B9A161631A /* Libre3NFCActivationCommandTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Libre3NFCActivationCommandTests.swift; path = Libre3NFCActivationCommandTests.swift; sourceTree = "<group>"; };
 		3BA0089597B41151AFB66BF5 /* Libre3DataPlaneDecoder.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Libre3DataPlaneDecoder.swift; path = Libre3DataPlaneDecoder.swift; sourceTree = "<group>"; };
 		32AB35C1DDA74999ABEF88B9 /* DirectWatchBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchBridge.swift; sourceTree = "<group>"; };
-		B31701E56A8347BCAFC6E434 /* DirectWatchBLEProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchBLEProbe.swift; sourceTree = "<group>"; };
-		A1D1EC779001000000000004 /* DirectWatchTesting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchTesting.swift; sourceTree = "<group>"; };
 		0CBBA71026694A3BB6BD2C63 /* DirectWatchPolicyControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchPolicyControls.swift; sourceTree = "<group>"; };
 		0CBBA71026694A3BB6BD2C6B /* DirectWatchDualLinkPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchDualLinkPolicy.swift; sourceTree = "<group>"; };
 		0CBBA71026694A3BB6BD2C66 /* DirectWatchSingleLinkPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchSingleLinkPolicy.swift; sourceTree = "<group>"; };
 		B515480EF57F465EA9322D87 /* DirectWatchSingleLinkPhoneCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchSingleLinkPhoneCoordinator.swift; sourceTree = "<group>"; };
 		0CBBA71026694A3BB6BD2C68 /* DirectWatchDexcomSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchDexcomSetup.swift; sourceTree = "<group>"; };
 		F5030FB9C5C0400C9B72B587 /* DirectWatchDetailSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchDetailSetup.swift; sourceTree = "<group>"; };
-		0CBBA71026694A3BB6BD2C6D /* DirectWatchLibre2Setup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchLibre2Setup.swift; sourceTree = "<group>"; };
+		0CBBA71026694A3BB6BD2C6D /* DirectWatchLibreSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchLibreSetup.swift; sourceTree = "<group>"; };
 		025B2DC89B524CB9BC3663FD /* DirectWatchBgReading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchBgReading.swift; sourceTree = "<group>"; };
 		3DBC8BB898BFD4C30858ED5D /* CareLinkFollowerSettings.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CareLinkFollowerSettings.swift; sourceTree = "<group>"; };
 		4166BFB828C3501500199980 /* el */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = el; path = el.lproj/RootTab.strings; sourceTree = "<group>"; };
@@ -1674,7 +1697,6 @@
 		F64039B1281E90CF0051EFFE /* QuickActions.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; path = QuickActions.strings; sourceTree = "<group>"; };
 		F64039B4281E91500051EFFE /* TextsQuickActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextsQuickActions.swift; sourceTree = "<group>"; };
 		F68FDB0D4F77457D858968F8 /* DirectWatchCollector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchCollector.swift; sourceTree = "<group>"; };
-		A1D1EC779001000000000007 /* DirectWatchTestingRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchTestingRuntime.swift; sourceTree = "<group>"; };
 		E4C6818C15234488AB7FD2C6 /* DirectWatchMessages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchMessages.swift; sourceTree = "<group>"; };
 		5F19F795E4364D6E8759575C /* DirectWatchNightscoutUploader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchNightscoutUploader.swift; sourceTree = "<group>"; };
 		F76EA0FD5578C19B4A5176D5 /* GlucoseChartState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlucoseChartState.swift; sourceTree = "<group>"; };
@@ -2390,7 +2412,10 @@
 		AA2600010000000000000005 /* DirectWatchUploadCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchUploadCoordinator.swift; sourceTree = "<group>"; };
 		D17EC7390000000000000001 /* xdrip v39.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = "xdrip v39.xcdatamodel"; sourceTree = "<group>"; };
 		D17EC7420000000000000001 /* xdrip v42.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = "xdrip v42.xcdatamodel"; sourceTree = "<group>"; };
-	/* End PBXFileReference section */
+		3C893D049853481CAFD4A172 /* DirectWatchLibre3Profile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchLibre3Profile.swift; sourceTree = "<group>"; };
+		9E82260C08754C5A97D5151F /* DirectWatchLibre3Phone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchLibre3Phone.swift; sourceTree = "<group>"; };
+		50DFB14F67C04FA583AE58CA /* DirectWatchLibre3Radio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchLibre3Radio.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		4716A4EA2B406C3D00419052 /* Frameworks */ = {
@@ -2527,18 +2552,18 @@
 			isa = PBXGroup;
 			children = (
 				32AB35C1DDA74999ABEF88B9 /* DirectWatchBridge.swift */,
-				B31701E56A8347BCAFC6E434 /* DirectWatchBLEProbe.swift */,
-				A1D1EC779001000000000004 /* DirectWatchTesting.swift */,
 				0CBBA71026694A3BB6BD2C63 /* DirectWatchPolicyControls.swift */,
 				0CBBA71026694A3BB6BD2C6B /* DirectWatchDualLinkPolicy.swift */,
 				0CBBA71026694A3BB6BD2C66 /* DirectWatchSingleLinkPolicy.swift */,
 				B515480EF57F465EA9322D87 /* DirectWatchSingleLinkPhoneCoordinator.swift */,
 				0CBBA71026694A3BB6BD2C68 /* DirectWatchDexcomSetup.swift */,
 				F5030FB9C5C0400C9B72B587 /* DirectWatchDetailSetup.swift */,
-				0CBBA71026694A3BB6BD2C6D /* DirectWatchLibre2Setup.swift */,
+				0CBBA71026694A3BB6BD2C6D /* DirectWatchLibreSetup.swift */,
 				7E7478791C4F4ED29960624F /* DirectWatchLibre2Profile.swift */,
+				3C893D049853481CAFD4A172 /* DirectWatchLibre3Profile.swift */,
 				7AC32FDC17A8456EA41FD389 /* DirectWatchDexcomProfile.swift */,
 				AE8BC8D6CEE24B2B99CE1002 /* DirectWatchLibre2Phone.swift */,
+				9E82260C08754C5A97D5151F /* DirectWatchLibre3Phone.swift */,
 				896CBAD0ED1B4C0BAD6F437C /* DirectWatchDexcomPhone.swift */,
 				025B2DC89B524CB9BC3663FD /* DirectWatchBgReading.swift */,
 				2B7970B360C99EBC27912166 /* DirectWatchCompatibility.swift */,
@@ -2650,12 +2675,12 @@
 				47A6ABEE2B7949B80047A4BA /* WatchStateModel.swift */,
 				E4C6818C15234488AB7FD2C6 /* DirectWatchMessages.swift */,
 				F68FDB0D4F77457D858968F8 /* DirectWatchCollector.swift */,
-				A1D1EC779001000000000007 /* DirectWatchTestingRuntime.swift */,
 				5F19F795E4364D6E8759575C /* DirectWatchNightscoutUploader.swift */,
 				AA2600010000000000000004 /* DirectWatchDexcomShareUploader.swift */,
 				AA2600010000000000000005 /* DirectWatchUploadCoordinator.swift */,
 				F100B001ABCDEF1234567801 /* WatchTrace.swift */,
 				C3E26EBBD511EE38E8C52FDC /* DirectWatchLibre2Radio.swift */,
+				50DFB14F67C04FA583AE58CA /* DirectWatchLibre3Radio.swift */,
 				DEBE2F2F022348D7B6878D09 /* DirectWatchDexcomRadio.swift */,
 				F100B002ABCDEF1234567802 /* Watch-Bridging-Header.h */,
 				474822452C01097D0052D4FB /* NotificationController.swift */,
@@ -4929,8 +4954,6 @@
 				4793599A2B8A2A4E007D3CEE /* MainViewInfoView.swift in Sources */,
 				47A6ABEF2B7949B80047A4BA /* WatchStateModel.swift in Sources */,
 				9AC8880079DB42D5B61C6905 /* DirectWatchBridge.swift in Sources */,
-				B468527647E74569A97A6FA2 /* DirectWatchBLEProbe.swift in Sources */,
-				A1D1EC779001000000000006 /* DirectWatchTesting.swift in Sources */,
 				0CBBA71026694A3BB6BD2C61 /* DirectWatchPolicyControls.swift in Sources */,
 				0CBBA71026694A3BB6BD2C69 /* DirectWatchDualLinkPolicy.swift in Sources */,
 				0CBBA71026694A3BB6BD2C64 /* DirectWatchSingleLinkPolicy.swift in Sources */,
@@ -4939,7 +4962,6 @@
 				A1D1EC770000000000000006 /* ConstantsDirectWatch.swift in Sources */,
 				A1D1EC770000000000000003 /* DirectWatchStatusBanner.swift in Sources */,
 				F1DDE78411DC49FEBFA54BE0 /* DirectWatchCollector.swift in Sources */,
-				A1D1EC779001000000000008 /* DirectWatchTestingRuntime.swift in Sources */,
 				FB35C6D744EC4DD3B64EEF27 /* DirectWatchMessages.swift in Sources */,
 				396447DC1BD24F7FA986D0D1 /* DirectWatchNightscoutUploader.swift in Sources */,
 				AA2600010000000000000001 /* DirectWatchDexcomShareUploader.swift in Sources */,
@@ -4954,6 +4976,34 @@
 				D88136CDD11944BFA77B0E8A /* DirectWatchLibre2Profile.swift in Sources */,
 				5A698167E415403C86E003BC /* DirectWatchDexcomProfile.swift in Sources */,
 				F0E56242A3E8EEAE344230AF /* DirectWatchLibre2Radio.swift in Sources */,
+				D697F55446D5477E9F7480B6 /* DirectWatchLibre3Profile.swift in Sources */,
+				BFB5A224AF8C4211824347F4 /* DirectWatchLibre3Radio.swift in Sources */,
+				10407D5150CD4B15A8644E99 /* CGMLibre3Transmitter.swift in Sources */,
+				EA376211441041138BF18C70 /* Libre3AESCCM.swift in Sources */,
+				0D48B580EA7D4749A5A6F0BF /* Libre3AuthTransport.swift in Sources */,
+				493300BC4D794443A5675605 /* Libre3ChallengeMessage.swift in Sources */,
+				107F74084C9D4DD28394EC9A /* Libre3ClinicalReadingRecord.swift in Sources */,
+				4982CA66453643C2A8BCF27A /* Libre3CredentialStore.swift in Sources */,
+				6279AF7F1E464FB4AAEC901C /* Libre3DataFrame.swift in Sources */,
+				11729276518049A4919A08F5 /* Libre3DataPlaneCrypto.swift in Sources */,
+				B11F23FA58E642A68093302E /* Libre3DataPlaneDecoder.swift in Sources */,
+				267188DD8BD648A6B4048180 /* Libre3EphemeralExchange.swift in Sources */,
+				4EA642EF5C1F457892E5DEE7 /* Libre3FrameAssembler.swift in Sources */,
+				5537684C24D849A0844A0739 /* Libre3HistoricalBackfill.swift in Sources */,
+				F05D0B137E9A4CA992D40A1D /* Libre3HistoricalReadingPage.swift in Sources */,
+				B97D515D6331419F897DFA0D /* Libre3LibreSensorGATT.swift in Sources */,
+				FF92F1B63BFD48C1971F2DE6 /* Libre3PairingFlow.swift in Sources */,
+				E1841043A8834E369F3353FF /* Libre3PairingTransport.swift in Sources */,
+				3B97828D432F4871BDD1986F /* Libre3PatchControlCommand.swift in Sources */,
+				6198773440054C70AD7A8027 /* Libre3PatchStatus.swift in Sources */,
+				1CDD12B253D74A04A80E8DEC /* Libre3Phase6Response.swift in Sources */,
+				8D30AEC1933441AABE78BCA0 /* Libre3PhoneCert.swift in Sources */,
+				C077E30CFC944EA0AA2B7828 /* Libre3RealtimeGlucoseReading.swift in Sources */,
+				7F994344DCED414287B61326 /* Libre3ReceiverID.swift in Sources */,
+				48FEC3137DAE401A8A9E3960 /* Libre3SensorCert.swift in Sources */,
+				C7D46C6E8C7C4EE69303734C /* Libre3SensorLifecycle.swift in Sources */,
+				CCC1B6306D21487DBAFCD53D /* Libre3SessionKey.swift in Sources */,
+				BBEFFA0415EA4BF78F9530F1 /* TextsLibre3.swift in Sources */,
 				7C6B818D3B754980AF624846 /* DirectWatchDexcomRadio.swift in Sources */,
 				EE23D8D58A582814618DE527 /* BluetoothTransmitter.swift in Sources */,
 				D5507881BA334E653C50584A /* BluetoothTransmitterDelegate.swift in Sources */,
@@ -5390,18 +5440,18 @@
 				F8A54AAD22D6859200934E7A /* SlopeParameters.swift in Sources */,
 				472596052B76301F00459D12 /* WatchManager.swift in Sources */,
 				CBA81ED48E274298933D189D /* DirectWatchBridge.swift in Sources */,
-				97BF61ED20374689A69BC58B /* DirectWatchBLEProbe.swift in Sources */,
-				A1D1EC779001000000000005 /* DirectWatchTesting.swift in Sources */,
 				0CBBA71026694A3BB6BD2C62 /* DirectWatchPolicyControls.swift in Sources */,
 				0CBBA71026694A3BB6BD2C6A /* DirectWatchDualLinkPolicy.swift in Sources */,
 				0CBBA71026694A3BB6BD2C65 /* DirectWatchSingleLinkPolicy.swift in Sources */,
 				6491D2DCAEBF4EADB7C0CF45 /* DirectWatchSingleLinkPhoneCoordinator.swift in Sources */,
 				0CBBA71026694A3BB6BD2C67 /* DirectWatchDexcomSetup.swift in Sources */,
 				F5030FB9C5C0400C9B72B586 /* DirectWatchDetailSetup.swift in Sources */,
-				0CBBA71026694A3BB6BD2C6C /* DirectWatchLibre2Setup.swift in Sources */,
+				0CBBA71026694A3BB6BD2C6C /* DirectWatchLibreSetup.swift in Sources */,
 				2FCE142670B241929927F53A /* DirectWatchLibre2Profile.swift in Sources */,
 				294BD0FF5F4F47FA99F38126 /* DirectWatchDexcomProfile.swift in Sources */,
 				324DC40E69984D31A2DE6353 /* DirectWatchLibre2Phone.swift in Sources */,
+				8EC3091ABAD245D1B998A6D3 /* DirectWatchLibre3Profile.swift in Sources */,
+				70D5238169ED4CFE94DCD36A /* DirectWatchLibre3Phone.swift in Sources */,
 				C5948C73519F43A3AB7397DA /* DirectWatchDexcomPhone.swift in Sources */,
 				0CBBA71026694A3BB6BD2C6E /* DirectWatchMessages.swift in Sources */,
 				FEBA0C3FA479463C913C3A58 /* DirectWatchBgReading.swift in Sources */,

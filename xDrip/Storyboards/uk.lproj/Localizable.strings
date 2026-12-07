@@ -10,6 +10,7 @@
 "directWatchOverdue" = "Показник прострочено";
 "directWatchDiagnosis" = "Діагностика";
 "directWatchAdded" = "З’єднання з Watch додано";
+"directWatchReady" = "Готово";
 "directWatchPairingGuidance" = "Прокрутіть униз до екрана «Безпосередньо на Watch» на годиннику Watch і прийміть запит на сполучення Bluetooth, якщо додаєте цей передавач уперше.\n\nПідключення передавача може тривати до п’яти хвилин.";
 
 // Direct to Watch collection control
@@ -93,3 +94,44 @@
 "directWatchBlockPhoneSyncAdvice" = "Вимкнути синхронізацію Watch зупинить передавання показників із Watch на iPhone, щоб можна було перевірити надсилання з Watch, якщо цю функцію ввімкнено.";
 "directWatchCloudUpload" = "Дозволити завантаження в хмару";
 "directWatchCloudUploadAdvice" = "Якщо цю опцію ввімкнено, годинник намагатиметься завантажувати показники до кожної налаштованої хмарної служби за наявності підключення до інтернету.";
+
+// Direct to Watch setup, handoff and status
+"directWatchBluetoothUnavailable" = "Bluetooth недоступний";
+"directWatchLastReportedFormat" = "Останнє оновлення: %@";
+"directWatchConnectionReportStale" = "Стан підключення годинника застарів.";
+"directWatchWatchIsCurrentlyCollector" = "Watch отримує дані";
+"directWatchPhoneIsCurrentlyCollector" = "iPhone отримує дані";
+"directWatchLinkConnecting" = "Підключення…";
+"directWatchLinkNotScanning" = "Пошук не виконується";
+"directWatchLinkScanning" = "Пошук…";
+"directWatchLinkReconnecting" = "Повторне підключення…";
+"directWatchCollectingOnWatch" = "Збір показників на Apple Watch";
+"directWatchWatchReadingOverdue" = "Показник із годинника затримується";
+"directWatchConnectionQueued" = "Підключення годинника в черзі";
+"directWatchQueuedConnectionAdvice" = "Відкрийте xDrip4iOS на годиннику, щоб завершити налаштування. iPhone продовжує отримувати показники.";
+"directWatchAddConnectionUnconfirmed" = "Не вдалося додати підключення годинника. Відкрийте xDrip4iOS на годиннику й повторіть спробу.";
+"directWatchStandbyRemovalUnconfirmed" = "Не вдалося підтвердити видалення підключення. Відкрийте xDrip4iOS на годиннику й повторіть спробу.";
+"directWatchSwitchToWatch" = "Перемкнути на годинник";
+"directWatchHandoffRetry" = "Повторити перемикання на годинник";
+"directWatchHandoffPending" = "Перемикання на годинник…";
+"directWatchWatchHandoffAccepted" = "Перемикання на годинник прийнято";
+"directWatchSwitchToPhone" = "Перемкнути на iPhone";
+"directWatchSwitchToPhoneForConnection" = "Щоб збирати показники на цьому iPhone, виберіть «Перемкнути на iPhone» у розділі «Безпосередньо на Watch».";
+"directWatchSwitchBackBeforeConnecting" = "У розділі «Безпосередньо на Watch» перемкніть збір на iPhone, перш ніж змінювати підключення сенсора.";
+"directWatchRetryReturnConfirmation" = "Повторити підтвердження";
+"directWatchReturnUnconfirmed" = "Не вдалося підтвердити повернення на iPhone. Повторіть спробу, коли годинник буде доступний.";
+"directWatchReturningToPhone" = "Перемикання на iPhone…";
+"directWatchReturnConfirmationPending" = "Збір повернено на iPhone, очікується підтвердження від годинника";
+"directWatchReturnedToPhone" = "Збір повернено на iPhone";
+"directWatchWatchRevocationPending" = "Очікується відключення годинника";
+"directWatchHandoffUnconfirmed" = "Не вдалося підтвердити перемикання. Повторіть спробу, коли обидва пристрої будуть доступні.";
+"directWatchHandoffRequiresNativeAlgorithm" = "Щоб збирати показники на годиннику, виберіть нативний алгоритм у налаштуванні «Тип алгоритму» на iPhone.";
+"directWatchAddWatchConnectionAdvice" = "iPhone отримує показники, доки ви не натиснете «Перемкнути на годинник».";
+"directWatchWaitingForSensorReading" = "Очікування показника сенсора";
+"directWatchWaitForPhoneReading" = "Дочекайтеся показника цього сенсора на iPhone, перш ніж перевіряти збір на годиннику.";
+"directWatchWaitForPhoneSensor" = "Дочекайтеся підключення iPhone до активного сенсора перед перемиканням збору.";
+"directWatchCancelQueuedSwitch" = "Скасувати перемикання";
+"directWatchQueuedSwitchAdvice" = "Перемикання в черзі. Відкрийте xDrip4iOS на годиннику й тримайте екран увімкненим до завершення.";
+"directWatchOpenWatchForHandoff" = "Перемикання почнеться, коли годинник буде доступний. Залиште xDrip4iOS відкритим і екран годинника ввімкненим до завершення.";
+"directWatchCheckWatchForStandby" = "Перевірте, чи годинник спарено та чи встановлено на ньому xDrip4iOS.";
+"directWatchChecking" = "Перевірка";

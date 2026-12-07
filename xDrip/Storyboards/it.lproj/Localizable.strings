@@ -10,6 +10,7 @@
 "directWatchOverdue" = "Lettura mancante";
 "directWatchDiagnosis" = "Diagnosi";
 "directWatchAdded" = "Connessione al Watch aggiunta";
+"directWatchReady" = "Pronto";
 "directWatchPairingGuidance" = "Scorri verso il basso fino alla schermata Diretto al Watch sul Watch e accetta la richiesta di abbinamento Bluetooth se aggiungi questo trasmettitore per la prima volta.\n\nAttendi fino a cinque minuti affinché il trasmettitore si connetta.";
 
 // Direct to Watch collection control
@@ -93,3 +94,44 @@
 "directWatchBlockPhoneSyncAdvice" = "Disattiva sincronizzazione Watch interrompe la sincronizzazione delle letture dal Watch all’iPhone, così puoi provare il caricamento dal Watch se questa funzione è attiva.";
 "directWatchCloudUpload" = "Consenti il caricamento nel cloud";
 "directWatchCloudUploadAdvice" = "Quando questa opzione è attiva, l’Apple Watch tenterà di caricare le letture su ogni servizio cloud configurato quando è disponibile una connessione a Internet.";
+
+// Direct to Watch setup, handoff and status
+"directWatchBluetoothUnavailable" = "Bluetooth non disponibile";
+"directWatchLastReportedFormat" = "Ultimo aggiornamento: %@";
+"directWatchConnectionReportStale" = "Lo stato della connessione del Watch non è aggiornato.";
+"directWatchWatchIsCurrentlyCollector" = "Il Watch riceve i dati";
+"directWatchPhoneIsCurrentlyCollector" = "L’iPhone riceve i dati";
+"directWatchLinkConnecting" = "Connessione…";
+"directWatchLinkNotScanning" = "Ricerca inattiva";
+"directWatchLinkScanning" = "Ricerca…";
+"directWatchLinkReconnecting" = "Riconnessione…";
+"directWatchCollectingOnWatch" = "Raccolta sul Watch";
+"directWatchWatchReadingOverdue" = "Lettura del Watch in ritardo";
+"directWatchConnectionQueued" = "Connessione al Watch in coda";
+"directWatchQueuedConnectionAdvice" = "Apri xDrip4iOS sul Watch per completare la configurazione. L’iPhone continua a ricevere le letture.";
+"directWatchAddConnectionUnconfirmed" = "Impossibile aggiungere la connessione al Watch. Apri xDrip4iOS sul Watch e riprova.";
+"directWatchStandbyRemovalUnconfirmed" = "Impossibile confermare la rimozione della connessione. Apri xDrip4iOS sul Watch e riprova.";
+"directWatchSwitchToWatch" = "Passa al Watch";
+"directWatchHandoffRetry" = "Riprova il passaggio al Watch";
+"directWatchHandoffPending" = "Passaggio al Watch…";
+"directWatchWatchHandoffAccepted" = "Passaggio al Watch accettato";
+"directWatchSwitchToPhone" = "Passa all’iPhone";
+"directWatchSwitchToPhoneForConnection" = "Per ricevere le letture su questo iPhone, scegli «Passa all’iPhone» in «Diretto al Watch».";
+"directWatchSwitchBackBeforeConnecting" = "In «Diretto al Watch», passa all’iPhone prima di modificare la connessione del sensore.";
+"directWatchRetryReturnConfirmation" = "Riprova la conferma";
+"directWatchReturnUnconfirmed" = "Impossibile confermare il passaggio all’iPhone. Riprova quando il Watch è raggiungibile.";
+"directWatchReturningToPhone" = "Passaggio all’iPhone…";
+"directWatchReturnConfirmationPending" = "Raccolta trasferita all’iPhone, in attesa di conferma dal Watch";
+"directWatchReturnedToPhone" = "Raccolta trasferita all’iPhone";
+"directWatchWatchRevocationPending" = "Disattivazione della connessione del Watch in attesa";
+"directWatchHandoffUnconfirmed" = "Impossibile confermare il passaggio. Riprova quando entrambi i dispositivi sono raggiungibili.";
+"directWatchHandoffRequiresNativeAlgorithm" = "Per ricevere le letture sul Watch, imposta Tipo di algoritmo su Algoritmo nativo sull’iPhone.";
+"directWatchAddWatchConnectionAdvice" = "L’iPhone continua a ricevere le letture finché non tocchi «Passa al Watch».";
+"directWatchWaitingForSensorReading" = "In attesa di una lettura del sensore";
+"directWatchWaitForPhoneReading" = "Attendi una lettura di questo sensore sull’iPhone prima di provare la raccolta sul Watch.";
+"directWatchWaitForPhoneSensor" = "Attendi che l’iPhone si colleghi al sensore attivo prima di cambiare dispositivo.";
+"directWatchCancelQueuedSwitch" = "Annulla il passaggio";
+"directWatchQueuedSwitchAdvice" = "Passaggio in coda. Apri xDrip4iOS sul Watch e tieni acceso lo schermo fino al termine.";
+"directWatchOpenWatchForHandoff" = "Il passaggio inizia quando il Watch è raggiungibile. Tieni xDrip4iOS aperto sul Watch e lo schermo acceso fino al termine.";
+"directWatchCheckWatchForStandby" = "Verifica che il Watch sia abbinato e che xDrip4iOS sia installato.";
+"directWatchChecking" = "Verifica in corso";

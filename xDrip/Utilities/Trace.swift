@@ -1,3 +1,4 @@
+import CoreData
 import Foundation
 import os
 import WatchConnectivity
@@ -361,7 +362,7 @@ class Trace {
     // MARK: - public static functions
     
     /// creates file on disk with app info, and returns the file as Data and the filename
-    static func getAppInfoFileAsData() -> (Data?, String) {
+    @MainActor static func getAppInfoFileAsData() -> (Data?, String) {
         
         var traceInfo = ""
         
@@ -677,15 +678,23 @@ class Trace {
                             
                         }
                         
-                    case .Libre3Type:
-                        traceInfo.appendStringAndNewLine("        Type: " + (blePeripheral.libre3?.productName ?? "Libre 3/3 Plus"))
-                    case .Libre2Type:
-                        if blePeripheral.libre2 != nil {
-                            
-                            traceInfo.appendStringAndNewLine("        Type: " + bluetoothPeripheralType.rawValue)
-                            
+                    case .Libre3Type, .Libre2Type:
+                        let peripheral: NSManagedObject? = bluetoothPeripheralType == .Libre3Type
+                            ? blePeripheral.libre3 : blePeripheral.libre2
+                        let productName = bluetoothPeripheralType == .Libre3Type
+                            ? (blePeripheral.libre3?.productName ?? "Libre 3/3 Plus") : bluetoothPeripheralType.rawValue
+                        traceInfo.appendStringAndNewLine("        Type: " + productName)
+                        if let peripheral {
+                            let session = WCSession.isSupported() ? WCSession.default : nil
+                            let watchID = session.flatMap { DirectWatchSingleLinkPhoneCoordinator.selectedWatchID(for: $0) }
+                            for line in DirectWatchSettings.libreDiagnosticLines(
+                                serialNumber: blePeripheral.sensorSerialNumber, peripheralID: peripheral.objectID.uriRepresentation(),
+                                selectedWatchID: watchID, reachable: session?.isReachable == true
+                            ) {
+                                traceInfo.appendStringAndNewLine("        " + line)
+                            }
                         }
-                        
+
                     case .Libre3HeartBeatType:
                         if blePeripheral.libre2heartbeat != nil {
                             

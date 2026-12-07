@@ -28,6 +28,10 @@ public class GlucoseData {
         
     }
     
+    func fillsHistoricalGap(for transmitterType: CGMTransmitterType, slotCutoff: Date) -> Bool {
+        transmitterType == .Libre3 ? isHistoricalCollection : timeStamp <= slotCutoff
+    }
+
     var description: String {
         
         return "timeStamp = " + timeStamp.description(with: .current) + ", glucoseLevelRaw = " + glucoseLevelRaw.description

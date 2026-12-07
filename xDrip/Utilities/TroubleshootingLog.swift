@@ -687,6 +687,7 @@ enum TroubleshootingTreatmentActivity: Codable, Equatable {
     case deleted(kind: TroubleshootingTreatmentKind, treatmentAt: Date)
 }
 
+#if os(iOS)
 /// The pen identity shown only for explicit registration changes.
 struct TroubleshootingNovoPenIdentity: Codable, Equatable {
     let model: NovoPenModel?
@@ -727,6 +728,8 @@ enum TroubleshootingNovoPenActivity: Codable, Equatable {
     case typeChanged(TroubleshootingNovoPenIdentity, kind: NovoPenPenKind)
     case insulinChanged(TroubleshootingNovoPenIdentity, previous: TroubleshootingNovoPenInsulinName?, current: TroubleshootingNovoPenInsulinName?)
 }
+
+#endif
 
 /// Controlled English status paired with the hourly sensor-noise measurements.
 enum TroubleshootingSensorNoiseStatus: String, Codable {
@@ -964,7 +967,9 @@ enum TroubleshootingLogKind: Codable, Equatable {
     case glucoseManagement(TroubleshootingGlucoseManagementActivity)
     /// A completed treatment change with no dose, note, account name or server identifier.
     case treatment(TroubleshootingTreatmentActivity)
+    #if os(iOS)
     case novoPen(TroubleshootingNovoPenActivity)
+    #endif
 }
 
 enum TroubleshootingCalibrationRejectionReason: String, Codable, Equatable {

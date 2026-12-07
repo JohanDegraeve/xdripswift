@@ -114,6 +114,34 @@ final class GenericHeartbeatSubscriptionTests: XCTestCase {
 }
 
 final class BluetoothPeripheralDisplayStatusTests: XCTestCase {
+    func testLibreWatchStatusOnlyOverridesPhoneStatusDuringCollectionOrHandoff() throws {
+        for status in [DirectWatchReadingStatus.off, .phoneCollecting, .paused, .suspended] {
+            XCTAssertNil(BluetoothPeripheralWatchStatus(status))
+        }
+
+        let handoff = try XCTUnwrap(BluetoothPeripheralWatchStatus(.connecting))
+        XCTAssertEqual(handoff.fullStatusText, TextsDirectWatch.connecting)
+
+        let collecting = try XCTUnwrap(BluetoothPeripheralWatchStatus(.current))
+        XCTAssertEqual(collecting.fullStatusText, TextsDirectWatch.collectingOnWatch)
+
+        let overdue = try XCTUnwrap(BluetoothPeripheralWatchStatus(.overdue))
+        XCTAssertEqual(overdue.fullStatusText, TextsDirectWatch.watchReadingOverdue)
+    }
+
+    func testWatchUsesTheStandardConnectionStatusForTheDevicesList() {
+        let phone = BluetoothPeripheralDisplayStatus.notScanning
+        let connected = DirectWatchSingleLinkConnection(state: .connected)
+        XCTAssertEqual(phone.includingWatchConnection(connected, readingStatus: .waiting), .connected)
+        XCTAssertEqual(phone.includingWatchConnection(connected, readingStatus: .overdue), .connected)
+        XCTAssertEqual(phone.includingWatchConnection(.init(state: .scanning), readingStatus: .current), .discovering)
+        XCTAssertEqual(phone.includingWatchConnection(.init(state: .reconnecting), readingStatus: .current), .reconnecting)
+        XCTAssertEqual(phone.includingWatchConnection(nil, readingStatus: .current), .connected)
+        XCTAssertEqual(phone.includingWatchConnection(nil, readingStatus: .connecting), .connecting)
+        XCTAssertEqual(phone.includingWatchConnection(nil, readingStatus: .phoneCollecting), .notScanning)
+        XCTAssertEqual(BluetoothPeripheralDisplayStatus.connected.includingWatchConnection(nil, readingStatus: .connecting), .connected)
+    }
+
     func testConnectedTakesPrecedenceOverEveryOtherInput() {
         XCTAssertEqual(status(isConnected: true), .connected)
     }

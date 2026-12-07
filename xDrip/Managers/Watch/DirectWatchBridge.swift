@@ -1,6 +1,6 @@
 //
 //  DirectWatchBridge.swift
-//  xDrip
+//  xdripswift
 //
 //  Created by Paul Plant on 12/10/26.
 //  Copyright © 2026 Johan Degraeve. All rights reserved.
@@ -56,12 +56,14 @@ enum DirectWatchAlertPolicy {
         collecting && (lastPhoneContact.map { now.timeIntervalSince($0) > DirectWatchCollectionPolicy.phoneLinkTimeout } ?? true)
     }
 
-    static func glucoseAlert(value: Double, measuredAt: Date, now: Date,
+    static func glucoseAlert(value: Double, measuredAt: Date, now: Date, isBackfill: Bool = false,
                              urgent: DirectWatchAlertEntry?, low: DirectWatchAlertEntry?,
                              urgentEnabled: Bool, lowEnabled: Bool,
                              lastUrgent: Date?, lastLow: Date?) -> GlucoseAlert? {
         let age = now.timeIntervalSince(measuredAt)
-        guard value.isFinite, value > 0, age >= -60, age <= ConstantsDirectWatch.readingDelayedAfter else { return nil }
+        // A recovered reading belongs to history even when its timestamp is still recent.
+        guard !isBackfill, value.isFinite, value > 0, age >= -60,
+              age <= ConstantsDirectWatch.readingDelayedAfter else { return nil }
         func cooledDown(_ date: Date?) -> Bool {
             date.map { now.timeIntervalSince($0) >= ConstantsDirectWatch.glucoseAlertRepeatInterval } ?? true
         }
@@ -245,6 +247,8 @@ struct DirectWatchDexcomShareConfiguration: Codable, Equatable, Sendable {
     let serialNumber: String?
     let schedule: String?
     let enabledSince: Date
+
+    var returnedGrantID: DirectWatchPolicyControls.Grant.ID? = nil
 
     func scheduleIsOn(at date: Date, calendar: Calendar = .current) -> Bool {
         DirectWatchUploadSchedule.isOn(schedule, at: date, calendar: calendar)
@@ -532,13 +536,13 @@ enum DirectWatchSettings {
         NotificationCenter.default.post(name: statusChanged, object: nil)
     }
 
-    /// Home and peripheral status use exactly the banner's state ordering and age thresholds.
+    /// Status badges use the banner's reading age thresholds once the Watch configuration is available.
     static func readingStatus(at date: Date = .now) -> DirectWatchReadingStatus {
-        guard let configuration else { return .off }
+        guard let configuration, UserDefaults.standard.string(forKey: unavailableReasonKey) == nil else { return .off }
         let collected = (UserDefaults.standard.object(forKey: lastCollectedDateKey) as? Date)
             .flatMap { $0 >= configuration.sensorStartDate ? $0 : nil }
         return DirectWatchReadingStatus(isConfigured: true,
-                                       isSuspended: UserDefaults.standard.string(forKey: unavailableReasonKey) != nil,
+                                       isSuspended: false,
                                        latestReadingAt: collected, now: date, isPaused: watchIsPaused,
                                        resumedAt: collectionControl?.resumedAt(for: configuration.connectionIdentity),
                                        lastConnectedAt: UserDefaults.standard.object(forKey: lastConnectedDateKey) as? Date)
@@ -640,7 +644,7 @@ enum DirectWatchGlucoseTrend {
 
 /// Reading freshness is shared by both status banners. Communication alone cannot reset it.
 enum DirectWatchReadingStatus: Equatable {
-    case off, paused, suspended, connecting, waiting, current, delayed, overdue
+    case off, phoneCollecting, paused, suspended, connecting, waiting, current, delayed, overdue
 
     init(isConfigured: Bool, isSuspended: Bool, latestReadingAt: Date?, now: Date, isPaused: Bool = false,
          resumedAt: Date? = nil, lastConnectedAt: Date? = nil) {
@@ -651,6 +655,14 @@ enum DirectWatchReadingStatus: Equatable {
         else if let latestReadingAt {
             self = Self(age: now.timeIntervalSince(latestReadingAt))
         } else { self = .waiting }
+    }
+
+    init(singleLinkConnection: DirectWatchSingleLinkConnection?, latestReadingAt: Date?, now: Date) {
+        if let latestReadingAt {
+            self = Self(age: now.timeIntervalSince(latestReadingAt))
+        } else {
+            self = singleLinkConnection?.state.isWaiting == true ? .connecting : .waiting
+        }
     }
 
     /// Also used for elapsed connection/session intervals, without manufacturing a reading date.
@@ -665,6 +677,7 @@ enum DirectWatchReadingStatus: Equatable {
         case .connecting: TextsDirectWatch.connecting
         case .paused: TextsDirectWatch.pausedShort
         case .off: TextsDirectWatch.noConnection
+        case .phoneCollecting: TextsDirectWatch.phoneOwnsCollection
         case .suspended: TextsDirectWatch.suspended
         case .waiting: TextsDirectWatch.waiting
         case .current: TextsDirectWatch.collecting

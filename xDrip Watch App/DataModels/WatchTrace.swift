@@ -1,10 +1,12 @@
 //
 //  WatchTrace.swift
-//  xDrip Watch App
+//  xDrip4iOS Watch app
 //
 //  Created by Paul Plant on 13/10/26.
 //  Copyright © 2026 Johan Degraeve. All rights reserved.
 //
+
+// Provides the Watch implementation of the trace functions used by shared transmitter sources.
 
 import Foundation
 import os

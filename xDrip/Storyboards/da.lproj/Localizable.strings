@@ -10,6 +10,7 @@
 "directWatchOverdue" = "Måling mangler";
 "directWatchDiagnosis" = "Diagnose";
 "directWatchAdded" = "Watch-forbindelse tilføjet";
+"directWatchReady" = "Klar";
 "directWatchPairingGuidance" = "Rul ned til skærmen Direkte til Watch på Watch, og accepter Bluetooth-parringsanmodningen, hvis du tilføjer denne sender for første gang.\n\nDet kan tage op til fem minutter, før senderen opretter forbindelse.";
 
 // Direct to Watch collection control
@@ -93,3 +94,44 @@
 "directWatchBlockPhoneSyncAdvice" = "Deaktiver Watch-synkronisering stopper synkronisering af Watch-målinger til iPhone, så du kan teste upload fra Watch, hvis denne funktion er slået til.";
 "directWatchCloudUpload" = "Tillad upload til skyen";
 "directWatchCloudUploadAdvice" = "Når funktionen er slået til, forsøger uret at uploade målinger til hver konfigureret skytjeneste, når der er internetforbindelse.";
+
+// Direct to Watch setup, handoff and status
+"directWatchBluetoothUnavailable" = "Bluetooth er ikke tilgængelig";
+"directWatchLastReportedFormat" = "Seneste status: %@";
+"directWatchConnectionReportStale" = "Urets forbindelsesstatus er forældet.";
+"directWatchWatchIsCurrentlyCollector" = "Uret modtager data";
+"directWatchPhoneIsCurrentlyCollector" = "iPhone modtager data";
+"directWatchLinkConnecting" = "Opretter forbindelse…";
+"directWatchLinkNotScanning" = "Søger ikke";
+"directWatchLinkScanning" = "Søger…";
+"directWatchLinkReconnecting" = "Opretter forbindelse igen…";
+"directWatchCollectingOnWatch" = "Indsamler målinger på uret";
+"directWatchWatchReadingOverdue" = "Måling fra uret er forsinket";
+"directWatchConnectionQueued" = "Forbindelse til uret i kø";
+"directWatchQueuedConnectionAdvice" = "Åbn xDrip4iOS på uret for at fuldføre opsætningen. iPhone modtager fortsat målinger.";
+"directWatchAddConnectionUnconfirmed" = "Kunne ikke tilføje forbindelsen til uret. Åbn xDrip4iOS på uret, og prøv igen.";
+"directWatchStandbyRemovalUnconfirmed" = "Kunne ikke bekræfte, at forbindelsen er fjernet. Åbn xDrip4iOS på uret, og prøv igen.";
+"directWatchSwitchToWatch" = "Skift til uret";
+"directWatchHandoffRetry" = "Prøv at skifte til uret igen";
+"directWatchHandoffPending" = "Skifter til uret…";
+"directWatchWatchHandoffAccepted" = "Skift til uret er accepteret";
+"directWatchSwitchToPhone" = "Skift til iPhone";
+"directWatchSwitchToPhoneForConnection" = "Vælg ”Skift til iPhone” i ”Direkte til Watch” for at indsamle målinger på denne iPhone.";
+"directWatchSwitchBackBeforeConnecting" = "Skift måleindsamling til iPhone i ”Direkte til Watch”, før du ændrer sensorforbindelsen.";
+"directWatchRetryReturnConfirmation" = "Prøv at bekræfte igen";
+"directWatchReturnUnconfirmed" = "Kunne ikke bekræfte skiftet til iPhone. Prøv igen, når uret kan kontaktes.";
+"directWatchReturningToPhone" = "Skifter til iPhone…";
+"directWatchReturnConfirmationPending" = "Måleindsamling er tilbage på iPhone, afventer bekræftelse fra uret";
+"directWatchReturnedToPhone" = "Måleindsamling er tilbage på iPhone";
+"directWatchWatchRevocationPending" = "Afventer deaktivering af forbindelsen til uret";
+"directWatchHandoffUnconfirmed" = "Kunne ikke bekræfte skiftet. Prøv igen, når begge enheder kan kontaktes.";
+"directWatchHandoffRequiresNativeAlgorithm" = "Vælg den indbyggede algoritme under Algoritmetype på iPhone for at indsamle målinger på uret.";
+"directWatchAddWatchConnectionAdvice" = "iPhone modtager målinger, indtil du trykker på ”Skift til uret”.";
+"directWatchWaitingForSensorReading" = "Venter på en sensormåling";
+"directWatchWaitForPhoneReading" = "Vent på en måling fra denne sensor på iPhone, før du tester indsamling på uret.";
+"directWatchWaitForPhoneSensor" = "Vent, til iPhone har forbindelse til den aktive sensor, før du skifter enhed.";
+"directWatchCancelQueuedSwitch" = "Annuller skift";
+"directWatchQueuedSwitchAdvice" = "Skiftet er i kø. Åbn xDrip4iOS på uret, og hold skærmen tændt, indtil skiftet er gennemført.";
+"directWatchOpenWatchForHandoff" = "Skiftet starter, når uret kan kontaktes. Hold xDrip4iOS åbent og urets skærm tændt, indtil det er gennemført.";
+"directWatchCheckWatchForStandby" = "Kontrollér, at uret er parret, og at xDrip4iOS er installeret på det.";
+"directWatchChecking" = "Kontrollerer";

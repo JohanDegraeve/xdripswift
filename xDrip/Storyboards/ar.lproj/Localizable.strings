@@ -10,6 +10,7 @@
 "directWatchOverdue" = "لم تصل القراءة المتوقعة";
 "directWatchDiagnosis" = "التشخيص";
 "directWatchAdded" = "تمت إضافة اتصال Watch";
+"directWatchReady" = "جاهز";
 "directWatchPairingGuidance" = "مرّر لأسفل إلى شاشة «مباشرة إلى Watch» على Watch واقبل طلب اقتران Bluetooth إذا كانت هذه أول مرة تضيف فيها هذا المرسل.\n\nقد يستغرق اتصال المرسل حتى خمس دقائق.";
 
 // Direct to Watch collection control
@@ -93,3 +94,44 @@
 "directWatchBlockPhoneSyncAdvice" = "تعطيل مزامنة الساعة سيوقف مزامنة قراءات الساعة مع iPhone لتتمكن من اختبار الرفع من الساعة إذا كانت هذه الميزة ممكّنة.";
 "directWatchCloudUpload" = "السماح بالرفع إلى السحابة";
 "directWatchCloudUploadAdvice" = "عند التمكين، ستحاول الساعة رفع القراءات إلى كل خدمة سحابية تم إعدادها عند توفر اتصال بالإنترنت.";
+
+// Direct to Watch setup, handoff and status
+"directWatchBluetoothUnavailable" = "البلوتوث غير متاح";
+"directWatchLastReportedFormat" = "آخر تحديث: %@";
+"directWatchConnectionReportStale" = "حالة اتصال الساعة غير محدّثة.";
+"directWatchWatchIsCurrentlyCollector" = "الساعة تتلقى القراءات";
+"directWatchPhoneIsCurrentlyCollector" = "الآيفون يتلقى القراءات";
+"directWatchLinkConnecting" = "جارٍ الاتصال…";
+"directWatchLinkNotScanning" = "البحث غير نشط";
+"directWatchLinkScanning" = "جارٍ البحث…";
+"directWatchLinkReconnecting" = "جارٍ إعادة الاتصال…";
+"directWatchCollectingOnWatch" = "جارٍ جمع القراءات على الساعة";
+"directWatchWatchReadingOverdue" = "تأخرت قراءة الساعة";
+"directWatchConnectionQueued" = "اتصال الساعة في قائمة الانتظار";
+"directWatchQueuedConnectionAdvice" = "افتح xDrip4iOS على الساعة لإكمال الإعداد. سيواصل الآيفون تلقّي القراءات.";
+"directWatchAddConnectionUnconfirmed" = "تعذّرت إضافة اتصال الساعة. افتح xDrip4iOS على الساعة وحاول مجددًا.";
+"directWatchStandbyRemovalUnconfirmed" = "تعذّر تأكيد إزالة اتصال الساعة. افتح xDrip4iOS على الساعة وحاول مجددًا.";
+"directWatchSwitchToWatch" = "التبديل إلى الساعة";
+"directWatchHandoffRetry" = "إعادة محاولة التبديل إلى الساعة";
+"directWatchHandoffPending" = "جارٍ التبديل إلى الساعة…";
+"directWatchWatchHandoffAccepted" = "تم قبول التبديل إلى الساعة";
+"directWatchSwitchToPhone" = "التبديل إلى الآيفون";
+"directWatchSwitchToPhoneForConnection" = "لتلقّي القراءات على هذا الآيفون، اختر «التبديل إلى الآيفون» في «مباشرة إلى Watch».";
+"directWatchSwitchBackBeforeConnecting" = "في «مباشرة إلى Watch»، انقل جمع القراءات إلى الآيفون قبل تغيير اتصال المستشعر.";
+"directWatchRetryReturnConfirmation" = "إعادة محاولة التأكيد";
+"directWatchReturnUnconfirmed" = "تعذّر تأكيد التبديل إلى الآيفون. حاول مجددًا عندما تصبح الساعة متاحة للاتصال.";
+"directWatchReturningToPhone" = "جارٍ التبديل إلى الآيفون…";
+"directWatchReturnConfirmationPending" = "عاد جمع القراءات إلى الآيفون، بانتظار تأكيد الساعة";
+"directWatchReturnedToPhone" = "عاد جمع القراءات إلى الآيفون";
+"directWatchWatchRevocationPending" = "تعطيل اتصال الساعة قيد الانتظار";
+"directWatchHandoffUnconfirmed" = "تعذّر تأكيد التبديل. حاول مجددًا عندما يصبح الجهازان متاحين للاتصال.";
+"directWatchHandoffRequiresNativeAlgorithm" = "على الآيفون، اختر الخوارزمية الأصلية من إعداد «نوع الخوارزمية» لجمع القراءات على الساعة.";
+"directWatchAddWatchConnectionAdvice" = "سيواصل الآيفون تلقّي القراءات حتى تضغط على «التبديل إلى الساعة».";
+"directWatchWaitingForSensorReading" = "بانتظار قراءة المستشعر";
+"directWatchWaitForPhoneReading" = "انتظر وصول قراءة من هذا المستشعر إلى الآيفون قبل اختبار جمع القراءات على الساعة.";
+"directWatchWaitForPhoneSensor" = "انتظر اتصال الآيفون بالمستشعر النشط قبل تبديل جهاز جمع القراءات.";
+"directWatchCancelQueuedSwitch" = "إلغاء التبديل";
+"directWatchQueuedSwitchAdvice" = "التبديل في قائمة الانتظار. افتح xDrip4iOS على الساعة وأبقِ شاشتها مضاءة حتى يكتمل التبديل.";
+"directWatchOpenWatchForHandoff" = "يبدأ التبديل عندما تصبح الساعة متاحة للاتصال. اترك xDrip4iOS مفتوحًا وشاشة الساعة مضاءة حتى يكتمل.";
+"directWatchCheckWatchForStandby" = "تحقّق من إقران الساعة وتثبيت تطبيق xDrip4iOS عليها.";
+"directWatchChecking" = "جارٍ التحقق";

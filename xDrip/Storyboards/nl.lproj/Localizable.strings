@@ -10,6 +10,7 @@
 "directWatchOverdue" = "Meting te laat";
 "directWatchDiagnosis" = "Diagnose";
 "directWatchAdded" = "Watch-verbinding toegevoegd";
+"directWatchReady" = "Gereed";
 "directWatchPairingGuidance" = "Scrol op de Watch omlaag naar het scherm Direct naar Watch en accepteer het Bluetooth-koppelverzoek als je deze zender voor het eerst toevoegt.\n\nHet kan tot vijf minuten duren voordat de zender verbinding maakt.";
 
 // Direct to Watch collection control
@@ -93,3 +94,44 @@
 "directWatchBlockPhoneSyncAdvice" = "Watch-synchronisatie uitschakelen stopt het synchroniseren van Watch-metingen naar de iPhone, zodat je uploads vanaf de Watch kunt testen als die functie is ingeschakeld.";
 "directWatchCloudUpload" = "Uploaden naar de cloud toestaan";
 "directWatchCloudUploadAdvice" = "Als dit is ingeschakeld, probeert de Watch metingen naar elke ingestelde clouddienst te uploaden zodra er een internetverbinding beschikbaar is.";
+
+// Direct to Watch setup, handoff and status
+"directWatchBluetoothUnavailable" = "Bluetooth niet beschikbaar";
+"directWatchLastReportedFormat" = "Laatst gemeld om %@";
+"directWatchConnectionReportStale" = "De verbindingsstatus van de Watch is niet meer actueel.";
+"directWatchWatchIsCurrentlyCollector" = "Watch leest sensor uit";
+"directWatchPhoneIsCurrentlyCollector" = "iPhone leest sensor uit";
+"directWatchLinkConnecting" = "Verbinden…";
+"directWatchLinkNotScanning" = "Zoekt niet";
+"directWatchLinkScanning" = "Zoeken…";
+"directWatchLinkReconnecting" = "Opnieuw verbinden…";
+"directWatchCollectingOnWatch" = "Metingen verzamelen op de Watch";
+"directWatchWatchReadingOverdue" = "Meting van de Watch te laat";
+"directWatchConnectionQueued" = "Watch-verbinding in de wachtrij";
+"directWatchQueuedConnectionAdvice" = "Open xDrip4iOS op je Watch om de configuratie te voltooien. Je iPhone blijft metingen verzamelen.";
+"directWatchAddConnectionUnconfirmed" = "De Watch-verbinding kon niet worden toegevoegd. Open xDrip4iOS op je Watch en probeer het opnieuw.";
+"directWatchStandbyRemovalUnconfirmed" = "Het verwijderen van de Watch-verbinding kon niet worden bevestigd. Open xDrip4iOS op je Watch en probeer het opnieuw.";
+"directWatchSwitchToWatch" = "Overschakelen naar Watch";
+"directWatchHandoffRetry" = "Opnieuw overschakelen naar Watch";
+"directWatchHandoffPending" = "Overschakelen naar Watch…";
+"directWatchWatchHandoffAccepted" = "Overschakeling naar Watch geaccepteerd";
+"directWatchSwitchToPhone" = "Overschakelen naar iPhone";
+"directWatchSwitchToPhoneForConnection" = "Kies ‘Overschakelen naar iPhone’ in ‘Direct naar Watch’ om met deze iPhone metingen te verzamelen.";
+"directWatchSwitchBackBeforeConnecting" = "Schakel in ‘Direct naar Watch’ over naar de iPhone voordat je de sensorverbinding wijzigt.";
+"directWatchRetryReturnConfirmation" = "Bevestiging opnieuw proberen";
+"directWatchReturnUnconfirmed" = "De overschakeling naar de iPhone kon niet worden bevestigd. Probeer het opnieuw wanneer de Watch bereikbaar is.";
+"directWatchReturningToPhone" = "Overschakelen naar iPhone…";
+"directWatchReturnConfirmationPending" = "Overgeschakeld naar iPhone, bevestiging van Watch in afwachting";
+"directWatchReturnedToPhone" = "Overgeschakeld naar iPhone";
+"directWatchWatchRevocationPending" = "Deactivering van Watch-verbinding in afwachting";
+"directWatchHandoffUnconfirmed" = "De overschakeling kon niet worden bevestigd. Probeer het opnieuw wanneer beide apparaten bereikbaar zijn.";
+"directWatchHandoffRequiresNativeAlgorithm" = "Kies op de iPhone bij Algoritmetype het native algoritme om metingen op de Watch te verzamelen.";
+"directWatchAddWatchConnectionAdvice" = "De iPhone blijft metingen verzamelen totdat je op ‘Overschakelen naar Watch’ tikt.";
+"directWatchWaitingForSensorReading" = "Wachten op een sensormeting";
+"directWatchWaitForPhoneReading" = "Wacht op een meting van deze sensor op de iPhone voordat je de verzameling op de Watch test.";
+"directWatchWaitForPhoneSensor" = "Wacht tot de iPhone met de actieve sensor is verbonden voordat je overschakelt.";
+"directWatchCancelQueuedSwitch" = "Overschakeling annuleren";
+"directWatchQueuedSwitchAdvice" = "Overschakeling in de wachtrij. Open xDrip4iOS op je Watch en houd het scherm aan totdat de overschakeling is voltooid.";
+"directWatchOpenWatchForHandoff" = "De overschakeling begint zodra de Watch bereikbaar is. Houd xDrip4iOS open en het scherm aan totdat de overschakeling is voltooid.";
+"directWatchCheckWatchForStandby" = "Controleer of de Watch is gekoppeld en xDrip4iOS erop is geïnstalleerd.";
+"directWatchChecking" = "Controleren";

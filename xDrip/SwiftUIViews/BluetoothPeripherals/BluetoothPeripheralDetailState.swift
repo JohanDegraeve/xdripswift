@@ -309,6 +309,14 @@ final class BluetoothPeripheralDetailState: NSObject, ObservableObject {
 
     func deleteButtonTapped() {
         guard let bluetoothPeripheral = bluetoothPeripheral else { return }
+        if (bluetoothPeripheral is Libre2 || bluetoothPeripheral is Libre3),
+           DirectWatchSettings.requiresLibreReturnBeforePhoneConnection {
+            pendingAlert = BluetoothPeripheralDetailAlert(
+                title: TextsDirectWatch.title,
+                message: TextsDirectWatch.switchBackBeforeConnecting
+            )
+            return
+        }
 
         let bluetoothPeripheralName = bluetoothPeripheral.blePeripheral.alias.map {
             Texts_BluetoothPeripheralView.bluetoothPeripheralAlias + " " + $0
@@ -835,13 +843,16 @@ private extension BluetoothPeripheralDetailState {
     func activationIsBlockedForCurrentPeripheral() -> Bool {
         guard expectedBluetoothPeripheralType.category() == .CGM else { return false }
 
-        return otherCGMTransmitterHasShouldConnectTrue() || !UserDefaults.standard.isMaster
+        return DirectWatchSettings.requiresLibreReturnBeforePhoneConnection
+            || otherCGMTransmitterHasShouldConnectTrue() || !UserDefaults.standard.isMaster
     }
 
     // Keep the footer short so the Status section remains readable.
     // The full alert text is still used by canActivateCurrentPeripheral().
     func activationBlockedFooterMessageForCurrentPeripheral() -> String? {
         guard expectedBluetoothPeripheralType.category() == .CGM else { return nil }
+
+        if DirectWatchSettings.requiresLibreReturnBeforePhoneConnection { return TextsDirectWatch.switchBackBeforeConnecting }
 
         if otherCGMTransmitterHasShouldConnectTrue() {
             return Texts_BluetoothPeripheralsView.noMultipleActiveCGMsAllowedFooter
@@ -1048,6 +1059,14 @@ private extension BluetoothPeripheralDetailState {
 
     func canActivateCurrentPeripheral() -> Bool {
         guard expectedBluetoothPeripheralType.category() == .CGM else { return true }
+
+        if DirectWatchSettings.requiresLibreReturnBeforePhoneConnection {
+            pendingAlert = BluetoothPeripheralDetailAlert(
+                title: TextsDirectWatch.title,
+                message: TextsDirectWatch.switchBackBeforeConnecting
+            )
+            return false
+        }
 
         if otherCGMTransmitterHasShouldConnectTrue() {
             pendingAlert = BluetoothPeripheralDetailAlert(
@@ -2024,6 +2043,8 @@ struct BluetoothPeripheralDetailFooterLine: Identifiable {
 
 /// Value model for one configurable peripheral row.
 struct BluetoothPeripheralDetailRow: Identifiable {
+    var showsPhoneConnectionDiagnostic: Bool { id == "connection-date" || id == "signal-strength" }
+
     let id: String
     let title: String
     let detail: String?

@@ -829,7 +829,7 @@ private struct BluetoothPeripheralListRowView: View {
                 }
 
                 if let watchStatus = row.directWatchStatus {
-                    Image(systemName: ConstantsDirectWatch.watchSymbol(for: watchStatus))
+                    Image(systemName: ConstantsDirectWatch.watchSymbol)
                         .foregroundStyle(ConstantsDirectWatch.statusColor(for: watchStatus))
                         .accessibilityLabel(watchStatus.title)
                 }

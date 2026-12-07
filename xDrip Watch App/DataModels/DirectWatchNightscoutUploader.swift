@@ -1,6 +1,6 @@
 //
 //  DirectWatchNightscoutUploader.swift
-//  xDrip Watch App
+//  xDrip4iOS Watch app
 //
 //  Created by Paul Plant on 14/11/26.
 //  Copyright © 2026 Johan Degraeve. All rights reserved.
@@ -201,7 +201,7 @@ import Security
         let previousReading = previous()
         let minutes = previousReading.map { timeStamp.timeIntervalSince($0.timeStamp) / 60 }
         let direction = Self.direction(current: mgDl, previous: previousReading?.mgDl, minutes: minutes)
-        let payload = Payload(sampleID: id, date: timeStamp, value: value, direction: direction, device: "xDrip Direct to Watch")
+        let payload = Payload(sampleID: id, date: timeStamp, value: value, direction: direction, device: "xDrip4iOS Direct to Watch")
         store.deliveries[id] = Delivery(payload: payload, destination: destination, awaitingReadingCommit: true, attempted: false)
         guard save() else {
             store.deliveries.removeValue(forKey: id)

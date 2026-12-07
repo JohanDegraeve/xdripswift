@@ -1,3 +1,13 @@
+//
+//  DirectWatchPolicyControls.swift
+//  xdripswift
+//
+//  Created by Reinier Nederstigt on 5/12/26.
+//  Copyright © 2026 Johan Degraeve. All rights reserved.
+//
+
+// Defines the binding and receipt rules for both Direct to Watch collection modes.
+
 import Foundation
 
 /// The shared facts needed to compare and apply a setup.

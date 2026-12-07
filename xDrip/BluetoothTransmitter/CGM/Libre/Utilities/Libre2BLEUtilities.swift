@@ -212,7 +212,13 @@ class Libre2BLEUtilities {
             
             let libreMeasurement = LibreMeasurement(rawGlucose: rawGlucoseValues[index], rawTemperature: rawTemperatureValues[index], minuteCounter: 0, date: newestReadingDate.addingTimeInterval(-Double(60 * index)), temperatureAdjustment: temperatureAdjustmentValues[index], libre1DerivedAlgorithmParameters: libre1DerivedAlgorithmParameters)
             
-            let newGlucoseValue = GlucoseData(timeStamp: libreMeasurement.date, glucoseLevelRaw: (libreMeasurement.temperatureAlgorithmGlucose > 0 ? libreMeasurement.temperatureAlgorithmGlucose : Double(libreMeasurement.rawGlucose) * ConstantsBloodGlucose.libreMultiplier))
+            // The first slot is live. Older slots can recover history even when they arrive in the same frame.
+            let newGlucoseValue = GlucoseData(
+                timeStamp: libreMeasurement.date,
+                glucoseLevelRaw: libreMeasurement.temperatureAlgorithmGlucose > 0
+                    ? libreMeasurement.temperatureAlgorithmGlucose : Double(libreMeasurement.rawGlucose) * ConstantsBloodGlucose.libreMultiplier,
+                backfilledAt: index == 0 ? nil : newestReadingDate
+            )
             
             // to handle issue 502 https://github.com/JohanDegraeve/xdripswift/issues/502
             // if the raw glucose value > 3000 mg/dl, then something is seriously wrong, return an empty array.

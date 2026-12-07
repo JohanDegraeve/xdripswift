@@ -1,6 +1,6 @@
 //
 //  DirectWatchUploadCoordinator.swift
-//  xDrip Watch App
+//  xDrip4iOS Watch app
 //
 //  Created by Paul Plant on 26/11/26.
 //  Copyright © 2026 Johan Degraeve. All rights reserved.
@@ -77,18 +77,18 @@ import Foundation
         }
     }
 
-    var returnedNightscoutSettingsRevision: Double {
+    var returnedUploadSettingsRevision: Double {
         UserDefaults.standard.double(forKey: DirectWatchSettings.revisionKey)
     }
 
     // Keep an older grant configuration closed even if saving the new setup fails.
-    func holdReturnedNightscoutConfiguration(at revision: Double) {
+    func holdReturnedUploadConfiguration(at revision: Double) {
         saveCloudUploadSwitch(false)
         UserDefaults.standard.set(revision, forKey: DirectWatchSettings.revisionKey)
     }
 
-    func restoresReturnedNightscout(at revision: Double) -> Bool {
-        cloudUploadEnabled && returnedNightscoutSettingsRevision == revision
+    func allowsReturnedUpload(at revision: Double) -> Bool {
+        cloudUploadEnabled && returnedUploadSettingsRevision == revision
             && UserDefaults.standard.object(forKey: DirectWatchUploadSettings.enabledKey) as? Bool == true
     }
 
@@ -101,11 +101,13 @@ import Foundation
         let saved = nightscout.map {
             nightscoutUploader.receiveConfiguration($0, from: payload, requirePersistence: forReturnedGrant)
         } ?? false
-        if forReturnedGrant {
-            saveCloudUploadSwitch(saved && enabled == true)
-            if cloudUploadEnabled { nightscoutUploader.retryPendingUploads() }
+        let savedShare = dexcomShareUploader.receiveConfiguration(payload, requirePersistence: forReturnedGrant)
+        if forReturnedGrant, let revision = nightscout?.revision {
+            let shareReady = savedShare && DirectWatchDexcomShareUploader.configuration(in: payload)?.returnedGrantID == nightscout?.returnedGrantID
+                && dexcomShareUploader.isReady(forRevision: revision)
+            saveCloudUploadSwitch(enabled == true && (saved || shareReady))
+            if cloudUploadEnabled { retryPendingUploads() }
         }
-        dexcomShareUploader.receiveConfiguration(payload)
     }
 
     private func saveCloudUploadSwitch(_ enabled: Bool) {
@@ -113,21 +115,37 @@ import Foundation
         UserDefaults.standard.set(enabled, forKey: DirectWatchUploadSettings.enabledKey)
     }
 
-    func restoreSingleLinkNightscout(revision: Double?) {
-        cloudUploadEnabled = revision.map { nightscoutUploader.isReady(forRevision: $0) } ?? false
+    func singleLinkReadyServices(revision: Double) -> Set<DirectWatchUploadService> {
+        var services: Set<DirectWatchUploadService> = []
+        if nightscoutUploader.isReady(forRevision: revision) { services.insert(.nightscout) }
+        if dexcomShareUploader.isReady(forRevision: revision) { services.insert(.dexcomShare) }
+        return services
     }
 
-    func receiveSingleLinkNightscoutConfiguration(_ settings: DirectWatchMessages.GrantRequest.Settings, grantSaved: Bool) {
-        // Hold sends while the uploader saves configuration and Keychain credentials.
+    func restoreSingleLinkUploads(revision: Double?) {
+        cloudUploadEnabled = revision.map { !singleLinkReadyServices(revision: $0).isEmpty } ?? false
+    }
+
+    func receiveSingleLinkUploadConfiguration(_ settings: DirectWatchMessages.GrantRequest.Settings, grantSaved: Bool) {
+        // Hold both providers while their settings and credentials are saved.
         cloudUploadEnabled = false
-        guard let configurationData = try? JSONEncoder().encode(settings.nightscout) else { return }
-        var payload: [String: Any] = [DirectWatchUploadSettings.nightscoutConfigurationKey: configurationData]
+        let encoder = JSONEncoder()
+        var payload: [String: Any] = [:]
+        payload[DirectWatchUploadSettings.nightscoutConfigurationKey] = try? encoder.encode(settings.nightscout)
         if let credentials = settings.credentials {
-            payload[DirectWatchUploadSettings.nightscoutCredentialsKey] = try? JSONEncoder().encode(credentials)
+            payload[DirectWatchUploadSettings.nightscoutCredentialsKey] = try? encoder.encode(credentials)
         }
-        guard nightscoutUploader.receiveConfiguration(payload, requirePersistence: true), grantSaved else { return }
-        restoreSingleLinkNightscout(revision: settings.nightscout.revision)
-        if cloudUploadEnabled { nightscoutUploader.retryPendingUploads() }
+        if let share = settings.dexcomShare {
+            payload[DirectWatchUploadSettings.dexcomShareConfigurationKey] = try? encoder.encode(share)
+        }
+        if let credentials = settings.dexcomShareCredentials {
+            payload[DirectWatchUploadSettings.dexcomShareCredentialsKey] = try? encoder.encode(credentials)
+        }
+        _ = nightscoutUploader.receiveConfiguration(payload, requirePersistence: true)
+        dexcomShareUploader.receiveConfiguration(payload, requirePersistence: true)
+        guard grantSaved else { return }
+        restoreSingleLinkUploads(revision: settings.nightscout.revision)
+        if cloudUploadEnabled { retryPendingUploads() }
     }
 
     /// Mark ownership for each service only if its queue saved the reading.

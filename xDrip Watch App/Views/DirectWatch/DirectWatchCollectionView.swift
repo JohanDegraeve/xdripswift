@@ -1,6 +1,6 @@
 //
 //  DirectWatchCollectionView.swift
-//  xDrip Watch App
+//  xDrip4iOS Watch app
 //
 //  Created by Paul Plant on 12/10/26.
 //  Copyright © 2026 Johan Degraeve. All rights reserved.
@@ -76,22 +76,43 @@ struct DirectWatchCollectionView: View {
                     if status.showsSingleLinkControls {
                         let connection = status.canCollect && !status.needsRecovery && !status.isInStandby
                             ? collector.singleLinkConnectionStatus(at: timeline.date) : nil
-                        DirectWatchLinkStateBanner(title: singleLinkStatusTitle(status), connection: connection?.link, now: timeline.date)
-                            .padding(.top, 10)
-                        if let phase = singleLinkCollectionPhase(status) {
-                            Text(phase).font(.footnote).foregroundStyle(.secondary).padding(.top, 6)
+                        Group {
+                            if status.isInStandby {
+                                DirectWatchReadyBanner()
+                            } else {
+                                DirectWatchLinkStateBanner(title: singleLinkStatusTitle(status), connection: connection?.link, now: timeline.date)
+                            }
                         }
-                        DirectWatchHandoffButton(availability: status.handoff, waiting: $waitingForHandoff) {
-                            guard let request = status.handoffRequest else { throw DirectWatchSingleLinkPolicy.HandoffError.unavailable }
-                            try await watchState.requestSingleLinkHandoff(request)
+                        .padding(.top, 10)
+                        if status.isInStandby {
+                            DirectWatchCollectorLabel(watchStatus: nil)
+                                .font(.footnote).foregroundStyle(.secondary).padding(.top, 6)
+                        } else if let connection {
+                            DirectWatchCollectorLabel(watchStatus: connection.readingStatus(at: timeline.date))
+                                .font(.footnote).foregroundStyle(.secondary).padding(.top, 6)
                         }
-                        .disabled(status.handoffRequest == nil || !watchState.canRequestSingleLinkHandoff)
-                        .padding(.top, 8)
-                        if status.needsRecovery {
+                        if let request = status.handoffRequest {
+                            let isReturn = request.direction == .toPhone
+                            DirectWatchHandoffButton(
+                                availability: status.handoff, waiting: $waitingForHandoff,
+                                title: isReturn ? TextsDirectWatch.returnToPhone : nil,
+                                failureMessage: isReturn ? TextsDirectWatch.returnUnconfirmed : TextsDirectWatch.handoffUnconfirmed
+                            ) {
+                                try await watchState.requestSingleLinkHandoff(request)
+                            }
+                            .id(isReturn)
+                            .disabled(!watchState.canRequestSingleLinkHandoff)
+                            .padding(.top, 8)
+                            if !watchState.canRequestSingleLinkHandoff && !waitingForHandoff {
+                                Text(TextsDirectWatch.openPhoneForHandoff).font(.footnote).foregroundStyle(.secondary)
+                            } else {
+                                Text(TextsDirectWatch.keepWatchAwakeForHandoff).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        } else if status.needsRecovery {
                             Text(TextsDirectWatch.handoffNeedsRecovery).font(.footnote).foregroundStyle(.secondary)
                         }
                         if let connection {
-                            connectionRows(singleLinkRows(connection, at: timeline.date), showsReadingStatus: true)
+                            connectionRows(singleLinkRows(connection, at: timeline.date))
                         }
                     } else if collector.hasConfiguredRadio {
                         let latest = collector.latestReadingAt
@@ -118,16 +139,13 @@ struct DirectWatchCollectionView: View {
                         }
 
                         connectionRows(ConnectionStatus(
-                            cgm: (collectionStatus.title, ConstantsDirectWatch.statusColor(for: collectionStatus)),
+                            cgm: cgmStatus(collectionStatus),
                             phone: phoneStatus(at: timeline.date), pendingCount: collector.pendingCount,
                             uploadRows: uploadCoordinator.setupRows(for: collector.supportedUploadServices,
                                                                     collectionAllowsUpload: collector.collectionAllowsCloudUpload,
                                                                     isPaused: collector.isPaused),
                             sensorDetails: collector.connectionDetails
                         ))
-                    } else if collector.showsStandby {
-                        DirectWatchLinkStateBanner(title: TextsDirectWatch.standby)
-                            .padding(.top, 10)
                     } else {
                         DirectWatchStatusBanner(isConfigured: collector.isConfigured,
                                                 isSuspended: collector.isConfigured, isPaused: collector.isPaused,
@@ -227,39 +245,24 @@ struct DirectWatchCollectionView: View {
 
     private func singleLinkStatusTitle(_ status: DirectWatchSingleLinkPolicy.WatchStatus) -> String {
         if status.needsRecovery { return TextsDirectWatch.suspended }
-        if status.isInStandby { return TextsDirectWatch.standby }
         if status.canCollect { return TextsDirectWatch.checking }
         return TextsDirectWatch.collectionInactive
     }
 
-    private func singleLinkCollectionPhase(_ status: DirectWatchSingleLinkPolicy.WatchStatus) -> String? {
-        if status.needsRecovery { return nil }
-        if status.isInStandby { return TextsDirectWatch.phoneOwnsCollection }
-        return status.canCollect ? TextsDirectWatch.collectingOnWatch : nil
-    }
-
     private func singleLinkRows(_ status: DirectWatchCollector.SingleLinkConnectionStatus, at now: Date) -> ConnectionStatus {
-        let freshness = status.latestReadingAt.map { DirectWatchReadingStatus(age: now.timeIntervalSince($0)) } ?? .waiting
-        let text = switch freshness {
-        case .current: TextsDirectWatch.readingCurrent
-        case .delayed: TextsDirectWatch.readingDelayed
-        case .waiting: TextsDirectWatch.readingWaiting
-        default: freshness.title
-        }
-        let color = freshness == .waiting ? Color.secondary : ConstantsDirectWatch.statusColor(for: freshness)
-        return ConnectionStatus(cgm: (text, color), phone: phoneStatus(at: now), pendingCount: collector.pendingCount,
+        ConnectionStatus(cgm: cgmStatus(status.readingStatus(at: now)), phone: phoneStatus(at: now), pendingCount: collector.pendingCount,
             uploadRows: uploadCoordinator.setupRows(for: status.uploadServices,
                                                     collectionAllowsUpload: status.collectionAllowsUpload, isPaused: false))
     }
 
-    @ViewBuilder private func connectionRows(_ status: ConnectionStatus, showsReadingStatus: Bool = false) -> some View {
+    private func cgmStatus(_ status: DirectWatchReadingStatus) -> (String, Color) {
+        (status == .waiting ? TextsDirectWatch.connecting : status.title, ConstantsDirectWatch.statusColor(for: status))
+    }
+
+    @ViewBuilder private func connectionRows(_ status: ConnectionStatus) -> some View {
         Divider().padding(.vertical, 9)
         sectionHeader(TextsDirectWatch.connectionDetails)
-        if showsReadingStatus {
-            statusRow("waveform.path", TextsDirectWatch.readingStatus, status.cgm.text, color: status.cgm.color)
-        } else {
-            statusRow("antenna.radiowaves.left.and.right", TextsDirectWatch.cgm, status.cgm.text, color: status.cgm.color)
-        }
+        statusRow("antenna.radiowaves.left.and.right", TextsDirectWatch.cgm, status.cgm.text, color: status.cgm.color)
         statusRow("iphone", "iPhone", status.phone.text, color: status.phone.color)
         statusRow("arrow.up.circle", TextsDirectWatch.toSync, String(format: status.pendingCount == 1
                   ? TextsDirectWatch.oneReadingFormat : TextsDirectWatch.readingsFormat, status.pendingCount))

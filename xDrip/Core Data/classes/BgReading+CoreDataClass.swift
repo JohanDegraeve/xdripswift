@@ -6,7 +6,11 @@ public class BgReading: NSManagedObject {
     /// Retain every Watch receipt, including historical collection, for diagnosis.
     /// Only a live collection contributes to the shared-collector icon. Phone delivery
     /// can happen much later and must not turn a live Watch collection into backfill.
-    func recordWatchCollection(at receivedAt: Date, collectedAt: Date? = nil, isBackfill: Bool = false) {
+    func recordWatchCollection(at receivedAt: Date, collectedAt: Date? = nil, isBackfill: Bool = false,
+                               allowsSharedCollection: Bool = true) {
+        // A live Watch reading may replace a phone recovery of the same Libre minute.
+        // Overlap across a handoff never confirms simultaneous collection.
+        if !allowsSharedCollection && !valueIsFromWatch && (isBackfill || phoneCollectedLive?.boolValue != false) { return }
         if watchReceivedAt == nil { watchReceivedAt = receivedAt }
         // Older stores/payloads have no acquisition time. Do not invent one from sync time.
         if let collectedAt, watchCollectedAt == nil { watchCollectedAt = collectedAt }

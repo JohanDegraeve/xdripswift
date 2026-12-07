@@ -1,3 +1,13 @@
+//
+//  DirectWatchLibre2Phone.swift
+//  xdripswift
+//
+//  Created by Reinier Nederstigt on 5/12/26.
+//  Copyright © 2026 Johan Degraeve. All rights reserved.
+//
+
+// Releases or resumes the existing iPhone Libre 2 EU transmitter and validates readings for its saved sensor session.
+
 import Combine
 import CoreBluetooth
 import CoreData
@@ -5,8 +15,8 @@ import Foundation
 
 struct DirectWatchSingleLinkSource: Codable, Equatable {
     let peripheralID: URL
-    fileprivate let address: UUID
-    fileprivate let service: String
+    let address: UUID
+    let service: String
     let profileData: Data
 }
 
@@ -352,7 +362,7 @@ struct DirectWatchSingleLinkSelection {
     private func observeLink(
         connected: Bool, until deadline: ContinuousClock.Instant = .now + .seconds(5), isCurrent: () -> Bool
     ) async -> Bool {
-        await pollDirectWatchLibre2Link(until: deadline, canContinue: isCurrent, state: { observer.state }) {
+        await pollDirectWatchBluetoothLink(until: deadline, canContinue: isCurrent, state: { observer.state }) {
             // Stock drops the exact transmitter on a later main-queue turn.
             linkIsConnected == connected && (connected || transmitter == nil)
         }
@@ -385,7 +395,17 @@ extension DirectWatchSettings {
     private static let singleLinkHandoffURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("DirectWatchSingleLinkGrant.json")
 
-    @MainActor static func loadSingleLinkHandoff() throws -> SingleLinkHandoff? {
+    static var requiresLibreReturnBeforePhoneConnection: Bool {
+        guard let handoff = try? loadSingleLinkHandoff(), case .phone(_, let phase) = handoff.grant else { return false }
+        switch phase {
+        case .releasingPhone, .offeringGrant, .collectingOnWatch, .releasingWatch, .adoptingOnPhone, .revoking:
+            return true
+        case .returned, .cancelled, .revoked:
+            return false
+        }
+    }
+
+    static func loadSingleLinkHandoff() throws -> SingleLinkHandoff? {
         do { return try JSONDecoder().decode(SingleLinkHandoff.self, from: Data(contentsOf: singleLinkHandoffURL)) }
         catch let error as CocoaError where error.code == .fileReadNoSuchFile { return nil }
     }

@@ -1,9 +1,19 @@
+//
+//  DirectWatchLibre2Profile.swift
+//  xdripswift
+//
+//  Created by Reinier Nederstigt on 5/12/26.
+//  Copyright © 2026 Johan Degraeve. All rights reserved.
+//
+
+// Defines the native Libre 2 EU settings that follow one sensor through a confirmed handoff.
+
 import CoreBluetooth
 import Foundation
 
 /// The native Libre 2 inputs for one saved Watch, device, and sensor session.
 struct DirectWatchLibre2Profile: Codable {
-    static let uploadServices: Set<DirectWatchUploadService> = [.nightscout]
+    static let uploadServices = Set(DirectWatchDexcomProfile.uploadServices)
 
     let binding: DirectWatchPolicyControls.Binding
     let sensorStartDate: Date
@@ -53,7 +63,7 @@ struct DirectWatchLibre2Profile: Codable {
 }
 
 @MainActor
-func pollDirectWatchLibre2Link(
+func pollDirectWatchBluetoothLink(
     until deadline: ContinuousClock.Instant, canContinue: () -> Bool,
     state: () -> CBManagerState, matches: () -> Bool
 ) async -> Bool {

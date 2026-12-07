@@ -1,6 +1,6 @@
 //
 //  DirectWatchDexcomShareUploader.swift
-//  xDrip Watch App
+//  xDrip4iOS Watch app
 //
 //  Created by Paul Plant on 26/11/26.
 //  Copyright © 2026 Johan Degraeve. All rights reserved.
@@ -30,6 +30,18 @@ import Security
     var onStatusChange: (() -> Void)?
     var onDiagnostic: ((String) -> Void)?
     var collectionAllowsUpload: () -> Bool = { true }
+    var returnedGrantReadingIDs: (DirectWatchPolicyControls.Grant.ID, Double) -> Set<String>? = { _, _ in nil }
+
+    func isReady(forRevision revision: Double) -> Bool {
+        store.configuration?.revision == revision && hasUsableConfiguration
+    }
+
+    private func mayDeliver(_ sampleID: String, configuration: DirectWatchDexcomShareConfiguration) -> Bool {
+        if let grantID = configuration.returnedGrantID {
+            return returnedGrantReadingIDs(grantID, configuration.revision)?.contains(sampleID) == true
+        }
+        return collectionAllowsUpload()
+    }
 
     private struct Payload: Codable, Equatable, Sendable {
         let sampleID: String
@@ -118,14 +130,19 @@ import Security
     var isConfiguredToUpload: Bool { store.configuration?.enabled == true }
     var scheduleIsActive: Bool { store.configuration?.scheduleIsOn(at: .now) ?? false }
 
-    func receiveConfiguration(_ payload: [String: Any]) {
-        guard !storageReadFailed,
-              let data = payload[Self.configurationKey] as? Data, data.count <= 4096,
+    static func configuration(in payload: [String: Any]) -> DirectWatchDexcomShareConfiguration? {
+        guard let data = payload[configurationKey] as? Data, data.count <= 4096,
               let next = try? JSONDecoder().decode(DirectWatchDexcomShareConfiguration.self, from: data),
               next.version == DirectWatchDexcomShareConfiguration.version,
               next.revision.isFinite, next.revision > 0,
-              next.baseURL == nil || Self.normalizedBaseURL(next.baseURL) == next.baseURL else { return }
-        if let current = store.configuration, next.revision < current.revision { return }
+              next.baseURL == nil || normalizedBaseURL(next.baseURL) == next.baseURL else { return nil }
+        return next
+    }
+
+    @discardableResult
+    func receiveConfiguration(_ payload: [String: Any], requirePersistence: Bool = false) -> Bool {
+        guard !storageReadFailed, let next = Self.configuration(in: payload) else { return false }
+        if let current = store.configuration, next.revision < current.revision { return false }
         let credentials = (payload[Self.credentialsKey] as? Data).flatMap { data -> DirectWatchDexcomShareCredentials? in
             guard data.count <= 4096 else { return nil }
             return try? JSONDecoder().decode(DirectWatchDexcomShareCredentials.self, from: data)
@@ -137,8 +154,9 @@ import Security
         let credentialsChanged = next.enabled && credentials != savedCredentials
         let hadCredentialSaveFailure = store.credentialSaveFailedForRevision != nil
         guard previous != next || credentialsChanged || hadCredentialSaveFailure else {
+            guard !requirePersistence || save() else { return false }
             uploadNextReading()
-            return
+            return true
         }
 
         if next.enabled {
@@ -152,7 +170,7 @@ import Security
                 diagnose("Configuration not ready: credentials missing or Keychain write failed")
                 _ = save()
                 publish()
-                return
+                return false
             }
         }
         if hadCredentialSaveFailure { store.lastError = nil }
@@ -171,13 +189,16 @@ import Security
             }
         }
         diagnose("Configuration applied: enabled=\(next.enabled), scheduleActive=\(scheduleIsActive), pending=\(pendingCount)")
-        _ = save()
+        let saved = save()
+        if requirePersistence, !saved { store.credentialSaveFailedForRevision = next.revision }
         publish()
         uploadNextReading()
+        return saved || !requirePersistence
     }
 
     func shouldOwnNewReading(collectedAt: Date, phoneReachable: Bool, phoneSyncDisabled: Bool) -> Bool {
-        guard (!phoneReachable || phoneSyncDisabled), let configuration = store.configuration else { return false }
+        guard (!phoneReachable || phoneSyncDisabled), let configuration = store.configuration,
+              configuration.returnedGrantID == nil else { return false }
         return DirectWatchUploadRouting.shouldOwnReading(enabled: configuration.enabled,
             configurationReady: hasUsableConfiguration, queueHasCapacity: canAcceptNewReading,
             collectedAt: collectedAt, enabledSince: configuration.enabledSince)
@@ -246,9 +267,9 @@ import Security
     // MARK: - Delivery
 
     private func uploadNextReading() {
-        guard collectionAllowsUpload(), !isUploading, let configuration = store.configuration, configuration.enabled,
+        guard !isUploading, let configuration = store.configuration, configuration.enabled,
               configuration.revision != store.credentialSaveFailedForRevision,
-              configuration.scheduleIsOn(at: .now), let delivery = nextDelivery() else { return }
+              configuration.scheduleIsOn(at: .now), let delivery = nextDelivery(configuration: configuration) else { return }
         guard let credentials = loadCredentials(baseURL: delivery.baseURL, username: delivery.username) else {
             fail(delivery, "Dexcom Share credentials unavailable", authentication: true)
             return
@@ -300,9 +321,9 @@ import Security
     }
 
     /// Recheck collection, schedule and settings before each request. Any of them can change during login.
-    private func requireCurrentConfiguration(_ revision: Double) throws {
-        guard collectionAllowsUpload(), let configuration = store.configuration,
-              configuration.enabled, configuration.revision == revision,
+    private func requireCurrentConfiguration(_ revision: Double, delivery: Delivery) throws {
+        guard let configuration = store.configuration, configuration.enabled, configuration.revision == revision,
+              mayDeliver(delivery.payload.sampleID, configuration: configuration),
               revision != store.credentialSaveFailedForRevision, configuration.scheduleIsOn(at: .now) else {
             throw CancellationError()
         }
@@ -310,7 +331,7 @@ import Security
 
     private func authenticate(_ delivery: Delivery, credentials: DirectWatchDexcomShareCredentials,
                               revision: Double, force: Bool = false) async throws -> String {
-        try requireCurrentConfiguration(revision)
+        try requireCurrentConfiguration(revision, delivery: delivery)
         let account = Account(baseURL: delivery.baseURL, username: delivery.username)
         // The next queued reading may belong to a different account or region.
         if !force, let session, session.account == account { return session.id }
@@ -323,7 +344,7 @@ import Security
             body: ["accountId": accountID, "password": credentials.password,
                    "applicationId": ConstantsDexcomShare.applicationId], authentication: true)
         let newSession = try decodeIdentifier(loginData)
-        try requireCurrentConfiguration(revision)
+        try requireCurrentConfiguration(revision, delivery: delivery)
         session = (account, newSession)
         return newSession
     }
@@ -342,7 +363,7 @@ import Security
 
     private func request(_ delivery: Delivery, revision: Double, path: String, body: [String: Any]? = nil,
                          query: [URLQueryItem] = [], authentication: Bool = false) async throws -> Data {
-        try requireCurrentConfiguration(revision)
+        try requireCurrentConfiguration(revision, delivery: delivery)
         guard let base = URL(string: delivery.baseURL),
               let url = URLComponents(url: base.appendingPathComponent(path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))), resolvingAgainstBaseURL: false)?.url,
               var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
@@ -386,9 +407,10 @@ import Security
         return value
     }
 
-    private func nextDelivery() -> Delivery? {
+    private func nextDelivery(configuration: DirectWatchDexcomShareConfiguration) -> Delivery? {
         store.deliveries.values.filter {
             $0.awaitingReadingCommit != true && $0.uploadedAt == nil && !$0.authenticationBlocked
+                && mayDeliver($0.payload.sampleID, configuration: configuration)
                 && ($0.retryAt.map { $0 <= .now } ?? true)
         }.min { $0.payload.date < $1.payload.date }
     }
@@ -443,9 +465,12 @@ import Security
     private func scheduleRetry() {
         retryTask?.cancel()
         retryTask = nil
-        guard collectionAllowsUpload(), !isUploading, let configuration = store.configuration, configuration.enabled,
+        guard !isUploading, let configuration = store.configuration, configuration.enabled,
               configuration.revision != store.credentialSaveFailedForRevision,
-              let next = store.deliveries.values.filter({ $0.awaitingReadingCommit != true && $0.uploadedAt == nil && !$0.authenticationBlocked })
+              let next = store.deliveries.values.filter({
+                  $0.awaitingReadingCommit != true && $0.uploadedAt == nil && !$0.authenticationBlocked
+                      && mayDeliver($0.payload.sampleID, configuration: configuration)
+              })
                 .min(by: { ($0.retryAt ?? .distantPast) < ($1.retryAt ?? .distantPast) }) else { return }
         let retryDelay = max(1, (next.retryAt ?? .now).timeIntervalSinceNow)
         let delay = configuration.scheduleIsOn(at: .now) ? min(retryDelay, DirectWatchUploadRetry.maximumDelay)

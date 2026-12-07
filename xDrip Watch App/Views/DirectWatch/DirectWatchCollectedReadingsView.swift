@@ -1,6 +1,6 @@
 //
 //  DirectWatchCollectedReadingsView.swift
-//  xDrip Watch App
+//  xDrip4iOS Watch app
 //
 //  Created by Paul Plant on 14/10/26.
 //  Copyright © 2026 Johan Degraeve. All rights reserved.

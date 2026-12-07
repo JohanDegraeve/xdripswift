@@ -10,6 +10,7 @@
 "directWatchOverdue" = "Показание просрочено";
 "directWatchDiagnosis" = "Диагностика";
 "directWatchAdded" = "Подключение к Watch добавлено";
+"directWatchReady" = "Готово";
 "directWatchPairingGuidance" = "Прокрутите вниз до экрана «Напрямую на Watch» на часах Watch и примите запрос на сопряжение Bluetooth, если добавляете этот передатчик впервые.\n\nПодключение передатчика может занять до пяти минут.";
 
 // Direct to Watch collection control
@@ -93,3 +94,44 @@
 "directWatchBlockPhoneSyncAdvice" = "Отключить синхронизацию Watch остановит передачу показаний с Watch на iPhone, чтобы можно было проверить отправку с Watch, если эта функция включена.";
 "directWatchCloudUpload" = "Разрешить отправку в облако";
 "directWatchCloudUploadAdvice" = "Если функция включена, часы будут пытаться отправлять показания в каждый настроенный облачный сервис при наличии подключения к интернету.";
+
+// Direct to Watch setup, handoff and status
+"directWatchBluetoothUnavailable" = "Bluetooth недоступен";
+"directWatchLastReportedFormat" = "Последнее обновление: %@";
+"directWatchConnectionReportStale" = "Состояние подключения часов устарело.";
+"directWatchWatchIsCurrentlyCollector" = "Watch получает данные";
+"directWatchPhoneIsCurrentlyCollector" = "iPhone получает данные";
+"directWatchLinkConnecting" = "Подключение…";
+"directWatchLinkNotScanning" = "Поиск не выполняется";
+"directWatchLinkScanning" = "Поиск…";
+"directWatchLinkReconnecting" = "Повторное подключение…";
+"directWatchCollectingOnWatch" = "Сбор показаний на Apple Watch";
+"directWatchWatchReadingOverdue" = "Показание с часов задерживается";
+"directWatchConnectionQueued" = "Подключение часов в очереди";
+"directWatchQueuedConnectionAdvice" = "Откройте xDrip4iOS на часах, чтобы завершить настройку. iPhone продолжит получать показания.";
+"directWatchAddConnectionUnconfirmed" = "Не удалось добавить подключение часов. Откройте xDrip4iOS на часах и повторите попытку.";
+"directWatchStandbyRemovalUnconfirmed" = "Не удалось подтвердить удаление подключения. Откройте xDrip4iOS на часах и повторите попытку.";
+"directWatchSwitchToWatch" = "Переключить на часы";
+"directWatchHandoffRetry" = "Повторить переключение на часы";
+"directWatchHandoffPending" = "Переключение на часы…";
+"directWatchWatchHandoffAccepted" = "Переключение на часы принято";
+"directWatchSwitchToPhone" = "Переключить на iPhone";
+"directWatchSwitchToPhoneForConnection" = "Для сбора показаний на этом iPhone выберите «Переключить на iPhone» в разделе «Напрямую на Watch».";
+"directWatchSwitchBackBeforeConnecting" = "В разделе «Напрямую на Watch» переключите сбор на iPhone перед изменением подключения сенсора.";
+"directWatchRetryReturnConfirmation" = "Повторить подтверждение";
+"directWatchReturnUnconfirmed" = "Не удалось подтвердить возврат на iPhone. Повторите попытку, когда часы будут доступны.";
+"directWatchReturningToPhone" = "Переключение на iPhone…";
+"directWatchReturnConfirmationPending" = "Сбор возвращён на iPhone, ожидается подтверждение от часов";
+"directWatchReturnedToPhone" = "Сбор возвращён на iPhone";
+"directWatchWatchRevocationPending" = "Ожидается отключение часов";
+"directWatchHandoffUnconfirmed" = "Не удалось подтвердить переключение. Повторите попытку, когда оба устройства будут доступны.";
+"directWatchHandoffRequiresNativeAlgorithm" = "Для сбора показаний на часах выберите нативный алгоритм в настройке «Тип алгоритма» на iPhone.";
+"directWatchAddWatchConnectionAdvice" = "iPhone получает показания, пока вы не нажмёте «Переключить на часы».";
+"directWatchWaitingForSensorReading" = "Ожидание показания сенсора";
+"directWatchWaitForPhoneReading" = "Дождитесь показания этого сенсора на iPhone, прежде чем проверять сбор на часах.";
+"directWatchWaitForPhoneSensor" = "Дождитесь подключения iPhone к активному сенсору перед переключением сбора.";
+"directWatchCancelQueuedSwitch" = "Отменить переключение";
+"directWatchQueuedSwitchAdvice" = "Переключение в очереди. Откройте xDrip4iOS на часах и оставьте экран включённым до завершения.";
+"directWatchOpenWatchForHandoff" = "Переключение начнётся, когда часы будут доступны. Оставьте xDrip4iOS открытым и экран часов включённым до завершения.";
+"directWatchCheckWatchForStandby" = "Убедитесь, что часы сопряжены и на них установлен xDrip4iOS.";
+"directWatchChecking" = "Проверка";

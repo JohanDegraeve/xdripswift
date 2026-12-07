@@ -1,3 +1,13 @@
+//
+//  DirectWatchMessages.swift
+//  xDrip4iOS Watch app
+//
+//  Created by Reinier Nederstigt on 5/12/26.
+//  Copyright © 2026 Johan Degraeve. All rights reserved.
+//
+
+// Encodes WatchConnectivity messages for collection settings, handoffs, telemetry and reading acknowledgement.
+
 import Foundation
 
 struct DirectWatchSingleLinkConnection: Codable, Equatable {
@@ -160,8 +170,22 @@ enum DirectWatchMessages {
             // Older phone settings omit this field and use normal sync.
             var phoneSyncDisabled: Bool? = nil
 
+            var dexcomShare: DirectWatchDexcomShareConfiguration? = nil
+            var dexcomShareCredentials: DirectWatchDexcomShareCredentials? = nil
+
+            private var validDexcomShare: Bool {
+                guard let dexcomShare else { return dexcomShareCredentials == nil }
+                guard dexcomShare.version == DirectWatchDexcomShareConfiguration.version,
+                      dexcomShare.revision == nightscout.revision, dexcomShare.returnedGrantID == nil,
+                      dexcomShare.enabledSince.timeIntervalSince1970.isFinite else { return false }
+                guard dexcomShare.enabled else { return dexcomShareCredentials == nil }
+                guard let credentials = dexcomShareCredentials else { return false }
+                return !credentials.username.isEmpty && !credentials.password.isEmpty
+                    && credentials.username == dexcomShare.username && dexcomShare.serialNumber?.isEmpty == false
+            }
+
             var isValid: Bool {
-                alerts.isValid
+                alerts.isValid && validDexcomShare
                     && nightscout.version == DirectWatchNightscoutConfiguration.version
                     && nightscout.revision.isFinite && nightscout.revision > 0
                     && nightscout.enabledSince.timeIntervalSince1970.isFinite
@@ -228,10 +252,19 @@ enum DirectWatchMessages {
         }
 
         init?(payload: [String: Any]) {
-            guard let (wire, data) = Self.decode(payload), wire.isRequest,
-                  payload.count == 1 || ((wire.action == .start || wire.action == .settings)
-                      && payload.count == 2 && payload[Self.settingsKey] != nil)
-            else { return nil }
+            guard let (wire, data) = Self.decode(payload), wire.isRequest else { return nil }
+            if payload.count != 1 {
+                guard payload.count == 2 else { return nil }
+                switch wire.action {
+                case .ready:
+                    guard let provisioning = payload[DirectWatchLibre3Profile.credentialMessageKey] as? Data,
+                          !provisioning.isEmpty, provisioning.count <= DirectWatchLibre3Profile.maximumProvisioningBytes else { return nil }
+                case .start, .settings:
+                    guard payload[Self.settingsKey] != nil else { return nil }
+                case .release, .confirmReturn, .revoke:
+                    return nil
+                }
+            }
             action = wire.action
             id = wire.id
             self.profile = wire.profile

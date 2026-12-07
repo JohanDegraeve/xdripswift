@@ -28,57 +28,6 @@ struct DirectWatchImportBatch {
 // WatchConnectivity delegate callbacks can trigger async AGP generation
 // mutable watch payloads are still committed back on the main queue
 final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
-    enum WatchTestDevice {
-        case singleLink(NSManagedObjectID)
-        case dualLink(binding: @MainActor () -> DirectWatchConnectionIdentity?)
-    }
-
-    struct WatchTesting {
-        struct Target: Equatable {
-            let scope: DirectWatchTestRequest.Scope
-            let watchDirectory: URL
-            let selection: UUID
-            let recovery: UUID?
-        }
-
-        struct Snapshot {
-            let target: Target
-            let location: DirectWatchTestLocation.Report?
-            let canSend: Bool
-            let bleProbe: BLEProbeStatus
-        }
-
-        let snapshot: @MainActor () -> Snapshot?
-        let run: @MainActor (DirectWatchTestRequest.Action, Target) async -> DirectWatchTestRequest.Reply.Result?
-        enum BLEProbeStatus {
-            case off, arming, waiting, received(Date), openWatch, unavailable
-
-            var isOn: Bool {
-                switch self {
-                case .arming, .waiting, .received: return true
-                case .off, .openWatch, .unavailable: return false
-                }
-            }
-        }
-
-        let setBLEProbe: @MainActor (Bool, Target) -> Void
-    }
-
-    private struct PendingWatchTest {
-        let id: UUID
-        let timeout: Task<Void, Never>
-        let continuation: CheckedContinuation<[String: Any]?, Never>
-    }
-
-    @MainActor private var pendingWatchTest: PendingWatchTest?
-    @MainActor private var latestWatchTestReport: (target: WatchTesting.Target, report: DirectWatchTestLocation.Report)?
-    @MainActor private var watchBLEProbe: (target: WatchTesting.Target, serviceID: UUID, status: WatchTesting.BLEProbeStatus)?
-    @MainActor private var pendingWatchBLEProbeStop: (target: WatchTesting.Target, device: WatchTestDevice)?
-    @MainActor private lazy var phoneBLEProbe = DirectWatchBLEProbe.Phone(log: { [weak self] message in
-        guard let self else { return }
-        trace("Direct to Watch: %{public}@", log: self.log, category: ConstantsLog.categoryWatchManager, type: .info, message)
-    })
-
     /// Returns only identities confirmed in the phone's persistent glucose store.
     var importDirectWatchReadings: (([DirectWatchBgReading]) -> [String])?
     private var directWatchObservers: [NSObjectProtocol] = []
@@ -91,6 +40,7 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
     ]
     private var directWatchConfigurationSendScheduled = false
     private var directWatchConfigurationHasPublished = false
+    @MainActor private var lastPublishedLibreStandbyGeneration: String?
     private var singleLinkSettingsRefreshPending = false
     let singleLink: DirectWatchSingleLinkPhoneCoordinator
 
@@ -166,7 +116,6 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
     /// Recovery events arrive synchronously on the source's callback queue.
     init(
         coreDataManager: CoreDataManager, nightscoutSyncManager: NightscoutSyncManager,
-        singleLinkPhone: any DirectWatchSingleLinkPhone.Type,
         singleLinkRecoveryEvents: AnyPublisher<Void, Never>,
         bluetoothPeripheralManager: BluetoothPeripheralManaging? = nil, session: WCSession = .default
     ) {
@@ -180,8 +129,7 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         self.bluetoothPeripheralManager = bluetoothPeripheralManager
         self.session = session
         self.singleLink = DirectWatchSingleLinkPhoneCoordinator(
-            session: session, coreDataManager: coreDataManager, sensorsAccessor: sensorsAccessor,
-            singleLinkPhone: singleLinkPhone
+            session: session, coreDataManager: coreDataManager, sensorsAccessor: sensorsAccessor
         )
 
         super.init()
@@ -220,19 +168,16 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
                 self?.processWatchUpdate(updateTypes: [.status], forceComplicationUpdate: false)
             }
 
-        // Alarm edits must reach an offline-capable Watch without waiting for a new reading.
+        // Alarm edits and sensor changes also need to reach a Watch when no new reading arrives.
         // Inspect saved objects on their context's queue, then build the value snapshot on main.
         directWatchObservers.append(NotificationCenter.default.addObserver(forName: .NSManagedObjectContextDidSave, object: nil, queue: nil) { [weak self] notification in
             let keys = [NSInsertedObjectsKey, NSUpdatedObjectsKey, NSDeletedObjectsKey]
             let objects = keys.flatMap { notification.userInfo?[$0] as? Set<NSManagedObject> ?? [] }
-            guard objects.contains(where: { $0 is AlertEntry }) else { return }
+            guard objects.contains(where: { $0 is AlertEntry || $0 is Sensor }) else { return }
             DispatchQueue.main.async { self?.sendDirectWatchConfiguration(refreshSingleLink: true) }
         })
         processWatchUpdate(updateTypes: [.status, .bgReadings], forceComplicationUpdate: false)
         directWatchObservers.append(NotificationCenter.default.addObserver(forName: DirectWatchSettings.changed, object: nil, queue: .main) { [weak self] _ in self?.sendDirectWatchConfiguration() })
-        directWatchObservers.append(NotificationCenter.default.addObserver(forName: DirectWatchSettings.statusChanged, object: nil, queue: .main) { [weak self] _ in
-            DispatchQueue.main.async { self?.invalidateWatchBLEProbeIfNeeded() }
-        })
         directWatchObservers.append(NotificationCenter.default.addObserver(forName: DirectWatchUploadSettings.changed, object: nil, queue: .main) { [weak self] _ in
             DirectWatchSettings.advanceRevision()
             self?.sendDirectWatchConfiguration(refreshSingleLink: true)
@@ -299,7 +244,7 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
                 isReady = DirectWatchPhoneSettings.nightscoutUploadSettings(defaults).isReady
             case .dexcomShare:
                 title = Texts_SettingsView.sectionTitleDexcomShareUpload
-                isReady = dexcomShareUploadSettings(defaults).isReady
+                isReady = DirectWatchPhoneSettings.dexcomShareUploadSettings(defaults).isReady
             }
             let active = isReady && !isPaused && isAvailable
             let paused = isReady && isPaused
@@ -329,15 +274,28 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
     }
 
     @MainActor private func retrySingleLinkRevocation() async {
-        invalidateWatchBLEProbeIfNeeded()
         await singleLink.retrySingleLinkRevocation()
         // Keep the session delegate alive across a retry started from WatchManager.
         withExtendedLifetime(self) {}
     }
 
+    @MainActor func hasReadingForActiveDirectWatchSensor() -> Bool {
+        guard let sensor = sensorsAccessor.fetchActiveSensor() else { return false }
+        return bgReadingsAccessor.last(forSensor: sensor, includingSuppressed: true) != nil
+    }
+
     @MainActor private func publishDirectWatchConfiguration() {
-        defer { invalidateWatchBLEProbeIfNeeded() }
         guard session.activationState == .activated else { return }
+        let activeSensor = sensorsAccessor.fetchActiveSensor()
+        let libreStandbyGeneration = singleLink.confirmedStandbyGeneration(activeSensorID: activeSensor?.id)?.uuidString ?? ""
+        if lastPublishedLibreStandbyGeneration != libreStandbyGeneration {
+            lastPublishedLibreStandbyGeneration = libreStandbyGeneration
+            DirectWatchSettings.advanceRevision()
+            singleLink.publishWatchStandbyStatus()
+        }
+        if let manager = bluetoothPeripheralManager {
+            Task { await singleLink.restoreStandbyAfterReconnect(manager: manager) }
+        }
         if !directWatchConfigurationHasPublished {
             // Invalidate snapshots still queued from the previous phone process, including
             // suspension messages emitted by older builds during sensor reconciliation.
@@ -347,7 +305,7 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         let saved = DirectWatchSettings.configuration
         var refreshed: DirectWatchConfiguration?
         var unavailableReason: String?
-        let activeSensorStart = sensorsAccessor.fetchActiveSensor()?.startDate
+        let activeSensorStart = activeSensor?.startDate
         if var current = saved {
             unavailableReason = DirectWatchDexcomPhone.refreshConfiguration(
                 &current, peripherals: BLEPeripheralAccessor(coreDataManager: coreDataManager).getBLEPeripherals(),
@@ -384,8 +342,12 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
             DirectWatchSettings.advanceRevision()
         }
         UserDefaults.standard.set(unavailableReason, forKey: DirectWatchSettings.unavailableReasonKey)
+        if advanceAvailabilityRevision {
+            NotificationCenter.default.post(name: DirectWatchSettings.statusChanged, object: nil)
+        }
         DirectWatchSettings.resetTestingOverridesIfCollectionUnavailable()
         var payload: [String: Any] = ["directWatchEnabled": configuration != nil,
+                                      "directWatchLibreStandbyGeneration": libreStandbyGeneration,
                                       "directWatchConfigured": isConfigured,
                                       "directWatchCollectionViewAvailable": configuration != nil,
                                       "directWatchRevision": UserDefaults.standard.double(forKey: DirectWatchSettings.revisionKey),
@@ -398,8 +360,6 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         let returnedGrant = isConfigured ? nil : singleLink.confirmedReturnedGrant()
         let cloudUploadRequested = defaults.bool(forKey: DirectWatchUploadSettings.enabledKey)
         let cloudUploadEnabled = (isConfigured || returnedGrant != nil) && cloudUploadRequested
-        // Only queue readings collected since both the switch and the service became available.
-        let masterEnabledSince = defaults.object(forKey: DirectWatchUploadSettings.enabledSinceKey) as? Date ?? .distantPast
         payload[DirectWatchUploadSettings.enabledKey] = cloudUploadEnabled
 
         let (nightscout, credentials) = DirectWatchPhoneSettings.nightscoutConfiguration(
@@ -408,18 +368,11 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         if let data = try? JSONEncoder().encode(nightscout) { payload[DirectWatchUploadSettings.nightscoutConfigurationKey] = data }
         if nightscout.enabled, let data = try? JSONEncoder().encode(credentials) { payload[DirectWatchUploadSettings.nightscoutCredentialsKey] = data }
 
-        let (username, password, serialNumber, shareBaseURL, shareReady) = Self.dexcomShareUploadSettings(defaults)
-        let shareSince = DirectWatchPhoneSettings.providerEnabledSince(
-            DirectWatchUploadSettings.dexcomShareEnabledSinceKey, eligible: shareReady
+        let (share, shareCredentials) = DirectWatchPhoneSettings.dexcomShareConfiguration(
+            defaults, cloudUploadEnabled: cloudUploadEnabled, returnedGrantID: returnedGrant?.id
         )
-        let share = DirectWatchDexcomShareConfiguration(version: DirectWatchDexcomShareConfiguration.version,
-            revision: defaults.double(forKey: DirectWatchSettings.revisionKey), enabled: isConfigured && cloudUploadRequested && shareReady,
-            baseURL: shareReady ? shareBaseURL : nil, username: username, serialNumber: serialNumber,
-            schedule: defaults.dexcomShareUploadUseSchedule ? defaults.dexcomShareUploadSchedule : nil,
-            enabledSince: max(masterEnabledSince, shareSince))
         if let data = try? JSONEncoder().encode(share) { payload[DirectWatchUploadSettings.dexcomShareConfigurationKey] = data }
-        if share.enabled, let username, let password,
-           let data = try? JSONEncoder().encode(DirectWatchDexcomShareCredentials(username: username, password: password)) {
+        if let shareCredentials, let data = try? JSONEncoder().encode(shareCredentials) {
             payload[DirectWatchUploadSettings.dexcomShareCredentialsKey] = data
         }
         payload = DirectWatchCompatibility.outgoing(payload)
@@ -438,7 +391,7 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
 
     private func receiveDirectWatchPayload(
         _ payload: [String: Any], reply: (([String: Any]) -> Void)? = nil,
-        statusSource: (fence: DirectWatchSingleLinkPhoneCoordinator.SingleLinkFence, directory: URL?)? = nil,
+        statusFence: DirectWatchSingleLinkPhoneCoordinator.SingleLinkFence? = nil,
         contextFence: DirectWatchSingleLinkPhoneCoordinator.SingleLinkFence? = nil
     ) {
         let payload = DirectWatchCompatibility.normalized(payload)
@@ -459,14 +412,8 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
                 UserDefaults.standard.set(String(status.prefix(500)), forKey: DirectWatchSettings.lastStatusKey)
                 UserDefaults.standard.set(Date(), forKey: DirectWatchSettings.lastStatusDateKey)
                 DirectWatchSettings.recordContact()
-                if let statusSource, let report = DirectWatchMessages.SingleLinkStatus.decode(payload, receivedAt: receivedAt) {
-                    self.singleLink.recordConnectionReport(report, fence: statusSource.fence)
-                }
-                if let statusSource, let report = DirectWatchTestLocation.Report(payload: payload, now: receivedAt),
-                   self.singleLink.isCurrentFence(statusSource.fence), let target = self.watchTestTarget(),
-                   target.watchDirectory == statusSource.directory, target.selection == statusSource.fence.selection,
-                   target.recovery == statusSource.fence.recovery {
-                    self.recordWatchTestReport(report, for: target)
+                if let statusFence, let report = DirectWatchMessages.SingleLinkStatus.decode(payload, receivedAt: receivedAt) {
+                    self.singleLink.recordConnectionReport(report, fence: statusFence)
                 }
             }
             if let services = payload[DirectWatchUploadSettings.statusKey] as? [String: [String: Any]] {
@@ -485,9 +432,8 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
             }
             let acknowledged = DirectWatchSettings.readingImportBlocked ? [] : (self.importDirectWatchReadings?(admitted) ?? [])
             let confirmed = admitted.filter { acknowledged.contains($0.id) }
-            if contextFence == nil {
-                self.singleLink.recordAcknowledgedReadings(confirmed, for: singleLinkGrant)
-            }
+            // Either transport can confirm a saved reading for the current grant.
+            self.singleLink.recordAcknowledgedReadings(confirmed, for: singleLinkGrant)
             if let latest = confirmed.map(\.timeStamp).max() {
                 DirectWatchSettings.recordContact(latestReadingAt: latest)
             }
@@ -502,154 +448,6 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
             self.processWatchUpdate(updateTypes: [.status, .bgReadings], forceComplicationUpdate: false)
         }
     }
-
-    func watchTesting(for device: WatchTestDevice) -> WatchTesting {
-        .init(snapshot: { [weak self] in self?.watchTestSnapshot(for: device) },
-              run: { [weak self] in await self?.runWatchTest($0, target: $1, device: device) },
-              setBLEProbe: { [weak self] in self?.setWatchBLEProbe($0, target: $1, device: device) })
-    }
-
-    @MainActor private func watchTestSnapshot(for device: WatchTestDevice) -> WatchTesting.Snapshot? {
-        invalidateWatchBLEProbeIfNeeded()
-        guard let target = watchTestTarget(for: device) else { return nil }
-        let location = latestWatchTestReport.flatMap { $0.target == target ? $0.report : nil }
-        var bleProbe = watchBLEProbe.flatMap { $0.target == target ? $0.status : nil } ?? .off
-        if case .waiting = bleProbe, let receipt = phoneBLEProbe.lastReceiptAt { bleProbe = .received(receipt) }
-        return .init(target: target, location: location, canSend: session.isReachable && pendingWatchTest == nil,
-                     bleProbe: bleProbe)
-    }
-
-    @MainActor private func watchTestTarget(for device: WatchTestDevice? = nil) -> WatchTesting.Target? {
-        let fence = singleLink.handoffFenceSnapshot()
-        guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled,
-              let directory = session.watchDirectoryURL, directory.isFileURL else { return nil }
-
-        let scope: DirectWatchTestRequest.Scope
-        if case .singleLink(let peripheralID)? = device {
-            guard let grant = singleLink.verifiedCollectingSingleLinkGrant(for: peripheralID) else { return nil }
-            scope = .singleLink(grant.id)
-        } else if let grant = singleLink.verifiedCollectingSingleLinkGrant() {
-            guard device == nil else { return nil }
-            scope = .singleLink(grant.id)
-        } else {
-            guard let configuration = DirectWatchSettings.configuration,
-                  DirectWatchSettings.watchCollectionIsActive(for: configuration.transmitterID, family: configuration.transmitterFamily),
-                  sensorsAccessor.fetchActiveSensor()?.startDate == configuration.sensorStartDate else { return nil }
-            let connection = configuration.connectionIdentity
-            if case .dualLink(let selectedBinding)? = device, selectedBinding() != connection { return nil }
-            let control = DirectWatchSettings.collectionControl
-            scope = .dualLink(connection: connection, sensorStart: configuration.sensorStartDate,
-                              controlID: control?.connection == connection ? control?.id : nil)
-        }
-        guard singleLink.isCurrentFence(fence), session.activationState == .activated, session.watchDirectoryURL == directory else { return nil }
-        return .init(scope: scope, watchDirectory: directory, selection: fence.selection, recovery: fence.recovery)
-    }
-
-    @MainActor private func runWatchTest(
-        _ action: DirectWatchTestRequest.Action, target: WatchTesting.Target, device: WatchTestDevice
-    ) async -> DirectWatchTestRequest.Reply.Result? {
-        guard pendingWatchTest == nil, session.isReachable, watchTestTarget(for: device) == target else { return nil }
-        let request = DirectWatchTestRequest(scope: target.scope, action: action)
-        let payload = request.payload
-        guard !payload.isEmpty else { return nil }
-        let response: [String: Any]? = await withCheckedContinuation { continuation in
-            guard pendingWatchTest == nil, watchTestTarget(for: device) == target else {
-                continuation.resume(returning: nil)
-                return
-            }
-            let sent = singleLink.performIfCurrentFence((target.selection, target.recovery)) {
-                guard session.activationState == .activated, session.isReachable,
-                      session.watchDirectoryURL == target.watchDirectory else { return false }
-                let timeout = Task { @MainActor [weak self] in
-                    do { try await Task.sleep(for: .seconds(DirectWatchCollectionPolicy.liveSyncReplyTimeout)) }
-                    catch { return }
-                    self?.finishWatchTest(request.id, response: nil)
-                }
-                pendingWatchTest = .init(id: request.id, timeout: timeout, continuation: continuation)
-                session.sendMessage(payload, replyHandler: { [weak self] response in
-                    DispatchQueue.main.async { self?.finishWatchTest(request.id, response: response) }
-                }, errorHandler: { [weak self] _ in
-                    DispatchQueue.main.async { self?.finishWatchTest(request.id, response: nil) }
-                })
-                return true
-            }
-            if !sent { continuation.resume(returning: nil) }
-        }
-        guard let response, watchTestTarget(for: device) == target, let reply = request.reply(in: response) else { return nil }
-        recordWatchTestReport(reply.report, for: target)
-        return reply.result
-    }
-
-    @MainActor private func finishWatchTest(_ id: UUID, response: [String: Any]?) {
-        guard let pending = pendingWatchTest, pending.id == id else { return }
-        pendingWatchTest = nil
-        pending.timeout.cancel()
-        pending.continuation.resume(returning: response)
-        if pendingWatchBLEProbeStop != nil {
-            Task { await sendPendingWatchBLEProbeStop() }
-        }
-    }
-
-    @MainActor private func setWatchBLEProbe(_ enabled: Bool, target: WatchTesting.Target, device: WatchTestDevice) {
-        invalidateWatchBLEProbeIfNeeded()
-        guard watchTestTarget(for: device) == target else { return }
-        if !enabled {
-            guard watchBLEProbe?.target == target, watchBLEProbe?.status.isOn == true else { return }
-            watchBLEProbe = nil
-            phoneBLEProbe.stop()
-            pendingWatchBLEProbeStop = (target, device)
-            Task { await sendPendingWatchBLEProbeStop() }
-            return
-        }
-        guard watchBLEProbe?.status.isOn != true, session.isReachable, pendingWatchTest == nil else { return }
-        pendingWatchBLEProbeStop = nil
-        let serviceID = UUID()
-        watchBLEProbe = (target, serviceID, .arming)
-        phoneBLEProbe.start(serviceID: serviceID)
-        Task { [weak self] in
-            guard let self, self.watchBLEProbe?.serviceID == serviceID else { return }
-            let result = await self.runWatchTest(.setBLEProbe(serviceID), target: target, device: device)
-            self.invalidateWatchBLEProbeIfNeeded()
-            guard self.watchBLEProbe?.serviceID == serviceID else { return }
-            if result == .bleProbeUpdated {
-                self.watchBLEProbe?.status = .waiting
-            } else {
-                self.phoneBLEProbe.stop()
-                self.watchBLEProbe?.status = result == .openWatch ? .openWatch : .unavailable
-                self.pendingWatchBLEProbeStop = (target, device)
-            }
-            NotificationCenter.default.post(name: DirectWatchSettings.statusChanged, object: nil)
-            await self.sendPendingWatchBLEProbeStop()
-        }
-    }
-
-    @MainActor private func invalidateWatchBLEProbeIfNeeded() {
-        guard watchBLEProbe != nil || pendingWatchBLEProbeStop != nil else { return }
-        let target = watchTestTarget()
-        if let probe = watchBLEProbe, probe.target != target {
-            if probe.status.isOn { phoneBLEProbe.stop() }
-            watchBLEProbe = nil
-        }
-        if pendingWatchBLEProbeStop?.target != target { pendingWatchBLEProbeStop = nil }
-    }
-
-    @MainActor private func sendPendingWatchBLEProbeStop() async {
-        invalidateWatchBLEProbeIfNeeded()
-        guard let stop = pendingWatchBLEProbeStop, session.isReachable, pendingWatchTest == nil else { return }
-        // Keep only one live disarm for the same scope. A new opt-in supersedes a deferred stop.
-        pendingWatchBLEProbeStop = nil
-        _ = await runWatchTest(.setBLEProbe(nil), target: stop.target, device: stop.device)
-    }
-
-    @MainActor private func recordWatchTestReport(_ report: DirectWatchTestLocation.Report, for target: WatchTesting.Target) {
-        guard report.scope == target.scope, report.isFresh(),
-              singleLink.isCurrentFence((target.selection, target.recovery)) else { return }
-        let previous = latestWatchTestReport.flatMap { $0.target == target ? $0.report : nil }
-        guard previous.map({ $0.observedAt < report.observedAt }) ?? true else { return }
-        latestWatchTestReport = (target, report)
-        if previous?.status != report.status { NotificationCenter.default.post(name: DirectWatchSettings.statusChanged, object: nil) }
-    }
-
 
     // MARK: - overriden functions
 
@@ -689,17 +487,6 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
                   log: log, category: ConstantsLog.categoryWatchManager, type: .debug, service.rawValue,
                   isReady.description, pending.description, status.hasError.description, lastUpload?.ISO8601Format() ?? "none")
         }
-    }
-
-    private static func dexcomShareUploadSettings(_ defaults: UserDefaults)
-        -> (username: String?, password: String?, serialNumber: String?, baseURL: String, isReady: Bool) {
-        let username = defaults.dexcomShareAccountName?.trimmingCharacters(in: .whitespacesAndNewlines).toNilIfLength0()
-        let password = defaults.dexcomSharePassword?.toNilIfLength0()
-        let serialNumber = defaults.dexcomShareUploadSerialNumber?.trimmingCharacters(in: .whitespacesAndNewlines).toNilIfLength0()
-        let baseURL = defaults.useUSDexcomShareurl ? ConstantsDexcomShare.usBaseShareUrl : ConstantsDexcomShare.globalBaseShareUrl
-        let isReady = defaults.uploadReadingstoDexcomShare && defaults.isMaster
-            && username != nil && password != nil && serialNumber != nil
-        return (username, password, serialNumber, baseURL, isReady)
     }
 
     // MARK: - private functions
@@ -1062,8 +849,15 @@ extension WatchManager: WCSessionDelegate {
         }
     }
 
-    func session(_: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
-        if DirectWatchCompatibility.normalized(userInfo)["directWatchReadings"] is Data {
+    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        let payload = DirectWatchCompatibility.normalized(userInfo)
+        if DirectWatchMessages.StandbyRequest.isStandbyPayload(payload) {
+            guard session === self.session else { return }
+            let fence = singleLink.handoffFenceSnapshot()
+            DispatchQueue.main.async { self.singleLink.receiveStandbyReceipt(payload, fence: fence) }
+            return
+        }
+        if payload["directWatchReadings"] is Data {
             trace("Direct to Watch readings received via queued user info", log: log, category: ConstantsLog.categoryWatchManager, type: .info)
         }
         receiveDirectWatchPayload(userInfo)
@@ -1094,7 +888,7 @@ extension WatchManager: WCSessionDelegate {
                 var reply: [String: Any] = [:]
                 do {
                     let result = try await self.singleLink.performSingleLinkHandoff(
-                        request.request.direction, for: nil, manager: manager, watchRequest: request.request, watchFence: fence
+                        request.request.direction, for: nil, manager: manager, watchRequest: request.request, requestFence: fence
                     )
                     if case .completed(let completed) = result, completed == request.request {
                         reply = request.payload
@@ -1122,8 +916,8 @@ extension WatchManager: WCSessionDelegate {
             }
             return
         }
-        let statusSource = session === self.session ? (singleLink.handoffFenceSnapshot(), session.watchDirectoryURL) : nil
-        receiveDirectWatchPayload(message, reply: replyHandler, statusSource: statusSource)
+        let statusFence = session === self.session ? singleLink.handoffFenceSnapshot() : nil
+        receiveDirectWatchPayload(message, reply: replyHandler, statusFence: statusFence)
     }
 
     func session(_: WCSession, didReceive file: WCSessionFile) {
@@ -1148,10 +942,13 @@ extension WatchManager: WCSessionDelegate {
         singleLink.publishWatchStandbyStatus()
         if session.isReachable {
             DispatchQueue.main.async {
+                self.singleLink.sendPendingStandbyIfReachable()
+                if let manager = self.bluetoothPeripheralManager {
+                    Task { await self.singleLink.resumeQueuedHandoffIfReachable(manager: manager) }
+                }
                 self.singleLink.publishSingleLinkSettings()
                 self.processWatchUpdate(updateTypes: [.status, .bgReadings], forceComplicationUpdate: false)
                 Task { await self.retrySingleLinkRevocation() }
-                Task { await self.sendPendingWatchBLEProbeStop() }
             }
         }
     }
@@ -1181,12 +978,39 @@ enum DirectWatchPhoneSettings {
         let masterEnabledSince = defaults.object(forKey: DirectWatchUploadSettings.enabledSinceKey) as? Date ?? .distantPast
         let (destination, apiKey, token, nightscoutReady) = Self.nightscoutUploadSettings(defaults)
         let nightscoutSince = providerEnabledSince(DirectWatchUploadSettings.nightscoutEnabledSinceKey,
-                                                   eligible: nightscoutReady)
+                                                   eligible: nightscoutReady, in: defaults)
         let nightscout = DirectWatchNightscoutConfiguration(version: DirectWatchNightscoutConfiguration.version,
             revision: defaults.double(forKey: DirectWatchSettings.revisionKey), enabled: cloudUploadEnabled && nightscoutReady,
             destination: destination, schedule: defaults.nightscoutUseSchedule ? defaults.nightscoutSchedule : nil,
             enabledSince: max(masterEnabledSince, nightscoutSince), returnedGrantID: returnedGrantID)
         return (nightscout, DirectWatchNightscoutCredentials(secretHash: apiKey?.sha1(), token: token))
+    }
+
+    static func dexcomShareConfiguration(
+        _ defaults: UserDefaults, cloudUploadEnabled: Bool, returnedGrantID: DirectWatchPolicyControls.Grant.ID? = nil
+    ) -> (DirectWatchDexcomShareConfiguration, DirectWatchDexcomShareCredentials?) {
+        let (username, password, serialNumber, baseURL, ready) = dexcomShareUploadSettings(defaults)
+        let masterEnabledSince = defaults.object(forKey: DirectWatchUploadSettings.enabledSinceKey) as? Date ?? .distantPast
+        let shareSince = providerEnabledSince(DirectWatchUploadSettings.dexcomShareEnabledSinceKey, eligible: ready, in: defaults)
+        let configuration = DirectWatchDexcomShareConfiguration(
+            version: DirectWatchDexcomShareConfiguration.version, revision: defaults.double(forKey: DirectWatchSettings.revisionKey),
+            enabled: cloudUploadEnabled && ready, baseURL: ready ? baseURL : nil, username: username, serialNumber: serialNumber,
+            schedule: defaults.dexcomShareUploadUseSchedule ? defaults.dexcomShareUploadSchedule : nil,
+            enabledSince: max(masterEnabledSince, shareSince), returnedGrantID: returnedGrantID
+        )
+        guard configuration.enabled, let username, let password else { return (configuration, nil) }
+        return (configuration, .init(username: username, password: password))
+    }
+
+    static func dexcomShareUploadSettings(_ defaults: UserDefaults)
+        -> (username: String?, password: String?, serialNumber: String?, baseURL: String, isReady: Bool) {
+        let username = defaults.dexcomShareAccountName?.trimmingCharacters(in: .whitespacesAndNewlines).toNilIfLength0()
+        let password = defaults.dexcomSharePassword?.toNilIfLength0()
+        let serialNumber = defaults.dexcomShareUploadSerialNumber?.trimmingCharacters(in: .whitespacesAndNewlines).toNilIfLength0()
+        let baseURL = defaults.useUSDexcomShareurl ? ConstantsDexcomShare.usBaseShareUrl : ConstantsDexcomShare.globalBaseShareUrl
+        let isReady = defaults.uploadReadingstoDexcomShare && defaults.isMaster
+            && username != nil && password != nil && serialNumber != nil
+        return (username, password, serialNumber, baseURL, isReady)
     }
 
     static func nightscoutUploadSettings(_ defaults: UserDefaults)
@@ -1199,12 +1023,11 @@ enum DirectWatchPhoneSettings {
         return (destination, apiKey, token, isReady)
     }
 
-    static func providerEnabledSince(_ key: String, eligible: Bool) -> Date {
+    private static func providerEnabledSince(_ key: String, eligible: Bool, in defaults: UserDefaults) -> Date {
         guard eligible else {
-            UserDefaults.standard.removeObject(forKey: key)
+            defaults.removeObject(forKey: key)
             return .distantPast
         }
-        let defaults = UserDefaults.standard
         if let saved = defaults.object(forKey: key) as? Date { return saved }
         let now = Date()
         defaults.set(now, forKey: key)

@@ -10,6 +10,7 @@
 "directWatchOverdue" = "Brak oczekiwanego odczytu";
 "directWatchDiagnosis" = "Diagnostyka";
 "directWatchAdded" = "Dodano połączenie z Watch";
+"directWatchReady" = "Gotowe";
 "directWatchPairingGuidance" = "Przewiń w dół do ekranu Bezpośrednio do Watch na zegarku Watch i zaakceptuj prośbę o parowanie Bluetooth, jeśli dodajesz ten nadajnik po raz pierwszy.\n\nPołączenie nadajnika może potrwać do pięciu minut.";
 
 // Direct to Watch collection control
@@ -93,3 +94,44 @@
 "directWatchBlockPhoneSyncAdvice" = "Wyłącz synchronizację Watch zatrzyma synchronizację odczytów z Watch do iPhone’a, aby można było przetestować przesyłanie z Watch, jeśli ta funkcja jest włączona.";
 "directWatchCloudUpload" = "Zezwól na przesyłanie do chmury";
 "directWatchCloudUploadAdvice" = "Po włączeniu tej opcji zegarek spróbuje przesłać odczyty do każdej skonfigurowanej usługi w chmurze, gdy będzie dostępne połączenie z internetem.";
+
+// Direct to Watch setup, handoff and status
+"directWatchBluetoothUnavailable" = "Bluetooth niedostępny";
+"directWatchLastReportedFormat" = "Ostatni raport: %@";
+"directWatchConnectionReportStale" = "Stan połączenia zegarka jest nieaktualny.";
+"directWatchWatchIsCurrentlyCollector" = "Zegarek odbiera dane";
+"directWatchPhoneIsCurrentlyCollector" = "iPhone odbiera dane";
+"directWatchLinkConnecting" = "Łączenie…";
+"directWatchLinkNotScanning" = "Skanowanie nieaktywne";
+"directWatchLinkScanning" = "Skanowanie…";
+"directWatchLinkReconnecting" = "Ponowne łączenie…";
+"directWatchCollectingOnWatch" = "Zbieranie odczytów na zegarku";
+"directWatchWatchReadingOverdue" = "Odczyt z zegarka jest opóźniony";
+"directWatchConnectionQueued" = "Połączenie z zegarkiem w kolejce";
+"directWatchQueuedConnectionAdvice" = "Otwórz xDrip4iOS na zegarku, aby dokończyć konfigurację. iPhone nadal odbiera odczyty.";
+"directWatchAddConnectionUnconfirmed" = "Nie można dodać połączenia z zegarkiem. Otwórz xDrip4iOS na zegarku i spróbuj ponownie.";
+"directWatchStandbyRemovalUnconfirmed" = "Nie udało się potwierdzić usunięcia połączenia. Otwórz xDrip4iOS na zegarku i spróbuj ponownie.";
+"directWatchSwitchToWatch" = "Przełącz na zegarek";
+"directWatchHandoffRetry" = "Ponów przełączenie na zegarek";
+"directWatchHandoffPending" = "Przełączanie na zegarek…";
+"directWatchWatchHandoffAccepted" = "Przełączenie na zegarek zaakceptowane";
+"directWatchSwitchToPhone" = "Przełącz na iPhone’a";
+"directWatchSwitchToPhoneForConnection" = "Aby zbierać odczyty na tym iPhonie, wybierz „Przełącz na iPhone’a” w „Bezpośrednio do Watch”.";
+"directWatchSwitchBackBeforeConnecting" = "W „Bezpośrednio do Watch” przełącz zbieranie na iPhone’a przed zmianą połączenia z sensorem.";
+"directWatchRetryReturnConfirmation" = "Ponów potwierdzenie";
+"directWatchReturnUnconfirmed" = "Nie udało się potwierdzić powrotu do iPhone’a. Spróbuj ponownie, gdy zegarek będzie dostępny.";
+"directWatchReturningToPhone" = "Przełączanie na iPhone’a…";
+"directWatchReturnConfirmationPending" = "Odczyty wróciły na iPhone’a, trwa oczekiwanie na potwierdzenie z zegarka";
+"directWatchReturnedToPhone" = "Odczyty wróciły na iPhone’a";
+"directWatchWatchRevocationPending" = "Wyłączenie połączenia z zegarkiem oczekuje na potwierdzenie";
+"directWatchHandoffUnconfirmed" = "Nie udało się potwierdzić przełączenia. Spróbuj ponownie, gdy oba urządzenia będą dostępne.";
+"directWatchHandoffRequiresNativeAlgorithm" = "Aby zbierać odczyty na zegarku, wybierz na iPhonie algorytm natywny w ustawieniu Typ algorytmu.";
+"directWatchAddWatchConnectionAdvice" = "iPhone będzie odbierał odczyty, dopóki nie dotkniesz „Przełącz na zegarek”.";
+"directWatchWaitingForSensorReading" = "Oczekiwanie na odczyt z sensora";
+"directWatchWaitForPhoneReading" = "Poczekaj na odczyt z tego sensora na iPhonie, zanim sprawdzisz zbieranie na zegarku.";
+"directWatchWaitForPhoneSensor" = "Przed przełączeniem zaczekaj, aż iPhone połączy się z aktywnym sensorem.";
+"directWatchCancelQueuedSwitch" = "Anuluj przełączenie";
+"directWatchQueuedSwitchAdvice" = "Przełączenie w kolejce. Otwórz xDrip4iOS na zegarku i pozostaw ekran włączony do zakończenia.";
+"directWatchOpenWatchForHandoff" = "Przełączenie rozpocznie się, gdy zegarek będzie dostępny. Pozostaw xDrip4iOS otwarty i ekran zegarka włączony do zakończenia.";
+"directWatchCheckWatchForStandby" = "Sprawdź, czy zegarek jest sparowany i czy ma zainstalowaną aplikację xDrip4iOS.";
+"directWatchChecking" = "Sprawdzanie";

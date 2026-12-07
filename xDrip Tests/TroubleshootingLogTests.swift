@@ -2383,7 +2383,7 @@ extension TroubleshootingLogTests {
         defaults.removeObject(forKey: DirectWatchSettings.collectionControlKey)
         defaults.removeObject(forKey: DirectWatchSettings.unavailableReasonKey)
         let presenter = SettingsActionPresenter(router: report.router, traceNotifications: report.notifications,
-                                               traceUptime: { report.now }, traceConfiguration: { report.configuration })
+                                               traceUptime: { report.now })
         XCTAssertTrue(presenter.traceWatchLogsAvailable)
         presenter.setIncludeTraceWatchLogs(true)
         let requestID = try XCTUnwrap(report.requestID)
@@ -2405,6 +2405,34 @@ extension TroubleshootingLogTests {
         XCTAssertEqual(report.requestCount, 2)
         XCTAssertTrue(presenter.preparingTraceEmail)
         presenter.cancelTraceEmailPreparation()
+    }
+
+    @MainActor func testIssueReportIncludesLogsForPreparedLibreAndRejectsRemovedOrWrongWatch() throws {
+        let report = TraceReportFixture()
+        report.configuration = nil
+        let standbyID = DirectWatchPolicyControls.Standby.ID(
+            binding: .init(watchID: try XCTUnwrap(report.selectedWatchID), deviceID: "libre", sensorSessionID: "sensor"),
+            generation: UUID(), revision: 1
+        )
+        report.standby = .init(id: standbyID, state: .pending)
+        XCTAssertFalse(report.presenter.traceWatchLogsAvailable)
+
+        report.standby = .init(id: standbyID, state: .ready)
+        XCTAssertTrue(report.presenter.traceWatchLogsAvailable)
+        report.presenter.setIncludeTraceWatchLogs(true)
+        let requestID = try XCTUnwrap(report.requestID)
+        let data = Data("Libre Watch log".utf8)
+        report.presenter.receiveTraceWatchLog(requestID: requestID, data: data, failed: false)
+        XCTAssertEqual(report.presenter.traceWatchLogData, data)
+
+        report.selectedWatchID = "another-watch"
+        report.presenter.traceReportConfigurationChanged()
+        XCTAssertFalse(report.presenter.traceWatchLogsAvailable)
+        XCTAssertNil(report.presenter.traceWatchLogData)
+
+        report.selectedWatchID = standbyID.binding.watchID
+        report.standby = .init(id: standbyID, state: .removed)
+        XCTAssertFalse(report.presenter.traceWatchLogsAvailable)
     }
 
     @MainActor func testIssueReportWatchSelectionRequiresAvailableConnection() {
@@ -2563,13 +2591,17 @@ extension TroubleshootingLogTests {
     var configuration: DirectWatchConfiguration? = DirectWatchConfiguration(
         transmitterID: "DX0112", slot: 3, isAnubis: false, sensorStartDate: Date(timeIntervalSince1970: 1_800_000_000),
         isMgDl: true, low: 70, high: 180, family: .g7, pairingCode: "1234")
+    var standby: DirectWatchPolicyControls.Standby?
+    var selectedWatchID: String? = "paired-watch"
     var requestID: String?
     var requestCount = 0
     private var observer: NSObjectProtocol?
     lazy var presenter = SettingsActionPresenter(router: router, traceNotifications: notifications,
                                                  traceUptime: { [unowned self] in now },
-                                                 traceConfiguration: { [unowned self] in configuration },
-                                                 traceConnectionAvailable: { [unowned self] in connectionAvailable },
+                                                 traceWatchConnection: { [unowned self] in
+                                                     guard connectionAvailable else { return nil }
+                                                     return IssueReportWatchConnection(dexcom: configuration, standby: standby, selectedWatchID: selectedWatchID)
+                                                 },
                                                  traceCanSendMail: { [unowned self] in mailConfigured },
                                                  traceAttachments: { [unowned self] watchLogs in
                                                      if let crashData {

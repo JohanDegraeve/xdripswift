@@ -32,7 +32,8 @@ struct MainViewDataSourceView: View {
         VStack(spacing: 2) {
             let textSize: CGFloat = isSmallScreen ? 12 : 14
             
-            if (watchState.activeSensorDescription != "" || watchState.sensorAgeInMinutes > 0) || !watchState.isMaster {
+            if !watchState.activeSensorDescription.isEmpty || watchState.sensorAgeInMinutes > 0 || !watchState.isMaster
+                || watchState.directWatchCollector.showsCollectionView {
                 sensorLifetimeProgressView
                 
                 ScaledDataSourceRow(height: isSmallScreen ? 20 : 22) {
@@ -68,9 +69,7 @@ struct MainViewDataSourceView: View {
                                 .font(.system(size: textSize)).fontWeight(.semibold)
                                 .lineLimit(1)
 
-                            if watchState.watchCollectionConfigured {
-                                DirectWatchCollectionIcon(symbolSize: 16)
-                            }
+                            DirectWatchCollectionIcon(collector: watchState.directWatchCollector)
                         }
                     }
                 } trailing: {
@@ -177,27 +176,18 @@ struct ScaledDataSourceRow<Leading: View, Trailing: View>: View {
 
 /// Glucose pages show collection status. Phone communication stays in Connection details.
 struct DirectWatchCollectionIcon: View {
-    @EnvironmentObject var watchState: WatchStateModel
+    @ObservedObject var collector: DirectWatchCollector
     var symbolSize: CGFloat = 16
 
     var body: some View {
-        if watchState.watchCollectionConfigured {
+        if collector.showsCollectionView {
             TimelineView(.periodic(from: .now, by: 2)) { timeline in
-                let status = watchState.directWatchCollector.isPaused ? .paused : watchReadingStatus(at: timeline.date)
-                Image(systemName: ConstantsDirectWatch.watchSymbol(for: status))
-                    .foregroundStyle(ConstantsDirectWatch.statusColor(for: status))
-                    .accessibilityLabel(status.title)
-                    .font(.system(size: symbolSize))
+                let status = collector.readingStatus(at: timeline.date)
+                if status != .off {
+                    DirectWatchReadingIcon(status: status, size: symbolSize)
+                }
             }
         }
-    }
-
-    private func watchReadingStatus(at date: Date) -> DirectWatchReadingStatus {
-        guard watchState.directWatchCollector.hasConfiguredRadio else { return .suspended }
-        let lastReading = watchState.directWatchCollector.latestReadingAt
-        return DirectWatchReadingStatus(isConfigured: true, isSuspended: false, latestReadingAt: lastReading, now: date,
-                                        resumedAt: watchState.directWatchCollector.collectionResumedAt,
-                                        lastConnectedAt: watchState.directWatchCollector.lastConnectedAt)
     }
 }
 

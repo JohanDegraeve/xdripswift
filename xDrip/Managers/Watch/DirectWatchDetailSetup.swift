@@ -1,3 +1,13 @@
+//
+//  DirectWatchDetailSetup.swift
+//  xdripswift
+//
+//  Created by Reinier Nederstigt on 5/12/26.
+//  Copyright © 2026 Johan Degraeve. All rights reserved.
+//
+
+// Resolves the Direct to Watch navigation row and reading status for the selected sensor.
+
 import Foundation
 
 /// Direct to Watch controls and reading status for the selected peripheral detail screen.
@@ -26,14 +36,14 @@ struct DirectWatchDetailSetup {
         deviceName: @autoclosure () -> String, watchManager: WatchManager?
     ) -> Self? {
         guard let peripheral else { return nil }
-        return DirectWatchDexcomSetup.detail(for: peripheral, manager: manager, deviceName: deviceName(), watchManager: watchManager)
-            ?? DirectWatchLibre2Setup.detail(for: peripheral, manager: manager, watchManager: watchManager)
+        return DirectWatchDexcomSetup.detail(for: peripheral, manager: manager, deviceName: deviceName())
+            ?? DirectWatchLibreSetup.detail(for: peripheral, manager: manager, watchManager: watchManager)
     }
 
     @MainActor static func listReadingStatus(
         for peripheral: BluetoothPeripheral, at date: Date, watchManager: WatchManager?
     ) -> DirectWatchReadingStatus? {
-        if let status = DirectWatchLibre2Setup.readingStatus(for: peripheral, at: date, watchManager: watchManager) {
+        if let status = DirectWatchLibreSetup.readingStatus(for: peripheral, at: date, watchManager: watchManager) {
             return status == .off ? nil : status
         }
         return DirectWatchDexcomSetup.readingStatus(for: peripheral, at: date)

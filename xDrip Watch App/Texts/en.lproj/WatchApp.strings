@@ -18,6 +18,7 @@
 "directWatchOverdue" = "Reading overdue";
 "directWatchDiagnosis" = "Diagnosis";
 "directWatchAdded" = "Watch connection added";
+"directWatchReady" = "Ready";
 
 // Direct to Watch collection control
 "directWatchPausedShort" = "Paused";
@@ -117,3 +118,26 @@
 /* Direct to Watch cloud upload */
 "directWatchNightscoutUpload" = "Nightscout";
 "directWatchDexcomShareUpload" = "Dexcom Share";
+
+// Direct to Watch setup, handoff and status
+"directWatchCollectionInactive" = "Collection inactive";
+"directWatchBluetoothUnavailable" = "Bluetooth unavailable";
+"directWatchWatchIsCurrentlyCollector" = "Watch is collecting";
+"directWatchPhoneIsCurrentlyCollector" = "iPhone is collecting";
+"directWatchLinkConnecting" = "Connecting...";
+"directWatchLinkNotScanning" = "Not Scanning";
+"directWatchLinkScanning" = "Scanning...";
+"directWatchLinkReconnecting" = "Reconnecting...";
+"directWatchResetSingleLinkConnectionExplanation" = "Reconnects to the current sensor and keeps collection on the Watch.";
+"directWatchSwitchToWatch" = "Switch to Watch";
+"directWatchHandoffRetry" = "Retry Switch to Watch";
+"directWatchHandoffPending" = "Switching to Watch…";
+"directWatchSwitchToPhone" = "Switch to iPhone";
+"directWatchReturnUnconfirmed" = "Return to iPhone could not be confirmed. Retry when the Watch is reachable.";
+"directWatchReturningToPhone" = "Switching to iPhone…";
+"directWatchHandoffUnconfirmed" = "The switch could not be confirmed. Retry with both devices reachable.";
+"directWatchHandoffRequiresNativeAlgorithm" = "Set Algorithm Type to Native Algorithm on the iPhone to collect on Watch.";
+"directWatchHandoffNeedsRecovery" = "Open Direct to Watch on the iPhone to retry the switch.";
+"directWatchPending" = "Pending";
+"directWatchKeepWatchAwakeForHandoff" = "Keep this screen awake until the switch finishes.";
+"directWatchOpenPhoneForHandoff" = "Open the iPhone app and keep both devices nearby.";

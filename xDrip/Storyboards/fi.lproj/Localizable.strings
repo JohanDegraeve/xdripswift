@@ -10,6 +10,7 @@
 "directWatchOverdue" = "Lukema puuttuu";
 "directWatchDiagnosis" = "Diagnostiikka";
 "directWatchAdded" = "Watch-yhteys lisätty";
+"directWatchReady" = "Valmis";
 "directWatchPairingGuidance" = "Vieritä Watchissa alaspäin Suoraan Watchiin -näyttöön ja hyväksy Bluetooth-pariliitospyyntö, jos lisäät tämän lähettimen ensimmäistä kertaa.\n\nLähettimen yhdistäminen voi kestää enintään viisi minuuttia.";
 
 // Direct to Watch collection control
@@ -93,3 +94,44 @@
 "directWatchBlockPhoneSyncAdvice" = "Poista Watch-synkronointi käytöstä lopettaa Watchin lukemien synkronoinnin iPhoneen, jotta voit testata lähettämistä Watchista, jos tämä toiminto on käytössä.";
 "directWatchCloudUpload" = "Salli lähetys pilveen";
 "directWatchCloudUploadAdvice" = "Kun toiminto on käytössä, kello yrittää lähettää mittaukset kuhunkin määritettyyn pilvipalveluun, kun internetyhteys on käytettävissä.";
+
+// Direct to Watch setup, handoff and status
+"directWatchBluetoothUnavailable" = "Bluetooth ei ole käytettävissä";
+"directWatchLastReportedFormat" = "Viimeisin ilmoitus: %@";
+"directWatchConnectionReportStale" = "Kellon yhteystieto ei ole ajan tasalla.";
+"directWatchWatchIsCurrentlyCollector" = "Kello lukee anturia";
+"directWatchPhoneIsCurrentlyCollector" = "iPhone lukee anturia";
+"directWatchLinkConnecting" = "Yhdistetään…";
+"directWatchLinkNotScanning" = "Ei haeta";
+"directWatchLinkScanning" = "Haetaan…";
+"directWatchLinkReconnecting" = "Yhdistetään uudelleen…";
+"directWatchCollectingOnWatch" = "Kello kerää mittaustuloksia";
+"directWatchWatchReadingOverdue" = "Kellon mittaustulos on myöhässä";
+"directWatchConnectionQueued" = "Kellon yhteys jonossa";
+"directWatchQueuedConnectionAdvice" = "Viimeistele määritys avaamalla xDrip4iOS kellossa. iPhone vastaanottaa edelleen mittaustuloksia.";
+"directWatchAddConnectionUnconfirmed" = "Kellon yhteyttä ei voitu lisätä. Avaa xDrip4iOS kellossa ja yritä uudelleen.";
+"directWatchStandbyRemovalUnconfirmed" = "Yhteyden poistoa ei voitu vahvistaa. Avaa xDrip4iOS kellossa ja yritä uudelleen.";
+"directWatchSwitchToWatch" = "Siirrä kelloon";
+"directWatchHandoffRetry" = "Yritä siirtoa kelloon uudelleen";
+"directWatchHandoffPending" = "Siirretään kelloon…";
+"directWatchWatchHandoffAccepted" = "Siirto kelloon hyväksytty";
+"directWatchSwitchToPhone" = "Siirrä iPhoneen";
+"directWatchSwitchToPhoneForConnection" = "Kerää mittauksia tällä iPhonella valitsemalla ”Siirrä iPhoneen” kohdassa ”Suoraan Watchiin”.";
+"directWatchSwitchBackBeforeConnecting" = "Siirrä mittausten keruu iPhoneen kohdassa ”Suoraan Watchiin” ennen sensoriyhteyden muuttamista.";
+"directWatchRetryReturnConfirmation" = "Yritä vahvistaa uudelleen";
+"directWatchReturnUnconfirmed" = "Paluuta iPhoneen ei voitu vahvistaa. Yritä uudelleen, kun kello on tavoitettavissa.";
+"directWatchReturningToPhone" = "Siirretään iPhoneen…";
+"directWatchReturnConfirmationPending" = "Keruu palautettu iPhoneen, odotetaan kellon vahvistusta";
+"directWatchReturnedToPhone" = "Keruu palautettu iPhoneen";
+"directWatchWatchRevocationPending" = "Kellon yhteyden poistamista käytöstä odotetaan";
+"directWatchHandoffUnconfirmed" = "Siirtoa ei voitu vahvistaa. Yritä uudelleen, kun molemmat laitteet ovat tavoitettavissa.";
+"directWatchHandoffRequiresNativeAlgorithm" = "Valitse iPhonessa Algoritmin tyypiksi Natiivi algoritmi, jotta kello voi kerätä mittauksia.";
+"directWatchAddWatchConnectionAdvice" = "iPhone vastaanottaa mittauksia, kunnes napautat ”Siirrä kelloon”.";
+"directWatchWaitingForSensorReading" = "Odotetaan sensorin mittaustulosta";
+"directWatchWaitForPhoneReading" = "Odota ensin tämän sensorin mittaustulosta iPhonessa, ennen kuin kokeilet keruuta kellolla.";
+"directWatchWaitForPhoneSensor" = "Odota, että iPhone muodostaa yhteyden aktiiviseen sensoriin ennen laitteen vaihtamista.";
+"directWatchCancelQueuedSwitch" = "Peruuta siirto";
+"directWatchQueuedSwitchAdvice" = "Siirto on jonossa. Avaa xDrip4iOS kellossa ja pidä näyttö päällä siirron loppuun asti.";
+"directWatchOpenWatchForHandoff" = "Siirto alkaa, kun kello on tavoitettavissa. Pidä xDrip4iOS auki ja kellon näyttö päällä siirron ajan.";
+"directWatchCheckWatchForStandby" = "Tarkista, että kello on paritettu ja xDrip4iOS asennettu siihen.";
+"directWatchChecking" = "Tarkistetaan";

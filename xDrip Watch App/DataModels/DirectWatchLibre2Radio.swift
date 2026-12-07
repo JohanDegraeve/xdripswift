@@ -1,11 +1,21 @@
+//
+//  DirectWatchLibre2Radio.swift
+//  xDrip4iOS Watch app
+//
+//  Created by Reinier Nederstigt on 5/12/26.
+//  Copyright © 2026 Johan Degraeve. All rights reserved.
+//
+
+// Owns the Watch transmitter, unlock-counter evidence and reconnect operations for a Libre 2 EU collection grant.
+
 import CoreBluetooth
 import CoreFoundation
 import Foundation
 
 /// The legacy restart record stores the native evidence using its existing encoded keys.
 struct DirectWatchStoppedPeripheralEvidence: Codable, Equatable {
-    fileprivate let service: Data
-    fileprivate let unlockCounter: UInt16
+    let service: Data
+    let unlockCounter: UInt16
 }
 
 /// Runs the stock transmitter for one saved Watch grant.
@@ -79,14 +89,16 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
         defaults.libreSensorUID = profile.sensorUID
         defaults.librePatchInfo = profile.patchInfo
         defaults.libreActiveSensorUnlockCode = profile.unlockCode
-        defaults.libreActiveSensorUnlockCount = profile.unlockCounter
+        // Keep the reservation if watchOS interrupted the same sensor's previous grant.
+        defaults.libreActiveSensorUnlockCount = max(profile.unlockCounter, Self.reservedCounter(for: profile) ?? 0)
         defaults.libre1DerivedAlgorithmParameters = profile.parameters
         startTransmitter(peripheralID: nil)
     }
 
     /// Validate the local provisions before opening the stock central, which owns future counter advances.
     func resume(peripheralID: UUID?) -> Bool {
-        guard transmitter == nil, retiringTransmitter == nil, Self.provisionedCounter(for: profile) != nil else { return false }
+        guard transmitter == nil, retiringTransmitter == nil, let counter = Self.provisionedCounter(for: profile) else { return false }
+        UserDefaults.standard.libreActiveSensorUnlockCount = counter
         restoresKnownPeripheral = peripheralID != nil
         startTransmitter(peripheralID: peripheralID)
         return true
@@ -104,7 +116,19 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
               let stored = defaults.libre1DerivedAlgorithmParameters,
               let expected = try? encoder.encode(profile.parameters),
               (try? encoder.encode(stored)) == expected else { return nil }
-        return counter
+        let reserved = max(counter, reservedCounter(for: profile) ?? 0)
+        guard profile.acceptsUnlockCounter(reserved) else { return nil }
+        return reserved
+    }
+
+    nonisolated fileprivate static func counterURL(for profile: DirectWatchLibre2Profile) -> URL {
+        let name = "direct-watch-libre2-counter-\(profile.sensorUID.hexEncodedString())-\(profile.unlockCode).json"
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(name)
+    }
+
+    nonisolated private static func reservedCounter(for profile: DirectWatchLibre2Profile) -> UInt16? {
+        guard let data = try? Data(contentsOf: counterURL(for: profile)) else { return nil }
+        return try? JSONDecoder().decode(UInt16.self, from: data)
     }
 
     nonisolated private static func provisionedNumber(_ key: UserDefaults.Key, in defaults: UserDefaults) -> Double? {
@@ -209,11 +233,19 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
         }
     }
 
-    var canReset: Bool { bluetoothIsPoweredOn && transmitter != nil && retiringTransmitter == nil }
+    var canReset: Bool {
+        bluetoothIsPoweredOn && (transmitter != nil || (retiringTransmitter != nil && releasedPeripheral != nil))
+    }
 
+    /// Keep the grant and unlock counter. Confirm the old link is down before replacing the radio.
     func prepareForReset() async -> Bool {
         guard canReset else { return false }
-        return await captureStoppedPeripheral(requiresAddress: releasedPeripheral == nil, forReset: true)
+        if transmitter != nil {
+            guard await captureStoppedPeripheral(requiresAddress: releasedPeripheral == nil, forReset: true) else { return false }
+            if transmitter != nil { return true }
+        }
+        guard let releasedPeripheral else { return false }
+        return await Self.verifyDisconnected((releasedPeripheral.id, releasedPeripheral.service))
     }
 
     func startDiscoveryAfterReset() -> Bool {
@@ -357,7 +389,7 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
     ) async -> Bool {
         let observer = CBCentralManager(delegate: nil, queue: .main, options: [CBCentralManagerOptionShowPowerAlertKey: false])
         let deadline = ContinuousClock.now + .seconds(5)
-        return await pollDirectWatchLibre2Link(until: deadline, canContinue: { !Task.isCancelled }, state: { observer.state }) {
+        return await pollDirectWatchBluetoothLink(until: deadline, canContinue: { !Task.isCancelled }, state: { observer.state }) {
             let connected = observer.retrieveConnectedPeripherals(withServices: [peripheral.service])
             guard !connected.contains(where: { $0.identifier == peripheral.id }) else { return false }
             return !requiresKnownPeripheral || observer.retrievePeripherals(withIdentifiers: [peripheral.id]).contains {
@@ -458,7 +490,8 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
             timeStamp: sample.timeStamp,
             mgDl: min(sample.glucoseLevelRaw, ConstantsCalibrationAlgorithms.maximumBgReadingCalculatedValueLimit),
             overlapWindow: 30, // Half the one-minute native cadence, in seconds.
-            watchCollectedAt: collectedAt
+            watchCollectedAt: collectedAt,
+            watchBackfilled: sample.isHistoricalCollection
         ))
     }
 
@@ -498,6 +531,7 @@ private final class DirectWatchLibre2DiagnosticTransmitter: CGMLibre2Transmitter
     }
 
     private let journalLog: @MainActor @Sendable (String) -> Void
+    private let counterURL: URL
     private let writeUUID = CBUUID(string: "F001")
     private weak var discoveryManager: CBCentralManager?
     private var filteredDiscoveryActive = false
@@ -510,11 +544,21 @@ private final class DirectWatchLibre2DiagnosticTransmitter: CGMLibre2Transmitter
         log: @escaping @MainActor @Sendable (String) -> Void
     ) {
         journalLog = log
+        counterURL = DirectWatchLibre2Radio.counterURL(for: profile)
         super.init(
             address: peripheralID?.uuidString, name: nil, bluetoothTransmitterDelegate: radio, cGMLibre2TransmitterDelegate: radio,
             sensorSerialNumber: profile.binding.deviceID, cGMTransmitterDelegate: radio,
-            nonFixedSlopeEnabled: profile.nonFixedSlopeEnabled, webOOPEnabled: profile.webOOPEnabled
+            nonFixedSlopeEnabled: profile.nonFixedSlopeEnabled, webOOPEnabled: profile.webOOPEnabled,
+            restorationIdentifier: "xdrip.watch.libre2.\(profile.binding.deviceID)"
         )
+    }
+
+    override func reserveNextUnlockCounter(_ counter: UInt16) -> Bool {
+        do {
+            try FileManager.default.createDirectory(at: counterURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(counter).write(to: counterURL, options: .atomic)
+            return super.reserveNextUnlockCounter(counter)
+        } catch { return false }
     }
 
     /// Returns true when the stock central receives a service-filtered scan request.

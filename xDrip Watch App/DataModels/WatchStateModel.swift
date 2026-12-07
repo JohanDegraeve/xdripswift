@@ -74,11 +74,11 @@ private struct WatchAGPProfilePoint {
     /// the Watch Connectivity session
     var session: WCSession
     let directWatchCollector = DirectWatchCollector(
-        configuredRadio: DirectWatchDexcomRadio(), singleLinkRadioFactory: DirectWatchLibre2Radio.self
+        configuredRadio: DirectWatchDexcomRadio(), singleLinkRadioFactory: DirectWatchLibreRadioFactory.self
     )
     private var directWatchSubscription: AnyCancellable?
     @Published private var pendingHandoffRequest: DirectWatchPolicyControls.HandoffRequest?
-    @Published private var handoffInFlight = false
+    @Published private(set) var handoffInFlight = false
 
 
     // set timer to automatically refresh the view
@@ -166,6 +166,7 @@ private struct WatchAGPProfilePoint {
         session.activate()
         directWatchSubscription = directWatchCollector.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async {
+                self?.updateWatchCollectionViewAvailability()
                 self?.applyDirectWatchReadings()
             }
         }
@@ -793,7 +794,8 @@ private struct WatchAGPProfilePoint {
     }
 
     private func updateWatchCollectionViewAvailability() {
-        watchCollectionViewAvailable = directWatchCollector.hasConfiguredRadio || directWatchCollector.showsStandby
+        let available = directWatchCollector.showsCollectionView
+        if available != watchCollectionViewAvailable { watchCollectionViewAvailable = available }
     }
 
     var singleLinkHandoffStatus: DirectWatchSingleLinkPolicy.WatchStatus {
@@ -1068,10 +1070,21 @@ extension WatchStateModel: WCSessionDelegate {
         DispatchQueue.main.async { self.processWatchPayloadFromDictionary(dictionary: applicationContext) }
     }
 
-    nonisolated func session(_: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
-        if DirectWatchCompatibility.normalized(fileTransfer.file.metadata ?? [:])["directWatchLog"] as? Bool == true, error == nil {
-            try? FileManager.default.removeItem(at: fileTransfer.file.fileURL)
+    nonisolated func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
+        let metadata = DirectWatchCompatibility.normalized(fileTransfer.file.metadata ?? [:])
+        guard metadata["directWatchLog"] as? Bool == true else { return }
+        try? FileManager.default.removeItem(at: fileTransfer.file.fileURL)
+        guard let error else { return }
+
+        let failure = error as NSError
+        DispatchQueue.main.async {
+            self.directWatchCollector.log("Watch log transfer failed: \(failure.domain) (\(failure.code))")
         }
+        guard let requestID = metadata[DirectWatchSettings.logRequestIDKey] as? String,
+              session.activationState == .activated else { return }
+        session.transferUserInfo(DirectWatchCompatibility.outgoing([
+            "directWatchLogFailed": true, DirectWatchSettings.logRequestIDKey: requestID
+        ]))
     }
 
     nonisolated func session(_: WCSession, didReceiveMessageData _: Data) {}
@@ -1080,18 +1093,7 @@ extension WatchStateModel: WCSessionDelegate {
         let rawMessage = message
         let message = DirectWatchCompatibility.normalized(message)
         DispatchQueue.main.async {
-            if DirectWatchTestRequest.isTestPayload(rawMessage) {
-                guard let request = DirectWatchTestRequest(payload: rawMessage) else {
-                    replyHandler([:])
-                    return
-                }
-                Task { @MainActor in
-                    let reply = await self.directWatchCollector.runWatchTest(request) {
-                        self.session === session && session.activationState == .activated
-                    }
-                    replyHandler(reply)
-                }
-            } else if DirectWatchMessages.GrantRequest.isGrantPayload(message) {
+            if DirectWatchMessages.GrantRequest.isGrantPayload(message) {
                 guard let request = DirectWatchMessages.GrantRequest(payload: message) else {
                     replyHandler([:])
                     return
@@ -1103,6 +1105,8 @@ extension WatchStateModel: WCSessionDelegate {
                     replyHandler([:])
                     return
                 }
+                let diagnostic = "Single-link \(request.action.rawValue), grant=\(request.id.generation.uuidString.prefix(8))"
+                self.directWatchCollector.log("\(diagnostic), received")
                 if request.action == .release || request.action == .revoke {
                     Task { @MainActor in
                         let receipt: DirectWatchPolicyControls.Receipt?
@@ -1114,9 +1118,17 @@ extension WatchStateModel: WCSessionDelegate {
                         }
                         self.discardSupersededHandoff()
                         self.objectWillChange.send()
+                        self.directWatchCollector.log("\(diagnostic), acknowledged=\(receipt != nil)")
                         replyHandler(request.reply(after: receipt))
                     }
                     return
+                }
+                if let provisioning = rawMessage[DirectWatchLibre3Profile.credentialMessageKey] as? Data {
+                    guard request.action == .ready,
+                          self.directWatchCollector.receiveLibre3Provisioning(provisioning, id: request.id, profile: request.profile) else {
+                        replyHandler([:])
+                        return
+                    }
                 }
                 let receipt = self.directWatchCollector.receiveWatchGrant(
                     request.action, id: request.id, profile: request.profile, settings: request.settings
@@ -1129,6 +1141,7 @@ extension WatchStateModel: WCSessionDelegate {
                     self.discardSupersededHandoff()
                     self.objectWillChange.send()
                 }
+                self.directWatchCollector.log("\(diagnostic), acknowledged=\(receipt != nil)")
                 replyHandler(request.reply(after: receipt))
             } else if message["directWatchRequestLogs"] as? Bool == true,
                let requestID = message[DirectWatchLogReply.requestIDKey] as? String,
@@ -1140,12 +1153,7 @@ extension WatchStateModel: WCSessionDelegate {
                     replyHandler([:])
                     return
                 }
-                let receipt = self.directWatchCollector.receiveWatchStandby(request.action, id: request.id)
-                if receipt != nil {
-                    self.discardSupersededHandoff()
-                    self.updateWatchCollectionViewAvailability()
-                }
-                replyHandler(request.reply(after: receipt))
+                replyHandler(self.receiveStandby(request))
             } else {
                 self.processWatchPayloadFromDictionary(dictionary: message)
                 replyHandler([:])
@@ -1169,8 +1177,27 @@ extension WatchStateModel: WCSessionDelegate {
         }
     }
 
+    private func receiveStandby(_ request: DirectWatchMessages.StandbyRequest) -> [String: Any] {
+        let receipt = directWatchCollector.receiveWatchStandby(request.action, id: request.id)
+        directWatchCollector.log("Standby request accepted=\(receipt != nil)")
+        guard let receipt else { return [:] }
+        discardSupersededHandoff()
+        updateWatchCollectionViewAvailability()
+        var reply = request.reply(after: receipt)
+        reply["directWatchLibre3Version"] = 1
+        return reply
+    }
+
     nonisolated func session(_: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
         DispatchQueue.main.async {
+            if let request = DirectWatchMessages.StandbyRequest(payload: DirectWatchCompatibility.normalized(userInfo)),
+               request.action == .prepare {
+                let reply = self.receiveStandby(request)
+                if !reply.isEmpty, self.session.activationState == .activated {
+                    self.session.transferUserInfo(reply)
+                }
+                return
+            }
             self.processWatchPayloadFromDictionary(dictionary: userInfo)
         }
     }

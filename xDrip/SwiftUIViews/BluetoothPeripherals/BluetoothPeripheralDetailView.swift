@@ -17,14 +17,30 @@ struct BluetoothPeripheralDetailView: View {
     var body: some View {
         let directWatch = state.directWatchSetup(using: watchManager)
         let readingStatus = directWatch?.readingStatus
+        let watchConnection = if case .singleLink? = directWatch?.link, let readingStatus {
+            BluetoothPeripheralWatchStatus(readingStatus.at(.now))
+        } else {
+            nil as BluetoothPeripheralWatchStatus?
+        }
         List {
             // The connection banner identifies this section for every peripheral type.
             Section {
-                BluetoothPeripheralStatusBannerView(state: state)
+                if let watchConnection, let readingStatus {
+                    TimelineView(.periodic(from: .now, by: 10)) { timeline in
+                        let status = BluetoothPeripheralWatchStatus(readingStatus.at(timeline.date)) ?? watchConnection
+                        BluetoothConnectionStatusRow(
+                            title: status.fullStatusText, antenna: ConstantsDirectWatch.watchSymbol,
+                            tint: ConstantsDirectWatch.statusColor(for: status.readingStatus), elapsed: nil
+                        )
+                    }
                     .listRowInsets(ConstantsUI.bluetoothPeripheralStatusBannerRowInsets)
-                    .listRowBackground(state.bluetoothAccessIsBlocked ? ConstantsUI.warningSectionBackgroundColor : state.connectionStatus.rowBackgroundColor)
+                } else {
+                    BluetoothPeripheralStatusBannerView(state: state)
+                        .listRowInsets(ConstantsUI.bluetoothPeripheralStatusBannerRowInsets)
+                        .listRowBackground(state.bluetoothAccessIsBlocked ? ConstantsUI.warningSectionBackgroundColor : state.connectionStatus.rowBackgroundColor)
+                }
 
-                if !state.bluetoothAccessIsBlocked {
+                if watchConnection == nil && !state.bluetoothAccessIsBlocked {
                     Button(action: state.connectButtonTapped) {
                         Text(state.connectButtonTitle)
                             .font(.headline)
@@ -37,7 +53,13 @@ struct BluetoothPeripheralDetailView: View {
                     .listRowBackground(state.connectionStatus.rowBackgroundColor)
                 }
             } footer: {
-                if let statusFooterText = state.statusFooterText {
+                if let watchConnection {
+                    if watchConnection.readingStatus != .connecting {
+                        Text(TextsDirectWatch.switchToPhoneForConnection)
+                            .foregroundStyle(ConstantsUI.listSectionFooterTextColor)
+                            .padding(.bottom, ConstantsUI.listSectionFooterBottomPadding)
+                    }
+                } else if let statusFooterText = state.statusFooterText {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         if let statusFooterSystemImage = state.statusFooterSystemImage {
                             Image(systemName: statusFooterSystemImage)
@@ -47,7 +69,7 @@ struct BluetoothPeripheralDetailView: View {
                         if let readingStatus, readingStatus.isEnabled() {
                             TimelineView(.periodic(from: .now, by: 10)) { timeline in
                                 let watchStatus = readingStatus.at(timeline.date)
-                                Image(systemName: ConstantsDirectWatch.watchSymbol(for: watchStatus))
+                                Image(systemName: ConstantsDirectWatch.watchSymbol)
                                     .foregroundStyle(ConstantsDirectWatch.statusColor(for: watchStatus))
                                     .accessibilityLabel(watchStatus.title)
                             }
@@ -63,7 +85,9 @@ struct BluetoothPeripheralDetailView: View {
             ForEach(state.sections) { section in
                 Section {
                     ForEach(section.rows) { row in
-                        BluetoothPeripheralDetailRowView(row: row)
+                        if watchConnection == nil || !row.showsPhoneConnectionDiagnostic {
+                            BluetoothPeripheralDetailRowView(row: row)
+                        }
                     }
                     if let directWatch, section.id == directWatch.sectionID, let link = directWatch.link {
                         NavigationLink {
@@ -134,7 +158,7 @@ struct BluetoothPeripheralDetailView: View {
             state.refresh()
         }
         .onReceive(NotificationCenter.default.publisher(for: DirectWatchSettings.statusChanged)) { _ in
-            if case .singleLink? = directWatch?.link { state.refresh() }
+            if directWatch?.readingStatus != nil { state.refresh() }
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active {
@@ -154,7 +178,7 @@ struct BluetoothPeripheralDetailView: View {
                 TimelineView(.periodic(from: .now, by: 10)) { timeline in
                     let watchStatus = readingStatus.at(timeline.date)
                     HStack(spacing: 7) {
-                        Image(systemName: ConstantsDirectWatch.watchSymbol(for: watchStatus))
+                        Image(systemName: ConstantsDirectWatch.watchSymbol)
                             .font(.system(size: 16))
                             .foregroundStyle(ConstantsDirectWatch.statusColor(for: watchStatus))
                         Text(Texts_Common.enabled)

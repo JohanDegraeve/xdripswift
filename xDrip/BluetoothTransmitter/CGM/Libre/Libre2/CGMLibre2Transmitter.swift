@@ -67,7 +67,7 @@ class CGMLibre2Transmitter: BluetoothTransmitter, CGMTransmitter {
     ///     - sensorSerialNumber : optional, sensor serial number, should be set if already known from previous session
     ///     - cGMTransmitterDelegate : a CGMTransmitterDelegate
     ///     - webOOPEnabled : enabled or not, if nil then default false
-    init(address: String?, name: String?, bluetoothTransmitterDelegate: BluetoothTransmitterDelegate, cGMLibre2TransmitterDelegate: CGMLibre2TransmitterDelegate, sensorSerialNumber: String?, cGMTransmitterDelegate: CGMTransmitterDelegate, nonFixedSlopeEnabled: Bool?, webOOPEnabled: Bool?) {
+    init(address: String?, name: String?, bluetoothTransmitterDelegate: BluetoothTransmitterDelegate, cGMLibre2TransmitterDelegate: CGMLibre2TransmitterDelegate, sensorSerialNumber: String?, cGMTransmitterDelegate: CGMTransmitterDelegate, nonFixedSlopeEnabled: Bool?, webOOPEnabled: Bool?, restorationIdentifier: String? = nil) {
         // assign addressname and name or expected devicename
         // (actually this now isn't really necessary as for new devices, sensorSerialNumber will be nil and we'll update the superclass expectedName anyway after the NFC scan via the delegate)
         var newAddressAndName = BluetoothTransmitter.DeviceAddressAndName.notYetConnected(expectedName: "ABBOTT" + (sensorSerialNumber ?? ""))
@@ -91,7 +91,7 @@ class CGMLibre2Transmitter: BluetoothTransmitter, CGMTransmitter {
         // initialize webOOPEnabled
         self.webOOPEnabled = webOOPEnabled ?? false
 
-        super.init(addressAndName: newAddressAndName, CBUUID_Advertisement: nil, servicesCBUUIDs: [CBUUID(string: CBUUID_Service_Libre2)], CBUUID_ReceiveCharacteristic: CBUUID_ReceiveCharacteristic_Libre2, CBUUID_WriteCharacteristic: CBUUID_WriteCharacteristic_Libre2, bluetoothTransmitterDelegate: bluetoothTransmitterDelegate)
+        super.init(addressAndName: newAddressAndName, CBUUID_Advertisement: nil, servicesCBUUIDs: [CBUUID(string: CBUUID_Service_Libre2)], CBUUID_ReceiveCharacteristic: CBUUID_ReceiveCharacteristic_Libre2, CBUUID_WriteCharacteristic: CBUUID_WriteCharacteristic_Libre2, bluetoothTransmitterDelegate: bluetoothTransmitterDelegate, restorationIdentifier: restorationIdentifier)
     }
     
     // MARK: - overriden  BluetoothTransmitter functions
@@ -223,15 +223,23 @@ class CGMLibre2Transmitter: BluetoothTransmitter, CGMTransmitter {
             return
         }
 
-        UserDefaults.standard.libreActiveSensorUnlockCount += 1
+        let defaults = UserDefaults.standard
+        let current = defaults.libreActiveSensorUnlockCount
+        guard current < UInt16.max, UInt32(current) + 1 <= UInt32.max - defaults.libreActiveSensorUnlockCode,
+              reserveNextUnlockCounter(current + 1) else {
+            disconnect()
+            return
+        }
 
+        #if os(iOS)
         trace("sensorid as data =  %{public}@, patchinfo = %{public}@, unlockcode = %{public}@, unlockcount = %{public}@", log: log, category: ConstantsLog.categoryCGMLibre2, type: .info, libreSensorUID.hexEncodedString(), librePatchInfo.hexEncodedString(), UserDefaults.standard.libreActiveSensorUnlockCode.description, UserDefaults.standard.libreActiveSensorUnlockCount.description)
         
+        #endif
         let unLockPayLoad = Data(Libre2BLEUtilities.streamingUnlockPayload(sensorUID: libreSensorUID, info: librePatchInfo, enableTime: UserDefaults.standard.libreActiveSensorUnlockCode, unlockCount: UserDefaults.standard.libreActiveSensorUnlockCount))
 
         // Queue the unlock directly after the notification subscription. Waiting for CoreBluetooth's
         // notification-state callback can delay it long enough for Libre 2 to disconnect.
-        trace("in peripheral didDiscoverCharacteristicsFor, writing streaming unlock payload: %{public}@", log: log, category: ConstantsLog.categoryCGMLibre2, type: .info, unLockPayLoad.hexEncodedString())
+        trace("in peripheral didDiscoverCharacteristicsFor, writing streaming unlock", log: log, category: ConstantsLog.categoryCGMLibre2, type: .info)
             
         // user may have chosen to run xDrip4iOS in parallel with other apps, in this case suppress sending unlockpayload
         if !UserDefaults.standard.suppressUnLockPayLoad {
@@ -239,6 +247,11 @@ class CGMLibre2Transmitter: BluetoothTransmitter, CGMTransmitter {
         }
     }
     
+    func reserveNextUnlockCounter(_ counter: UInt16) -> Bool {
+        UserDefaults.standard.libreActiveSensorUnlockCount = counter
+        return true
+    }
+
     override func prepareForRelease() {
         // Clear base CB delegates + unsubscribe common receiveCharacteristic synchronously on main
         super.prepareForRelease()

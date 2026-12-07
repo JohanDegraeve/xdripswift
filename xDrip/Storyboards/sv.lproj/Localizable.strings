@@ -10,6 +10,7 @@
 "directWatchOverdue" = "Avläsning saknas";
 "directWatchDiagnosis" = "Diagnos";
 "directWatchAdded" = "Watch-anslutning tillagd";
+"directWatchReady" = "Redo";
 "directWatchPairingGuidance" = "Rulla ned till skärmen Direkt till Watch på din Watch och acceptera Bluetooth-parkopplingen om du lägger till den här sändaren för första gången.\n\nDet kan ta upp till fem minuter innan sändaren ansluter.";
 
 // Direct to Watch collection control
@@ -93,3 +94,44 @@
 "directWatchBlockPhoneSyncAdvice" = "Inaktivera Watch-synkronisering stoppar synkronisering av Watch-mätvärden till iPhone så att du kan testa uppladdning från Watch om funktionen är aktiverad.";
 "directWatchCloudUpload" = "Tillåt uppladdning till molnet";
 "directWatchCloudUploadAdvice" = "När funktionen är aktiverad försöker klockan ladda upp mätvärden till varje konfigurerad molntjänst när det finns en internetanslutning.";
+
+// Direct to Watch setup, handoff and status
+"directWatchBluetoothUnavailable" = "Bluetooth är inte tillgängligt";
+"directWatchLastReportedFormat" = "Senast rapporterat: %@";
+"directWatchConnectionReportStale" = "Klockans anslutningsstatus är inaktuell.";
+"directWatchWatchIsCurrentlyCollector" = "Klockan tar emot data";
+"directWatchPhoneIsCurrentlyCollector" = "iPhone tar emot data";
+"directWatchLinkConnecting" = "Ansluter…";
+"directWatchLinkNotScanning" = "Söker inte";
+"directWatchLinkScanning" = "Söker…";
+"directWatchLinkReconnecting" = "Återansluter…";
+"directWatchCollectingOnWatch" = "Insamling på klockan";
+"directWatchWatchReadingOverdue" = "Mätvärde från klockan är försenat";
+"directWatchConnectionQueued" = "Anslutning till klockan köad";
+"directWatchQueuedConnectionAdvice" = "Öppna xDrip4iOS på klockan för att slutföra inställningen. iPhone fortsätter att ta emot mätvärden.";
+"directWatchAddConnectionUnconfirmed" = "Kunde inte lägga till anslutningen till klockan. Öppna xDrip4iOS på klockan och försök igen.";
+"directWatchStandbyRemovalUnconfirmed" = "Kunde inte bekräfta att anslutningen togs bort. Öppna xDrip4iOS på klockan och försök igen.";
+"directWatchSwitchToWatch" = "Byt till klockan";
+"directWatchHandoffRetry" = "Försök byta till klockan igen";
+"directWatchHandoffPending" = "Byter till klockan…";
+"directWatchWatchHandoffAccepted" = "Byte till klockan godkänt";
+"directWatchSwitchToPhone" = "Byt till iPhone";
+"directWatchSwitchToPhoneForConnection" = "Välj ”Byt till iPhone” i ”Direkt till Watch” för att ta emot mätvärden på denna iPhone.";
+"directWatchSwitchBackBeforeConnecting" = "Byt insamling till iPhone i ”Direkt till Watch” innan du ändrar sensoranslutningen.";
+"directWatchRetryReturnConfirmation" = "Försök bekräfta igen";
+"directWatchReturnUnconfirmed" = "Kunde inte bekräfta bytet till iPhone. Försök igen när klockan är nåbar.";
+"directWatchReturningToPhone" = "Byter till iPhone…";
+"directWatchReturnConfirmationPending" = "Insamling tillbaka på iPhone, väntar på bekräftelse från klockan";
+"directWatchReturnedToPhone" = "Insamling tillbaka på iPhone";
+"directWatchWatchRevocationPending" = "Väntar på att klockans anslutning inaktiveras";
+"directWatchHandoffUnconfirmed" = "Kunde inte bekräfta bytet. Försök igen när båda enheterna är nåbara.";
+"directWatchHandoffRequiresNativeAlgorithm" = "Välj den inbyggda algoritmen under Algoritmtyp på iPhone för att samla in mätvärden på klockan.";
+"directWatchAddWatchConnectionAdvice" = "iPhone fortsätter att ta emot mätvärden tills du trycker på ”Byt till klockan”.";
+"directWatchWaitingForSensorReading" = "Väntar på ett mätvärde från sensorn";
+"directWatchWaitForPhoneReading" = "Vänta på ett mätvärde från sensorn på iPhone innan du testar insamling på klockan.";
+"directWatchWaitForPhoneSensor" = "Vänta tills iPhone har anslutit till den aktiva sensorn innan du byter insamlingsenhet.";
+"directWatchCancelQueuedSwitch" = "Avbryt byte";
+"directWatchQueuedSwitchAdvice" = "Bytet är köat. Öppna xDrip4iOS på klockan och håll skärmen tänd tills bytet är klart.";
+"directWatchOpenWatchForHandoff" = "Bytet börjar när klockan är nåbar. Håll xDrip4iOS öppet och klockans skärm tänd tills bytet är klart.";
+"directWatchCheckWatchForStandby" = "Kontrollera att klockan är parkopplad och att xDrip4iOS är installerat på den.";
+"directWatchChecking" = "Kontrollerar";

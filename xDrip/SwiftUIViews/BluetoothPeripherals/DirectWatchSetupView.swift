@@ -1,12 +1,24 @@
 //
 //  DirectWatchSetupView.swift
-//  xDrip
+//  xdripswift
 //
 //  Created by Paul Plant on 12/10/26.
 //  Copyright © 2026 Johan Degraeve. All rights reserved.
 //
 
 import SwiftUI
+
+enum DirectWatchSensorReadiness {
+    case warmingUp
+    case waitingForReading
+
+    var title: String {
+        switch self {
+        case .warmingUp: Texts_Common.sensorWarmingUp
+        case .waitingForReading: TextsDirectWatch.waitingForSensorReading
+        }
+    }
+}
 
 /// The phone setup view renders these choices and supplies current sensor/settings values at Add time.
 struct DirectWatchSetupContext {
@@ -39,6 +51,7 @@ struct DirectWatchSetupContext {
     let unavailableReason: String?
     let missingSensorReason: String
     let noOptionReason: String
+    let sensorReadiness: @MainActor (Date) -> DirectWatchSensorReadiness?
     let readSavedSetup: () -> SavedSetup?
     let savedOption: (SavedSetup?) -> Option?
     let addConnection: (Int, Date, Bool, Double, Double) -> Bool
@@ -47,9 +60,9 @@ struct DirectWatchSetupContext {
         options.contains { $0.id == option && $0.isAvailable } && unavailableReason == nil && activeSensorStart != nil
     }
 
-    func addUnavailableReason(activeSensorStart: Date?) -> String? {
+    func addUnavailableReason(activeSensorStart: Date?, showsSensorReadiness: Bool) -> String? {
         if let unavailableReason { return unavailableReason }
-        if activeSensorStart == nil { return missingSensorReason }
+        if activeSensorStart == nil && !showsSensorReadiness { return missingSensorReason }
         return options.contains(where: \.isAvailable) ? nil : noOptionReason
     }
 }
@@ -58,14 +71,14 @@ struct DirectWatchSingleLinkSetupView: View {
     struct LiveControls {
         let uploadServices: Set<DirectWatchUploadService>
         let connectionReport: @MainActor () -> DirectWatchMessages.SingleLinkStatus?
-        let isPhoneCollectionDisabled: @MainActor () -> Bool
+        let readingStatus: @MainActor (Date) -> DirectWatchReadingStatus
+        let sensorReadiness: @MainActor (Date) -> DirectWatchSensorReadiness?
         let syncOverride: @MainActor () -> Bool?
         let setSyncBlocked: @MainActor (Bool) -> Void
-        let testing: WatchManager.WatchTesting
+        let cancelQueuedHandoff: @MainActor () -> Void
     }
 
-    typealias Status = (policy: DirectWatchSingleLinkPolicy.PhoneStatus, canExchange: Bool,
-                        handoffDirection: DirectWatchPolicyControls.Direction, canHandoff: Bool)
+    typealias Status = DirectWatchSingleLinkPhoneCoordinator.PhoneSetupStatus
     let readStatus: @MainActor () -> Status
     let updateStandby: @MainActor (DirectWatchSingleLinkPolicy.StandbyAction) async throws -> Void
     let handoff: (@MainActor (DirectWatchPolicyControls.Direction) async throws -> Void)?
@@ -80,19 +93,34 @@ struct DirectWatchSingleLinkSetupView: View {
     @State private var failedStandbyAction: DirectWatchSingleLinkPolicy.StandbyAction?
 
     var body: some View {
-        let (status, canExchange, handoffDirection, canHandoff) = displayedStatus ?? readStatus()
+        let (status, canExchange, handoffDirection, canHandoff, handoffQueued, queuedHandoffFailure) = displayedStatus ?? readStatus()
+        let readiness = liveControls.sensorReadiness(statusNow)
         Form {
             let report = status.phase == .collecting ? connectionReport : nil
             let banner = DirectWatchLinkStateBanner(
-                title: status.phase.bannerTitle,
+                title: status.phase == .noConnection ? readiness?.title ?? status.phase.bannerTitle : status.phase.bannerTitle,
                 connection: report?.connection, reportedAt: report?.reportedAt, now: statusNow
             )
+            let readyBanner = DirectWatchReadyBanner()
+            let isReady = status.phase == .standby || status.phase == .returned
             Section {
-                banner
-                    .listRowInsets(ConstantsUI.bluetoothPeripheralStatusBannerRowInsets)
-                    .listRowBackground(banner.rowBackgroundColor)
+                Group {
+                    if isReady { readyBanner } else { banner }
+                }
+                .listRowInsets(ConstantsUI.bluetoothPeripheralStatusBannerRowInsets)
+                .listRowBackground(isReady ? readyBanner.rowBackgroundColor : banner.rowBackgroundColor)
             } footer: {
-                if let phase = status.phase.bannerPhase { Text(phase) }
+                if status.phase == .noConnection && readiness != nil { Text(TextsDirectWatch.waitForPhoneReading) }
+                switch status.phase {
+                case .suspended:
+                    Text(TextsDirectWatch.waitForPhoneSensor)
+                case .standby, .returned, .returnConfirmationPending:
+                    DirectWatchCollectorLabel(watchStatus: nil)
+                case .collecting:
+                    DirectWatchCollectorLabel(watchStatus: liveControls.readingStatus(statusNow))
+                default:
+                    EmptyView()
+                }
                 if let report, report.connection.state != .disconnected || banner.isStale {
                     Text(String(format: TextsDirectWatch.lastReportedFormat, report.reportedAt.formatted(
                         date: Calendar.current.isDate(report.reportedAt, inSameDayAs: statusNow) ? .omitted : .numeric, time: .standard
@@ -100,7 +128,13 @@ struct DirectWatchSingleLinkSetupView: View {
                 }
                 if banner.isStale { Text(TextsDirectWatch.connectionReportStale) }
             }
-            if status.isPrepared, let handoff {
+            if handoffQueued {
+                Section {
+                    Button(TextsDirectWatch.cancelQueuedSwitch, action: liveControls.cancelQueuedHandoff)
+                } footer: {
+                    Text(TextsDirectWatch.queuedSwitchAdvice)
+                }
+            } else if status.isPrepared, status.phase != .suspended, let handoff {
                 Section {
                     let isReturn = handoffDirection == .toPhone
                     let availability = isReturn
@@ -119,31 +153,58 @@ struct DirectWatchSingleLinkSetupView: View {
                     .disabled(!canHandoff || standbyAction != nil)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
+                } footer: {
+                    if status.phase == .standby, let readiness {
+                        Text(readiness.title)
+                        Text(TextsDirectWatch.waitForPhoneReading)
+                    }
+                    if let queuedHandoffFailure {
+                        Text(queuedHandoffFailure)
+                    } else if canHandoff || waitingForHandoff {
+                        Text(TextsDirectWatch.openWatchForHandoff)
+                    } else if !status.handoff.isRetry
+                                && (status.phase == .standby || status.phase == .returned) {
+                        Text(TextsDirectWatch.waitForPhoneSensor)
+                    }
                 }
             } else if !status.isPrepared {
-                DirectWatchSetupIntro()
                 Section {
-                    DirectWatchAddConnectionButton(waiting: standbyAction == .prepare) { changeStandby(.prepare) }
-                    .disabled(!canExchange || !status.canPrepare || standbyAction != nil || waitingForHandoff)
+                    DirectWatchAddConnectionButton(
+                        waiting: standbyAction == .prepare,
+                        title: status.phase == .preparingStandby ? TextsDirectWatch.tryAgain : TextsDirectWatch.addConnection
+                    ) { changeStandby(.prepare) }
+                    .disabled(!status.canPrepare || standbyAction != nil || waitingForHandoff)
                 } footer: {
-                    if failedStandbyAction == .prepare { Text(TextsDirectWatch.standbyUnconfirmed) }
-                    else if !canExchange { Text(TextsDirectWatch.openForStatus) }
+                    if failedStandbyAction == .prepare { Text(TextsDirectWatch.addConnectionUnconfirmed) }
+                    else if !UserDefaults.standard.isMaster { Text(TextsDirectWatch.masterRequired) }
+                    else if status.phase == .preparingStandby { Text(TextsDirectWatch.queuedConnectionAdvice) }
+                    else if status.canPrepare { Text(TextsDirectWatch.addWatchConnectionAdvice) }
+                    else if !canExchange { Text(TextsDirectWatch.checkWatchForStandby) }
+                    else if readiness == nil && standbyAction == nil { Text(TextsDirectWatch.waitForPhoneSensor) }
                 }
             }
             if status.isPrepared {
                 DirectWatchUploadReadingsSection(
                     enabled: Binding(get: { cloudUploadEnabled }, set: { DirectWatchUploadReadingsSection.setEnabled($0) }),
-                    rows: { WatchManager.directWatchUploadRows(for: liveControls.uploadServices, isPaused: false, isAvailable: liveControls.syncOverride() != nil) }
+                    rows: {
+                        WatchManager.directWatchUploadRows(
+                            for: liveControls.uploadServices,
+                            isPaused: status.phase == .standby || status.phase == .suspended || status.phase == .returned || status.phase == .returnConfirmationPending,
+                            isAvailable: liveControls.syncOverride() != nil
+                        )
+                    }
                 )
             }
             Section {
                 NavigationLink(TextsDirectWatch.testingLogs) {
                     DirectWatchToolsView(
                         diagnostics: nil, availableActions: { _ in liveControls.syncOverride() == nil ? [] : [.setSyncOverride] },
-                        isPhoneCollectionDisabled: liveControls.isPhoneCollectionDisabled,
                         syncOverride: Binding(get: { liveControls.syncOverride() ?? false }, set: { liveControls.setSyncBlocked($0) }),
-                        statusFallback: { readStatus().policy.phase.title },
-                        testing: liveControls.testing
+                        singleLinkStatus: {
+                            let phase = readStatus().policy.phase
+                            let report = phase == .collecting ? liveControls.connectionReport() : nil
+                            return (report.map { TextsDirectWatch.singleLinkState($0.connection.state) } ?? phase.title, report?.reportedAt)
+                        }
                     )
                 }
             }
@@ -152,7 +213,7 @@ struct DirectWatchSingleLinkSetupView: View {
                     Button(standbyAction == .remove ? TextsDirectWatch.connecting : TextsDirectWatch.removeConnection, role: .destructive) {
                         changeStandby(.remove)
                     }
-                    .disabled(!canExchange || !status.canRemove || standbyAction != nil || waitingForHandoff)
+                    .disabled(!canExchange || !status.canRemove || handoffQueued || standbyAction != nil || waitingForHandoff)
                 } footer: {
                     if failedStandbyAction == .remove { Text(TextsDirectWatch.standbyRemovalUnconfirmed) }
                     else if !canExchange { Text(TextsDirectWatch.openForStatus) }
@@ -194,28 +255,18 @@ struct DirectWatchSingleLinkSetupView: View {
 private extension DirectWatchSingleLinkPolicy.PhonePhaseStatus {
     var bannerTitle: String {
         switch self {
-        case .noConnection: BluetoothPeripheralDisplayStatus.notScanning.fullStatusText
+        case .noConnection: TextsDirectWatch.noConnection
         case .collecting: TextsDirectWatch.checking
-        case .returned: TextsDirectWatch.standby
         default: title
-        }
-    }
-
-    var bannerPhase: String? {
-        switch self {
-        case .noConnection: TextsDirectWatch.collectionInactive
-        case .standby: TextsDirectWatch.phoneOwnsCollection
-        case .collecting: TextsDirectWatch.collectingOnWatch
-        case .returned: title
-        default: nil
         }
     }
 
     var title: String {
         switch self {
         case .noConnection: TextsDirectWatch.noConnection
-        case .preparingStandby: TextsDirectWatch.preparingStandby
-        case .standby: TextsDirectWatch.standby
+        case .preparingStandby: TextsDirectWatch.connectionQueued
+        case .standby: TextsDirectWatch.ready
+        case .suspended: TextsDirectWatch.suspended
         case .handoffPending: TextsDirectWatch.handoffPending
         case .collecting: TextsDirectWatch.watchHandoffAccepted
         case .returning: TextsDirectWatch.returningToPhone
@@ -235,11 +286,12 @@ private struct DirectWatchSetupIntro: View {
 
 private struct DirectWatchAddConnectionButton: View {
     var waiting = false
+    var title = TextsDirectWatch.addConnection
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Text(waiting ? TextsDirectWatch.connecting : TextsDirectWatch.addConnection)
+            Text(waiting ? TextsDirectWatch.connecting : title)
                 .font(.headline)
                 .frame(maxWidth: .infinity)
         }
@@ -252,7 +304,6 @@ struct DirectWatchDualLinkSetupView: View {
         let isWatchCollectionActive: () -> Bool
         let isPhonePaused: () -> Bool
         let setPhonePaused: (Bool) -> Void
-        let testing: WatchManager.WatchTesting?
     }
 
     let context: DirectWatchSetupContext
@@ -285,11 +336,23 @@ struct DirectWatchDualLinkSetupView: View {
 
     var body: some View {
         let availability = phoneActions(watchCollectionActive: false)
+        let readiness = enabled ? nil : context.sensorReadiness(statusNow)
         Form {
-            Section {
-                statusBanner
-                    .listRowInsets(ConstantsUI.bluetoothPeripheralStatusBannerRowInsets)
-                    .listRowBackground(statusBanner.rowBackgroundColor)
+            if let readiness {
+                let banner = DirectWatchLinkStateBanner(title: readiness.title)
+                Section {
+                    banner
+                        .listRowInsets(ConstantsUI.bluetoothPeripheralStatusBannerRowInsets)
+                        .listRowBackground(banner.rowBackgroundColor)
+                } footer: {
+                    Text(TextsDirectWatch.waitForPhoneReading)
+                }
+            } else {
+                Section {
+                    statusBanner
+                        .listRowInsets(ConstantsUI.bluetoothPeripheralStatusBannerRowInsets)
+                        .listRowBackground(statusBanner.rowBackgroundColor)
+                }
             }
 
             if availability.actions.contains(availability.paused ? .resume : .pause) {
@@ -303,7 +366,7 @@ struct DirectWatchDualLinkSetupView: View {
                 }
             }
 
-            if !enabled { DirectWatchSetupIntro() }
+            if !enabled && readiness == nil { DirectWatchSetupIntro() }
 
             optionSelectionSection
 
@@ -316,7 +379,8 @@ struct DirectWatchDualLinkSetupView: View {
                     }
                     .disabled(!availability.actions.contains(.bind))
                 } footer: {
-                    if let reason = context.addUnavailableReason(activeSensorStart: UserDefaults.standard.activeSensorStartDate) {
+                    if let reason = context.addUnavailableReason(activeSensorStart: UserDefaults.standard.activeSensorStartDate,
+                                                                 showsSensorReadiness: readiness != nil) {
                         Text(reason)
                     }
                 }
@@ -339,7 +403,7 @@ struct DirectWatchDualLinkSetupView: View {
                 NavigationLink(TextsDirectWatch.testingLogs) {
                     DirectWatchToolsView(diagnostics: diagnostics, availableActions: {
                         phoneActions(watchCollectionActive: $0).actions
-                    }, testing: diagnostics.testing)
+                    })
                 }
             }
 
@@ -530,18 +594,12 @@ private struct DirectWatchSetupOptionRow: View {
 private struct DirectWatchToolsView: View {
     let diagnostics: DirectWatchDualLinkSetupView.Diagnostics?
     let availableActions: @MainActor (Bool) -> Set<DirectWatchPolicyControls.AvailableAction>
-    var isPhoneCollectionDisabled: @MainActor () -> Bool = { false }
     var syncOverride = Binding(get: { DirectWatchSettings.readingImportBlocked }, set: DirectWatchSettings.blockReadingImport)
-    var statusFallback: @MainActor () -> String = { TextsDirectWatch.openForStatus }
-    let testing: WatchManager.WatchTesting?
+    var singleLinkStatus: (@MainActor () -> (title: String, date: Date?))?
     @State private var watchStatus: String?
     @State private var watchStatusDate: Date?
     @State private var phonePaused = false
     @State private var readingSyncBlocked = false
-    @State private var testingSnapshot: WatchManager.WatchTesting.Snapshot?
-    @State private var testingNow = Date()
-    @State private var updatingLocation = false
-    @State private var locationUnconfirmed = false
     @State private var hasLogs = false
     @State private var lastLogsReceivedAt: Date?
     @State private var waitingForLogs = false
@@ -552,7 +610,7 @@ private struct DirectWatchToolsView: View {
 
     var body: some View {
         let actions = availableActions(diagnostics?.isWatchCollectionActive() ?? false)
-        let status = watchStatus ?? statusFallback()
+        let status = watchStatus ?? TextsDirectWatch.openForStatus
         let shareURL = hasLogs ? DirectWatchSettings.receivedLogURL : nil
         Form {
             Section {
@@ -564,28 +622,30 @@ private struct DirectWatchToolsView: View {
                     Text(String(format: TextsDirectWatch.receivedFormat, watchStatusDate.formatted(date: .abbreviated, time: .shortened)))
                 }
             }
-            Section {
-                Toggle(TextsDirectWatch.pausePhone, isOn: Binding(get: { phonePaused }, set: {
-                    diagnostics?.setPhonePaused($0)
-                    reload()
-                }))
-                .disabled(!actions.contains(.setPhoneOverride))
-            } header: {
-                Text(TextsDirectWatch.testingDiagnosis)
-            } footer: {
-                Text(TextsDirectWatch.phoneCollectionAdvice)
+            if let diagnostics {
+                Section {
+                    Toggle(TextsDirectWatch.pausePhone, isOn: Binding(get: { phonePaused }, set: {
+                        diagnostics.setPhonePaused($0)
+                        reload()
+                    }))
+                    .disabled(!actions.contains(.setPhoneOverride))
+                } header: {
+                    Text(TextsDirectWatch.testingDiagnosis)
+                } footer: {
+                    Text(TextsDirectWatch.phoneCollectionAdvice)
+                }
             }
-            Section {
-                Toggle(TextsDirectWatch.blockPhoneSync, isOn: Binding(get: { readingSyncBlocked }, set: {
-                    syncOverride.wrappedValue = $0
-                    reload()
-                }))
-                .disabled(!actions.contains(.setSyncOverride))
-            } footer: {
-                Text(TextsDirectWatch.blockPhoneSyncAdvice)
+            if diagnostics != nil || actions.contains(.setSyncOverride) {
+                Section {
+                    Toggle(TextsDirectWatch.blockPhoneSync, isOn: Binding(get: { readingSyncBlocked }, set: {
+                        syncOverride.wrappedValue = $0
+                        reload()
+                    }))
+                    .disabled(!actions.contains(.setSyncOverride))
+                } footer: {
+                    Text(TextsDirectWatch.blockPhoneSyncAdvice)
+                }
             }
-            watchLocationSection(testingSnapshot)
-            watchBLEProbeSection(testingSnapshot)
             Section(TextsDirectWatch.logs) {
                 Button {
                     requestThrottled = true
@@ -650,87 +710,6 @@ private struct DirectWatchToolsView: View {
         }
     }
 
-    @ViewBuilder private func watchBLEProbeSection(_ snapshot: WatchManager.WatchTesting.Snapshot?) -> some View {
-        let status = snapshot?.bleProbe ?? .off
-        Section {
-            Toggle(TextsDirectWatch.watchBLEProbe, isOn: Binding(get: { status.isOn }, set: { enabled in
-                guard let snapshot, let testing else { return }
-                testing.setBLEProbe(enabled, snapshot.target)
-                reload()
-            }))
-            .disabled(!status.isOn && (updatingLocation || snapshot?.canSend != true))
-        } footer: {
-            switch status {
-            case .arming: Text("Setting up the probe on your Watch.")
-            case .waiting: Text(TextsDirectWatch.watchBLEProbeWaiting)
-            case .received(let receipt): Text(TextsDirectWatch.watchBLEProbeReceived(at: receipt))
-            case .openWatch: Text(TextsDirectWatch.watchTestOpenWatch)
-            case .unavailable: Text("Couldn’t confirm probe setup on your Watch.")
-            case .off:
-                Text(snapshot == nil ? TextsDirectWatch.watchTestWaitingForCollection : TextsDirectWatch.watchBLEProbeAdvice)
-            }
-        }
-    }
-
-    @ViewBuilder private func watchLocationSection(_ snapshot: WatchManager.WatchTesting.Snapshot?) -> some View {
-        let report = snapshot?.location
-        let location = report?.status.settings ?? DirectWatchTestLocation()
-        let isFresh = report?.isFresh(at: testingNow) == true
-        let busy = updatingLocation || snapshot?.canSend != true
-        Section {
-            Toggle(TextsDirectWatch.watchLocation, isOn: Binding(get: { location.enabled }, set: {
-                setWatchLocation(.init(enabled: $0, accuracy: location.accuracy), target: snapshot?.target)
-            }))
-            if location.enabled {
-                if isFresh && report?.status.approximate == true {
-                    LabeledContent(TextsDirectWatch.watchLocationAccuracy, value: TextsDirectWatch.approximateLocation)
-                } else {
-                    Picker(TextsDirectWatch.watchLocationAccuracy, selection: Binding(get: { location.accuracy }, set: {
-                        setWatchLocation(.init(enabled: true, accuracy: $0), target: snapshot?.target)
-                    })) {
-                        ForEach(DirectWatchTestLocation.Accuracy.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
-                }
-            }
-        } header: {
-            Text(TextsDirectWatch.watchBackgroundCollection)
-        } footer: {
-            Text(locationFooter(isFresh ? report : nil))
-            if snapshot == nil { Text(TextsDirectWatch.watchTestWaitingForCollection) }
-            if !isFresh, let report {
-                Text("\(TextsDirectWatch.lastReported) \(TextsDirectWatch.connectionClock(report.observedAt, at: testingNow))")
-            }
-        }
-        .disabled(busy)
-    }
-
-    private func locationFooter(_ report: DirectWatchTestLocation.Report?) -> String {
-        if updatingLocation { return TextsDirectWatch.watchLocationUpdating }
-        if locationUnconfirmed { return TextsDirectWatch.watchLocationUnconfirmed }
-        switch report?.status.phase {
-        case .waitingForCollection: return TextsDirectWatch.watchTestWaitingForCollection
-        case .openWatch: return TextsDirectWatch.watchTestOpenWatch
-        case .permissionRequired: return TextsDirectWatch.watchLocationPermission
-        case .permissionDenied: return TextsDirectWatch.watchLocationDenied
-        case .starting: return TextsDirectWatch.watchLocationStarting
-        case .receiving: return TextsDirectWatch.watchLocationReceived(at: report?.lastUpdateReceivedAt)
-        case .unavailable: return TextsDirectWatch.watchLocationUnavailable
-        case .off, nil: return TextsDirectWatch.watchLocationAdvice
-        }
-    }
-
-    private func setWatchLocation(_ settings: DirectWatchTestLocation, target: WatchManager.WatchTesting.Target?) {
-        guard let testing, let target, !updatingLocation else { return }
-        updatingLocation = true
-        Task { @MainActor in
-            let result = await testing.run(.setLocation(settings), target)
-            reload()
-            updatingLocation = false
-            guard testingSnapshot?.target == target else { return }
-            locationUnconfirmed = result != .locationUpdated
-        }
-    }
-
     // ShareLink's automatic Label style gives its symbol a different size and text inset.
     // Both actions use one scalable icon box and spacing.
     private func logActionLabel(_ title: String, symbol: String, iconColor: Color = ConstantsAppColors.navigationTint) -> some View {
@@ -747,13 +726,7 @@ private struct DirectWatchToolsView: View {
 
     private func reload() {
         readingSyncBlocked = syncOverride.wrappedValue
-        testingNow = .now
-        let snapshot = testing?.snapshot()
-        if snapshot?.target != testingSnapshot?.target {
-            locationUnconfirmed = false
-        }
-        testingSnapshot = snapshot
-        phonePaused = diagnostics?.isPhonePaused() ?? isPhoneCollectionDisabled()
+        phonePaused = diagnostics?.isPhonePaused() ?? false
         hasLogs = FileManager.default.fileExists(atPath: DirectWatchSettings.receivedLogURL.path)
         // Existing exports predate receipt tracking. Their file date provides a useful
         // initial value, while every new receipt gets an explicit persisted timestamp.
@@ -761,7 +734,11 @@ private struct DirectWatchToolsView: View {
             ?? (try? FileManager.default.attributesOfItem(atPath: DirectWatchSettings.receivedLogURL.path)[.modificationDate] as? Date)
         waitingForLogs = UserDefaults.standard.object(forKey: DirectWatchSettings.logsRequestedDateKey) is Date
         logsFailed = UserDefaults.standard.bool(forKey: DirectWatchSettings.logsFailedKey)
-        if let status = UserDefaults.standard.string(forKey: DirectWatchSettings.lastStatusKey),
+        if let singleLinkStatus {
+            let status = singleLinkStatus()
+            watchStatus = status.title
+            watchStatusDate = status.date
+        } else if let status = UserDefaults.standard.string(forKey: DirectWatchSettings.lastStatusKey),
            let date = UserDefaults.standard.object(forKey: DirectWatchSettings.lastStatusDateKey) as? Date {
             // The pending delimiter is a wire-format field. Only its visible heading is localized.
             watchStatus = status

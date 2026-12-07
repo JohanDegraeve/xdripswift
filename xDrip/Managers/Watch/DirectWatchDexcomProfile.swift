@@ -1,3 +1,13 @@
+//
+//  DirectWatchDexcomProfile.swift
+//  xdripswift
+//
+//  Created by Reinier Nederstigt on 5/12/26.
+//  Copyright © 2026 Johan Degraeve. All rights reserved.
+//
+
+// Defines Dexcom setup identity, Bluetooth slot checks and the shared Watch configuration payload.
+
 import Foundation
 
 enum DirectWatchTransmitterFamily: String, Codable {
@@ -90,7 +100,7 @@ extension DirectWatchDexcomProfile {
     var configuredSetup: DirectWatchConfiguredSetup { .init(dexcomProfile: self) }
 }
 
-struct DirectWatchReading: Equatable, Identifiable {
+struct DirectWatchReading: Codable, Equatable, Identifiable {
     static let allowedMgDlRange: ClosedRange<Double> = 12...400
     let transmitterID: String
     let sensorStartCounter: UInt32
@@ -100,6 +110,10 @@ struct DirectWatchReading: Equatable, Identifiable {
     let mgDl: Double
     let state: UInt8
     var family: DirectWatchTransmitterFamily? = nil
+    var collectedAt: Date? = nil
+    var collectionSessionID: UUID? = nil
+    var watchNightscoutOwned: Bool? = nil
+    var watchDexcomShareOwned: Bool? = nil
 
     var id: String { "\(family == .g7 ? "g7:" : "")\(transmitterID):\(sensorStartCounter):\(transmitterSeconds)" }
     var isUsable: Bool { (state == 6 || state == 7) && mgDl.isFinite && Self.allowedMgDlRange.contains(mgDl) }
@@ -144,7 +158,12 @@ extension DirectWatchReading {
             physicalSensorSessionId: sessionIdentity,
             timeStamp: measuredAt,
             mgDl: mgDl,
-            overlapWindow: ConstantsDirectWatch.nativeReadingDuplicateWindow
+            overlapWindow: ConstantsDirectWatch.nativeReadingDuplicateWindow,
+            watchCollectedAt: collectedAt,
+            collectionSessionId: collectionSessionID,
+            watchNightscoutOwned: watchNightscoutOwned,
+            watchDexcomShareOwned: watchDexcomShareOwned,
+            dexcom: self
         )
     }
 }

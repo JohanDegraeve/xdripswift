@@ -10,6 +10,26 @@ import XCTest
 @testable import xdrip
 
 final class Libre2FrameAssemblerTests: XCTestCase {
+    func testNativeFrameDistinguishesLiveGlucoseFromHistory() throws {
+        var frame = Data(repeating: 0, count: 44)
+        for i in 0..<7 {
+            frame[i * 4] = UInt8(160 + i)
+        }
+        frame[40] = 100
+        let arrival = Date(timeIntervalSince1970: 1_700_000_000)
+        let readings = Libre2BLEUtilities.parseBLEData(
+            frame, libre1DerivedAlgorithmParameters: nil, newestReadingDate: arrival
+        ).bleGlucose
+
+        let latest = try XCTUnwrap(readings.first)
+        XCTAssertEqual(latest.timeStamp, arrival)
+        XCTAssertFalse(latest.isHistoricalCollection)
+        let previous = try XCTUnwrap(readings.dropFirst().first)
+        XCTAssertLessThan(previous.timeStamp, arrival)
+        XCTAssertEqual(previous.backfilledAt, arrival)
+        XCTAssertTrue(previous.isHistoricalCollection)
+    }
+
     func testConsecutiveFramesCompleteWithoutWaitingForTimeout() {
         var assembler = Libre2FrameAssembler(expectedByteCount: 6)
         let start = ContinuousClock.now

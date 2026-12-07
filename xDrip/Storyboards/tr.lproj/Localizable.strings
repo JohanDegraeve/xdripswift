@@ -10,6 +10,7 @@
 "directWatchOverdue" = "Ölçüm gelmedi";
 "directWatchDiagnosis" = "Tanılama";
 "directWatchAdded" = "Watch bağlantısı eklendi";
+"directWatchReady" = "Hazır";
 "directWatchPairingGuidance" = "Watch’ta aşağı kaydırarak Doğrudan Watch’a ekranına gidin ve bu vericiyi ilk kez ekliyorsanız Bluetooth eşleştirme isteğini kabul edin.\n\nVericinin bağlanması beş dakika kadar sürebilir.";
 
 // Direct to Watch collection control
@@ -93,3 +94,44 @@
 "directWatchBlockPhoneSyncAdvice" = "Watch eşzamanlamasını devre dışı bırak, Watch ölçümlerinin iPhone’a eşzamanlanmasını durdurur. Böylece bu özellik etkinse Watch üzerinden yüklemeyi test edebilirsiniz.";
 "directWatchCloudUpload" = "Buluta yüklemeye izin ver";
 "directWatchCloudUploadAdvice" = "Bu seçenek etkinleştirildiğinde Watch, internet bağlantısı varsa ölçümleri yapılandırılmış her bulut hizmetine yüklemeyi dener.";
+
+// Direct to Watch setup, handoff and status
+"directWatchBluetoothUnavailable" = "Bluetooth kullanılamıyor";
+"directWatchLastReportedFormat" = "Son bildirim: %@";
+"directWatchConnectionReportStale" = "Watch bağlantı durumu güncel değil.";
+"directWatchWatchIsCurrentlyCollector" = "Watch veri alıyor";
+"directWatchPhoneIsCurrentlyCollector" = "iPhone veri alıyor";
+"directWatchLinkConnecting" = "Bağlanıyor…";
+"directWatchLinkNotScanning" = "Tarama yapılmıyor";
+"directWatchLinkScanning" = "Taranıyor…";
+"directWatchLinkReconnecting" = "Yeniden bağlanıyor…";
+"directWatchCollectingOnWatch" = "Ölçümler Watch’ta toplanıyor";
+"directWatchWatchReadingOverdue" = "Watch ölçümü gecikti";
+"directWatchConnectionQueued" = "Watch bağlantısı sırada";
+"directWatchQueuedConnectionAdvice" = "Kurulumu tamamlamak için Watch’ta xDrip4iOS’i açın. iPhone ölçümleri almaya devam eder.";
+"directWatchAddConnectionUnconfirmed" = "Watch bağlantısı eklenemedi. Watch’ta xDrip4iOS’i açıp tekrar deneyin.";
+"directWatchStandbyRemovalUnconfirmed" = "Watch bağlantısının kaldırılması doğrulanamadı. Watch’ta xDrip4iOS’i açıp tekrar deneyin.";
+"directWatchSwitchToWatch" = "Watch’a geç";
+"directWatchHandoffRetry" = "Watch’a geçmeyi tekrar dene";
+"directWatchHandoffPending" = "Watch’a geçiliyor…";
+"directWatchWatchHandoffAccepted" = "Watch’a geçiş kabul edildi";
+"directWatchSwitchToPhone" = "iPhone’a geç";
+"directWatchSwitchToPhoneForConnection" = "Bu iPhone’da ölçümleri almak için «Doğrudan Watch’a» bölümünde «iPhone’a geç» seçeneğini seçin.";
+"directWatchSwitchBackBeforeConnecting" = "Sensör bağlantısını değiştirmeden önce «Doğrudan Watch’a» bölümünden ölçüm toplamayı iPhone’a geçirin.";
+"directWatchRetryReturnConfirmation" = "Doğrulamayı tekrar dene";
+"directWatchReturnUnconfirmed" = "iPhone’a dönüş doğrulanamadı. Watch erişilebilir olduğunda tekrar deneyin.";
+"directWatchReturningToPhone" = "iPhone’a geçiliyor…";
+"directWatchReturnConfirmationPending" = "Ölçümler iPhone’a döndü, Watch doğrulaması bekleniyor";
+"directWatchReturnedToPhone" = "Ölçümler iPhone’a döndü";
+"directWatchWatchRevocationPending" = "Watch bağlantısının devre dışı bırakılması bekleniyor";
+"directWatchHandoffUnconfirmed" = "Geçiş doğrulanamadı. Her iki aygıt da erişilebilir olduğunda tekrar deneyin.";
+"directWatchHandoffRequiresNativeAlgorithm" = "Watch’ta ölçüm almak için iPhone’da Algoritma Türü ayarını Yerel Algoritma olarak seçin.";
+"directWatchAddWatchConnectionAdvice" = "«Watch’a geç» seçeneğine dokunana kadar iPhone ölçümleri almaya devam eder.";
+"directWatchWaitingForSensorReading" = "Sensör ölçümü bekleniyor";
+"directWatchWaitForPhoneReading" = "Watch’ta ölçüm toplamayı denemeden önce bu sensörden iPhone’a bir ölçüm gelmesini bekleyin.";
+"directWatchWaitForPhoneSensor" = "Ölçüm toplamayı devretmeden önce iPhone’un etkin sensöre bağlanmasını bekleyin.";
+"directWatchCancelQueuedSwitch" = "Geçişi iptal et";
+"directWatchQueuedSwitchAdvice" = "Geçiş sırada. Watch’ta xDrip4iOS’i açın ve geçiş bitene kadar ekranı açık tutun.";
+"directWatchOpenWatchForHandoff" = "Geçiş, Watch erişilebilir olduğunda başlar. Tamamlanana kadar xDrip4iOS’i ve Watch ekranını açık tutun.";
+"directWatchCheckWatchForStandby" = "Watch’un eşlendiğini ve xDrip4iOS’in yüklü olduğunu kontrol edin.";
+"directWatchChecking" = "Kontrol ediliyor";

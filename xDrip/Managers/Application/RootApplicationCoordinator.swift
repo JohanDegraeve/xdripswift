@@ -322,6 +322,7 @@ import AppIntents
                     treatmentEntryAccessor: treatmentEntryAccessor,
                     nightscoutSyncManager: nightscoutSyncManager,
                     bluetoothPeripheralManager: bluetoothPeripheralManager,
+                    singleLinkCoordinator: self.watchManager?.singleLink,
                     alertManager: alertManager,
                     bgPostProcessingManager: bgPostProcessingManager
                 )
@@ -1014,7 +1015,6 @@ import AppIntents
         
         // initialize watchManager
         watchManager = WatchManager(coreDataManager: coreDataManager, nightscoutSyncManager: nightscoutSyncManager!,
-                                    singleLinkPhone: DirectWatchLibre2Phone.self,
                                     singleLinkRecoveryEvents: DirectWatchLibre2Phone.recoveryEvents(),
                                     bluetoothPeripheralManager: bluetoothPeripheralManager)
         watchManager?.importDirectWatchReadings = { [weak self] readings in
@@ -1249,6 +1249,7 @@ import AppIntents
             }
             
             let isLibre3 = transmitterType == .Libre3
+            let allowsSharedCollection = !isLibre3 && transmitterType != .Libre2
             let coalescesOverlappingReadings = cgmTransmitter is CGMG5Transmitter || cgmTransmitter is CGMG7Transmitter
                 || (watchImportSource != nil && watchImportOverlap != nil)
             let duplicateReadingWindow = isLibre3 ? TimeInterval(10) : ConstantsDirectWatch.nativeReadingDuplicateWindow
@@ -1281,18 +1282,20 @@ import AppIntents
                 let duplicateReading = coalescesOverlappingReadings && existingReadingInSameSlot
                 if duplicateReading, glucose.valueIsFromWatch, let receivedAt = glucose.watchReceivedAt {
                     matchingReading?.recordWatchCollection(at: receivedAt, collectedAt: glucose.watchCollectedAt,
-                                                           isBackfill: glucose.isHistoricalCollection)
+                                                           isBackfill: glucose.isHistoricalCollection,
+                                                           allowsSharedCollection: allowsSharedCollection)
                     // Keep the stored glucose value and record which cloud services the Watch took responsibility for.
                     if glucose.watchNightscoutOwned { matchingReading?.watchNightscoutOwned = true }
                     if glucose.watchDexcomShareOwned { matchingReading?.watchDexcomShareOwned = true }
-                } else if duplicateReading, !glucose.valueIsFromWatch,
+                } else if duplicateReading, !glucose.valueIsFromWatch, allowsSharedCollection,
                           matchingReading?.recordPhoneCollection(isBackfill: glucose.isHistoricalCollection) == true {
                     collectionProvenanceChanged = true
                 }
                 
-                // Backfill can arrive after a newer live reading has already been stored.
-                // Accept older samples only when they fill an empty 5-minute slot.
-                let isHistoricalGapFill = glucose.timeStamp <= checktimestamp && !existingReadingInSameSlot
+                // Libre 3 reports live and historical samples explicitly at a one-minute cadence.
+                // Keep the five-minute slot fallback for transmitters that use it.
+                let isHistoricalGapFill = !existingReadingInSameSlot
+                    && glucose.fillsHistoricalGap(for: transmitterType, slotCutoff: checktimestamp)
                 
                 // timestamp of glucose being processed must be higher (ie more recent) than checktimestamp except if it's the last one (ie the first in the array), because there we don't care if it's less than 5 minutes different with the last but one
                 // adding 10 seconds to timeStampLastBgReading to handle case of G7, with backfills, because the array contains two times the same reading with a timestamp difference of a few seconds
@@ -1324,7 +1327,9 @@ import AppIntents
                         newReading.phoneCollectedLive = NSNumber(value: !glucose.valueIsFromWatch && !glucose.isHistoricalCollection)
                         newReading.watchCollectedLive = NSNumber(value: glucose.valueIsFromWatch && !glucose.isHistoricalCollection)
 
-                        if let backfilledAt = glucose.backfilledAt ?? (isHistoricalGapFill && !glucose.valueIsFromWatch ? Date() : nil),
+                        // Native Libre 2 frames identify history separately from the legacy insertion window.
+                        let inferredBackfill = transmitterType != .Libre2 && isHistoricalGapFill && !glucose.valueIsFromWatch
+                        if let backfilledAt = glucose.backfilledAt ?? (inferredBackfill ? Date() : nil),
                            backfilledAt.timeIntervalSince(glucose.timeStamp) > ConstantsBloodGlucose.minimumSecondsToConsiderAsBackfillDelay {
                             newReading.backfilledAt = backfilledAt
                             // Rebuild noise history when delayed readings fill a period that was

@@ -200,20 +200,31 @@ struct DexcomManualSensorCodeEntry {
                 .filter { $0.bluetoothPeripheralType().category() == category }
                 .enumerated()
                 .map { index, bluetoothPeripheral in
-                    (
+                    let now = Date()
+                    let watchStatus = BluetoothPeripheralListRow.watchStatus(for: bluetoothPeripheral, at: now, watchManager: watchManager)
+                    var connectionStatus = BluetoothPeripheralDisplayStatus(
+                        bluetoothTransmitter: bluetoothPeripheralManager.getBluetoothTransmitter(
+                            for: bluetoothPeripheral,
+                            createANewOneIfNecesssary: false
+                        ),
+                        bluetoothPeripheral: bluetoothPeripheral
+                    )
+                    if let sensor = bluetoothPeripheral as? DirectWatchSingleLinkSelection.Peripheral,
+                       (sensor is Libre2 || sensor is Libre3), let watchStatus {
+                        let report = watchManager?.singleLink.singleLinkConnectionReport(for: sensor.objectID)
+                        let watchConnection = report.flatMap {
+                            now.timeIntervalSince($0.reportedAt) <= ConstantsDirectWatch.connectionReportFreshness ? $0.connection : nil
+                        }
+                        connectionStatus = connectionStatus.includingWatchConnection(watchConnection, readingStatus: watchStatus)
+                    }
+                    return (
                         index: index,
                         row: BluetoothPeripheralListRow(
                             bluetoothPeripheral: bluetoothPeripheral,
                             title: bluetoothPeripheral.blePeripheral.alias ?? bluetoothPeripheral.blePeripheral.name,
                             shouldConnect: bluetoothPeripheral.blePeripheral.shouldconnect,
-                            connectionStatus: BluetoothPeripheralDisplayStatus(
-                                bluetoothTransmitter: bluetoothPeripheralManager.getBluetoothTransmitter(
-                                    for: bluetoothPeripheral,
-                                    createANewOneIfNecesssary: false
-                                ),
-                                bluetoothPeripheral: bluetoothPeripheral
-                            ),
-                            directWatchStatus: BluetoothPeripheralListRow.watchStatus(for: bluetoothPeripheral, at: .now, watchManager: watchManager)
+                            connectionStatus: connectionStatus,
+                            directWatchStatus: watchStatus
                         )
                     )
                 }
@@ -414,6 +425,11 @@ struct BluetoothPeripheralListRow: Identifiable {
         DirectWatchDetailSetup.listReadingStatus(for: peripheral, at: date, watchManager: watchManager)
     }
 
+    var watchConnectionStatus: BluetoothPeripheralWatchStatus? {
+        guard bluetoothPeripheral is Libre2 || bluetoothPeripheral is Libre3, let directWatchStatus else { return nil }
+        return BluetoothPeripheralWatchStatus(directWatchStatus)
+    }
+
     var id: String {
         bluetoothPeripheral.blePeripheral.address
     }
@@ -421,7 +437,7 @@ struct BluetoothPeripheralListRow: Identifiable {
     // Selected peripherals are promoted into the first category section.
     // This keeps the active device visually separate from saved inactive devices.
     var isActive: Bool {
-        if shouldConnect {
+        if shouldConnect || watchConnectionStatus != nil {
             return true
         }
 
@@ -438,7 +454,7 @@ struct BluetoothPeripheralListRow: Identifiable {
     // The selected transmitter belongs at the top even when Bluetooth is between
     // scanning and connected phases. The remaining rows keep the manager order.
     var sortPriority: Int {
-        if shouldConnect {
+        if shouldConnect || watchConnectionStatus != nil {
             return 0
         }
 
@@ -480,6 +496,29 @@ struct BluetoothPeripheralListRow: Identifiable {
         return nil
     }
 
+}
+
+/// The single-link coordinator supplies status for the matching sensor and current handoff.
+struct BluetoothPeripheralWatchStatus {
+    let readingStatus: DirectWatchReadingStatus
+
+    init?(_ readingStatus: DirectWatchReadingStatus) {
+        switch readingStatus {
+        case .connecting, .waiting, .current, .delayed, .overdue:
+            self.readingStatus = readingStatus
+        case .off, .phoneCollecting, .paused, .suspended:
+            return nil
+        }
+    }
+
+    var fullStatusText: String {
+        switch readingStatus {
+        case .current: TextsDirectWatch.collectingOnWatch
+        case .overdue: TextsDirectWatch.watchReadingOverdue
+        case .waiting, .delayed: TextsDirectWatch.waiting
+        default: TextsDirectWatch.connecting
+        }
+    }
 }
 
 enum BluetoothPeripheralDisplayStatus: Equatable {
@@ -535,6 +574,28 @@ enum BluetoothPeripheralDisplayStatus: Equatable {
         self = usesIntermittentConnection
             ? .waitingForNextReading
             : .reconnecting
+    }
+
+    /// Use the same device status for either radio. Reading freshness is shown by the Watch badge.
+    func includingWatchConnection(
+        _ watchConnection: DirectWatchSingleLinkConnection?, readingStatus: DirectWatchReadingStatus
+    ) -> Self {
+        guard self != .connected, BluetoothPeripheralWatchStatus(readingStatus) != nil else { return self }
+
+        switch watchConnection?.state {
+        case .connected: return .connected
+        case .scanning: return .discovering
+        case .waiting: return .connecting
+        case .reconnecting: return .reconnecting
+        case .disconnected: return watchConnection?.lastConnectedAt == nil ? .connecting : .reconnecting
+        case .unavailable: return self
+        case nil:
+            switch readingStatus {
+            case .current: return .connected
+            case .delayed, .overdue: return .waitingForNextReading
+            default: return .connecting
+            }
+        }
     }
 
     // Active rows are handled by BluetoothPeripheralListRow. This only orders

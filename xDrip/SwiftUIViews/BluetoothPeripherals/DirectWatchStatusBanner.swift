@@ -1,12 +1,43 @@
 //
 //  DirectWatchStatusBanner.swift
-//  xDrip
+//  xdripswift
 //
 //  Created by Paul Plant on 13/10/26.
 //  Copyright © 2026 Johan Degraeve. All rights reserved.
 //
 
 import SwiftUI
+
+struct DirectWatchReadingIcon: View {
+    let status: DirectWatchReadingStatus
+    let size: CGFloat
+
+    var body: some View {
+        Image(systemName: ConstantsDirectWatch.watchSymbol)
+            .font(.system(size: size))
+            .foregroundStyle(ConstantsDirectWatch.statusColor(for: status))
+            .fixedSize()
+            .accessibilityLabel(status.title)
+    }
+}
+
+struct DirectWatchCollectorLabel: View {
+    let watchStatus: DirectWatchReadingStatus?
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if let watchStatus {
+                DirectWatchReadingIcon(status: watchStatus, size: 14)
+            } else {
+                Image(systemName: "iphone")
+                    .accessibilityHidden(true)
+            }
+
+            Text(watchStatus == nil ? TextsDirectWatch.phoneOwnsCollection : TextsDirectWatch.watchOwnsCollection)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
 
 /// Reading freshness determines status. Resume/connection time determines the elapsed counter.
 struct DirectWatchStatusBanner: View {
@@ -28,7 +59,7 @@ struct DirectWatchStatusBanner: View {
     private var color: Color { ConstantsDirectWatch.statusColor(for: status) }
 
     var body: some View {
-        DirectWatchBannerLayout(title: status.title, symbol: ConstantsDirectWatch.watchSymbol(for: status),
+        DirectWatchBannerLayout(title: status.title, symbol: ConstantsDirectWatch.watchSymbol,
                                 color: color, rowBackgroundColor: rowBackgroundColor) {
             counterRow
         }
@@ -98,9 +129,9 @@ struct DirectWatchStatusBanner: View {
         #else
         switch status {
         case .current: return ConstantsUI.activeRowBackgroundColor
-        case .connecting, .delayed, .suspended: return ConstantsUI.connectingRowBackgroundColor
-        case .waiting, .overdue: return Color.red.opacity(0.12)
-        case .off, .paused: return Color(.secondarySystemGroupedBackground)
+        case .connecting, .waiting, .delayed, .suspended: return ConstantsUI.connectingRowBackgroundColor
+        case .overdue: return Color.red.opacity(0.12)
+        case .off, .phoneCollecting, .paused: return Color(.secondarySystemGroupedBackground)
         }
         #endif
     }
@@ -117,6 +148,26 @@ struct DirectWatchStatusBanner: View {
 
 }
 
+
+/// A confirmed Libre connection is ready to switch while the iPhone collects.
+struct DirectWatchReadyBanner: View {
+    private let color = ConstantsDirectWatch.statusColor(for: .phoneCollecting)
+
+    var rowBackgroundColor: Color {
+        #if os(watchOS)
+        color.opacity(0.25)
+        #else
+        Color(.secondarySystemGroupedBackground)
+        #endif
+    }
+
+    var body: some View {
+        DirectWatchBannerLayout(title: TextsDirectWatch.ready, symbol: ConstantsDirectWatch.watchSymbol,
+                                color: color, rowBackgroundColor: rowBackgroundColor) {
+            EmptyView()
+        }
+    }
+}
 
 private struct DirectWatchBannerLayout<Details: View>: View {
     let title: String
@@ -234,13 +285,28 @@ struct DirectWatchLinkStateBanner: View {
     var reportedAt: Date? = nil
     var now: Date = .now
 
-    var isStale: Bool { reportedAt.map { now.timeIntervalSince($0) > 2 * 60 } ?? false }
+    var isStale: Bool { reportedAt.map { now.timeIntervalSince($0) > ConstantsDirectWatch.connectionReportFreshness } ?? false }
 
     #if os(watchOS)
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
 
     private var statusTitle: String {
         connection.map { TextsDirectWatch.singleLinkState($0.state) } ?? title
+    }
+
+    private var tint: Color {
+        switch connection?.state {
+        case .connected: .green
+        case .waiting, .scanning, .reconnecting: .yellow
+        default: .secondary
+        }
+    }
+
+    private var antenna: String {
+        switch connection?.state {
+        case .connected, .waiting, .scanning, .reconnecting: "antenna.radiowaves.left.and.right"
+        default: "antenna.radiowaves.left.and.right.slash"
+        }
     }
 
     private var rowBackgroundColor: Color {
@@ -252,100 +318,60 @@ struct DirectWatchLinkStateBanner: View {
     }
     #else
     private var nativeStatus: BluetoothPeripheralDisplayStatus {
+        guard !isStale else { return .notScanning }
         switch connection?.state {
-        case .connected: .connected
-        case .waiting: .connecting
-        case .scanning: .discovering
-        case .reconnecting: .reconnecting
-        case .disconnected, .unavailable, nil: .notScanning
+        case .connected: return .connected
+        case .waiting: return .connecting
+        case .scanning: return .discovering
+        case .reconnecting: return .reconnecting
+        case .disconnected, .unavailable, nil: return .notScanning
         }
     }
 
-    var rowBackgroundColor: Color {
-        (isStale ? BluetoothPeripheralDisplayStatus.notScanning : nativeStatus).rowBackgroundColor
-    }
-
-    private var statusTitle: String {
-        guard let connection else { return title }
-        return connection.state == .unavailable ? TextsDirectWatch.bluetoothUnavailable : nativeStatus.fullStatusText
-    }
+    var rowBackgroundColor: Color { nativeStatus.rowBackgroundColor }
     #endif
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            if let date = timerOrigin {
-                #if os(watchOS)
-                titleLabel
-                rowWithElapsed(leading: startClock(date), since: date)
-                #else
-                rowWithElapsed(leading: titleLabel, since: date)
-                startClock(date)
-                #endif
-            } else {
-                titleLabel
-            }
-        }
         #if os(watchOS)
-        .padding(.horizontal, 7)
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(rowBackgroundColor, in: RoundedRectangle(cornerRadius: 10))
+        if connection != nil {
+            DirectWatchBannerLayout(title: statusTitle, symbol: antenna, color: tint, rowBackgroundColor: rowBackgroundColor) {
+                if let connectionElapsed {
+                    HStack(spacing: 4) {
+                        Image(systemName: "clock").accessibilityHidden(true)
+                        connectionElapsed.monospacedDigit()
+                    }
+                    .foregroundStyle(.secondary)
+                }
+            }
+        } else {
+            Text(title)
+                .font(.headline)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 9)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(rowBackgroundColor, in: RoundedRectangle(cornerRadius: 10))
+        }
         #else
-        .padding(.vertical, 3)
+        if let connection {
+            let currentTitle = connection.state == .unavailable ? TextsDirectWatch.bluetoothUnavailable : nativeStatus.fullStatusText
+            BluetoothConnectionStatusRow(
+                title: isStale ? TextsDirectWatch.checking : currentTitle,
+                antenna: nativeStatus.antennaSystemImage, tint: nativeStatus.tintColor, elapsed: connectionElapsed
+            )
+        } else {
+            Text(title)
+                .font(.headline)
+                .padding(.vertical, 3)
+        }
         #endif
     }
 
-    private func rowWithElapsed(leading: some View, since date: Date) -> some View {
-        let elapsed = elapsedLabel(since: date)
-        return ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                leading
-                Spacer(minLength: 4)
-                elapsed
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                leading
-                elapsed
-            }
-        }
-    }
-
-    private var titleLabel: some View {
-        Text(statusTitle)
-            .font(.headline)
-            .foregroundStyle(Color("colorPrimary"))
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func startClock(_ date: Date) -> some View {
-        Text(date, format: .dateTime.hour().minute())
-            .foregroundStyle(.secondary)
-    }
-
-    private func elapsedLabel(since date: Date) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: "clock")
-                .accessibilityHidden(true)
-            elapsed(since: date).monospacedDigit()
-        }
-        .foregroundStyle(Color(isStale ? "colorSecondary" : "colorPrimary"))
-    }
-
-    private var timerOrigin: Date? {
-        guard let connection, connection.state.showsConnectionTimer else { return nil }
-        let legacyDate: Date? = switch connection.state {
-        case .scanning: connection.scanningObservedAt
-        case .connected: connection.lastConnectedAt
-        default: nil
-        }
-        return connection.connectionTimerStartedAt ?? legacyDate
-    }
-
-    private func elapsed(since date: Date) -> Text {
-        let reference = isStale ? reportedAt ?? now : now
+    private var connectionElapsed: Text? {
+        guard !isStale, let connection, connection.state.isWaiting,
+              let date = connection.connectionTimerStartedAt ?? connection.scanningObservedAt, date <= now else { return nil }
         #if os(watchOS)
         if isLuminanceReduced {
-            let seconds = Int(max(0, reference.timeIntervalSince(date)))
+            let seconds = Int(now.timeIntervalSince(date))
             let units: Set<Duration.UnitsFormatStyle.Unit> = switch seconds {
             case 86_400...: [.days, .hours]
             case 3_600...: [.hours, .minutes]
@@ -357,11 +383,7 @@ struct DirectWatchLinkStateBanner: View {
             return seconds < 60 ? Text("<\(duration)") : Text(verbatim: duration)
         }
         #endif
-        if !isStale, date <= now {
-            return Text(date, style: .timer)
-        }
-        let seconds = Int(max(0, reference.timeIntervalSince(date)))
-        return Text(verbatim: String(format: "%02d:%02d", seconds / 60, seconds % 60))
+        return Text(date, style: .timer)
     }
 }
 

@@ -10,6 +10,7 @@
 "directWatchOverdue" = "Odčitek manjka";
 "directWatchDiagnosis" = "Diagnostika";
 "directWatchAdded" = "Povezava z Watch dodana";
+"directWatchReady" = "Pripravljeno";
 "directWatchPairingGuidance" = "Na uri Watch se pomaknite navzdol do zaslona Neposredno na Watch in sprejmite zahtevo za seznanitev Bluetooth, če ta oddajnik dodajate prvič.\n\nPovezovanje oddajnika lahko traja do pet minut.";
 
 // Direct to Watch collection control
@@ -93,3 +94,44 @@
 "directWatchBlockPhoneSyncAdvice" = "Onemogoči sinhronizacijo Watch ustavi sinhronizacijo odčitkov z ure Watch na iPhone, da lahko preizkusite pošiljanje z ure Watch, če je ta funkcija omogočena.";
 "directWatchCloudUpload" = "Dovoli nalaganje v oblak";
 "directWatchCloudUploadAdvice" = "Ko je možnost vklopljena, bo ura poskusila naložiti meritve v vsako nastavljeno storitev v oblaku, ko je na voljo internetna povezava.";
+
+// Direct to Watch setup, handoff and status
+"directWatchBluetoothUnavailable" = "Bluetooth ni na voljo";
+"directWatchLastReportedFormat" = "Zadnje poročilo: %@";
+"directWatchConnectionReportStale" = "Podatek o povezavi ure ni več aktualen.";
+"directWatchWatchIsCurrentlyCollector" = "Ura prejema podatke";
+"directWatchPhoneIsCurrentlyCollector" = "iPhone prejema podatke";
+"directWatchLinkConnecting" = "Povezovanje…";
+"directWatchLinkNotScanning" = "Brez iskanja";
+"directWatchLinkScanning" = "Iskanje…";
+"directWatchLinkReconnecting" = "Vnovično povezovanje…";
+"directWatchCollectingOnWatch" = "Zbiranje odčitkov na uri";
+"directWatchWatchReadingOverdue" = "Odčitek z ure zamuja";
+"directWatchConnectionQueued" = "Povezava z uro je v čakalni vrsti";
+"directWatchQueuedConnectionAdvice" = "Za dokončanje nastavitve odprite xDrip4iOS na uri. iPhone še naprej prejema odčitke.";
+"directWatchAddConnectionUnconfirmed" = "Povezave z uro ni bilo mogoče dodati. Odprite xDrip4iOS na uri in poskusite znova.";
+"directWatchStandbyRemovalUnconfirmed" = "Odstranitve povezave z uro ni bilo mogoče potrditi. Odprite xDrip4iOS na uri in poskusite znova.";
+"directWatchSwitchToWatch" = "Preklopi na uro";
+"directWatchHandoffRetry" = "Znova poskusi preklopiti na uro";
+"directWatchHandoffPending" = "Preklapljanje na uro…";
+"directWatchWatchHandoffAccepted" = "Preklop na uro je sprejet";
+"directWatchSwitchToPhone" = "Preklopi na iPhone";
+"directWatchSwitchToPhoneForConnection" = "Za prejemanje odčitkov na tem iPhonu izberite »Preklopi na iPhone« v »Neposredno na Watch«.";
+"directWatchSwitchBackBeforeConnecting" = "Pred spremembo povezave s senzorjem v »Neposredno na Watch« preklopite zbiranje na iPhone.";
+"directWatchRetryReturnConfirmation" = "Znova poskusi potrditi";
+"directWatchReturnUnconfirmed" = "Vrnitve na iPhone ni bilo mogoče potrditi. Poskusite znova, ko bo ura dosegljiva.";
+"directWatchReturningToPhone" = "Preklapljanje na iPhone…";
+"directWatchReturnConfirmationPending" = "Zbiranje je na iPhonu, čakanje na potrditev ure";
+"directWatchReturnedToPhone" = "Zbiranje je znova na iPhonu";
+"directWatchWatchRevocationPending" = "Čakanje na izklop povezave z uro";
+"directWatchHandoffUnconfirmed" = "Preklopa ni bilo mogoče potrditi. Poskusite znova, ko bosta dosegljivi obe napravi.";
+"directWatchHandoffRequiresNativeAlgorithm" = "Za zbiranje odčitkov na uri v nastavitvi Vrsta algoritma na iPhonu izberite izvorni algoritem.";
+"directWatchAddWatchConnectionAdvice" = "iPhone prejema odčitke, dokler ne tapnete »Preklopi na uro«.";
+"directWatchWaitingForSensorReading" = "Čakanje na odčitek senzorja";
+"directWatchWaitForPhoneReading" = "Pred preizkusom zbiranja na uri počakajte na odčitek tega senzorja na iPhonu.";
+"directWatchWaitForPhoneSensor" = "Pred preklopom počakajte, da se iPhone poveže z aktivnim senzorjem.";
+"directWatchCancelQueuedSwitch" = "Prekliči preklop";
+"directWatchQueuedSwitchAdvice" = "Preklop je v čakalni vrsti. Odprite xDrip4iOS na uri in pustite zaslon vklopljen do konca preklopa.";
+"directWatchOpenWatchForHandoff" = "Preklop se začne, ko je ura dosegljiva. Na uri pustite xDrip4iOS odprt in zaslon vklopljen do konca.";
+"directWatchCheckWatchForStandby" = "Preverite, ali je ura seznanjena in ali je na njej nameščen xDrip4iOS.";
+"directWatchChecking" = "Preverjanje";

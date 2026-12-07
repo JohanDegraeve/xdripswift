@@ -64,7 +64,8 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
     private let wearMinutes: Int
     private let nfcReady: Bool
     private let cryptoReady: Bool
-    private let store = Libre3CredentialStore()
+    private let store: Libre3CredentialStore
+    private let watchDiagnostic: (@MainActor @Sendable (String) -> Void)?
     private var record: Libre3PairingRecord
     private weak var cgmDelegate: CGMTransmitterDelegate?
     private weak var libreDelegate: CGMLibre3TransmitterDelegate?
@@ -118,8 +119,12 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
     init(
         address: String?, name: String?, record: Libre3PairingRecord,
         bluetoothTransmitterDelegate: BluetoothTransmitterDelegate,
-        libreDelegate: CGMLibre3TransmitterDelegate, cgmDelegate: CGMTransmitterDelegate
+        libreDelegate: CGMLibre3TransmitterDelegate, cgmDelegate: CGMTransmitterDelegate,
+        store: Libre3CredentialStore = Libre3CredentialStore(), restorationIdentifier: String? = nil,
+        watchDiagnostic: (@MainActor @Sendable (String) -> Void)? = nil
     ) {
+        self.store = store
+        self.watchDiagnostic = watchDiagnostic
         self.sensorSerial = record.serial
         self.warmupMinutes = record.warmupMinutes
         self.wearMinutes = record.wearMinutes
@@ -139,15 +144,20 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
             servicesCBUUIDs: [GATT.serviceUUID, GATT.securityServiceUUID],
             CBUUID_ReceiveCharacteristic: GATT.Char.glucoseData.uuidString,
             CBUUID_WriteCharacteristic: GATT.Char.patchControl.uuidString,
-            bluetoothTransmitterDelegate: bluetoothTransmitterDelegate)
+            bluetoothTransmitterDelegate: bluetoothTransmitterDelegate, restorationIdentifier: restorationIdentifier)
     }
 
     override func startScanning() -> BluetoothTransmitter.startScanningResult {
         snapshotLock.lock()
         let recoveryRequired = needsRecovery
         snapshotLock.unlock()
-        guard nfcReady, !recoveryRequired, cryptoReady else { return .nfcScanNeeded }
-        return super.startScanning()
+        guard nfcReady, !recoveryRequired, cryptoReady else {
+            logStage("Scan blocked, provisioned=\(nfcReady), recoveryRequired=\(recoveryRequired), cryptoReady=\(cryptoReady)")
+            return .nfcScanNeeded
+        }
+        let result = super.startScanning()
+        logStage("Scan result=\(result)")
+        return result
     }
 
     override func centralManager(
@@ -160,6 +170,7 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
             let name = (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? peripheral.name,
             name.uppercased() == expected
         else { return }
+        logStage("Matched sensor advertisement, RSSI=\(RSSI.intValue)")
         super.centralManager(central, didDiscover: peripheral, advertisementData: advertisementData, rssi: RSSI)
     }
 
@@ -168,6 +179,7 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
         resetConnection()
         setStatus(.authenticating)
         handleDidConnectCommon(peripheral)
+        logStage("BLE link connected, discovering Libre 3 services")
         peripheral.discoverServices([GATT.serviceUUID, GATT.securityServiceUUID])
         let cycle = connectionID
         runOnCentralQueue(after: 90) { [weak self] in
@@ -176,12 +188,25 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
         }
     }
 
+    override func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        let failure = error as NSError?
+        logStage("BLE connect failed, domain=\(failure?.domain ?? "none"), code=\(failure?.code ?? 0)")
+        super.centralManager(central, didFailToConnect: peripheral, error: error)
+    }
+
+    override func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        let failure = error as NSError?
+        logStage("Services discovered, count=\(peripheral.services?.count ?? 0), domain=\(failure?.domain ?? "none"), code=\(failure?.code ?? 0)")
+        super.peripheral(peripheral, didDiscoverServices: error)
+    }
+
     override func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         guard error == nil else {
-            Libre3Log.failure("Characteristic discovery", error: error, channel: service.uuid.uuidString)
+            logBluetoothFailure("Characteristic discovery", error: error, channel: service.uuid.uuidString)
             fail(Libre3ConnectionError.disconnected)
             return
         }
+        logStage("Characteristics discovered, service=\(service.uuid.uuidString), count=\(service.characteristics?.count ?? 0)")
         for characteristic in service.characteristics ?? [] {
             characteristics[characteristic.uuid] = characteristic
         }
@@ -195,26 +220,32 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
 
     override func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
         guard error == nil else {
-            Libre3Log.failure("Notification subscription", error: error, channel: characteristic.uuid.uuidString)
+            logBluetoothFailure("Notification subscription", error: error, channel: characteristic.uuid.uuidString)
             fail(Libre3ConnectionError.disconnected)
             return
         }
+        logStage("Subscription updated, channel=\(characteristic.uuid.uuidString), notifying=\(characteristic.isNotifying)")
         beginAuthenticationIfReady()
     }
 
     override func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
         if characteristic.uuid == GATT.Char.patchControl, let error = error as NSError? {
-            Self.logStage("Control write failed, sequence=\(outboundSequence), errorDomain=\(error.domain), errorCode=\(error.code)")
+            logStage("Control write failed, sequence=\(outboundSequence), errorDomain=\(error.domain), errorCode=\(error.code)")
         }
         guard securityChannel(characteristic.uuid) != nil, let continuation = writeContinuation else { return }
         writeContinuation = nil
         writeID = nil
-        if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+        if let error {
+            logBluetoothFailure("Security write", error: error, channel: characteristic.uuid.uuidString)
+            continuation.resume(throwing: error)
+        } else {
+            continuation.resume()
+        }
     }
 
     override func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         guard error == nil else {
-            Libre3Log.failure("Characteristic update", error: error, channel: characteristic.uuid.uuidString)
+            logBluetoothFailure("Characteristic update", error: error, channel: characteristic.uuid.uuidString)
             return
         }
         guard let data = characteristic.value else { return }
@@ -238,14 +269,14 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
             if invalidPacketCount <= 3 || invalidPacketCount % 60 == 0 {
                 // Keep the failure category, never the rejected payload or authentication material.
                 let reason = error is Libre3DataFrameError ? "framing" : error is Libre3AESCCMError ? "decryption" : "decoding"
-                Self.logStage("Rejected data packet, reason=\(reason), channel=\(channel), bytes=\(wire.count), count=\(invalidPacketCount)")
+                logStage("Rejected data packet, reason=\(reason), channel=\(channel), bytes=\(wire.count), count=\(invalidPacketCount)")
             }
             return
         }
         requestSignalStrengthForTraceIfNeeded(from: peripheral)
         switch packet.payload {
         case .patchStatus(let status):
-            Self.logStage(
+            logStage(
                 "Patch status, age=\(status.lifeCount), currentAge=\(status.currentLifeCount), state=\(status.patchState), error=\(status.errorData), stackDisconnect=\(status.stackDisconnectReason), appDisconnect=\(status.appDisconnectReason)"
             )
             // The status event has its own older life count. Use the current sensor age for lifecycle.
@@ -277,7 +308,7 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
 
     override func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         guard !isReleased else { return }
-        Self.logStage(
+        logStage(
             "Disconnected, authenticated=\(decoder != nil), peripheralState=\(peripheral.state.rawValue), errorDomain=\((error as NSError?)?.domain ?? "none"), errorCode=\((error as NSError?)?.code ?? 0)"
         )
         if decoder == nil, record.phase5Key == nil, pairingStage == "send SendCertificateLoadDone 0x03" {
@@ -291,10 +322,10 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
     override func reconnectAfterDisconnect(_ central: CBCentralManager) {
         guard !isReleased, !needsRecovery else { return }
         let cycle = connectionID
-        Self.logStage("Reconnect scheduled, delay=\(reconnectDelay)s")
+        logStage("Reconnect scheduled, delay=\(reconnectDelay)s")
         runOnCentralQueue(after: reconnectDelay) { [weak self, weak central] in
             guard let self, let central, !self.isReleased, self.connectionID == cycle, !self.needsRecovery else { return }
-            Self.logStage("Reconnect requested from CoreBluetooth, centralState=\(central.state.rawValue)")
+            self.logStage("Reconnect requested from CoreBluetooth, centralState=\(central.state.rawValue)")
             self.resumeConnection(central)
         }
     }
@@ -373,23 +404,25 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
         }
         self.transport = transport
         let savedKey = record.phase5Key
-        if savedKey == nil { Libre3Log.event(.authenticationStarted) }
+        if savedKey == nil { logEvent(.authenticationStarted) }
         let serial = record.serial
         let pinnedVersion = record.identityVersion
         let preferredLabel = record.identityLabel
         let attempt = identityAttempt
-        Self.logStage("Authentication starting, mode=\(savedKey == nil ? "fresh" : "cached"), attempt=\(attempt + 1)")
+        logStage("Authentication starting, mode=\(savedKey == nil ? "fresh" : "cached"), attempt=\(attempt + 1)")
         // Recovery identifiers are useful during testing, but do not belong in normal traces.
+        #if !os(watchOS)
         if UserDefaults.standard.addDebugLevelLogsInTraceFileAndNSLog {
-            Self.logStage(
+            logStage(
                 "Authentication details, sensor=\(serial), Receiver ID=\(Libre3ReceiverID(record.receiverID).littleEndianHex) (little-endian), mode=\(savedKey == nil ? "fresh" : "cached"), credentials=\(pinnedVersion ?? "none"), identity=\(preferredLabel ?? "unselected"), attempt=\(attempt + 1), region=\(record.region.map(String.init) ?? "unknown"), security=\(record.securityVersion.map(String.init) ?? "unknown")",
                 type: .debug)
         }
+        #endif
         let eventLogger: @Sendable (String) -> Void = { [weak self] stage in
             self?.runOnCentralQueue { [weak self] in
                 guard let self, self.connectionID == cycle else { return }
                 self.pairingStage = stage
-                Self.logStage(stage)
+                self.logStage(stage)
             }
         }
         authentication = Task { [weak self] in
@@ -402,6 +435,9 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
                     material = result.sessionMaterial
                     key = savedKey
                 } else {
+                    #if os(watchOS)
+                    throw Libre3ConnectionError.recovery
+                    #else
                     guard let pinnedVersion else { throw Libre3IdentityError.unavailable }
                     var identities = try await Libre3IdentityStore.shared.identities(version: pinnedVersion)
                     if let preferredLabel, let index = identities.firstIndex(where: { $0.label == preferredLabel }) {
@@ -426,6 +462,7 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
                         })
                     material = result.sessionMaterial
                     key = try identity.authenticationKey(for: result.preamble.phaseHandshake)
+                    #endif
                 }
                 try Task.checkCancellation()
                 let crypto = try Libre3DataPlaneCrypto(sessionMaterial: material)
@@ -447,7 +484,7 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
                         self.snapshotLock.lock()
                         self.authenticatedSnapshot = true
                         self.snapshotLock.unlock()
-                        Libre3Log.event(.authenticationSucceeded)
+                        logEvent(.authenticationSucceeded)
                         self.setStatus(.waitingForGlucose)
                         for uuid in GATT.Char.dataPlaneNotifying + [GATT.Char.historicData, GATT.Char.clinicalData] {
                             if let characteristic = self.characteristics[uuid],
@@ -486,7 +523,7 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
                     } else if case .sensorCertificateVerificationFailed = error as? Libre3PairingFlowError {
                         self.markRecoveryRequired()
                         self.fail(Libre3ConnectionError.malformed)
-                    } else if error is Libre3IdentityError {
+                    } else if Self.isIdentityError(error) {
                         self.markRecoveryRequired()
                         self.fail(Libre3ConnectionError.resources)
                     } else if (error as? Libre3ConnectionError).map({
@@ -567,7 +604,7 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
             currentLifeCountMinutes: age,
             warmupDurationMinutes: record.warmupMinutes, wearDurationMinutes: record.wearMinutes)
         let usable = !record.sensorEnded && reading.currentGlucoseQualityAssessment(lifecycle: lifecycle).isUsable
-        Self.logStage("Realtime age=\(age), usable=\(usable), quality=\(reading.dqErrorRaw), condition=\(reading.sensorConditionRaw), actionability=\(reading.actionableStatus)")
+        logStage("Realtime age=\(age), usable=\(usable), quality=\(reading.dqErrorRaw), condition=\(reading.sensorConditionRaw), actionability=\(reading.actionableStatus)")
         if !usable { record.rejectedMinutes.insert(reading.lifeCount) }
         if lifecycle.isActive, !record.sensorEnded {
             let event: CGMSensorHealthEvent = usable ? .recovered(source: .libre) : .temporary(source: .libre, reason: .libreTemporarySensorIssue)
@@ -635,7 +672,7 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
 
     private func logBackfillSummary() {
         guard let first = backfillSummary.firstMinute, let last = backfillSummary.lastMinute else { return }
-        Self.logStage("Backfill accepted, historic=\(backfillSummary.historicalCount), clinical=\(backfillSummary.clinicalCount), firstAge=\(first), lastAge=\(last)")
+        logStage("Backfill accepted, historic=\(backfillSummary.historicalCount), clinical=\(backfillSummary.clinicalCount), firstAge=\(first), lastAge=\(last)")
         backfillSummary = Libre3BackfillSummary()
     }
 
@@ -661,7 +698,7 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
         // Consume the sequence before encryption, never reuse a nonce after a failed write.
         outboundSequence += 1
         guard let frame = try? decoder.crypto.encrypt(plaintext: command.plaintext, sequence: outboundSequence, kind: .patchControlWrite) else { return }
-        Self.logStage("Control command, \(command.label), sequence=\(outboundSequence)")
+        logStage("Control command, \(command.label), sequence=\(outboundSequence)")
         _ = writeDataToPeripheral(data: frame.raw, characteristicToWriteTo: characteristic, type: .withResponse, logPayload: false)
     }
 
@@ -678,7 +715,7 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
         let command = Libre3PatchControlCommand.historicalBackfillGreaterEqual(lifeCount: minute)
         outboundSequence += 1
         guard let frame = try? decoder.crypto.encrypt(plaintext: command.plaintext, sequence: outboundSequence, kind: .patchControlWrite) else { return }
-        Self.logStage("Control command, \(command.label), sequence=\(outboundSequence), currentAge=\(currentAge)")
+        logStage("Control command, \(command.label), sequence=\(outboundSequence), currentAge=\(currentAge)")
         if writeDataToPeripheral(data: frame.raw, characteristicToWriteTo: characteristic, type: .withResponse, logPayload: false) {
             lastBackfillRequest = Date()
             historyAnchor = UInt16(currentAge)
@@ -705,11 +742,11 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
 
     private func publishStatus(_ status: String) {
         if record.status != status {
-            Self.logStage("Status: " + status)
+            logStage("Status: " + status)
             switch Libre3SensorStatus(storedValue: status) {
-            case .checkSensor: Libre3Log.event(.sensorCheckRequired)
-            case .expired: Libre3Log.event(.sensorExpired)
-            case .okay: Libre3Log.event(.sensorOkay)
+            case .checkSensor: logEvent(.sensorCheckRequired)
+            case .expired: logEvent(.sensorExpired)
+            case .okay: logEvent(.sensorOkay)
             default: break
             }
         }
@@ -745,11 +782,11 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
     private func fail(_ error: Libre3ConnectionError) {
         if case .recovery = error { markRecoveryRequired() }
         reconnectDelay = min(max(5, reconnectDelay * 2), 60)
-        Self.logStage("Connection failure, error=\(error), pairingStage=\(pairingStage), reconnectDelay=\(reconnectDelay)s")
+        logStage("Connection failure, error=\(error), pairingStage=\(pairingStage), reconnectDelay=\(reconnectDelay)s")
         if needsRecovery {
-            Libre3Log.event(.recoveryRequired)
+            logEvent(.recoveryRequired)
         } else if decoder == nil {
-            Libre3Log.event(.authenticationFailed)
+            logEvent(.authenticationFailed)
         }
         resetConnection()
         switch error {
@@ -765,8 +802,38 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
         }
     }
 
-    private static func logStage(_ stage: String, type: OSLogType = .info) {
-        trace("%{public}@", log: traceLog, category: traceCategory, type: type, stage)
+    private func logEvent(_ activity: Libre3ConnectionActivity, error: Error? = nil) {
+        #if os(iOS)
+        Libre3Log.event(activity.troubleshootingActivity, error: error)
+        #else
+        logStage(activity.rawValue, type: error == nil ? .info : .error)
+        #endif
+    }
+
+    private static func isIdentityError(_ error: Error) -> Bool {
+        #if os(watchOS)
+        return false
+        #else
+        return error is Libre3IdentityError
+        #endif
+    }
+
+    private func logStage(_ stage: String, type: OSLogType = .info) {
+        trace("%{public}@", log: Self.traceLog, category: Self.traceCategory, type: type, stage)
+        #if os(watchOS)
+        if let watchDiagnostic {
+            DispatchQueue.main.async { watchDiagnostic(stage) }
+        }
+        #endif
+    }
+
+    private func logBluetoothFailure(_ operation: String, error: Error?, channel: String) {
+        #if os(watchOS)
+        let failure = error as NSError?
+        logStage("\(operation) failed, channel=\(channel), domain=\(failure?.domain ?? "none"), code=\(failure?.code ?? 0)", type: .error)
+        #else
+        Libre3Log.failure(operation, error: error, channel: channel)
+        #endif
     }
 
     func cgmTransmitterType() -> CGMTransmitterType { .Libre3 }
@@ -807,6 +874,31 @@ struct Libre3BackfillSummary {
     }
 }
 
+private enum Libre3ConnectionActivity: String {
+    case authenticationFailed
+    case authenticationStarted
+    case authenticationSucceeded
+    case recoveryRequired
+    case sensorCheckRequired
+    case sensorExpired
+    case sensorOkay
+
+    #if os(iOS)
+    var troubleshootingActivity: TroubleshootingCGMActivity {
+        switch self {
+        case .authenticationFailed: return .authenticationFailed
+        case .authenticationStarted: return .authenticationStarted
+        case .authenticationSucceeded: return .authenticationSucceeded
+        case .recoveryRequired: return .recoveryRequired
+        case .sensorCheckRequired: return .sensorCheckRequired
+        case .sensorExpired: return .sensorExpired
+        case .sensorOkay: return .sensorOkay
+        }
+    }
+    #endif
+}
+
+#if os(iOS)
 /// Only closed outcomes enter the Activity Log. Error details stay in the developer trace.
 enum Libre3Log {
     private static let log = OSLog(subsystem: ConstantsLog.subSystem, category: "Libre3")
@@ -848,3 +940,5 @@ enum Libre3Log {
         trace("%{public}@", log: log, category: "Libre3", type: .info, message)
     }
 }
+
+#endif

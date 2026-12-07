@@ -1,7 +1,9 @@
 //
 //  DirectWatchDexcomRadio.swift
-//  xDrip Watch App
+//  xDrip4iOS Watch app
 //
+
+// Runs Dexcom Bluetooth collection through a distinct transmitter slot and reports readings to the shared Watch collector.
 
 import Foundation
 @preconcurrency import CoreBluetooth

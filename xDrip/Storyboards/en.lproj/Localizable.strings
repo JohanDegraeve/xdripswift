@@ -10,6 +10,7 @@
 "directWatchOverdue" = "Reading overdue";
 "directWatchDiagnosis" = "Diagnosis";
 "directWatchAdded" = "Watch connection added";
+"directWatchReady" = "Ready";
 "directWatchPairingGuidance" = "Scroll down to the Direct to Watch screen on the Watch and accept the Bluetooth pairing request if this is the first time you're adding this transmitter.\n\nAllow up to five minutes for the transmitter to connect.";
 
 // Direct to Watch collection control
@@ -94,3 +95,44 @@
 "directWatchBlockPhoneSyncAdvice" = "Disable Watch Sync will stop syncing Watch readings back to the iPhone so you can test uploading from the Watch if this feature is enabled.";
 "directWatchCloudUpload" = "Allow cloud upload";
 "directWatchCloudUploadAdvice" = "When enabled, the Watch will attempt to upload readings to each configured cloud service when an internet connection is available.";
+
+// Direct to Watch setup, handoff and status
+"directWatchBluetoothUnavailable" = "Bluetooth unavailable";
+"directWatchLastReportedFormat" = "Last reported %@";
+"directWatchConnectionReportStale" = "Watch connection status is stale.";
+"directWatchWatchIsCurrentlyCollector" = "Watch is collecting";
+"directWatchPhoneIsCurrentlyCollector" = "iPhone is collecting";
+"directWatchLinkConnecting" = "Connecting...";
+"directWatchLinkNotScanning" = "Not Scanning";
+"directWatchLinkScanning" = "Scanning...";
+"directWatchLinkReconnecting" = "Reconnecting...";
+"directWatchCollectingOnWatch" = "Collecting on Watch";
+"directWatchWatchReadingOverdue" = "Watch reading overdue";
+"directWatchConnectionQueued" = "Watch connection queued";
+"directWatchQueuedConnectionAdvice" = "Open xDrip4iOS on your Watch to finish setup. Your iPhone keeps collecting.";
+"directWatchAddConnectionUnconfirmed" = "Couldn’t add the Watch connection. Open xDrip4iOS on your Watch and try again.";
+"directWatchStandbyRemovalUnconfirmed" = "Watch removal could not be confirmed. Open the Watch app and try again.";
+"directWatchSwitchToWatch" = "Switch to Watch";
+"directWatchHandoffRetry" = "Retry Switch to Watch";
+"directWatchHandoffPending" = "Switching to Watch…";
+"directWatchWatchHandoffAccepted" = "Watch handoff accepted";
+"directWatchSwitchToPhone" = "Switch to iPhone";
+"directWatchSwitchToPhoneForConnection" = "To collect on this iPhone, choose Switch to iPhone in Direct to Watch.";
+"directWatchSwitchBackBeforeConnecting" = "In Direct to Watch, switch collection to iPhone before changing the sensor connection.";
+"directWatchRetryReturnConfirmation" = "Retry confirmation";
+"directWatchReturnUnconfirmed" = "Return to iPhone could not be confirmed. Retry when the Watch is reachable.";
+"directWatchReturningToPhone" = "Switching to iPhone…";
+"directWatchReturnConfirmationPending" = "Returned to iPhone, Watch confirmation pending";
+"directWatchReturnedToPhone" = "Returned to iPhone";
+"directWatchWatchRevocationPending" = "Watch revocation pending";
+"directWatchHandoffUnconfirmed" = "The switch could not be confirmed. Retry with both devices reachable.";
+"directWatchHandoffRequiresNativeAlgorithm" = "Set Algorithm Type to Native Algorithm on the iPhone to collect on Watch.";
+"directWatchAddWatchConnectionAdvice" = "Your iPhone keeps collecting until you tap Switch to Watch.";
+"directWatchWaitingForSensorReading" = "Waiting for sensor reading";
+"directWatchWaitForPhoneReading" = "Wait for a reading from this sensor on your iPhone before testing Watch collection.";
+"directWatchWaitForPhoneSensor" = "Wait for the iPhone to connect to the active sensor before switching collection.";
+"directWatchCancelQueuedSwitch" = "Cancel switch";
+"directWatchQueuedSwitchAdvice" = "Switch queued. Open xDrip4iOS on your Watch and keep its screen awake until the switch finishes.";
+"directWatchOpenWatchForHandoff" = "The switch starts when your Watch is reachable. Keep xDrip4iOS open on your Watch with the screen awake until it finishes.";
+"directWatchCheckWatchForStandby" = "Check that your Watch is paired and its xDrip4iOS app is installed.";
+"directWatchChecking" = "Checking";

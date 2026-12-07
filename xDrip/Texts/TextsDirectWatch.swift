@@ -1,6 +1,6 @@
 //
 //  TextsDirectWatch.swift
-//  xDrip
+//  xdripswift
 //
 //  Created by Paul Plant on 14/10/26.
 //  Copyright © 2026 Johan Degraeve. All rights reserved.
@@ -37,16 +37,10 @@ enum TextsDirectWatch {
     static var collectedReadings: String { text("directWatchCollectedReadings", "Collected Readings") }
     static var connectionDetails: String { text("directWatchConnectionDetails", "Connection details") }
     static var bluetoothUnavailable: String { text("directWatchBluetoothUnavailable", "Bluetooth unavailable") }
-    static var lastReported: String { text("directWatchLastReported", "Last reported") }
     static var lastReportedFormat: String { text("directWatchLastReportedFormat", "Last reported %@") }
     static var connectionReportStale: String { text("directWatchConnectionReportStale", "Watch connection status is stale.") }
-    static var collectingOnWatch: String { text("directWatchCollectingOnWatch", "Collecting on Watch") }
-    static var phoneOwnsCollection: String { text("directWatchPhoneOwnsCollection", "iPhone owns collection") }
-    static var readingStatus: String { text("directWatchReadingStatus", "Readings") }
-    static var readingCurrent: String { text("directWatchReadingCurrent", "Current") }
-    static var readingDelayed: String { text("directWatchReadingDelayed", "Delayed") }
-    static var readingWaiting: String { text("directWatchReadingWaiting", "Waiting") }
-    #if os(watchOS)
+    static var watchOwnsCollection: String { text("directWatchWatchIsCurrentlyCollector", "Watch is collecting") }
+    static var phoneOwnsCollection: String { text("directWatchPhoneIsCurrentlyCollector", "iPhone is collecting") }
     static func singleLinkState(_ state: DirectWatchSingleLinkConnection.State) -> String {
         switch state {
         case .waiting: text("directWatchLinkConnecting", "Connecting...")
@@ -56,11 +50,6 @@ enum TextsDirectWatch {
         case .scanning: text("directWatchLinkScanning", "Scanning...")
         case .reconnecting: text("directWatchLinkReconnecting", "Reconnecting...")
         }
-    }
-    #endif
-    static func connectionClock(_ date: Date?, at now: Date) -> String {
-        guard let date else { return "—" }
-        return date.formatted(date: Calendar.current.isDate(date, inSameDayAs: now) ? .omitted : .numeric, time: .shortened)
     }
     static var cgmType: String { text("directWatchCGMType", "CGM Type") }
     static var bluetoothSlot: String { text("directWatchBluetoothSlot", "Bluetooth slot") }
@@ -94,6 +83,8 @@ enum TextsDirectWatch {
     static var collecting: String { text("directWatchCollecting", "Collecting") }
     static var delayed: String { connecting }
     static var overdue: String { text("directWatchOverdue", "Reading overdue") }
+    static var collectingOnWatch: String { text("directWatchCollectingOnWatch", "Collecting on Watch") }
+    static var watchReadingOverdue: String { text("directWatchWatchReadingOverdue", "Watch reading overdue") }
     static var diagnosis: String { text("directWatchDiagnosis", "Diagnosis") }
     static var alerts: String { text("directWatchAlerts", "Alerts") }
     static var urgentLow: String { text("directWatchUrgentLow", "Urgent Low") }
@@ -116,30 +107,41 @@ enum TextsDirectWatch {
     static var pause: String { text("directWatchPause", "Pause Collection") }
     static var resume: String { text("directWatchResume", "Resume Collection") }
     static var added: String { text("directWatchAdded", "Watch connection added") }
+    static var ready: String { text("directWatchReady", "Ready") }
     static var pairingGuidance: String { text("directWatchPairingGuidance", "Scroll down to the Direct to Watch screen on the Watch and accept the Bluetooth pairing request if this is the first time you're adding this transmitter.\n\nAllow up to five minutes for the transmitter to connect.") }
 
     // Setup, slot safety and diagnosis copy. Keep titles short. Warnings retain the device-conflict context.
     static var testingLogs: String { text("directWatchTestingLogs", "Testing and Logs") }
     static var addConnection: String { text("directWatchAddConnection", "Add Watch connection") }
     static var removeConnection: String { text("directWatchRemoveConnection", "Remove Watch connection") }
-    static var preparingStandby: String { text("directWatchPreparingStandby", "Preparing Watch Standby") }
-    static var standby: String { text("directWatchStandbyStatus", "Standby") }
-    static var standbyUnconfirmed: String { text("directWatchStandbyUnconfirmed", "Watch preparation could not be confirmed. Open the Watch app and try again.") }
+    static var connectionQueued: String { text("directWatchConnectionQueued", "Watch connection queued") }
+    static var queuedConnectionAdvice: String {
+        text("directWatchQueuedConnectionAdvice", "Open xDrip4iOS on your Watch to finish setup. Your iPhone keeps collecting.")
+    }
+    static var addConnectionUnconfirmed: String {
+        text("directWatchAddConnectionUnconfirmed", "Couldn’t add the Watch connection. Open xDrip4iOS on your Watch and try again.")
+    }
     static var standbyRemovalUnconfirmed: String { text("directWatchStandbyRemovalUnconfirmed", "Watch removal could not be confirmed. Open the Watch app and try again.") }
-    static var handoff: String { text("directWatchHandoff", "Handoff") }
-    static var handoffRetry: String { text("directWatchHandoffRetry", "Handoff (retry)") }
-    static var handoffPending: String { text("directWatchHandoffPending", "Handoff pending") }
+    static var handoff: String { text("directWatchSwitchToWatch", "Switch to Watch") }
+    static var handoffRetry: String { text("directWatchHandoffRetry", "Retry Switch to Watch") }
+    static var handoffPending: String { text("directWatchHandoffPending", "Switching to Watch…") }
     static var watchHandoffAccepted: String { text("directWatchWatchHandoffAccepted", "Watch handoff accepted") }
-    static var returnToPhone: String { text("directWatchReturnToPhone", "Return to iPhone") }
+    static var returnToPhone: String { text("directWatchSwitchToPhone", "Switch to iPhone") }
+    static var switchToPhoneForConnection: String {
+        text("directWatchSwitchToPhoneForConnection", "To collect on this iPhone, choose Switch to iPhone in Direct to Watch.")
+    }
+    static var switchBackBeforeConnecting: String {
+        text("directWatchSwitchBackBeforeConnecting", "In Direct to Watch, switch collection to iPhone before changing the sensor connection.")
+    }
     static var retryReturnConfirmation: String { text("directWatchRetryReturnConfirmation", "Retry confirmation") }
     static var returnUnconfirmed: String { text("directWatchReturnUnconfirmed", "Return to iPhone could not be confirmed. Retry when the Watch is reachable.") }
-    static var returningToPhone: String { text("directWatchReturningToPhone", "Returning to iPhone") }
+    static var returningToPhone: String { text("directWatchReturningToPhone", "Switching to iPhone…") }
     static var returnConfirmationPending: String { text("directWatchReturnConfirmationPending", "Returned to iPhone, Watch confirmation pending") }
     static var returnedToPhone: String { text("directWatchReturnedToPhone", "Returned to iPhone") }
     static var watchRevocationPending: String { text("directWatchWatchRevocationPending", "Watch revocation pending") }
-    static var handoffUnconfirmed: String { text("directWatchHandoffUnconfirmed", "Handoff could not be confirmed. Retry, or use Connect and scan the saved sensor on the iPhone.") }
+    static var handoffUnconfirmed: String { text("directWatchHandoffUnconfirmed", "The switch could not be confirmed. Retry with both devices reachable.") }
     static var handoffRequiresNativeAlgorithm: String { text("directWatchHandoffRequiresNativeAlgorithm", "Set Algorithm Type to Native Algorithm on the iPhone to collect on Watch.") }
-    static var handoffNeedsRecovery: String { text("directWatchHandoffNeedsRecovery", "Use Connect and scan the saved sensor on the iPhone to resume collection.") }
+    static var handoffNeedsRecovery: String { text("directWatchHandoffNeedsRecovery", "Open Direct to Watch on the iPhone to retry the switch.") }
     static var medicalSlot: String { text("directWatchMedicalSlot", "Medical device slot") }
     static var watchSlot: String { text("directWatchWatchSlot", "Watch slot") }
     static var confirmUnusedSlot: String { text("directWatchConfirmUnusedSlot", "Slot unused: add Watch") }
@@ -159,47 +161,40 @@ enum TextsDirectWatch {
     static var pausePhone: String { text("directWatchPausePhone", "Disable iPhone Collection") }
     static var forTesting: String { text("directWatchForTesting", "For testing Watch collection") }
     static var phoneCollectionAdvice: String { text("directWatchPhoneCollectionAdvice", "Disable iPhone Collection stops Bluetooth readings from this transmitter on the iPhone so you can test Watch-only collection.") }
-    static var releasePhoneCollectionAdvice: String { text("directWatchReleasePhoneCollectionAdvice", "Disable iPhone Collection stops Bluetooth readings on this iPhone and checks that the sensor has disconnected. To resume iPhone readings, tap Connect on the saved sensor’s device page and scan the same sensor.") }
-    static var checkingBluetoothRelease: String { text("directWatchCheckingBluetoothRelease", "Checking that the sensor has disconnected…") }
-    static var bluetoothReleaseConfirmed: String { text("directWatchBluetoothReleaseConfirmed", "Sensor disconnection confirmed. To resume iPhone readings, tap Connect on the saved sensor’s device page and scan the same sensor.") }
-    static var bluetoothReleaseUnconfirmed: String { text("directWatchBluetoothReleaseUnconfirmed", "Sensor disconnection unconfirmed. Check the sensor’s status in Settings → Bluetooth.") }
     static var getLogs: String { text("directWatchGetLogs", "Get Watch logs") }
     static var logs: String { text("directWatchLogs", "Watch Logs") }
     static var shareLogs: String { text("directWatchShareLogs", "Share Watch logs") }
     static var pending: String { text("directWatchPending", "Pending") }
     static var receivedFormat: String { text("directWatchReceivedFormat", "Received %@") }
-    static var watchBackgroundCollection: String { text("directWatchBackgroundCollection", "Background collection and delivery") }
-    static var watchLocation: String { text("directWatchWatchLocation", "Watch Location") }
-    static var watchLocationAccuracy: String { text("directWatchWatchLocationAccuracy", "Location Accuracy") }
-    static var approximateLocation: String { text("directWatchApproximateLocation", "Approximate") }
-    static var watchLocationAdvice: String {
-        text("directWatchWatchLocationAdvice", "Uses location updates to help xDrip collect readings on the Watch in the background. This can increase battery use. xDrip discards location coordinates.")
-    }
-    static var watchLocationUpdating: String { text("directWatchWatchLocationUpdating", "Updating Watch location settings…") }
-    static var watchLocationUnconfirmed: String { text("directWatchWatchLocationUnconfirmed", "Couldn’t confirm the location setting. Open xDrip on your Watch and try again.") }
-    static var watchTestWaitingForCollection: String { text("directWatchWatchLocationWaiting", "Waiting for the Watch to collect.") }
-    static var watchTestOpenWatch: String { text("directWatchWatchTestOpenWatch", "Open xDrip on your Watch and try again.") }
-    static var watchLocationPermission: String { text("directWatchWatchLocationPermission", "Allow location access in xDrip on your Watch.") }
-    static var watchLocationDenied: String { text("directWatchWatchLocationDenied", "Location access is off. Check xDrip’s location permission on your Watch.") }
-    static var watchLocationStarting: String { text("directWatchWatchLocationStarting", "Waiting for a location update.") }
-    static func watchLocationReceived(at receipt: Date?) -> String {
-        guard let receipt else { return text("directWatchWatchLocationReceiving", "Location update received on the Watch.") }
-        return String(format: text("directWatchWatchLocationReceivedFormat", "Last location update received on the Watch at %@."),
-                      receipt.formatted(watchTestReceiptTime))
-    }
-    static var watchLocationUnavailable: String { text("directWatchWatchLocationUnavailable", "Watch location is currently unavailable.") }
-    static var watchBLEProbe: String { text("directWatchWatchBLEProbe", "Watch BLE Probe") }
-    static var watchBLEProbeAdvice: String {
-        text("directWatchWatchBLEProbeAdvice", "Uses Bluetooth test signals to help xDrip deliver readings to the iPhone in the background. This can increase battery use. xDrip sends one signal after each saved Watch reading.")
-    }
-    static var watchBLEProbeWaiting: String { text("directWatchWatchBLEProbeWaiting", "Waiting for a Bluetooth test signal.") }
-    static func watchBLEProbeReceived(at receipt: Date) -> String {
-        String(format: text("directWatchWatchBLEProbeReceivedFormat", "Last probe received on the iPhone at %@."),
-               receipt.formatted(watchTestReceiptTime))
-    }
     private static let watchTestReceiptTime: Date.FormatStyle = .dateTime.hour().minute().second()
     static var selectedFormat: String { text("directWatchSelectedFormat", "%@, selected") }
     static var intro: String { text("directWatchIntro", "Your Watch can collect readings directly when your iPhone is away. Sensor controls stay on your iPhone.") }
+    static var addWatchConnectionAdvice: String {
+        text("directWatchAddWatchConnectionAdvice", "Your iPhone keeps collecting until you tap Switch to Watch.")
+    }
+    static var waitingForSensorReading: String { text("directWatchWaitingForSensorReading", "Waiting for sensor reading") }
+    static var waitForPhoneReading: String {
+        text("directWatchWaitForPhoneReading", "Wait for a reading from this sensor on your iPhone before testing Watch collection.")
+    }
+    static var waitForPhoneSensor: String {
+        text("directWatchWaitForPhoneSensor", "Wait for the iPhone to connect to the active sensor before switching collection.")
+    }
+    static var cancelQueuedSwitch: String { text("directWatchCancelQueuedSwitch", "Cancel switch") }
+    static var queuedSwitchAdvice: String {
+        text("directWatchQueuedSwitchAdvice", "Switch queued. Open xDrip4iOS on your Watch and keep its screen awake until the switch finishes.")
+    }
+    static var openWatchForHandoff: String {
+        text("directWatchOpenWatchForHandoff", "The switch starts when your Watch is reachable. Keep xDrip4iOS open on your Watch with the screen awake until it finishes.")
+    }
+    static var checkWatchForStandby: String {
+        text("directWatchCheckWatchForStandby", "Check that your Watch is paired and its xDrip4iOS app is installed.")
+    }
+    static var keepWatchAwakeForHandoff: String {
+        text("directWatchKeepWatchAwakeForHandoff", "Keep this screen awake until the switch finishes.")
+    }
+    static var openPhoneForHandoff: String {
+        text("directWatchOpenPhoneForHandoff", "Open the iPhone app and keep both devices nearby.")
+    }
     static var backgroundAdvice: String { text("directWatchBackgroundAdvice", "Background collection depends on watchOS. Test it on your Watch before relying on it away from your iPhone.") }
     static var separateSlots: String { text("directWatchSeparateSlots", "The Watch and iPhone need separate slots. Slot 1 may interrupt a pump or receiver already using it.") }
     static var nativeRequired: String { text("directWatchNativeRequired", "Direct Watch collection requires native calculated glucose on this iPhone.") }
@@ -224,7 +219,7 @@ enum TextsDirectWatch {
     static var enabled: String { text("directWatchEnabled", "Enabled") }
     static var disabled: String { text("directWatchDisabled", "Disabled") }
     static var uploaded: String { text("directWatchUploaded", "Uploaded") }
-    static var uploadPending: String { text("directWatchUploadPending", "Pending") }
+    static var uploadPending: String { pending }
     static var uploadError: String { text("directWatchUploadError", "Error") }
     static var uploadNotTracked: String { text("directWatchUploadNotTracked", "Not tracked") }
     static var toSync: String { text("directWatchToSync", "To sync") }
