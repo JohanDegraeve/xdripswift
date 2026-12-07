@@ -59,9 +59,7 @@
 "settingsviews_alert_types_section_footer" = "Типы сигналов определяют поведение сигналов, включая звук, вибрацию, повтор и обход беззвучного режима.";
 "settingsviews_alerts_section_footer" = "Сигналы определяют, когда приложение должно уведомлять о уровнях глюкозы, пропущенных показаниях и других условиях.";
 "settingsviews_sectiontitlehealthkit" = "Apple Здоровье";
-"settingsviews_healthkit" = "Записывать в Здоровье";
 "settingsviews_sectiontitledexcomshareupload" = "Dexcom Share";
-"settingsviews_uploadReadingstoDexcomShare" = "Загружать";
 "settingsviews_dexcomShareUploadSerialNumber" = "Серийный номер приемника";
 "settingsviews_useUSDexcomShareurl" = "Серверы US";
 "settingsviews_dexcomShareAccountName" = "Имя аккаунта";
@@ -70,7 +68,6 @@
 "settingsviews_givedexcomShareUploadSerialNumber" = "Введите Dexcom приемника серийный номер";
 "settingsviews_sectiontitlenightscout" = "Nightscout";
 "settingsviews_nightscoutUploadOptionsSectionTitle" = "Параметры загрузки";
-"settingsviews_nightscoutEnabled" = "Интеграция Nightscout";
 "settingsviews_nightscoutUrl" = "URL";
 /* Enable the configured time schedule for uploads or spoken glucose readings. Does not enable the underlying feature; its master switch remains separate. */
 "settingsviews_enableSchedule" = "Включить расписание";
@@ -105,9 +102,8 @@
 "infoCalendarAccessDeniedByUser" = "Ранее вы запретили доступ к своему календарю.\n\nЧтобы включить его, перейдите в настройки устройства, конфиденциальность, календари и включите его.";
 "infoCalendarAccessRestricted" = "Вы не можете разрешить %@ доступ к вашему календарю. Возможно, это связано с активными ограничениями, такими как родительский контроль.";
 "sectionTitleTrace" = "Сообщение о проблеме";
-"sendTraceFile" = "Отправить отчет о проблеме";
+"sendTraceFile" = "Отправить по почте";
 "settingsviews_issueReportTitle" = "Отчет о проблеме";
-"describeProblem" = "Объясните, почему вам необходимо отправить файл трассировки, как можно более подробно. Если вы уже сообщили о своей проблеме в группе поддержки Facebook '%@', укажите свое имя в Facebook в письме.";
 "emailNotConfigured" = "Вы должны настроить учетную запись электронной почты на своем устройстве iOS.";
 "emailbodyText" = "Описание проблемы: ";
 "failedToSendEmail" = "Не удалось отправить электронное письмо";
@@ -115,7 +111,7 @@
 "volumeTestiOSSoundExplanation" = "Звук будильника теперь воспроизводится с той же громкостью, которая будет использоваться для типа будильника с параметром «Переопределить звук» = 'Выкл.'\n\n(Также всегда используется для сигналов о пропущенных чтениях, для которых используется громкость iOS.)\n\nНажмите один кнопок громкости, чтобы остановить звук, затем измените громкость с помощью кнопок громкости на желаемую громкость и повторите проверку.";
 "volumeTestSoundPlayer" = "Когда беззвучный режим включен";
 "volumeTestiOSSound" = "Когда беззвучный режим выключен";
-"debugLevel" = "Включить режим отладки";
+"debugLevel" = "Использовать уровень отладки";
 "warningChangeFromMasterToFollower" = "Переключение с главного на подписчика удалит ваш текущий сенсор. Вы хотите продолжить?";
 "nightscoutPort" = "Порт";
 "developerSettings" = "Расширенные настройки";
@@ -132,11 +128,6 @@
 "settingsviews_housekeeperRetentionPeriodMessage" = "Сколько дней должны храниться данные? (минимум 90, максимум 365)\n\n(рекомендуется: 90 дней)";
 "suppressUnLockPayLoad" = "Остановить блок. нагрузки";
 "suppressLoopShare" = "Остановить раздачу в Loop";
-"Select Time" = "Выберите время";
-"Select Value" = "Выберите значение";
-"expanatoryTextSelectTime" = "С какого времени должно применяться значение";
-"expanatoryTextSelectValue" = "Задержка в минутах, применяемая к показаниям, переданным в Loop";
-"warningLoopDelayAlreadyExists" = "На это время уже есть задержка Loop";
 
 /////////////////////////////////////////////////////////////////////////////////////////////
 /////   Translation needed - remove this header after translation                       /////
@@ -519,3 +510,55 @@
 "homeScreen.basalTop" = "Сверху";
 "homeScreen.basalBottom" = "Снизу";
 "settingsviews_homeScreenChartDisplaySectionTitle" = "График глюкозы";
+
+"therapy.none" = "Нет";
+
+/* Treatment label thresholds. Only the bolus threshold also affects list classification. None disables label hiding. */
+"therapy.treatmentThresholds" = "Пороги терапии";
+"therapy.smallBolusThreshold" = "Мал. бол.";
+"therapy.smallCarbThreshold" = "Мало угл.";
+"therapy.treatmentThresholdsExplanation" = "Значения болюсов и углеводов ниже порогов скрыты на графике. Порог болюса также определяет малые болюсы в списке терапии. «Нет» показывает все значения.";
+
+"settingsviews_useIFCCA1C" = "HbA1c in mmols/mol";
+
+"settingsviews_statisticsEstimate" = "Оценка глюкозы";
+
+/* Treatment marker sizing only. Standard keeps the existing ranges; Small Doses uses larger minimum markers. */
+"therapy.treatmentScale" = "Шкала терапии";
+"therapy.scaleStandard" = "Обыч.";
+"therapy.scaleSmallDoses" = "Мал. дозы";
+"therapy.treatmentScaleExplanation" = "Малые дозы делают малые маркеры заметнее. Болюсы: 0.1–2.0U; углеводы: 1–50g. Большие количества используют самый большой маркер.";
+
+/* Live Activity styles */
+"settingsviews_liveActivityTypeMinimal" = "Минимальный";
+"settingsviews_liveActivityTypeNormal" = "Обычный";
+"settingsviews_liveActivityTypeLarge" = "Большой";
+
+/* Dexcom Share upload enable section heading */
+"settingsviews_dexcomShareUploadSectionTitle" = "Загрузка в Dexcom Share";
+
+/* Speak Glucose wording and preview. */
+"speak.introduction" = "Произносить вступление";
+"speak.preview" = "Прослушать пример озвучивания глюкозы";
+
+/* Issue Report */
+"settingsviews_includeWatchLogs" = "Добавить журналы Watch";
+"settingsviews_reportWatchFooter" = "Получить журналы Direct to Watch с подключённых Watch.";
+"settingsviews_reportSendFooter" = "Подготовить письмо разработчикам xDrip4iOS.";
+"settingsviews_requestingWatchLogs" = "Запрос...";
+"settingsviews_watchLogsNotReceived" = "Журналы Watch не получены";
+"settingsviews_watchLogsTimeout" = "Журналы Watch не получены за 8 секунд. Повторите попытку или отправьте отчёт без них.";
+"settingsviews_watchLogsFailure" = "Не удалось получить журналы Watch. Повторите попытку или отправьте отчёт без них.";
+"settingsviews_openWatchApp" = "Откройте приложение Watch";
+"settingsviews_confirmWatchAppOpen" = "Откройте %@ на Watch и не закрывайте приложение до получения журналов.\n\nОно сейчас открыто?";
+"settingsviews_reportShareFooter" = "Поделиться файлами журналов.";
+"settingsviews_shareReport" = "Поделиться отчётом";
+"settingsviews_shareIssueReport" = "Поделиться отчётом о проблеме";
+"settingsviews_reportShareFailed" = "Не удалось подготовить файлы журналов. Попробуйте ещё раз.";
+
+"settingsviews_loopShareSmoothedLatestReading" = "Передавать сглаженные значения";
+"settingsviews_loopShareSmoothedLatestReadingConfirmationTitle" = "Передавать сглаженные значения?";
+"settingsviews_loopShareSmoothedLatestReadingAction" = "Передавать";
+"settingsviews_loopShareSmoothedLatestReadingDifferenceMessage" = "Приложение AID получит последнее показание глюкозы без сглаживания. Поэтому два приложения могут показывать разные значения.";
+"settingsviews_loopShareSmoothedLatestReadingEnabledMessage" = "Приложение AID получает сглаженное значение глюкозы, которое показывает %@. Оно будет использовать это значение для принятия решений о дозе инсулина.\n\nБыстрый рост или падение уровня глюкозы могут отображаться с небольшой задержкой, но сглаживание подавляет шум и резкие скачки сигнала.";
+"settingsviews_loopShareSmoothedLatestReadingWarning" = "Если сглаживание изменит последнее показание глюкозы, приложение AID получит скорректированное значение и использует его для принятия решений о дозе инсулина.";

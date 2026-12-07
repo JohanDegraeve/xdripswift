@@ -30,7 +30,6 @@
 "settingsviews_alerts_section_footer" = "警报定义应用何时针对血糖水平、缺失读数和其他情况通知你。";
 "settingsviews_sectiontitlehealthkit" = "苹果健康";
 "settingsviews_sectiontitledexcomshareupload" = "Dexcom Share";
-"settingsviews_uploadReadingstoDexcomShare" = "上传";
 "settingsviews_dexcomShareUploadSerialNumber" = "序列号";
 "settingsviews_givedexcomShareUploadSerialNumber" = "输入Dexcom Share 序列号";
 "settingsviews_useUSDexcomShareurl" = "使用美国德康服务器";
@@ -39,7 +38,6 @@
 "settingsviews_giveDexcomSharePassword" = "输入Dexcom APP密码";
 "settingsviews_sectiontitlenightscout" = "Nightscout远程监控";
 "settingsviews_nightscoutUploadOptionsSectionTitle" = "上传选项";
-"settingsviews_nightscoutEnabled" = "Nightscout 已启用";
 "settingsviews_nightscoutUrl" = "Url(网址)";
 "settingsviews_giveNightscoutUrl" = "输入 Nightscout 网址";
 "settingsviews_nightscoutAPIKey" = "API 密钥";
@@ -89,7 +87,7 @@
 "emailNotConfigured" = "You must configure an e-mail account on your iOS device.";
 
 /// in Settings, to enable debug level in trace file
-"debugLevel" = "Include Debug Level";
+"debugLevel" = "使用调试级别";
 
 /// Apple Watch Settings - text in row where user needs to say if delta should be displayed or not
 "displayDeltaInCalendarEvent" = "变化量";
@@ -136,7 +134,7 @@
 "m5stack_settingsviews_brightness" = "Screen Brightness";
 
 /// in Settings, row title to send settings
-"sendTraceFile" = "发送问题报告";
+"sendTraceFile" = "通过邮件发送";
 "settingsviews_issueReportTitle" = "问题报告";
 
 /// nightscout settings, title of row
@@ -174,14 +172,11 @@
 "volumeTestSoundPlayer" = "静音模式开启时";
 
 /// healthkit settings, literally 'healthkit'
-"settingsviews_healthkit" = "写入 Apple Health";
 
 /// bluetooth settings, section title - also used in bluetooth peripheral view, eg when viewing M5Stack details. This is the title of the first section
 "m5stack_settingsviews_sectiontitlebluetooth" = "Bluetooth";
 
 
-/// Text in pop up shown when user wants to send the trace file
-"describeProblem" = "Explain why you need to send the trace file with as much detail as possible. If you have already reported your problem in the Facebook support group '%@', then mention your facebook name in the e-mail";
 
 /// general settings, when switching from master to follower, if confirmation is asked, this message will be shown.
 "warningChangeFromMasterToFollower" = "Switching from Master to Follower will stop your current sensor. Do you want to continue?";
@@ -322,8 +317,6 @@
 /////   Translation needed - remove this header after translation                       /////
 /////////////////////////////////////////////////////////////////////////////////////////////
 
-/// Settings screen for loop delay
-"Select Time" = "Select Time";
 
 /// transmitter settings, to explain that the reset option only works for certain transmitters
 "settingsviews_resetDexcomTransmitterMessage" = "This option will attempt to reset your Anubis transmitter on the next connection.";
@@ -337,8 +330,6 @@
 /// data source settings, keep-alive mode is set to disabled
 "settingsviews_followerKeepAliveTypeDisabledMessage" = "保持活动 is disabled.\n\nWhen the app is not on screen, no alarms, app badges, notifications or BG updates will take place.\n\nThe app will remain sleeping until you open it again.\n\nThis mode has very little impact on the battery of your device.";
 
-/// Settings screen for loop delay, explanatory text for value
-"expanatoryTextSelectValue" = "Delay in minutes, applied to readings shared with OS-AID";
 
 /// statistics settings, prefer time in tight range
 "settingsviews_timeInRangeTypeTightRange" = "Tight Range";
@@ -365,8 +356,6 @@
 
 /// When clicking the interval setting, a pop up asks for minimum number of minutes between two calendar events, this is the pop up message - this is used for setting the interval between two calendar events, Speak readings, Apple Watch
 
-/// When user creates new loopdelay, with a timestamp that already exists - this is the warning text
-"warningLoopDelayAlreadyExists" = "There is already a loopDelay for this time.";
 
 /// statistics settings, prefer user-defined range
 "settingsviews_timeInRangeTypeUserDefinedRange" = "User Range";
@@ -423,11 +412,7 @@
 /// When enabled, then it should be possible to run xDrip4iOS/Libre 2 in parallel with other app(s)
 "suppressUnLockPayLoad" = "Suppress Unlock Payload";
 
-/// Settings screen for loop delay
-"Select Value" = "Select Value";
 
-/// Settings screen for loop delay, explanatory text for time
-"expanatoryTextSelectTime" = "As of what time should the value apply";
 
 /// data source settings, data source region
 "settingsviews_labelFollowerDataSourceRegion" = "Region";
@@ -724,3 +709,55 @@
 "homeScreen.basalTop" = "顶部";
 "homeScreen.basalBottom" = "底部";
 "settingsviews_homeScreenChartDisplaySectionTitle" = "葡萄糖图表";
+
+"therapy.none" = "无";
+
+/* Treatment label thresholds. Only the bolus threshold also affects list classification. None disables label hiding. */
+"therapy.treatmentThresholds" = "治疗阈值";
+"therapy.smallBolusThreshold" = "小剂量推注";
+"therapy.smallCarbThreshold" = "少量碳水";
+"therapy.treatmentThresholdsExplanation" = "图表隐藏低于相应阈值的推注和碳水数值。推注阈值也用于定义治疗列表中的小剂量推注。选择无可显示所有数值。";
+
+"settingsviews_useIFCCA1C" = "HbA1c in mmols/mol";
+
+"settingsviews_statisticsEstimate" = "血糖估算";
+
+/* Treatment marker sizing only. Standard keeps the existing ranges; Small Doses uses larger minimum markers. */
+"therapy.treatmentScale" = "治疗缩放";
+"therapy.scaleStandard" = "标准";
+"therapy.scaleSmallDoses" = "小剂量";
+"therapy.treatmentScaleExplanation" = "小剂量使少量治疗的标记更清晰。推注标记在0.1–2.0U之间缩放，碳水标记在1–50g之间缩放。超过范围的量使用最大标记。";
+
+/* Live Activity styles */
+"settingsviews_liveActivityTypeMinimal" = "精简";
+"settingsviews_liveActivityTypeNormal" = "标准";
+"settingsviews_liveActivityTypeLarge" = "大";
+
+/* Dexcom Share upload enable section heading */
+"settingsviews_dexcomShareUploadSectionTitle" = "Dexcom Share 上传";
+
+/* Speak Glucose wording and preview. */
+"speak.introduction" = "朗读开场语";
+"speak.preview" = "预览血糖播报";
+
+/* Issue Report */
+"settingsviews_includeWatchLogs" = "包含 Watch 日志";
+"settingsviews_reportWatchFooter" = "从已连接的 Watch 获取 Direct to Watch 日志。";
+"settingsviews_reportSendFooter" = "准备发送给 xDrip4iOS 开发者的电子邮件。";
+"settingsviews_requestingWatchLogs" = "正在请求...";
+"settingsviews_watchLogsNotReceived" = "未收到 Watch 日志";
+"settingsviews_watchLogsTimeout" = "8 秒内未收到 Watch 日志。请重试或发送不含这些日志的报告。";
+"settingsviews_watchLogsFailure" = "无法接收 Watch 日志。请重试或发送不含这些日志的报告。";
+"settingsviews_openWatchApp" = "打开 Watch 应用";
+"settingsviews_confirmWatchAppOpen" = "请在 Watch 上打开 %@，并保持打开直到日志传输完成。\n\n现在已打开吗？";
+"settingsviews_reportShareFooter" = "共享日志文件。";
+"settingsviews_shareReport" = "分享报告";
+"settingsviews_shareIssueReport" = "分享问题报告";
+"settingsviews_reportShareFailed" = "无法准备日志文件。请重试。";
+
+"settingsviews_loopShareSmoothedLatestReading" = "共享平滑读数";
+"settingsviews_loopShareSmoothedLatestReadingConfirmationTitle" = "共享平滑读数？";
+"settingsviews_loopShareSmoothedLatestReadingAction" = "共享";
+"settingsviews_loopShareSmoothedLatestReadingDifferenceMessage" = "你的 AID 应用将接收未经平滑处理的最新葡萄糖读数。因此，两个应用显示的读数可能不同。";
+"settingsviews_loopShareSmoothedLatestReadingEnabledMessage" = "你的 AID 应用正在接收 %@ 显示的平滑葡萄糖值，并将用它来决定胰岛素剂量。\n\n平滑后的数值可能会稍有延迟才反映葡萄糖的快速上升或下降，但平滑处理能抑制突发的信号噪声和跳变。";
+"settingsviews_loopShareSmoothedLatestReadingWarning" = "如果平滑处理改变了最新的葡萄糖读数，你的 AID 应用将接收调整后的数值，并用它来决定胰岛素剂量。";

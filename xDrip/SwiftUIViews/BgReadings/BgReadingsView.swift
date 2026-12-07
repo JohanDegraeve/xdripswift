@@ -8,6 +8,7 @@
 
 import SwiftUI
 import OSLog
+import CoreData
 
 struct BgReadingsView: View {
     // MARK: - environment objects
@@ -39,7 +40,7 @@ struct BgReadingsView: View {
     @State private var datePickerReset = UUID()
     
     /// selection set for multi-select delete in the List
-    @State private var selectedBgReadings: Set<BgReadingSnapshot> = []
+    @State private var selectedBgReadings: Set<NSManagedObjectID> = []
     
     /// controls the visibility of the scroll-to-top button
     @State private var showScrollToTopButton = false
@@ -47,8 +48,8 @@ struct BgReadingsView: View {
     /// used to rebuild the list at the top without wrapping it in a ScrollViewReader
     @State private var listReset = UUID()
 
-    /// edit mode binding to enable multi-select in the List
-    @Environment(\.editMode) private var editMode
+    /// Keep selection mode stable across redraws of the presenting Home view.
+    @State private var editMode: EditMode = .inactive
     
     // MARK: - private properties
     
@@ -91,7 +92,9 @@ struct BgReadingsView: View {
 
                 List(selection: $selectedBgReadings) {
                     if !filteredBgReadings.isEmpty {
-                        ForEach(filteredBgReadings, id: \.self) { bgReading in
+                        // Values/provenance can update while this list is open. Keep the row's
+                        // identity tied to the stored reading so confirmation does not pop its detail view.
+                        ForEach(filteredBgReadings, id: \.objectID) { bgReading in
                             NavigationLink(destination: BgReadingsDetailView(bgReading: bgReading)) {
                                 HStack {
                                     Image(systemName: "circle.fill")
@@ -111,7 +114,17 @@ struct BgReadingsView: View {
                                     Spacer()
 
                                     HStack {
-                                        BackfilledReadingIndicatorDot(isVisible: bgReading.backfilledAt != nil)
+                                        if bgReading.backfilledAt != nil {
+                                            BackfilledReadingIndicatorDot()
+                                        } else if !bgReading.valueIsFromWatch {
+                                            BackfilledReadingIndicatorDot(isVisible: false)
+                                        }
+                                        if bgReading.valueIsFromWatch {
+                                            WatchReadingIndicator(size: 14, color: Color(.colorSecondary))
+                                        } else if bgReading.wasAlsoCollectedByWatch {
+                                            WatchReadingIndicator(size: 14, color: Color(.colorTertiary),
+                                                                  accessibilityText: Texts_BgReadings.alsoCollectedByWatch)
+                                        }
 
                                         Text(bgReading.timeStamp.toStringInUserLocale(timeStyle: .short, dateStyle: .none))
                                             .foregroundColor(.secondary)
@@ -165,6 +178,7 @@ struct BgReadingsView: View {
 
                 // update the filtered array with the newly selected date
                 filteredBgReadings = bgReadings.filter { Calendar.current.compare($0.timeStamp, to: dateSelected, toGranularity: .day) == .orderedSame}
+                selectedBgReadings.formIntersection(filteredBgReadings.map(\.objectID))
                 
                 updateDayName(date: dateSelected)
                 
@@ -173,10 +187,9 @@ struct BgReadingsView: View {
             })
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button(Texts_Common.Cancel, action: {
+                    SheetCloseButton {
                         self.presentationMode.wrappedValue.dismiss()
-                    })
-                    .foregroundStyle(ConstantsAppColors.toolbarNeutralAction)
+                    }
                 }
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
                     OnlineHelpButton(topic: .glucoseReadings)
@@ -196,9 +209,15 @@ struct BgReadingsView: View {
                 }
             }
         }
+        .environment(\.editMode, $editMode)
         .colorScheme(.dark)
         .onAppear() {
             initializeView()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSManagedObjectContextDidSave).receive(on: RunLoop.main)) { notification in
+            let changed = (notification.userInfo?[NSUpdatedObjectsKey] as? Set<NSManagedObject> ?? [])
+                .union(notification.userInfo?[NSInsertedObjectsKey] as? Set<NSManagedObject> ?? [])
+            if changed.contains(where: { $0 is BgReading }) { initializeView() }
         }
     }
     
@@ -214,6 +233,7 @@ struct BgReadingsView: View {
             
             // create a filtered array to only show bg readings for the date selected
             filteredBgReadings = bgReadings.filter { Calendar.current.compare($0.timeStamp, to: dateSelected, toGranularity: .day) == .orderedSame}
+            selectedBgReadings.formIntersection(filteredBgReadings.map(\.objectID))
             
             // update the day name in the user language for the newly selected date
             updateDayName(date: dateSelected)
@@ -243,6 +263,12 @@ struct BgReadingsView: View {
             trace("failed to delete BG reading with timestamp %{public}@ from coredata", log: log, category: ConstantsLog.categoryBgReadingsView, type: .error, timestampOfBgReadingToDelete.description)
             return
         }
+
+        NotificationCenter.default.post(
+            name: .bgReadingsDeletedByUser,
+            object: nil,
+            userInfo: [HealthKitManager.deletedBgReadingIDsKey: [bgReadingToDelete.id]]
+        )
 
         trace(
             "deleted BG reading %{public}@ %{public}@ with timestamp %{public}@ from coredata",
@@ -277,9 +303,10 @@ struct BgReadingsView: View {
         notificationFeedback.prepare()
         
         // make a stable copy to avoid mutating the data set while iterating
-        let bgReadingsToDelete = Array(selectedBgReadings)
+        let bgReadingsToDelete = filteredBgReadings.filter { selectedBgReadings.contains($0.objectID) }
 
-        var readingsThatCouldNotBeDeleted = Set<BgReadingSnapshot>()
+        var readingsThatCouldNotBeDeleted = Set<NSManagedObjectID>()
+        var deletedBgReadingIDs = [String]()
 
         for bgReadingToDelete in bgReadingsToDelete {
             let timestampOfBgReadingToDelete = bgReadingToDelete.timeStamp
@@ -288,10 +315,12 @@ struct BgReadingsView: View {
             // the underlying Core Data save succeeds. This keeps the view and Activity Log honest
             // even if persistence fails part-way through a multi-selection.
             guard bgReadingsAccessor.delete(bgReadingObjectID: bgReadingToDelete.objectID) else {
-                readingsThatCouldNotBeDeleted.insert(bgReadingToDelete)
+                readingsThatCouldNotBeDeleted.insert(bgReadingToDelete.objectID)
                 trace("failed to multi-delete BG reading with timestamp %{public}@ from coredata", log: log, category: ConstantsLog.categoryBgReadingsView, type: .error, timestampOfBgReadingToDelete.description)
                 continue
             }
+
+            deletedBgReadingIDs.append(bgReadingToDelete.id)
 
             trace(
                 "multi-deleted BG reading %{public}@ %{public}@ with timestamp %{public}@ from coredata",
@@ -308,16 +337,20 @@ struct BgReadingsView: View {
             )
 
             // remove from filtered array (if present)
-            if let indexInFiltered = filteredBgReadings.firstIndex(where: { $0.timeStamp == timestampOfBgReadingToDelete }) {
-                filteredBgReadings.remove(at: indexInFiltered)
-            }
+            filteredBgReadings.removeAll(where: { $0.objectID == bgReadingToDelete.objectID })
 
             // remove from main array
-            bgReadings.removeAll(where: { $0.timeStamp == timestampOfBgReadingToDelete })
+            bgReadings.removeAll(where: { $0.objectID == bgReadingToDelete.objectID })
 
             // delete from Nightscout
             nightscoutSyncManager.deleteBgReadingFromNightscout(timeStampOfBgReadingToDelete: timestampOfBgReadingToDelete)
         }
+
+        NotificationCenter.default.post(
+            name: .bgReadingsDeletedByUser,
+            object: nil,
+            userInfo: [HealthKitManager.deletedBgReadingIDsKey: deletedBgReadingIDs]
+        )
         
         notificationFeedback.notificationOccurred(readingsThatCouldNotBeDeleted.isEmpty ? .success : .error)
 
@@ -325,7 +358,7 @@ struct BgReadingsView: View {
         // retry them. Exit selection mode only when the complete request succeeded.
         selectedBgReadings = readingsThatCouldNotBeDeleted
         if readingsThatCouldNotBeDeleted.isEmpty {
-            editMode?.wrappedValue = .inactive
+            editMode = .inactive
         }
     }
     
@@ -374,5 +407,18 @@ struct BackfilledReadingIndicatorDot: View {
             .accessibilityLabel(Texts_BgReadings.backfilled)
             .accessibilityHidden(!isVisible)
             .frame(width: ConstantsUI.backfilledReadingIndicatorDotSize, height: ConstantsUI.backfilledReadingIndicatorDotSize)
+    }
+}
+
+struct WatchReadingIndicator: View {
+    var size: CGFloat = 11
+    var color: Color = .secondary
+    var accessibilityText: String = Texts_BgReadings.receivedViaWatch
+
+    var body: some View {
+        Image(systemName: "applewatch")
+            .font(.system(size: size))
+            .foregroundStyle(color)
+            .accessibilityLabel(accessibilityText)
     }
 }

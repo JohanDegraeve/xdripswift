@@ -29,6 +29,7 @@ enum ConstantsGlucoseChart {
     
     /// glucose colors - for original values when post processing is enabled
     static let glucoseOriginalColor = Color(white: 0.3).opacity(0.3)
+    static let glucoseOriginalPreviewColor = Color(white: 0.75).opacity(0.65)
 
     /// glucose colors - for original values when peek mode is active
     static let glucoseOriginalPeekColor = Color(white: 0.5)
@@ -44,16 +45,13 @@ enum ConstantsGlucoseChart {
     
     static let defaultSmallBolusTreatmentThreshold: Double = 1.0
     
-    /// Bolus chart labels are hidden below this dose, independently of dynamic symbol size.
-    static let minimumBolusLabelValue: Double = 0.8
-
     // carb treatment marker color/sizes
     
     /// carbs Treatment marker colour
     static let carbsTreatmentColor = Color.orange
     
-    /// Carb chart labels are hidden below this amount, independently of dynamic symbol size.
-    static let minimumCarbsLabelValue: Double = 5
+    /// Default carb label threshold preserves the existing chart behaviour.
+    static let defaultSmallCarbTreatmentThreshold: Double = 5
 
     // bg check circle fill/border color/sizes
     

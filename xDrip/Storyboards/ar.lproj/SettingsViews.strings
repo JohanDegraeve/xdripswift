@@ -47,9 +47,7 @@
 "settingsviews_alert_types_section_footer" = "تحدد أنواع التنبيهات كيفية عمل التنبيهات، بما في ذلك الصوت والاهتزاز والغفوة وتجاوز وضع الصامت.";
 "settingsviews_alerts_section_footer" = "تحدد التنبيهات متى يجب أن يرسل التطبيق إشعارًا بشأن مستويات الجلوكوز والقراءات المفقودة والحالات الأخرى.";
 "settingsviews_sectiontitlehealthkit" = "تطبيق صحتي";
-"settingsviews_healthkit" = "الكتابة إلى Apple Health";
 "settingsviews_sectiontitledexcomshareupload" = "ديكسكوم شير";
-"settingsviews_uploadReadingstoDexcomShare" = "تحميل";
 "settingsviews_dexcomShareUploadSerialNumber" = "الرمز التسلسلي لجهاز الإستقبال";
 "settingsviews_useUSDexcomShareurl" = "خوادم US";
 "settingsviews_dexcomShareAccountName" = "اسم الحساب";
@@ -58,7 +56,6 @@
 "settingsviews_givedexcomShareUploadSerialNumber" = "أدخل الرقم التسلسلي لجهاز استقبال ديكسكوم";
 "settingsviews_sectiontitlenightscout" = "نايتسكاوت";
 "settingsviews_nightscoutUploadOptionsSectionTitle" = "خيارات الرفع";
-"settingsviews_nightscoutEnabled" = "تفعيل نايتسكاوت؟";
 "settingsviews_nightscoutUrl" = "الرابط";
 /* Enable the configured time schedule for uploads or spoken glucose readings. Does not enable the underlying feature; its master switch remains separate. */
 "settingsviews_enableSchedule" = "تفعيل الجدول الزمني";
@@ -93,9 +90,8 @@
 "infoCalendarAccessDeniedByUser" = "لقد رفضت الوصول إلى التقويم الخاص بك مسبقًا.\n\nلتمكينه ، انتقل إلى إعدادات جهازك ثم الخصوصية ثم التقويم ثم قم بتمكينه.";
 "infoCalendarAccessRestricted" = "لا يمكنك منح إذن لـ %@ للوصول إلى التقويم الخاص بك. قد يكون هذا بسبب القيود النشطة مثل وجود أدوات الرقابة الأبوية.";
 "sectionTitleTrace" = "الإبلاغ عن المشاكل";
-"sendTraceFile" = "إرسال تقرير المشكلة";
+"sendTraceFile" = "إرسال بالبريد الإلكتروني";
 "settingsviews_issueReportTitle" = "تقرير المشكلة";
-"describeProblem" = "اشرح سبب حاجتك لإرسال ملف التتبع بأكبر قدر ممكن من التفاصيل. إذا كنت قد ذكرت بالفعل مشكلتك في مجموعة دعم الفيسبوك %@، اذكر اسم الفيسبوك الخاص بك في البريد الإلكتروني";
 "emailNotConfigured" = "يجب عليك تفعيل حساب البريد الإلكتروني على جهازك.";
 "emailbodyText" = "وصف المشكلة: ";
 "failedToSendEmail" = "فشل في إرسال البريد الإلكتروني";
@@ -103,7 +99,7 @@
 "volumeTestiOSSoundExplanation" = "يتم الآن تشغيل صوت التنبيه بنفس الحجم الذي سيتم استخدامه لنوع التنبيه مع عدم تفعيل 'تجاوزوضع الصامت' \ n \ n (يستخدم أيضًا دائمًا لإنذارات القراءات المفقودة والتي تستخدم مستوى صوت الجهاز.) \ n \ n اضغط على واحد من أزرار الصوت لإيقاف الصوت ، ثم قم بتغيير مستوى الصوت باستخدام أزرار الصوت إلى مستوى الصوت المطلوب واختبره مرة أخرى.";
 "volumeTestSoundPlayer" = "عند تفعيل الوضع الصامت";
 "volumeTestiOSSound" = "عند تعطيل الوضع الصامت";
-"debugLevel" = "تضمين مستوى التصحيح";
+"debugLevel" = "استخدام مستوى تصحيح الأخطاء";
 "warningChangeFromMasterToFollower" = "سيؤدي التبديل من رئيسي إلى متابعة، إلى إيقاف الحساس الحالي. هل تريد الاستمرار ?";
 "nightscoutPort" = "المنفذ (اختياري)";
 "developerSettings" = "الإعدادات المتقدمة";
@@ -153,8 +149,6 @@
 /////   Translation needed - remove this header after translation                       /////
 /////////////////////////////////////////////////////////////////////////////////////////////
 
-/// Settings screen for loop delay
-"Select Time" = "Select Time";
 
 /// transmitter settings, to explain that the reset option only works for certain transmitters
 "settingsviews_resetDexcomTransmitterMessage" = "This option will attempt to reset your Anubis transmitter on the next connection.";
@@ -168,8 +162,6 @@
 /// data source settings, keep-alive mode is set to disabled
 "settingsviews_followerKeepAliveTypeDisabledMessage" = "إبقاء التشغيل is disabled.\n\nWhen the app is not on screen, no alarms, app badges, notifications or BG updates will take place.\n\nThe app will remain sleeping until you open it again.\n\nThis mode has very little impact on the battery of your device.";
 
-/// Settings screen for loop delay, explanatory text for value
-"expanatoryTextSelectValue" = "Delay in minutes, applied to readings shared with OS-AID";
 
 /// statistics settings, prefer time in tight range
 "settingsviews_timeInRangeTypeTightRange" = "Tight Range";
@@ -196,8 +188,6 @@
 
 /// When clicking the interval setting, a pop up asks for minimum number of minutes between two calendar events, this is the pop up message - this is used for setting the interval between two calendar events, Speak readings, Apple Watch
 
-/// When user creates new loopdelay, with a timestamp that already exists - this is the warning text
-"warningLoopDelayAlreadyExists" = "There is already a loopDelay for this time.";
 
 /// statistics settings, prefer user-defined range
 "settingsviews_timeInRangeTypeUserDefinedRange" = "User Range";
@@ -254,11 +244,7 @@
 /// When enabled, then it should be possible to run xDrip4iOS/Libre 2 in parallel with other app(s)
 "suppressUnLockPayLoad" = "Suppress Unlock Payload";
 
-/// Settings screen for loop delay
-"Select Value" = "Select Value";
 
-/// Settings screen for loop delay, explanatory text for time
-"expanatoryTextSelectTime" = "As of what time should the value apply";
 
 /// data source settings, data source region
 "settingsviews_labelFollowerDataSourceRegion" = "Region";
@@ -555,3 +541,55 @@
 "homeScreen.basalTop" = "الأعلى";
 "homeScreen.basalBottom" = "الأسفل";
 "settingsviews_homeScreenChartDisplaySectionTitle" = "الرسم البياني للجلوكوز";
+
+"therapy.none" = "لا";
+
+/* Treatment label thresholds. Only the bolus threshold also affects list classification. None disables label hiding. */
+"therapy.treatmentThresholds" = "حدود العلاجات";
+"therapy.smallBolusThreshold" = "بلعة صغيرة";
+"therapy.smallCarbThreshold" = "كربوهيدرات";
+"therapy.treatmentThresholdsExplanation" = "قيم البلعات والكربوهيدرات دون الحدود مخفية على الرسم. حد البلعة يحدد أيضًا البلعات الصغيرة في قائمة العلاجات. «لا» يعرض كل القيم.";
+
+"settingsviews_useIFCCA1C" = "HbA1c in mmols/mol";
+
+"settingsviews_statisticsEstimate" = "تقدير الجلوكوز";
+
+/* Treatment marker sizing only. Standard keeps the existing ranges; Small Doses uses larger minimum markers. */
+"therapy.treatmentScale" = "مقياس العلاجات";
+"therapy.scaleStandard" = "عادي";
+"therapy.scaleSmallDoses" = "جرعة صغيرة";
+"therapy.treatmentScaleExplanation" = "الجرعات الصغيرة أوضح بعلامات أكبر. تتدرج علامات البلعة من 0.1–2.0U والكربوهيدرات من 1–50g. الكميات الأعلى تستخدم أكبر علامة.";
+
+/* Live Activity styles */
+"settingsviews_liveActivityTypeMinimal" = "الحد الأدنى";
+"settingsviews_liveActivityTypeNormal" = "عادي";
+"settingsviews_liveActivityTypeLarge" = "كبير";
+
+/* Dexcom Share upload enable section heading */
+"settingsviews_dexcomShareUploadSectionTitle" = "الرفع إلى Dexcom Share";
+
+/* Speak Glucose wording and preview. */
+"speak.introduction" = "نطق المقدمة";
+"speak.preview" = "معاينة نطق الجلوكوز";
+
+/* Issue Report */
+"settingsviews_includeWatchLogs" = "تضمين سجلات Watch";
+"settingsviews_reportWatchFooter" = "جلب سجلات Direct to Watch من ساعة Watch المتصلة.";
+"settingsviews_reportSendFooter" = "إعداد رسالة بريد إلكتروني لإرسالها إلى مطوري xDrip4iOS.";
+"settingsviews_requestingWatchLogs" = "جارٍ الطلب...";
+"settingsviews_watchLogsNotReceived" = "لم يتم استلام سجلات Watch";
+"settingsviews_watchLogsTimeout" = "لم يتم استلام سجلات Watch خلال 8 ثوانٍ. حاول مجددًا أو أرسل التقرير بدونها.";
+"settingsviews_watchLogsFailure" = "تعذر استلام سجلات Watch. حاول مجددًا أو أرسل التقرير بدونها.";
+"settingsviews_openWatchApp" = "افتح تطبيق Watch";
+"settingsviews_confirmWatchAppOpen" = "افتح %@ على ساعة Watch وأبقِ التطبيق مفتوحًا حتى تصل السجلات.\n\nهل هو مفتوح الآن؟";
+"settingsviews_reportShareFooter" = "مشاركة ملفات السجل.";
+"settingsviews_shareReport" = "مشاركة التقرير";
+"settingsviews_shareIssueReport" = "مشاركة تقرير المشكلة";
+"settingsviews_reportShareFailed" = "تعذر إعداد ملفات السجل. يرجى المحاولة مرة أخرى.";
+
+"settingsviews_loopShareSmoothedLatestReading" = "مشاركة القراءة المنعّمة";
+"settingsviews_loopShareSmoothedLatestReadingConfirmationTitle" = "هل تريد مشاركة القراءات المنعّمة؟";
+"settingsviews_loopShareSmoothedLatestReadingAction" = "مشاركة";
+"settingsviews_loopShareSmoothedLatestReadingDifferenceMessage" = "سيتلقى تطبيق AID أحدث قراءة للغلوكوز من دون تنعيم. لذلك قد يعرض التطبيقان قراءتين مختلفتين.";
+"settingsviews_loopShareSmoothedLatestReadingEnabledMessage" = "يتلقى تطبيق AID قيمة الغلوكوز المنعّمة المعروضة في %@. وسيستخدم هذه القيمة لاتخاذ قرارات بشأن جرعة الإنسولين.\n\nقد تعكس القيمة المنعّمة الارتفاع أو الانخفاض السريع بتأخر طفيف، لكن التنعيم يحدّ من التشويش والقفزات المفاجئة في الإشارة.";
+"settingsviews_loopShareSmoothedLatestReadingWarning" = "إذا غيّر التنعيم أحدث قراءة للغلوكوز، فسيتلقى تطبيق AID القيمة المعدّلة ويستخدمها لاتخاذ قرارات بشأن جرعة الإنسولين.";

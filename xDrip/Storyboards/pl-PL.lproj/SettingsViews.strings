@@ -96,7 +96,6 @@
 "sectionTitleTrace" = "Issue Reporting";
 
 /// nightscout settings, where user can enable or disable nightscout
-"settingsviews_nightscoutEnabled" = "Enable Nightscout";
 
 /// user tries to send trace file but there's no native email account configured
 "emailNotConfigured" = "You must configure an e-mail account on your iOS device.";
@@ -105,7 +104,7 @@
 "failedToSendEmail" = "Failed to Send Email";
 
 /// in Settings, to enable debug level in trace file
-"debugLevel" = "Include Debug Level";
+"debugLevel" = "Użyj poziomu debugowania";
 
 /// shown on top of the first settings screen
 "m5stack_settingsviews_settingstitle" = "M5 Stack Settings";
@@ -174,7 +173,7 @@
 "settingsviews_sectiontitleNotifications" = "Notifications";
 
 /// in Settings, row title to send settings
-"sendTraceFile" = "Wyślij raport problemu";
+"sendTraceFile" = "Wyślij e-mailem";
 "settingsviews_issueReportTitle" = "Raport problemu";
 
 /// transmitter settings, to explain that settings is about resetting the transmitter
@@ -209,7 +208,6 @@
 "settingsviews_labelShowReadingInAppBadge" = "Plakietka aplikacji";
 
 /// healthkit settings, literally 'healthkit'
-"settingsviews_healthkit" = "Zapisuj w Apple Health";
 
 /// general settings, literally master
 "settingsviews_master" = "Master";
@@ -230,8 +228,6 @@
 /// dexcom share settings, section title
 "settingsviews_sectiontitledexcomshareupload" = "Dexcom Share";
 
-/// Text in pop up shown when user wants to send the trace file
-"describeProblem" = "Explain why you need to send the trace file with as much detail as possible. If you have already reported your problem in the Facebook support group '%@', then mention your facebook name in the e-mail";
 
 /// general settings, when switching from master to follower, if confirmation is asked, this message will be shown.
 "warningChangeFromMasterToFollower" = "Switching from Master to Follower will stop your current sensor. Do you want to continue?";
@@ -266,7 +262,6 @@
 "volumeTestSoundPlayerExplanation" = "An alarm sound is now being played with the same volume that will be used for an Alarm Type with 'Override Mute' = On\n\n(Used for all alarms except Missed Reading alerts which always use the iOS volume.)\n\nChange the volume with the volume buttons and press OK when done.";
 
 /// dexcom share settings, where user can select if readings should be uploaded to dexcom share yes or no
-"settingsviews_uploadReadingstoDexcomShare" = "Prześlij";
 
 /// Apple Watch Settings - text in row where user needs to say if trend should be displayed or not
 "settingsviews_displayTrendInCalendarEvent" = "Trend";
@@ -397,8 +392,6 @@
 /////   Translation needed - remove this header after translation                       /////
 /////////////////////////////////////////////////////////////////////////////////////////////
 
-/// Settings screen for loop delay
-"Select Time" = "Select Time";
 
 /// transmitter settings, to explain that the reset option only works for certain transmitters
 "settingsviews_resetDexcomTransmitterMessage" = "This option will attempt to reset your Anubis transmitter on the next connection.";
@@ -412,8 +405,6 @@
 /// data source settings, keep-alive mode is set to disabled
 "settingsviews_followerKeepAliveTypeDisabledMessage" = "Podtrzymanie is disabled.\n\nWhen the app is not on screen, no alarms, app badges, notifications or BG updates will take place.\n\nThe app will remain sleeping until you open it again.\n\nThis mode has very little impact on the battery of your device.";
 
-/// Settings screen for loop delay, explanatory text for value
-"expanatoryTextSelectValue" = "Delay in minutes, applied to readings shared with OS-AID";
 
 /// statistics settings, prefer time in tight range
 "settingsviews_timeInRangeTypeTightRange" = "Tight Range";
@@ -440,8 +431,6 @@
 
 /// When clicking the interval setting, a pop up asks for minimum number of minutes between two calendar events, this is the pop up message - this is used for setting the interval between two calendar events, Speak readings, Apple Watch
 
-/// When user creates new loopdelay, with a timestamp that already exists - this is the warning text
-"warningLoopDelayAlreadyExists" = "There is already a loopDelay for this time.";
 
 /// statistics settings, prefer user-defined range
 "settingsviews_timeInRangeTypeUserDefinedRange" = "User Range";
@@ -498,11 +487,7 @@
 /// When enabled, then it should be possible to run xDrip4iOS/Libre 2 in parallel with other app(s)
 "suppressUnLockPayLoad" = "Suppress Unlock Payload";
 
-/// Settings screen for loop delay
-"Select Value" = "Select Value";
 
-/// Settings screen for loop delay, explanatory text for time
-"expanatoryTextSelectTime" = "As of what time should the value apply";
 
 /// data source settings, data source region
 "settingsviews_labelFollowerDataSourceRegion" = "Region";
@@ -799,3 +784,55 @@
 "homeScreen.basalTop" = "Góra";
 "homeScreen.basalBottom" = "Dół";
 "settingsviews_homeScreenChartDisplaySectionTitle" = "Wykres glukozy";
+
+"therapy.none" = "Brak";
+
+/* Treatment label thresholds. Only the bolus threshold also affects list classification. None disables label hiding. */
+"therapy.treatmentThresholds" = "Progi terapii";
+"therapy.smallBolusThreshold" = "Mały bolus";
+"therapy.smallCarbThreshold" = "Mało węgl.";
+"therapy.treatmentThresholdsExplanation" = "Wartości bolusów i węglowodanów poniżej progów są ukryte na wykresie. Próg bolusa określa też małe bolusy na liście terapii. «Brak» pokazuje wszystkie wartości.";
+
+"settingsviews_useIFCCA1C" = "HbA1c in mmols/mol";
+
+"settingsviews_statisticsEstimate" = "Oszacowanie glukozy";
+
+/* Treatment marker sizing only. Standard keeps the existing ranges; Small Doses uses larger minimum markers. */
+"therapy.treatmentScale" = "Skala terapii";
+"therapy.scaleStandard" = "Standard";
+"therapy.scaleSmallDoses" = "Małe dawki";
+"therapy.treatmentScaleExplanation" = "Małe dawki ułatwiają dostrzeżenie małych znaczników. Bolusy: 0.1–2.0U; węglowodany: 1–50g. Większe ilości mają największy znacznik.";
+
+/* Live Activity styles */
+"settingsviews_liveActivityTypeMinimal" = "Minimalny";
+"settingsviews_liveActivityTypeNormal" = "Normalny";
+"settingsviews_liveActivityTypeLarge" = "Duży";
+
+/* Dexcom Share upload enable section heading */
+"settingsviews_dexcomShareUploadSectionTitle" = "Przesyłanie do Dexcom Share";
+
+/* Speak Glucose wording and preview. */
+"speak.introduction" = "Czytaj wprowadzenie";
+"speak.preview" = "Przetestuj odczyt glukozy";
+
+/* Issue Report */
+"settingsviews_includeWatchLogs" = "Dołącz logi Watch";
+"settingsviews_reportWatchFooter" = "Pobierz logi Direct to Watch z połączonego Watch.";
+"settingsviews_reportSendFooter" = "Przygotuj e-mail do programistów xDrip4iOS.";
+"settingsviews_requestingWatchLogs" = "Pobieranie...";
+"settingsviews_watchLogsNotReceived" = "Nie otrzymano logów Watch";
+"settingsviews_watchLogsTimeout" = "Nie otrzymano logów Watch w ciągu 8 sekund. Spróbuj ponownie lub wyślij raport bez nich.";
+"settingsviews_watchLogsFailure" = "Nie udało się odebrać logów Watch. Spróbuj ponownie lub wyślij raport bez nich.";
+"settingsviews_openWatchApp" = "Otwórz aplikację Watch";
+"settingsviews_confirmWatchAppOpen" = "Otwórz %@ na Watch i pozostaw aplikację otwartą do odebrania logów.\n\nCzy jest teraz otwarta?";
+"settingsviews_reportShareFooter" = "Udostępnij pliki dziennika.";
+"settingsviews_shareReport" = "Udostępnij raport";
+"settingsviews_shareIssueReport" = "Udostępnij raport o problemie";
+"settingsviews_reportShareFailed" = "Nie udało się przygotować plików dziennika. Spróbuj ponownie.";
+
+"settingsviews_loopShareSmoothedLatestReading" = "Udostępniaj wygładzony odczyt";
+"settingsviews_loopShareSmoothedLatestReadingConfirmationTitle" = "Udostępniać wygładzone odczyty?";
+"settingsviews_loopShareSmoothedLatestReadingAction" = "Udostępnij";
+"settingsviews_loopShareSmoothedLatestReadingDifferenceMessage" = "Aplikacja AID otrzyma najnowszy odczyt glukozy bez wygładzania. Dlatego obie aplikacje mogą wyświetlać różne wartości.";
+"settingsviews_loopShareSmoothedLatestReadingEnabledMessage" = "Aplikacja AID otrzymuje wygładzoną wartość glukozy wyświetlaną w %@. Użyje jej do ustalenia dawki insuliny.\n\nSzybkie wzrosty lub spadki mogą być widoczne z niewielkim opóźnieniem, ale wygładzanie ogranicza szum i nagłe skoki sygnału.";
+"settingsviews_loopShareSmoothedLatestReadingWarning" = "Jeśli wygładzanie zmieni najnowszy odczyt glukozy, aplikacja AID otrzyma skorygowaną wartość i użyje jej do ustalenia dawki insuliny.";

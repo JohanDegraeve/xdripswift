@@ -52,6 +52,21 @@ class Texts_SettingsView {
         return NSLocalizedString("settingsviews_issueReportSectionFooter", tableName: filename, bundle: Bundle.main, value: "Do not send an Issue Report unless requested by an xDrip4iOS developer or your report will be automatically deleted.", comment: "settings footer warning users not to send issue reports unless requested")
     }()
 
+    static let openWatchApp = NSLocalizedString("settingsviews_openWatchApp", tableName: filename, bundle: .main, value: "Open the Watch App", comment: "Issue Report")
+    static let confirmWatchAppOpen = String(format: NSLocalizedString("settingsviews_confirmWatchAppOpen", tableName: filename, bundle: .main, value: "Open %@ on your Watch and keep it open until the logs arrive.\n\nIs it open now?", comment: "Issue Report, app name and a separate confirmation question"), ConstantsHomeView.applicationName)
+
+    static let includeWatchLogs = NSLocalizedString("settingsviews_includeWatchLogs", tableName: filename, bundle: .main, value: "Include Watch Logs", comment: "Issue Report")
+    static let reportWatchFooter = NSLocalizedString("settingsviews_reportWatchFooter", tableName: filename, bundle: .main, value: "Fetch Direct to Watch logs from your connected Watch.", comment: "Issue Report")
+    static let reportSendFooter = NSLocalizedString("settingsviews_reportSendFooter", tableName: filename, bundle: .main, value: "Prepare an email to send to the xDrip4iOS developers.", comment: "Issue Report")
+    static let shareReport = NSLocalizedString("settingsviews_shareReport", tableName: filename, bundle: .main, value: "Share Report", comment: "Issue Report")
+    static let shareIssueReport = NSLocalizedString("settingsviews_shareIssueReport", tableName: filename, bundle: .main, value: "Share Issue Report", comment: "Issue Report")
+    static let reportShareFailed = NSLocalizedString("settingsviews_reportShareFailed", tableName: filename, bundle: .main, value: "Unable to prepare the log files. Please try again.", comment: "Issue Report")
+    static let reportShareFooter = NSLocalizedString("settingsviews_reportShareFooter", tableName: filename, bundle: .main, value: "Share the log files.", comment: "Issue Report")
+    static let requestingWatchLogs = NSLocalizedString("settingsviews_requestingWatchLogs", tableName: filename, bundle: .main, value: "Requesting...", comment: "Issue Report")
+    static let watchLogsNotReceived = NSLocalizedString("settingsviews_watchLogsNotReceived", tableName: filename, bundle: .main, value: "Watch Logs Not Received", comment: "Issue Report")
+    static let watchLogsTimeout = NSLocalizedString("settingsviews_watchLogsTimeout", tableName: filename, bundle: .main, value: "Watch logs were not received within 8 seconds. Try again or send the report without them.", comment: "Issue Report")
+    static let watchLogsFailure = NSLocalizedString("settingsviews_watchLogsFailure", tableName: filename, bundle: .main, value: "Watch logs could not be received. Try again or send the report without them.", comment: "Issue Report")
+
     static let issueReportTitle: String = {
         return NSLocalizedString("settingsviews_issueReportTitle", tableName: filename, bundle: Bundle.main, value: "Issue Report", comment: "advanced settings row and child screen title for developer issue reports")
     }()
@@ -92,14 +107,6 @@ class Texts_SettingsView {
     
     // MARK: - Notifications
         
-    static let labelLiveActivityType: String = {
-        return NSLocalizedString("settingsviews_labelLiveActivityType", tableName: filename, bundle: Bundle.main, value: "Live Activities", comment: "notification settings, type of live activities that should be enabled")
-    }()
-    
-    static let liveActivityTypeDisabled: String = {
-        return NSLocalizedString("settingsviews_liveActivityTypeDisabled", tableName: filename, bundle: Bundle.main, value: "Disabled", comment: "notification settings, disable live activities")
-    }()
-    
     static let liveActivityDisabledInFollowerMode: String = {
         return NSLocalizedString("settingsviews_liveActivityDisabledInFollowerMode", tableName: filename, bundle: Bundle.main, value: "Disabled in follower mode", comment: "notification settings, live activities are not available in follower mode")
     }()
@@ -529,6 +536,14 @@ class Texts_SettingsView {
         return NSLocalizedString("settingsviews_timeInRangeTypeUserDefinedRange", tableName: filename, bundle: Bundle.main, value: "User Range", comment: "statistics settings, prefer user-defined range")
     }()
     
+    static let labelStatisticsEstimate: String = {
+        NSLocalizedString("settingsviews_statisticsEstimate", tableName: filename, bundle: Bundle.main, value: "Glucose Estimate", comment: "picker for GMI or estimated HbA1c")
+    }()
+
+    static let labelUseIFCCA1C: String = {
+        NSLocalizedString("settingsviews_useIFCCA1C", tableName: filename, bundle: Bundle.main, value: "HbA1c in mmols/mol", comment: "statistics settings, display estimated HbA1c in IFCC units")
+    }()
+
     static let labelUseIFCCGMI: String = {
         return NSLocalizedString("settingsviews_useIFCCGMI", tableName: filename, bundle: Bundle.main, value: "GMI in mmols/mol", comment: "statistics settings, display GMI in IFCC units")
     }()
@@ -644,18 +659,15 @@ class Texts_SettingsView {
         return NSLocalizedString("settingsviews_sectiontitlehealthkit", tableName: filename, bundle: Bundle.main, value: "Apple Health", comment: "healthkit settings, section title")
     }()
     
-    static let labelHealthKit: String = {
-        return NSLocalizedString("settingsviews_healthkit", tableName: filename, bundle: Bundle.main, value: "Write to Apple Health", comment: "healthkit settings, literally 'healthkit'")
-    }()
-    
     // MARK: - Section Dexcom Share (including Share Follower)
     
+    // keep the upload section explicit without changing the navigation title
+    static let dexcomShareUploadSectionTitle = {
+        return NSLocalizedString("settingsviews_dexcomShareUploadSectionTitle", tableName: filename, bundle: Bundle.main, value: "Dexcom Share Upload", comment: "section heading for the Dexcom Share upload enable switch; navigation titles remain Dexcom Share")
+    }()
+
     static let sectionTitleDexcomShareUpload: String = {
         return NSLocalizedString("settingsviews_sectiontitledexcomshareupload", tableName: filename, bundle: Bundle.main, value: "Dexcom Share", comment: "dexcom share upload settings, section title")
-    }()
-    
-    static let labelUploadReadingstoDexcomShare = {
-        return NSLocalizedString("settingsviews_uploadReadingstoDexcomShare", tableName: filename, bundle: Bundle.main, value: "Upload", comment: "dexcom share settings, where user can select if readings should be uploaded to dexcom share yes or no")
     }()
     
     static let labelUploadReadingstoDexcomShareDisabledMessage = {
@@ -696,10 +708,6 @@ class Texts_SettingsView {
         return NSLocalizedString("settingsviews_nightscoutUploadOptionsSectionTitle", tableName: filename, bundle: Bundle.main, value: "Upload Options", comment: "nightscout settings, section title for upload options")
     }()
     
-    static let labelNightscoutEnabled = {
-        return NSLocalizedString("settingsviews_nightscoutEnabled", tableName: filename, bundle: Bundle.main, value: "Enable Nightscout", comment: "nightscout settings, where user can enable or disable nightscout")
-    }()
-
     static let labelNightscoutUrl = {
         return NSLocalizedString("settingsviews_nightscoutUrl", tableName: filename, bundle: Bundle.main, value: "URL:", comment: "nightscout settings, where user can set the nightscout url")
     }()
@@ -789,6 +797,9 @@ class Texts_SettingsView {
     }()
 
     // MARK: - Section Speak
+
+    static let labelSpeakIntroduction = NSLocalizedString("speak.introduction", tableName: filename, bundle: .main, value: "Speak Introduction", comment: "Include the opening words before the glucose value.")
+    static let previewSpeakGlucose = NSLocalizedString("speak.preview", tableName: filename, bundle: .main, value: "Preview Speak Glucose", comment: "Play a one-shot preview using the selected speech settings.")
 
     static let speakScheduleActive = NSLocalizedString("speak.schedule.active", tableName: filename, bundle: .main, value: "Active", comment: "Speech is enabled and allowed at the current time; not a promise that audio is currently playing.")
     static let speakScheduleInactive = NSLocalizedString("speak.schedule.inactive", tableName: filename, bundle: .main, value: "Inactive", comment: "Speech is enabled but paused outside its daily schedule.")
@@ -1029,10 +1040,6 @@ class Texts_SettingsView {
         return NSLocalizedString("settingsviews_contactImageSectionTitle", tableName: filename, bundle: Bundle.main, value: "Contact Image", comment: "Contact Image - section title")
     }()
     
-    static let enableContactImage: String = {
-        return NSLocalizedString("settingsviews_enableContactImage", tableName: filename, bundle: Bundle.main, value: "Contact Image", comment: "Contact Image Settings - text in row where contact image is enabled or disabled ")
-    }()
-    
     static let displayTrendInContactImage: String = {
         return NSLocalizedString("settingsviews_displayTrendInContactImage", tableName: filename, bundle: Bundle.main, value: "Trend", comment: "Contact Image Settings - text in row where user needs to say if trend should be displayed or not")
     }()
@@ -1052,15 +1059,11 @@ class Texts_SettingsView {
     }()
     
     static let sendTraceFile: String = {
-        return NSLocalizedString("sendTraceFile", tableName: filename, bundle: Bundle.main, value: "Send Issue Report", comment: "in Settings, row title to send settings")
+        return NSLocalizedString("sendTraceFile", tableName: filename, bundle: Bundle.main, value: "Send by Email", comment: "in Settings, row title to send settings")
     }()
     
     static let debugLevel: String = {
-        return NSLocalizedString("debugLevel", tableName: filename, bundle: Bundle.main, value: "Include Debug Level", comment: "in Settings, to enable debug level in trace file")
-    }()
-    
-    static let describeProblem: String = {
-        return String(format: NSLocalizedString("describeProblem", tableName: filename, bundle: Bundle.main, value: "Explain why you need to send the trace file with as much detail as possible. If you have already reported your problem in the Facebook support group '%@', then mention your facebook name in the e-mail", comment: "Text in pop up shown when user wants to send the trace file"), ConstantsHomeView.applicationName)
+        return NSLocalizedString("debugLevel", tableName: filename, bundle: Bundle.main, value: "Use Debug Level", comment: "in Settings, to enable debug level in trace file")
     }()
     
     static let emailNotConfigured: String = {
@@ -1137,58 +1140,13 @@ class Texts_SettingsView {
         return NSLocalizedString("settingsviews_loopShareMedtrumNanoConfirm", tableName: filename, bundle: Bundle.main, value: "I understand - share Medtrum Nano Pump CGM", comment: "Confirmation button title for enabling Medtrum Nano Pump CGM glucose data sharing with OS-AID apps")
     }()
 
-    static let loopShareSmoothedData: String = {
-        return NSLocalizedString("settingsviews_loopShareSmoothedData", tableName: filename, bundle: Bundle.main, value: "Share Smoothed Data", comment: "Settings row title to allow smoothed glucose data to be shared with OS-AID apps")
-    }()
+    static let loopShareSmoothedLatestReading = NSLocalizedString("settingsviews_loopShareSmoothedLatestReading", tableName: filename, bundle: Bundle.main, value: "Share Smoothed Reading", comment: "OS-AID Share setting")
+    static let loopShareSmoothedLatestReadingConfirmationTitle = NSLocalizedString("settingsviews_loopShareSmoothedLatestReadingConfirmationTitle", tableName: filename, bundle: Bundle.main, value: "Share smoothed readings?", comment: "Confirmation title before enabling the OS-AID option")
+    static let loopShareSmoothedLatestReadingAction = NSLocalizedString("settingsviews_loopShareSmoothedLatestReadingAction", tableName: filename, bundle: Bundle.main, value: "Share", comment: "Button confirming that smoothed readings may be shared with an AID app")
+    static let loopShareSmoothedLatestReadingDifferenceMessage = NSLocalizedString("settingsviews_loopShareSmoothedLatestReadingDifferenceMessage", tableName: filename, bundle: Bundle.main, value: "Your AID app will receive the latest glucose reading without any smoothing applied. This may cause different readings to be shown in both apps.", comment: "OS-AID Share information when latest reading smoothing is not shared")
+    static let loopShareSmoothedLatestReadingEnabledMessage = String(format: NSLocalizedString("settingsviews_loopShareSmoothedLatestReadingEnabledMessage", tableName: filename, bundle: Bundle.main, value: "Your AID app is receiving the smoothed glucose value displayed in %@. It will use this value for insulin dosing decisions.\n\nThe smoothed value may cause fast rises or drops to lag slightly, but will protect against sudden noise and jumps.", comment: "Persistent warning while sharing the smoothed latest reading"), ConstantsHomeView.applicationName)
+    static let loopShareSmoothedLatestReadingWarning = NSLocalizedString("settingsviews_loopShareSmoothedLatestReadingWarning", tableName: filename, bundle: Bundle.main, value: "If smoothing changes the latest glucose reading, your AID app will receive this adjusted value and will use it for insulin dosing decisions.", comment: "Warning before allowing the smoothed latest reading to be shared")
 
-    static let loopShareSmoothedDataDifferenceTitle: String = {
-        return NSLocalizedString("settingsviews_loopShareSmoothedDataDifferenceTitle", tableName: filename, bundle: Bundle.main, value: "Shared values may be different", comment: "Warning banner title shown when Glucose smoothing is enabled but smoothed OS-AID sharing is off")
-    }()
-
-    static let loopShareSmoothedDataDifferenceMessage: String = {
-        return String(format: NSLocalizedString("settingsviews_loopShareSmoothedDataDifferenceMessage", tableName: filename, bundle: Bundle.main, value: "Glucose smoothing is enabled, but OS-AID Share is sending unsmoothed data as preferred by OS-AID apps.\n\nThe glucose values shown in %@ may differ from those received by the OS-AID app.\n\nConsider disabling smoothing in the Adjustments screen when sharing data with OS-AID apps.", comment: "Warning banner text shown when Glucose smoothing is enabled but smoothed OS-AID sharing is off"), ConstantsHomeView.applicationName)
-    }()
-
-    static let loopShareSmoothedDataEnabledTitle: String = {
-        return NSLocalizedString("settingsviews_loopShareSmoothedDataEnabledTitle", tableName: filename, bundle: Bundle.main, value: "Smoothed data is being shared", comment: "Warning banner title shown when smoothed OS-AID sharing is enabled")
-    }()
-
-    static let loopShareSmoothedDataEnabledMessage: String = {
-        return NSLocalizedString("settingsviews_loopShareSmoothedDataEnabledMessage", tableName: filename, bundle: Bundle.main, value: "Sharing smoothed data is not recommended and it may interfere with normal OS-AID operation.\n\nSmoothed data is being shared because you specifically requested it by enabling the above option and accepting the risk.", comment: "Warning banner text shown when smoothed OS-AID sharing is enabled")
-    }()
-
-    static let loopShareSmoothedDataWarning: String = {
-        return String(format: NSLocalizedString("settingsviews_loopShareSmoothedDataWarning", tableName: filename, bundle: Bundle.main, value: "OS-AID apps such as Trio expect unsmoothed glucose data from the shared app group. Sharing smoothed data may change how the AID app interprets CGM data and could interfere with normal operation.\n\nThe recommended setting is Off. Only enable this if you understand the risk and specifically want %@ to share smoothed data.", comment: "Warning shown before allowing smoothed glucose data to be shared with OS-AID apps"), ConstantsHomeView.applicationName)
-    }()
-
-    static let loopShareSmoothedDataConfirm: String = {
-        return NSLocalizedString("settingsviews_loopShareSmoothedDataConfirm", tableName: filename, bundle: Bundle.main, value: "I understand - share smoothed data", comment: "Confirmation button title for enabling smoothed glucose data sharing with OS-AID apps")
-    }()
-    
-    static let selectTime: String = {
-        return NSLocalizedString("Select Time", tableName: filename, bundle: Bundle.main, value: "Select Time", comment: "Settings screen for loop delay")
-    }()
-
-    static let expanatoryTextSelectTime: String = {
-        return NSLocalizedString("expanatoryTextSelectTime", tableName: filename, bundle: Bundle.main, value: "As of what time should the value apply", comment: "Settings screen for loop delay, explanatory text for time")
-    }()
-
-    static let selectValue: String = {
-        return NSLocalizedString("Select Value", tableName: filename, bundle: Bundle.main, value: "Select Value", comment: "Settings screen for loop delay")
-    }()
-
-    static let loopDelaysScreenTitle: String = {
-        return NSLocalizedString("loopDelaysScreenTitle", tableName: filename, bundle: Bundle.main, value: "OS-AID Share Delays", comment: "Title for screen where loop delays are configured.")
-    }()
-
-    static let expanatoryTextSelectValue: String = {
-        return NSLocalizedString("expanatoryTextSelectValue", tableName: filename, bundle: Bundle.main, value: "Delay in minutes, applied to readings shared with OS-AID", comment: "Settings screen for loop delay, explanatory text for value")
-    }()
-
-    static let warningLoopDelayAlreadyExists: String = {
-        return NSLocalizedString("warningLoopDelayAlreadyExists", tableName: filename, bundle: Bundle.main, value: "There is already a loopDelay for this time.", comment: "When user creates new loopdelay, with a timestamp that already exists - this is the warning text")
-    }()
-    
     static let showDeveloperSettings: String = {
         return NSLocalizedString("showDeveloperSettings", tableName: filename, bundle: Bundle.main, value: "Show Advanced", comment: "advanced settings row title that reveals the advanced options")
     }()
@@ -1679,4 +1637,19 @@ class Texts_SettingsView {
         return String(format: NSLocalizedString("settingsviews_nightscoutImportErrorUnexpectedStatus", tableName: filename, bundle: Bundle.main, value: "Nightscout returned an unexpected response (HTTP %d).", comment: "nightscout import, unexpected HTTP status error"), status)
     }
     
+    // Dexcom Share upload connection and activity
+    static let shareUploadAccountVerified = NSLocalizedString("settingsviews_shareUploadAccountVerified", tableName: filename, bundle: Bundle.main, value: "Account verified", comment: "Dexcom Share upload settings")
+    static let shareUploadUnchecked = NSLocalizedString("settingsviews_shareUploadUnchecked", tableName: filename, bundle: Bundle.main, value: "Not checked", comment: "Dexcom Share upload settings")
+    static let shareUploadPaused = NSLocalizedString("settingsviews_shareUploadPaused", tableName: filename, bundle: Bundle.main, value: "Paused by schedule", comment: "Dexcom Share upload settings")
+    static let shareUploadLocalOnly = NSLocalizedString("settingsviews_shareUploadLocalOnly", tableName: filename, bundle: Bundle.main, value: "Uploading to Dexcom Share is only available with a local glucose source.", comment: "Dexcom Share upload settings")
+    static let shareUploadCheckFooter = NSLocalizedString("settingsviews_shareUploadCheckFooter", tableName: filename, bundle: Bundle.main, value: "Test Connection verifies your account. The receiver serial number is verified when readings are uploaded.", comment: "Dexcom Share upload settings")
+    static let shareUploadLastConnection = NSLocalizedString("settingsviews_shareUploadLastConnection", tableName: filename, bundle: Bundle.main, value: "Last successful connection", comment: "Dexcom Share upload settings")
+    static let shareUploadLastUpload = NSLocalizedString("settingsviews_shareUploadLastUpload", tableName: filename, bundle: Bundle.main, value: "Last successful upload", comment: "Dexcom Share upload settings")
+    static let shareUploadFailed = NSLocalizedString("settingsviews_shareUploadFailed", tableName: filename, bundle: Bundle.main, value: "Upload failed", comment: "Dexcom Share upload status")
+    static let shareUploadTooLarge = NSLocalizedString("settingsviews_shareUploadTooLarge", tableName: filename, bundle: Bundle.main, value: "Dexcom Share rejected an oversized upload.", comment: "Dexcom Share HTTP 413 upload error")
+    static let shareUploadError = NSLocalizedString("settingsviews_shareUploadError", tableName: filename, bundle: Bundle.main, value: "Upload error", comment: "Dexcom Share upload settings")
+    static let shareUploadNever = NSLocalizedString("settingsviews_shareUploadNever", tableName: filename, bundle: Bundle.main, value: "Not yet", comment: "Dexcom Share upload settings")
+    static let shareUploadReceiverNotAssigned = NSLocalizedString("settingsviews_shareUploadReceiverNotAssigned", tableName: filename, bundle: Bundle.main, value: "This receiver is not assigned to your Dexcom account. Register it using the official Dexcom app.", comment: "Dexcom Share upload settings")
+    static let shareUploadConfigurationRequired = NSLocalizedString("settingsviews_shareUploadConfigurationRequired", tableName: filename, bundle: Bundle.main, value: "Enter your username, password and receiver serial number.", comment: "Dexcom Share upload settings")
+
 }

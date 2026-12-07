@@ -10,6 +10,37 @@ import Foundation
 import os
 import CoreData
 
+struct BgReadingDownstreamPolicy {
+    static func shouldProcess(previousVisibleReadingTimeStamp: Date?, currentVisibleReadingTimeStamp: Date?) -> Bool {
+        guard let currentVisibleReadingTimeStamp = currentVisibleReadingTimeStamp else { return false }
+        guard let previousVisibleReadingTimeStamp = previousVisibleReadingTimeStamp else { return true }
+
+        return currentVisibleReadingTimeStamp > previousVisibleReadingTimeStamp
+    }
+}
+
+enum BgPostProcessingDownstreamGate {
+    case unrestricted
+    case newerVisibleReading(previousTimeStamp: Date?)
+
+    func shouldProcess(currentVisibleReadingTimeStamp: Date?) -> Bool {
+        switch self {
+        case .unrestricted:
+            return true
+        case .newerVisibleReading(let previousTimeStamp):
+            return BgReadingDownstreamPolicy.shouldProcess(
+                previousVisibleReadingTimeStamp: previousTimeStamp,
+                currentVisibleReadingTimeStamp: currentVisibleReadingTimeStamp
+            )
+        }
+    }
+}
+
+struct BgPostProcessingResult {
+    let shouldProcessDownstream: Bool
+    let rewroteDownstreamHistory: Bool
+}
+
 /// manages glucose post processing, including adjustment, smoothing and downstream updates
 class BgPostProcessingManager {
 
@@ -72,10 +103,15 @@ class BgPostProcessingManager {
     ///
     /// Automatic live processing should run immediately. If post processing is
     /// active, the recent visible downstream history is rewritten straight away
-    /// using the bounded automatic processing window.
+    /// using the bounded automatic processing window. The result indicates whether
+    /// the visible reading advanced and whether recent downstream history was rewritten.
     @discardableResult
-    func processLatestReadings() -> Bool {
-        return processBgReadings(processingStartDateOverride: nil, allowHistoricalDownstreamRewrite: true)
+    func processLatestReadings(previousVisibleReadingTimeStamp: Date?) -> BgPostProcessingResult {
+        return processBgReadings(
+            processingStartDateOverride: nil,
+            allowHistoricalDownstreamRewrite: true,
+            downstreamGate: .newerVisibleReading(previousTimeStamp: previousVisibleReadingTimeStamp)
+        )
     }
 
     /// compare the resolved source context against the stored one and reset the
@@ -114,7 +150,7 @@ class BgPostProcessingManager {
     /// when post processing is active. Manual historical apply explicitly opts
     /// into a full selected-window rewrite.
     @discardableResult
-    func processBgReadings(processingStartDateOverride: Date?, fiveMinuteReadingsStartTimeStampOverride: Date? = nil, forceFullDownstreamRewrite: Bool = false, allowHistoricalDownstreamRewrite: Bool = false) -> Bool {
+    func processBgReadings(processingStartDateOverride: Date?, fiveMinuteReadingsStartTimeStampOverride: Date? = nil, forceFullDownstreamRewrite: Bool = false, allowHistoricalDownstreamRewrite: Bool = false, downstreamGate: BgPostProcessingDownstreamGate = .unrestricted) -> BgPostProcessingResult {
         refreshSourceContext()
 
         let hasActivePostProcessing = hasActiveDownstreamPostProcessing()
@@ -126,7 +162,7 @@ class BgPostProcessingManager {
         let sourceContextIdentifier = currentSourceContextIdentifier()
         if shouldRecomputePostProcessing && sourceContextIdentifier == nil {
             trace("in processLatestReadings, sourceContextIdentifier is nil", log: self.log, category: ConstantsLog.categoryApplicationDataBgReadings, type: .info)
-            return false
+            return BgPostProcessingResult(shouldProcessDownstream: false, rewroteDownstreamHistory: false)
         }
 
         let currentSensor = UserDefaults.standard.isMaster ? sensorsAccessor.fetchActiveSensor() : nil
@@ -143,18 +179,21 @@ class BgPostProcessingManager {
                 forSensor: nil,
                 ignoreRawData: true,
                 ignoreCalculatedValue: true,
-                includingSuppressed: true
+                includingSuppressed: true,
+                includingStartDate: true
             ).reversed()
         )
 
-        guard bgReadings.count > 0 else { return false }
+        guard bgReadings.count > 0 else {
+            return BgPostProcessingResult(shouldProcessDownstream: false, rewroteDownstreamHistory: false)
+        }
 
         var statesBeforeProcessing = [NSManagedObjectID: BgReadingStateBeforeProcessing]()
         for bgReading in bgReadings {
             statesBeforeProcessing[bgReading.objectID] = BgReadingStateBeforeProcessing(
                 adjustedValue: bgReading.adjustedValue,
                 smoothedValue: bgReading.smoothedValue,
-                finalValue: bgReading.finalValue,
+                finalValue: bgReading.historicalValue,
                 isSuppressedByFiveMinuteCadence: bgReading.isSuppressedByFiveMinuteCadence,
                 calculatedValueSlope: bgReading.calculatedValueSlope,
                 hideSlope: bgReading.hideSlope
@@ -165,7 +204,6 @@ class BgPostProcessingManager {
 
         if shouldRecomputePostProcessing, let sourceContextIdentifier = sourceContextIdentifier {
             recomputeAdjustedValues(bgReadings: bgReadings, sourceContextIdentifier: sourceContextIdentifier)
-            recomputeSmoothedValues(bgReadings: bgReadings)
             recomputeFiveMinuteCadenceSuppression(
                 bgReadings: bgReadings,
                 fiveMinuteReadingsStartTimeStampOverride: fiveMinuteReadingsStartTimeStampOverride,
@@ -173,9 +211,15 @@ class BgPostProcessingManager {
             )
         }
 
-        recomputeSlopes(bgReadings: bgReadings)
+        let latestVisibleBgReading = bgReadings.last(where: { !$0.isSuppressedByFiveMinuteCadence && $0.calculatedValue > 0 })
+        if shouldRecomputePostProcessing {
+            recomputeSmoothedValues(bgReadings: bgReadings, latestVisibleReading: latestVisibleBgReading)
+        }
+        let refreshedLatestSlope = refreshLiveReading(latest: latestVisibleBgReading, currentSensor: currentSensor)
+        // The live slope can use readings from before the selected rewrite window.
+        recomputeSlopes(bgReadings: bgReadings, preservingSlopeFor: refreshedLatestSlope ? latestVisibleBgReading : nil)
 
-        let latestVisibleBgReading = bgReadings.last(where: { !$0.isSuppressedByFiveMinuteCadence })
+        let shouldProcessDownstream = downstreamGate.shouldProcess(currentVisibleReadingTimeStamp: latestVisibleBgReading?.timeStamp)
         let automaticRewriteStartDate = latestVisibleBgReading?.timeStamp.addingTimeInterval(-ConstantsBgSmoothing.automaticDownstreamRewriteLookbackInterval)
 
         // Automatic processing uses the wider fetched segment as calculation context only.
@@ -200,12 +244,21 @@ class BgPostProcessingManager {
 
         coreDataManager.saveChanges()
 
+        // Once suppression has been saved, a suppressed-only live event stops here. Manual
+        // historical processing remains unrestricted so an explicit apply can repair downstream data.
+        guard allowHistoricalDownstreamRewrite && shouldProcessDownstream else {
+            return BgPostProcessingResult(
+                shouldProcessDownstream: shouldProcessDownstream,
+                rewroteDownstreamHistory: false
+            )
+        }
+
         let downstreamChangesByObjectID = Dictionary(uniqueKeysWithValues: bgReadings.map { bgReading in
             let stateBeforeProcessing = statesBeforeProcessing[bgReading.objectID]
 
             // include slope-only changes so older downstream entries do not keep a different trend
             let change = BgReadingDownstreamChange(
-                finalValueChanged: stateBeforeProcessing == nil ? true : abs(stateBeforeProcessing!.finalValue - bgReading.finalValue) > 0.001,
+                finalValueChanged: stateBeforeProcessing == nil ? true : abs(stateBeforeProcessing!.finalValue - bgReading.historicalValue) > 0.001,
                 suppressionChanged: stateBeforeProcessing == nil ? true : stateBeforeProcessing!.isSuppressedByFiveMinuteCadence != bgReading.isSuppressedByFiveMinuteCadence,
                 trendChanged: stateBeforeProcessing == nil ? true : abs(stateBeforeProcessing!.calculatedValueSlope - bgReading.calculatedValueSlope) > 0.0000001 || stateBeforeProcessing!.hideSlope != bgReading.hideSlope
             )
@@ -216,16 +269,16 @@ class BgPostProcessingManager {
         // Automatic live processing rewrites only the changed visible readings
         // inside the bounded recent processing window.
         let shouldRewriteFullDownstreamWindow = allowHistoricalDownstreamRewrite && (processingStartDateOverride != nil || forceFullDownstreamRewrite)
-        guard allowHistoricalDownstreamRewrite else { return false }
 
         let bgReadingsToReplaceDownstream: [BgReading]
         if shouldRewriteFullDownstreamWindow {
-            bgReadingsToReplaceDownstream = bgReadings.filter { !$0.isSuppressedByFiveMinuteCadence }
+            bgReadingsToReplaceDownstream = bgReadings.filter { $0.calculatedValue > 0 && !$0.isSuppressedByFiveMinuteCadence && $0.objectID != latestVisibleBgReading?.objectID }
         } else if let latestVisibleBgReading = latestVisibleBgReading, let automaticRewriteStartDate = automaticRewriteStartDate {
             let automaticRewriteCandidates = bgReadings.filter { bgReading in
                 return bgReading.timeStamp >= automaticRewriteStartDate
                     && bgReading.objectID != latestVisibleBgReading.objectID
                     && !bgReading.isSuppressedByFiveMinuteCadence
+                    && bgReading.calculatedValue > 0
             }
 
             if UserDefaults.standard.enableSmoothing {
@@ -260,10 +313,60 @@ class BgPostProcessingManager {
             )
             healthKitManager?.deleteBgReadingsFromHealthKit(bgReadingIDs: downstreamReadingsToDelete.map { $0.id })
             healthKitManager?.replaceBgReadingsInHealthKit(bgReadings: downstreamReadingsToReplace)
-            return true
+            return BgPostProcessingResult(shouldProcessDownstream: shouldProcessDownstream, rewroteDownstreamHistory: true)
         }
 
-        return false
+        return BgPostProcessingResult(shouldProcessDownstream: shouldProcessDownstream, rewroteDownstreamHistory: false)
+    }
+
+    /// Correct metadata for the existing session without treating it as a new glucose source.
+    /// Real sensor replacements still use handleSourceContextChanged().
+    @discardableResult
+    func correctSensorStartDate(_ sensor: Sensor, to startDate: Date) -> Bool {
+        guard UserDefaults.standard.isMaster,
+              sensorsAccessor.fetchActiveSensor()?.objectID == sensor.objectID else { return false }
+
+        let oldDate = sensor.startDate
+        let oldIdentifier = Self.masterSourceContextIdentifier(sensorID: sensor.id, startDate: oldDate)
+        let newIdentifier = Self.masterSourceContextIdentifier(sensorID: sensor.id, startDate: startDate)
+        let context = coreDataManager.mainManagedObjectContext
+        let request: NSFetchRequest<BgAdjustment> = BgAdjustment.fetchRequest()
+        request.predicate = NSPredicate(format: "sourceContextIdentifier == %@", oldIdentifier)
+        var adjustments = [BgAdjustment]()
+        var saved = false
+
+        context.performAndWait {
+            do {
+                // Fetch must succeed before changing the date: an empty result on fetch failure
+                // would orphan the saved adjustment. Move the whole history, including disabled rows.
+                adjustments = try context.fetch(request)
+                sensor.startDate = startDate
+                adjustments.forEach { $0.sourceContextIdentifier = newIdentifier }
+                saved = coreDataManager.saveChangesSynchronously()
+                if !saved {
+                    // Restore only this operation's edits; never roll back unrelated pending work.
+                    sensor.startDate = oldDate
+                    adjustments.forEach { $0.sourceContextIdentifier = oldIdentifier }
+                }
+            } catch {
+                trace("in correctSensorStartDate, adjustment fetch failed: %{public}@", log: log, category: ConstantsLog.categoryApplicationDataBgReadings, type: .error, error.localizedDescription)
+            }
+        }
+        guard saved else { return false }
+
+        // A timestamp correction must preserve both the settings and their lookup key. Updating
+        // only the date would make refreshSourceContext reset them on the next reading. A different
+        // cached source must still go through that reset; never adopt another source's settings.
+        if UserDefaults.standard.postProcessingSourceContextIdentifier == oldIdentifier {
+            UserDefaults.standard.postProcessingSourceContextIdentifier = newIdentifier
+        }
+        UserDefaults.standard.activeSensorStartDate = startDate
+        trace("in correctSensorStartDate, preserved BG post processing for existing sensor; start date %{public}@ -> %{public}@", log: log, category: ConstantsLog.categoryApplicationDataBgReadings, type: .info, oldDate.description, startDate.description)
+        return true
+    }
+
+    private static func masterSourceContextIdentifier(sensorID: String, startDate: Date) -> String {
+        return "master|\(sensorID)|\(startDate.toMillisecondsAsDouble())"
     }
 
     /// reset source-specific post processing whenever the active master sensor
@@ -274,6 +377,10 @@ class BgPostProcessingManager {
         // Source-specific processing must not leak into a new master sensor session
         // or a different follower stream. Reset the entire editing state so any
         // new source starts from neutral values and disabled post processing.
+        LatestReadingSmoothing.liveState = nil
+        UserDefaults.standard.latestReadingSmoothingMode = .off
+        UserDefaults.standard.removeObject(forKey: UserDefaults.Key.latestReadingSmoothingStrength.rawValue)
+        UserDefaults.standard.removeObject(forKey: UserDefaults.Key.bgAdjustmentEditingPreferences.rawValue)
         UserDefaults.standard.enableAdjustment = false
         updateSmoothingSettings(enableSmoothing: false, useFiveMinuteReadings: ConstantsBgSmoothing.defaultUseFiveMinuteReadings, smoothingPeriodInMinutes: ConstantsBgSmoothing.defaultSmoothingPeriodInMinutes, smoothingStrength: ConstantsBgSmoothing.defaultSmoothingStrength, smoothingAlgorithm: ConstantsBgSmoothing.defaultSmoothingAlgorithm)
         UserDefaults.standard.fiveMinuteReadingsStartTimeStamp = nil
@@ -293,6 +400,24 @@ class BgPostProcessingManager {
         }
 
         return bgReadingsAccessor.getLatestBgReadings(limit: 1, fromDate: nil, forSensor: nil, ignoreRawData: true, ignoreCalculatedValue: true, includingSuppressed: true).first?.timeStamp ?? Date()
+    }
+
+    struct AdjustmentEditingPreferences: Codable {
+        var offset: Double = 0
+        var scale: Double = 1
+        var shape: BgAdjustmentShapeType.RawValue = ConstantsBgAdjustment.defaultShapeType.rawValue
+    }
+
+    var postProcessingEditingSource: String? { currentSourceContextIdentifier() }
+
+    var adjustmentEditingPreferences: AdjustmentEditingPreferences {
+        guard let source = currentSourceContextIdentifier(),
+              source == UserDefaults.standard.postProcessingSourceContextIdentifier,
+              let data = UserDefaults.standard.data(forKey: UserDefaults.Key.bgAdjustmentEditingPreferences.rawValue),
+              let settings = try? JSONDecoder().decode(AdjustmentEditingPreferences.self, from: data) else {
+            return AdjustmentEditingPreferences()
+        }
+        return settings
     }
 
     func latestActiveBgAdjustment() -> BgAdjustment? {
@@ -353,6 +478,17 @@ class BgPostProcessingManager {
         )
     }
 
+    private func recordPostProcessingWarningAcknowledgement(_ feature: TroubleshootingPostProcessingWarning) {
+        trace(
+            "User acknowledged the %{public}@ warning and applied the setting.",
+            log: log,
+            category: ConstantsLog.categoryApplicationDataBgReadings,
+            type: .info,
+            troubleshooting: .standard(.configuration(.postProcessingWarningAcknowledged(feature))),
+            feature.name
+        )
+    }
+
     /// store the current smoothing settings and immediately reprocess the latest readings
     func updateSmoothing(enableSmoothing: Bool, useFiveMinuteReadings: Bool, smoothingPeriodInMinutes: Int, smoothingStrength: Int, smoothingAlgorithm: BgSmoothingAlgorithm = UserDefaults.standard.bgSmoothingAlgorithm) {
         let previousTroubleshootingSettings = troubleshootingPostProcessingSettings()
@@ -370,14 +506,50 @@ class BgPostProcessingManager {
         notifyBgPostProcessingDidUpdate()
     }
 
-    func applyPostProcessing(enableAdjustment: Bool, slope: Double?, intercept: Double?, adjustmentShapeType: BgAdjustmentShapeType, applyFromTimeStamp: Date, isBasicAdjustment: Bool, enteredBgValue: Double?, sourceCalculatedValue: Double?, enableSmoothing: Bool, useFiveMinuteReadings: Bool, smoothingPeriodInMinutes: Int, smoothingStrength: Int, smoothingAlgorithm: BgSmoothingAlgorithm = UserDefaults.standard.bgSmoothingAlgorithm, processingStartDateOverride: Date? = nil, troubleshootingApplyRange: TroubleshootingPostProcessingApplyRange = .now) {
+    @discardableResult
+    func applyPostProcessing(enableGlucoseAdjustment: Bool, enableCurveAdjustment: Bool, slope: Double?, intercept: Double?, adjustmentShapeType: BgAdjustmentShapeType, applyFromTimeStamp: Date, isBasicAdjustment: Bool, enteredBgValue: Double?, sourceCalculatedValue: Double?, enableSmoothing: Bool, useFiveMinuteReadings: Bool, smoothingPeriodInMinutes: Int, smoothingStrength: Int, smoothingAlgorithm: BgSmoothingAlgorithm = UserDefaults.standard.bgSmoothingAlgorithm, processingStartDateOverride: Date? = nil, troubleshootingApplyRange: TroubleshootingPostProcessingApplyRange = .now, acknowledgedWarnings: [TroubleshootingPostProcessingWarning] = [], latestReadingSmoothingMode: LatestReadingSmoothing.Mode? = nil) -> Bool {
+        let allowsAdjustment = shouldAllowBgAdjustmentForCurrentSource()
+        let enableAdjustment = allowsAdjustment && (enableGlucoseAdjustment || enableCurveAdjustment)
+        let slope = enableCurveAdjustment ? slope : 1.0
+        let intercept = enableGlucoseAdjustment ? intercept : 0.0
+
+        if latestReadingSmoothingMode?.isEnabled == true, currentSourceContextIdentifier() == nil { return false }
+
+        // Reject the complete Apply operation before changing settings, history or downstream data.
+        if enableAdjustment {
+            guard let slope, slope.isFinite,
+                  (ConstantsBgAdjustment.minimumSlopeValue...ConstantsBgAdjustment.maximumSlopeValue).contains(slope),
+                  let intercept, ConstantsBgAdjustment.isValidOffset(intercept),
+                  currentSourceContextIdentifier() != nil else { return false }
+        }
         trace("%{public}@", log: log, category: ConstantsLog.categoryApplicationDataBgReadings, type: .info, applyPostProcessingDescription(enableAdjustment: enableAdjustment, slope: slope, intercept: intercept, adjustmentShapeType: adjustmentShapeType, applyFromTimeStamp: applyFromTimeStamp, enteredBgValue: enteredBgValue, sourceCalculatedValue: sourceCalculatedValue, enableSmoothing: enableSmoothing, useFiveMinuteReadings: useFiveMinuteReadings, smoothingStrength: smoothingStrength, smoothingAlgorithm: smoothingAlgorithm, processingStartDateOverride: processingStartDateOverride))
+
+        var editingPreferences = adjustmentEditingPreferences
+        if allowsAdjustment, let previous = latestActiveBgAdjustment() {
+            if UserDefaults.standard.enableGlucoseAdjustment, ConstantsBgAdjustment.isValidOffset(previous.intercept) {
+                editingPreferences.offset = previous.intercept
+            }
+            if UserDefaults.standard.enableCurveAdjustment {
+                editingPreferences.scale = previous.slope
+                editingPreferences.shape = previous.adjustmentShapeType
+            }
+        }
+        if allowsAdjustment && enableGlucoseAdjustment, let intercept {
+            editingPreferences.offset = intercept
+        }
+        if allowsAdjustment && enableCurveAdjustment, let slope {
+            editingPreferences.scale = slope
+            editingPreferences.shape = adjustmentShapeType.rawValue
+        }
 
         if enableAdjustment, let slope = slope, let intercept = intercept {
             createAdjustment(slope: slope, intercept: intercept, adjustmentShapeType: adjustmentShapeType, applyFromTimeStamp: applyFromTimeStamp, isBasicAdjustment: isBasicAdjustment, enteredBgValue: enteredBgValue, sourceCalculatedValue: sourceCalculatedValue)
         } else {
             disableCurrentAdjustment()
         }
+
+        UserDefaults.standard.enableGlucoseAdjustment = allowsAdjustment && enableGlucoseAdjustment
+        UserDefaults.standard.enableCurveAdjustment = allowsAdjustment && enableCurveAdjustment
 
         let rewriteStartDate = processingStartDateOverride ?? applyFromTimeStamp
         if UserDefaults.standard.useFiveMinuteReadings != useFiveMinuteReadings || processingStartDateOverride != nil {
@@ -393,6 +565,23 @@ class BgPostProcessingManager {
 
         updateSmoothingSettings(enableSmoothing: enableSmoothing, useFiveMinuteReadings: useFiveMinuteReadings, smoothingPeriodInMinutes: smoothingPeriodInMinutes, smoothingStrength: smoothingStrength, smoothingAlgorithm: smoothingAlgorithm)
 
+        if let latestReadingSmoothingMode {
+            UserDefaults.standard.latestReadingSmoothingMode = latestReadingSmoothingMode
+        }
+
+        for warning in acknowledgedWarnings {
+            switch warning {
+            case .glucoseAdjustment where allowsAdjustment && enableGlucoseAdjustment:
+                recordPostProcessingWarningAcknowledgement(warning)
+            case .curveAdjustment where allowsAdjustment && enableCurveAdjustment:
+                recordPostProcessingWarningAcknowledgement(warning)
+            case .latestReadingSmoothing where latestReadingSmoothingMode?.isEnabled == true:
+                recordPostProcessingWarningAcknowledgement(warning)
+            default:
+                break
+            }
+        }
+
         // Treat Apply as one user action. The Activity Log receives the complete resulting state,
         // never three inferred statements about which individual toggles the user did or did not
         // touch. The semantic range comes directly from the selected UI option, so delayed follower
@@ -404,7 +593,13 @@ class BgPostProcessingManager {
         _ = processBgReadings(processingStartDateOverride: rewriteStartDate, fiveMinuteReadingsStartTimeStampOverride: rewriteStartDate, allowHistoricalDownstreamRewrite: true)
         replacePostProcessingNote(enableAdjustment: enableAdjustment, slope: slope, intercept: intercept, adjustmentShapeType: adjustmentShapeType, applyFromTimeStamp: applyFromTimeStamp, enableSmoothing: enableSmoothing, useFiveMinuteReadings: useFiveMinuteReadings, smoothingStrength: smoothingStrength, noteWindowStartDate: rewriteStartDate)
 
+        if allowsAdjustment, currentSourceContextIdentifier() != nil,
+           let data = try? JSONEncoder().encode(editingPreferences) {
+            UserDefaults.standard.set(data, forKey: UserDefaults.Key.bgAdjustmentEditingPreferences.rawValue)
+        }
+
         notifyBgPostProcessingDidUpdate()
+        return true
     }
 
     func currentSourceDescriptionForPostProcessing() -> String? {
@@ -772,31 +967,102 @@ class BgPostProcessingManager {
         UserDefaults.standard.bgSmoothingAlgorithm = smoothingAlgorithm
     }
 
-    private func recomputeSmoothedValues(bgReadings: [BgReading]) {
-        if !UserDefaults.standard.enableSmoothing {
-            for bgReading in bgReadings {
-                bgReading.smoothedValue = nil
-            }
+    /// Settings that affect the latest reading alone do not change the historical Apply From date.
+    func updateLatestReadingSmoothing(mode: LatestReadingSmoothing.Mode, acknowledgedWarning: Bool = false) -> Bool {
+        guard !mode.isEnabled || currentSourceContextIdentifier() != nil else { return false }
+        UserDefaults.standard.latestReadingSmoothingMode = mode
+        let sensor = UserDefaults.standard.isMaster ? sensorsAccessor.fetchActiveSensor() : nil
+        refreshLiveReading(latest: nil, currentSensor: sensor)
+        coreDataManager.saveChanges()
+        if mode.isEnabled && acknowledgedWarning {
+            recordPostProcessingWarningAcknowledgement(.latestReadingSmoothing)
+        }
+        notifyBgPostProcessingDidUpdate()
+        return true
+    }
 
-            return
+    func refreshLiveReadingForCurrentSource(notify: Bool = true) {
+        refreshSourceContext()
+        let sensor = UserDefaults.standard.isMaster ? sensorsAccessor.fetchActiveSensor() : nil
+        refreshLiveReading(latest: nil, currentSensor: sensor)
+        coreDataManager.saveChanges()
+        if notify { notifyBgPostProcessingDidUpdate() }
+    }
+
+    @discardableResult
+    private func refreshLiveReading(latest: BgReading?, currentSensor: Sensor?) -> Bool {
+        let defaults = UserDefaults.standard
+        if defaults.isMaster && currentSensor == nil {
+            LatestReadingSmoothing.liveState = nil
+            return false
+        }
+        let reading = latest ?? bgReadingsAccessor.getLatestBgReadings(
+            limit: 1, fromDate: startDateClampedToCurrentSensorSession(defaults.postProcessingStartTimeStamp, currentSensor: currentSensor),
+            forSensor: nil, ignoreRawData: true, ignoreCalculatedValue: false, includingStartDate: true
+        ).first
+
+        guard let reading else {
+            LatestReadingSmoothing.liveState = nil
+            return false
         }
 
-        // Preview and stored live values can diverge if they use different smoothing windows. Recompute the
-        // full fetched processing segment here so every automatic and historical
-        // pass uses the same smoothing scope.
-        let readingsToSmooth = bgReadings
+        reading.smoothedValue = nil
+        let previousState = LatestReadingSmoothing.liveState
+        let keepsLiveState = defaults.enableLatestReadingSmoothing || defaults.enableSmoothing
+        guard keepsLiveState || previousState != nil else { return false }
 
-        for bgReading in readingsToSmooth {
-            bgReading.smoothedValue = nil
+        let lookbackStart = reading.timeStamp.addingTimeInterval(-LatestReadingSmoothing.confirmationLookback)
+        let historyStart = max(lookbackStart, defaults.postProcessingStartTimeStamp ?? .distantPast)
+        let prior = bgReadingsAccessor.getLatestBgReadings(
+            limit: nil,
+            fromDate: startDateClampedToCurrentSensorSession(historyStart, currentSensor: currentSensor),
+            forSensor: nil, ignoreRawData: true, ignoreCalculatedValue: false, includingStartDate: true
+        ).filter { $0.timeStamp < reading.timeStamp && $0.calculatedValue > 0 }
+
+        if !keepsLiveState {
+            LatestReadingSmoothing.liveState = nil
+            (reading.calculatedValueSlope, reading.hideSlope) = reading.calculateSlope(lastBgReadings: prior)
+            return true
         }
 
-        traceAutomaticSmoothingConfigurationIfNeeded(bgReadings: readingsToSmooth)
+        var presentedValues = [String: Double]()
+        for candidate in prior {
+            presentedValues[candidate.id] = previousState?.presentedValues[candidate.id]
+        }
 
-        let inputValues = readingsToSmooth.map { valueToSmooth(bgReading: $0) }
-        let smoothedValues = smoothedValuesSeparatedByReadingGap(values: inputValues, readingDates: readingsToSmooth.map { $0.timeStamp }, smoothingStrength: UserDefaults.standard.bgSmoothingStrength)
+        let minimumTrendInterval = TimeInterval.minutes(Double(ConstantsBGGraphBuilder.minSlopeInMinutes))
+        let comparison = prior.first { reading.timeStamp.timeIntervalSince($0.timeStamp) >= minimumTrendInterval }
+        let comparisonValue = comparison.map { presentedValues[$0.id] ?? $0.baselineValue }
 
-        for readingIndex in 0..<readingsToSmooth.count {
-            readingsToSmooth[readingIndex].smoothedValue = NSNumber(value: smoothedValues[readingIndex])
+        let value = LatestReadingSmoothing.value(
+            for: .init(date: reading.timeStamp, value: reading.baselineValue),
+            previous: prior.reversed().map { .init(date: $0.timeStamp, value: $0.baselineValue) },
+            mode: defaults.latestReadingSmoothingMode
+        )
+
+        presentedValues[reading.id] = value
+        LatestReadingSmoothing.liveState = .init(
+            readingID: reading.id, smoothedValue: value == reading.baselineValue ? nil : value,
+            comparisonID: comparison?.id, comparisonValue: comparisonValue, presentedValues: presentedValues
+        )
+
+        let (slope, hidden) = reading.calculateSlope(lastBgReadings: prior)
+        reading.calculatedValueSlope = slope
+        reading.hideSlope = hidden
+        return true
+    }
+
+    private func recomputeSmoothedValues(bgReadings: [BgReading], latestVisibleReading: BgReading?) {
+        for reading in bgReadings {
+            reading.smoothedValue = nil
+        }
+        guard UserDefaults.standard.enableSmoothing else { return }
+
+        let readings = bgReadings.filter { $0.calculatedValue > 0 }
+        traceAutomaticSmoothingConfigurationIfNeeded(bgReadings: readings)
+        let values = smoothedValuesSeparatedByReadingGap(values: readings.map(\.baselineValue), readingDates: readings.map(\.timeStamp), smoothingStrength: UserDefaults.standard.bgSmoothingStrength)
+        for (reading, value) in zip(readings, values) where reading.objectID != latestVisibleReading?.objectID {
+            reading.smoothedValue = NSNumber(value: value)
         }
     }
 
@@ -902,11 +1168,11 @@ class BgPostProcessingManager {
         return readingGapsInMinutes
     }
 
-    private func recomputeSlopes(bgReadings: [BgReading]) {
+    private func recomputeSlopes(bgReadings: [BgReading], preservingSlopeFor latestReading: BgReading?) {
         var previousVisibleBgReadings = [BgReading]()
         let maximumTimeInterval = TimeInterval(minutes: Double(ConstantsBGGraphBuilder.maxSlopeInMinutes))
 
-        for bgReading in bgReadings {
+        for bgReading in bgReadings where bgReading.objectID != latestReading?.objectID {
             if bgReading.isSuppressedByFiveMinuteCadence {
                 bgReading.calculatedValueSlope = 0.0
                 bgReading.hideSlope = true
@@ -1121,12 +1387,6 @@ class BgPostProcessingManager {
         }
     }
 
-    /// smoothing always runs after adjustment, so the smoothing input should
-    /// prefer adjusted values when they exist
-    private func valueToSmooth(bgReading: BgReading) -> Double {
-        return bgReading.adjustedValue?.doubleValue ?? bgReading.calculatedValue
-    }
-
     private func smoothingSupport() -> BgSmoothingSupport {
         return BgSmoothingSupport(
             canUseFiveMinuteReadings: { [weak self] readingDates in
@@ -1186,7 +1446,7 @@ class BgPostProcessingManager {
     private func currentSourceContextIdentifier() -> String? {
         if UserDefaults.standard.isMaster {
             guard let activeSensor = sensorsAccessor.fetchActiveSensor() else { return nil }
-            return "master|\(activeSensor.id)|\(activeSensor.startDate.toMillisecondsAsDouble())"
+            return Self.masterSourceContextIdentifier(sensorID: activeSensor.id, startDate: activeSensor.startDate)
         }
 
         switch UserDefaults.standard.followerDataSourceType {
@@ -1228,7 +1488,7 @@ class BgPostProcessingManager {
             return currentMasterLibreUsesNativeAlgorithm() ? nil : .masterLibreUsesCalibration
         case .dexcom:
             return currentMasterSourceIsDexcomG6() ? .masterDexcomG6UsesCalibration : nil
-        case .dexcomG7, .medtrumTouchCareNano:
+        case .dexcomG7, .Libre3, .medtrumTouchCareNano:
             return nil
         }
     }
@@ -1261,6 +1521,8 @@ class BgPostProcessingManager {
             return connectedCGMPeripherals.first { $0.bubble != nil }
         case .miaomiao:
             return connectedCGMPeripherals.first { $0.miaoMiao != nil }
+        case .Libre3:
+            return connectedCGMPeripherals.first { $0.libre3 != nil }
         case .Libre2:
             return connectedCGMPeripherals.first { $0.libre2 != nil }
         case .dexcomG7:

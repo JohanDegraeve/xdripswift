@@ -101,6 +101,8 @@ extension UserDefaults {
         case careLinkPassword = "careLinkPassword"
         /// Non-secret CareLink environment selected explicitly or inferred on first use.
         case careLinkRegion = "careLinkRegion"
+        /// Last proven device clock offsets scoped to region, account and patient.
+        case careLinkDeviceOffsets = "careLinkDeviceOffsets"
         /// Non-secret stable identifier for the personal CareLink account represented as a patient.
         case careLinkSelectedPatientID = "careLinkSelectedPatientID"
         /// Store-wide historical repair completed and saved successfully.
@@ -125,13 +127,18 @@ extension UserDefaults {
         case multipleAppBadgeValueWith10 = "multipleAppBadgeValueWith10"
         /// minimum time between two notifications, set by user
         case notificationInterval = "notificationInterval"
-        /// which type of live activities should be shown, if any?
+        /// should live activities be enabled independently of the selected style?
+        case liveActivitiesEnabled = "liveActivitiesEnabled"
+        /// which style should be remembered whilst live activities are disabled?
         case liveActivityType = "liveActivityType"
         /// which layout should the small Live Activity family use?
         case carPlayLiveActivityType = "carPlayLiveActivityType"
         case liveActivityShowIOBCOB = "liveActivityShowIOBCOB"
         /// should BG adjustment be enabled?
         case enableAdjustment = "enableAdjustment"
+        /// Separate offset and curve controls. enableAdjustment remains the combined processing flag.
+        case enableGlucoseAdjustment = "enableGlucoseAdjustment"
+        case enableCurveAdjustment = "enableCurveAdjustment"
         /// should BG smoothing be enabled?
         case enableSmoothing = "enableSmoothing"
         /// BG smoothing period in minutes
@@ -202,6 +209,10 @@ extension UserDefaults {
         case automaticBasalRenderingStyle = "automaticBasalRenderingStyle"
         /// micro-bolus threshold level in units
         case smallBolusTreatmentThreshold = "smallBolusTreatmentThreshold"
+        /// carb chart label threshold in grams
+        case smallCarbTreatmentThreshold = "smallCarbTreatmentThreshold"
+        /// use larger minimum chart markers and narrower dose ranges
+        case useSmallDoseTreatmentScale = "useSmallDoseTreatmentScale"
         /// should the micro-boluses be listed in the treatment list/table?
         case showSmallBolusTreatmentsInList = "showSmallBolusTreatmentsInList"
         /// should the normal boluses be listed in the treatment list/table?
@@ -216,7 +227,7 @@ extension UserDefaults {
         case showNoteTreatmentsInList = "showNoteTreatmentsInList"
         /// should basal injections be listed independently of notes and pump basal?
         case showBasalInjectionTreatmentsInList = "showBasalInjectionTreatmentsInList"
-        /// last saved whole-unit dose used to prefill a new basal injection
+        /// last saved dose used to prefill a new basal injection
         case lastBasalInjectionUnits = "lastBasalInjectionUnits"
         /// last saved insulin type used to prefill a new basal injection
         case lastBasalInjectionInsulinDescription = "lastBasalInjectionInsulinDescription"
@@ -229,7 +240,9 @@ extension UserDefaults {
         case showStatistics = "showStatistics"
         /// show the objective lines in color or grey?
         case daysToUseStatistics = "daysToUseStatistics"
-        /// Display GMI in IFCC units; retain the original persisted key.
+        /// Use estimated HbA1c instead of GMI in on-screen statistics. Defaults to false.
+        case statisticsUseHbA1c = "statisticsUseHbA1c"
+        /// Display GMI or estimated HbA1c in IFCC units; retain the original persisted key.
         case useIFCCA1C = "useIFCCA1C"
         /// which type of TIR calculation is selected?
         case timeInRangeType = "timeInRangeType"
@@ -293,6 +306,8 @@ extension UserDefaults {
         case activeSensorTransmitterId = "activeSensorTransmitterId"
         /// active sensor description
         case activeSensorDescription = "activeSensorDescription"
+        /// confirmed local Dexcom session identity (runtime-only)
+        case dexcomSensorSessionIdentityData = "dexcomSensorSessionIdentityData"
         /// active sensor start date
         case activeSensorStartDate = "activeSensorStartDate"
         /// active sensor max days (lifetime)
@@ -395,6 +410,8 @@ extension UserDefaults {
         case speakReadingLanguageCode = "speakReadingLanguageCode"
         /// speak delta
         case speakDelta = "speakDelta"
+        /// speak the opening phrase
+        case speakIntroduction = "speakIntroduction"
         /// speak trend
         case speakTrend = "speakTrend"
         /// speak interval
@@ -515,9 +532,6 @@ extension UserDefaults {
         /// dictionary representation of readings that were shared with Loop (or another OS-AID system using the same method). This is not the json representation, it's an array of dictionary
         case readingsStoredInSharedUserDefaultsAsDictionary = "readingsStoredInSharedUserDefaultsAsDictionary"
 
-        /// timestamp lastest reading shared with Loop/OS-AID
-        case timeStampLatestLoopSharedBgReading = "timeStampLatestLoopSharedBgReading"
-
         // Trace
         /// should debug level logs be added in trace file or not, and also in NSLog
         case addDebugLevelLogsInTraceFileAndNSLog = "addDebugLevelLogsInTraceFileAndNSLog"
@@ -556,7 +570,11 @@ extension UserDefaults {
         /// should the BG values be written to a shared app group?
         case loopShareType = "loopShareType"
         /// should smoothed/final values be shared with OS-AID apps instead of adjusted/calculated values?
-        case loopShareSmoothedData = "loopShareSmoothedData"
+        case loopShareSmoothedLatestReading = "loopShareSmoothedLatestReading"
+        case loopShareLiveReadings = "loopShareLiveReadings"
+        case latestReadingSmoothingStrength = "latestReadingSmoothingStrength"
+        case bgAdjustmentEditingPreferences = "bgAdjustmentEditingPreferences"
+        case enableLatestReadingSmoothing = "enableLatestReadingSmoothing"
         /// should Medtrum Nano values be shared with OS-AID apps despite accuracy concerns?
         case loopShareMedtrumNano = "loopShareMedtrumNano"
         /// did user authorize the storage of "frequent" writes to Nightscout or not (i.e. every 60 seconds instead of every 5 minutes)
@@ -569,10 +587,6 @@ extension UserDefaults {
         case dexcomG7PairingCode = "dexcomG7PairingCode"
         /// G7 primary authentication role, stored per transmitter
         case dexcomG7BluetoothSlot = "dexcomG7BluetoothSlot"
-        /// to create artificial delay in readings stored in sharedUserDefaults for loop. Minutes.
-        /// Default value 0, if used then recommended value is multiple of 5 (eg 5 ot 10)
-        case loopDelaySchedule = "loopDelaySchedule"
-        case loopDelayValueInMinutes = "loopDelayValueInMinutes"
         /// used for Libre data parsing - only for Libre 1 or Libre 2 read via transmitter, ie full NFC block
         case previousRawLibreValues = "previousRawLibreValues"
         /// used for storing data read with Libre 2 direct
@@ -721,6 +735,25 @@ extension UserDefaults {
     @objc dynamic var careLinkSelectedPatientID: String? {
         get { string(forKey: Key.careLinkSelectedPatientID.rawValue) }
         set { set(newValue, forKey: Key.careLinkSelectedPatientID.rawValue) }
+    }
+
+    /// Missing clock information must not discard a previously proven offset, including zero.
+    func careLinkDeviceOffset(region: CareLinkRegion, account: String?, patientID: String) -> TimeInterval? {
+        guard let account, !account.isEmpty else { return nil }
+        let offsets = dictionary(forKey: Key.careLinkDeviceOffsets.rawValue) as? [String: [String: [String: Double]]]
+        guard let offset = offsets?[region.rawValue]?[account]?[patientID],
+              offset.isFinite, abs(offset) <= 14 * 60 * 60 else { return nil }
+        return offset
+    }
+
+    /// Writes only changed, valid offsets supplied by CareLink for an identified account.
+    func storeCareLinkDeviceOffset(_ offset: TimeInterval?, region: CareLinkRegion, account: String?, patientID: String) {
+        guard let account, !account.isEmpty, let offset,
+              offset.isFinite, abs(offset) <= 14 * 60 * 60,
+              careLinkDeviceOffset(region: region, account: account, patientID: patientID) != offset else { return }
+        var offsets = dictionary(forKey: Key.careLinkDeviceOffsets.rawValue) as? [String: [String: [String: Double]]] ?? [:]
+        offsets[region.rawValue, default: [:]][account, default: [:]][patientID] = offset
+        set(offsets, forKey: Key.careLinkDeviceOffsets.rawValue)
     }
 
     /// CarePartner mobile app version shared by personal and Care Partner account requests.
@@ -1005,15 +1038,40 @@ extension UserDefaults {
         }
     }
 
-    /// holds the enum integer of the type of live activity to be shown, if any
-    /// default to 0 (disabled)
-    var liveActivityType: LiveActivityType {
+    /// should live activities be enabled? The selected style is retained when switched off.
+    @objc dynamic var liveActivitiesEnabled: Bool {
         get {
-            let liveActivityTypeAsInt = integer(forKey: Key.liveActivityType.rawValue)
-            return LiveActivityType(rawValue: liveActivityTypeAsInt) ?? .disabled
+            migrateLiveActivitySettingsIfNeeded()
+            return bool(forKey: Key.liveActivitiesEnabled.rawValue)
         }
         set {
+            migrateLiveActivitySettingsIfNeeded()
+            set(newValue, forKey: Key.liveActivitiesEnabled.rawValue)
+        }
+    }
+
+    /// holds the selected live activity style independently of whether it is enabled
+    var liveActivityType: LiveActivityType {
+        get {
+            migrateLiveActivitySettingsIfNeeded()
+            let storedType = LiveActivityType(rawValue: integer(forKey: Key.liveActivityType.rawValue)) ?? .normal
+            return storedType == .disabled ? .normal : storedType
+        }
+        set {
+            migrateLiveActivitySettingsIfNeeded()
             set(newValue.rawValue, forKey: Key.liveActivityType.rawValue)
+        }
+    }
+
+    /// split the previous combined setting only once, preserving an explicitly stored false
+    private func migrateLiveActivitySettingsIfNeeded() {
+        guard object(forKey: Key.liveActivitiesEnabled.rawValue) == nil else { return }
+        let previousType = LiveActivityType(rawValue: integer(forKey: Key.liveActivityType.rawValue)) ?? .disabled
+
+        // store enablement before replacing Disabled with the initial Normal style
+        set(previousType != .disabled, forKey: Key.liveActivitiesEnabled.rawValue)
+        if previousType == .disabled {
+            set(LiveActivityType.normal.rawValue, forKey: Key.liveActivityType.rawValue)
         }
     }
 
@@ -1043,6 +1101,18 @@ extension UserDefaults {
         }
     }
 
+    /// Fall back to the combined setting for existing offset adjustments.
+    @objc dynamic var enableGlucoseAdjustment: Bool {
+        get { object(forKey: Key.enableGlucoseAdjustment.rawValue) as? Bool ?? enableAdjustment }
+        set { set(newValue, forKey: Key.enableGlucoseAdjustment.rawValue) }
+    }
+
+    /// Curve adjustment is opt-in and defaults to disabled.
+    @objc dynamic var enableCurveAdjustment: Bool {
+        get { bool(forKey: Key.enableCurveAdjustment.rawValue) }
+        set { set(newValue, forKey: Key.enableCurveAdjustment.rawValue) }
+    }
+
     /// should smoothing be enabled?
     @objc dynamic var enableSmoothing: Bool {
         get {
@@ -1050,9 +1120,6 @@ extension UserDefaults {
         }
         set {
             set(newValue, forKey: Key.enableSmoothing.rawValue)
-            if !newValue {
-                loopShareSmoothedData = false
-            }
         }
     }
 
@@ -1093,6 +1160,12 @@ extension UserDefaults {
         set {
             set(newValue.rawValue, forKey: Key.bgSmoothingAlgorithm.rawValue)
         }
+    }
+
+    /// The Hampel variant now uses the existing Savitzky-Golay selection.
+    func migrateLegacySmoothingAlgorithm() {
+        guard string(forKey: Key.bgSmoothingAlgorithm.rawValue) == "hampelSavitzkyGolay" else { return }
+        bgSmoothingAlgorithm = .savitzkyGolay
     }
 
     /// should faster CGM streams be reduced to visible 5 minute readings?
@@ -1667,8 +1740,8 @@ extension UserDefaults {
     }
 
     /// New injections start with the last explicitly saved dose, never with an automatic submission.
-    var lastBasalInjectionUnits: Int {
-        get { integer(forKey: Key.lastBasalInjectionUnits.rawValue) }
+    var lastBasalInjectionUnits: Double {
+        get { double(forKey: Key.lastBasalInjectionUnits.rawValue) }
         set { set(newValue, forKey: Key.lastBasalInjectionUnits.rawValue) }
     }
 
@@ -1695,22 +1768,36 @@ extension UserDefaults {
         }
     }
 
-    /// micro-bolus threshold level in units as a Double
-    @objc dynamic var smallBolusTreatmentThreshold:Double {
+    /// Small-bolus threshold in units. A stored zero means None; only an absent value uses the default.
+    @objc dynamic var smallBolusTreatmentThreshold: Double {
         get {
-
-            var returnValue = double(forKey: Key.smallBolusTreatmentThreshold.rawValue)
-            // if 0 set to defaultvalue
-            if returnValue == 0.0 {
-                returnValue = ConstantsGlucoseChart.defaultSmallBolusTreatmentThreshold
+            guard object(forKey: Key.smallBolusTreatmentThreshold.rawValue) != nil else {
+                return ConstantsGlucoseChart.defaultSmallBolusTreatmentThreshold
             }
-
-            return returnValue
+            return double(forKey: Key.smallBolusTreatmentThreshold.rawValue)
         }
         set {
-
             set(newValue, forKey: Key.smallBolusTreatmentThreshold.rawValue)
         }
+    }
+
+    /// Small-carb chart label threshold in grams. Zero means None; an absent value defaults to 5g.
+    @objc dynamic var smallCarbTreatmentThreshold: Double {
+        get {
+            guard object(forKey: Key.smallCarbTreatmentThreshold.rawValue) != nil else {
+                return ConstantsGlucoseChart.defaultSmallCarbTreatmentThreshold
+            }
+            return double(forKey: Key.smallCarbTreatmentThreshold.rawValue)
+        }
+        set {
+            set(newValue, forKey: Key.smallCarbTreatmentThreshold.rawValue)
+        }
+    }
+
+    /// Standard is the default. Small Doses changes chart marker sizing without changing labels or treatments.
+    @objc dynamic var useSmallDoseTreatmentScale: Bool {
+        get { bool(forKey: Key.useSmallDoseTreatmentScale.rawValue) }
+        set { set(newValue, forKey: Key.useSmallDoseTreatmentScale.rawValue) }
     }
 
     /// max canula age (CAGE) as Int - if nil, return default value
@@ -1767,7 +1854,13 @@ extension UserDefaults {
         }
     }
 
-    /// Display GMI in mmol/mol instead of a percentage.
+    /// GMI remains the default for both new and existing users.
+    @objc dynamic var statisticsUseHbA1c: Bool {
+        get { bool(forKey: Key.statisticsUseHbA1c.rawValue) }
+        set { set(newValue, forKey: Key.statisticsUseHbA1c.rawValue) }
+    }
+
+    /// Display GMI or estimated HbA1c in mmol/mol instead of a percentage.
     @objc dynamic var useIFCCA1C: Bool {
         // Default false displays GMI as a percentage. Keep this key for existing preferences.
         get {
@@ -1867,6 +1960,12 @@ extension UserDefaults {
         set {
             set(newValue, forKey: Key.activeSensorTransmitterId.rawValue)
         }
+    }
+
+    /// Local session identity only; never exported or restored onto another app/device.
+    var dexcomSensorSessionIdentityData: Data? {
+        get { data(forKey: Key.dexcomSensorSessionIdentityData.rawValue) }
+        set { set(newValue, forKey: Key.dexcomSensorSessionIdentityData.rawValue) }
     }
 
     /// active sensor start date. Optional as should be set to nil if there is no sensor connected or if no successful follower login has happened and/or if no active sensor is returned
@@ -2382,6 +2481,12 @@ extension UserDefaults {
         }
     }
 
+    /// Include the opening phrase unless the user explicitly disables it.
+    @objc dynamic var speakIntroduction: Bool {
+        get { object(forKey: Key.speakIntroduction.rawValue) as? Bool ?? true }
+        set { set(newValue, forKey: Key.speakIntroduction.rawValue) }
+    }
+
     /// should trend be spoken or not
     @objc dynamic var speakTrend: Bool {
         get {
@@ -2809,16 +2914,6 @@ extension UserDefaults {
         }
     }
 
-    /// timestamp lastest reading shared via the selected Shared App Group
-    var timeStampLatestLoopSharedBgReading:Date? {
-        get {
-            return object(forKey: Key.timeStampLatestLoopSharedBgReading.rawValue) as? Date
-        }
-        set {
-            set(newValue, forKey: Key.timeStampLatestLoopSharedBgReading.rawValue)
-        }
-    }
-
 
     // MARK: - =====  Developer Settings ======
 
@@ -2863,18 +2958,6 @@ extension UserDefaults {
         }
     }
 
-    /// to create artificial delay in readings stored in sharedUserDefaults for loop. Minutes.
-    ///
-    /// Default value 0, if used then recommended value is multiple of 5 (eg 5 ot 10)
-    @objc dynamic var loopDelaySchedule: String? {
-        get {
-            return string(forKey: Key.loopDelaySchedule.rawValue)
-        }
-        set {
-            set(newValue, forKey: Key.loopDelaySchedule.rawValue)
-        }
-    }
-
     /// should the BG values be shared with a specified app group
     var loopShareType: LoopShareType {
         get {
@@ -2883,19 +2966,46 @@ extension UserDefaults {
         }
         set {
             set(newValue.rawValue, forKey: Key.loopShareType.rawValue)
-            loopShareSmoothedData = false
+            loopShareSmoothedLatestReading = false
             loopShareMedtrumNano = false
         }
     }
 
-    /// Share smoothed/final glucose values with OS-AID app groups.
-    /// Default false. Reset to false when OS-AID target or Glucose smoothing is changed.
-    var loopShareSmoothedData: Bool {
+    @objc dynamic var enableLatestReadingSmoothing: Bool {
+        get { bool(forKey: Key.enableLatestReadingSmoothing.rawValue) }
+        set {
+            set(newValue, forKey: Key.enableLatestReadingSmoothing.rawValue)
+            if !newValue {
+                loopShareSmoothedLatestReading = false
+            }
+        }
+    }
+
+    var latestReadingSmoothingMode: LatestReadingSmoothing.Mode {
         get {
-            return bool(forKey: Key.loopShareSmoothedData.rawValue) && loopShareType != .disabled && enableSmoothing
+            guard enableLatestReadingSmoothing else { return .off }
+            let strength = string(forKey: Key.latestReadingSmoothingStrength.rawValue).flatMap(LatestReadingSmoothing.Mode.init(rawValue:))
+            return strength.flatMap { $0.isEnabled ? $0 : nil } ?? .medium
         }
         set {
-            set(newValue && loopShareType != .disabled && enableSmoothing, forKey: Key.loopShareSmoothedData.rawValue)
+            if newValue.isEnabled {
+                set(newValue.rawValue, forKey: Key.latestReadingSmoothingStrength.rawValue)
+            }
+            enableLatestReadingSmoothing = newValue.isEnabled
+        }
+    }
+
+    var loopShareSmoothedLatestReading: Bool {
+        get {
+            bool(forKey: Key.loopShareSmoothedLatestReading.rawValue)
+                && enableLatestReadingSmoothing && canPublishOSAidData
+        }
+        set {
+            let enabled = newValue && enableLatestReadingSmoothing && canPublishOSAidData
+            set(enabled, forKey: Key.loopShareSmoothedLatestReading.rawValue)
+            if !enabled {
+                removeObject(forKey: Key.loopShareLiveReadings.rawValue)
+            }
         }
     }
 
@@ -2944,18 +3054,6 @@ extension UserDefaults {
         }
         set {
             set(newValue, forKey: Key.suppressUnLockPayLoad.rawValue)
-        }
-    }
-
-    /// to create artificial delay in readings stored in sharedUserDefaults for loop. Minutes.
-    ///
-    /// Default value 0, if used then recommended value is multiple of 5 (eg 5 ot 10)
-    @objc dynamic var loopDelayValueInMinutes: String? {
-        get {
-            return string(forKey: Key.loopDelayValueInMinutes.rawValue)
-        }
-        set {
-            set(newValue, forKey: Key.loopDelayValueInMinutes.rawValue)
         }
     }
 

@@ -7,9 +7,40 @@
 //
 
 import XCTest
+import Combine
+import os
 @testable import xdrip
 
 final class TroubleshootingLogTests: XCTestCase {
+    @MainActor
+    func testConcurrentDeveloperTraceWritesSurviveRotationWithoutLostLines() throws {
+        let defaults = UserDefaults.standard
+        let osLog = defaults.object(forKey: UserDefaults.Key.OSLogEnabled.rawValue)
+        let nsLog = defaults.object(forKey: UserDefaults.Key.NSLogEnabled.rawValue)
+        defaults.OSLogEnabled = false
+        defaults.NSLogEnabled = false
+        defer {
+            defaults.set(osLog, forKey: UserDefaults.Key.OSLogEnabled.rawValue)
+            defaults.set(nsLog, forKey: UserDefaults.Key.NSLogEnabled.rawValue)
+        }
+        let marker = "TraceConcurrency-\(UUID().uuidString)"
+        let padding = String(repeating: "x", count: 1024)
+        let log = OSLog(subsystem: ConstantsLog.subSystem, category: "TraceConcurrencyTest")
+        // More than one complete trace file, written from concurrent BLE/network-style queues.
+        // Retained files must contain each complete message exactly once across rotation.
+        DispatchQueue.concurrentPerform(iterations: 3600) { index in
+            trace("%{public}@", log: log, category: "TraceConcurrencyTest", type: .info, "\(marker)-\(index) \(padding)")
+        }
+        let directory = try XCTUnwrap(FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first)
+        let lines = (0..<ConstantsTrace.maximumAmountOfTraceFiles).flatMap { index -> [String] in
+            let path = directory.appendingPathComponent("\(ConstantsTrace.traceFileName).\(index).log")
+            return ((try? String(contentsOf: path, encoding: .utf8)) ?? "").components(separatedBy: "\n")
+        }.filter { $0.contains(marker) }
+        XCTAssertEqual(lines.count, 3600)
+        XCTAssertEqual(Set(lines).count, 3600)
+        XCTAssertTrue(lines.allSatisfy { $0.hasSuffix(padding) })
+    }
+
     private let referenceDate = Date(timeIntervalSince1970: 1_800_000_000)
 
     @MainActor
@@ -48,16 +79,35 @@ final class TroubleshootingLogTests: XCTestCase {
             ["developer.showDeveloperSettings"]
         )
 
-        UserDefaults.standard.showDeveloperSettings = true
-        let revealedAdvancedSection = advancedSectionModel.section()
-        let visibleRows = revealedAdvancedSection.rows.filter(\.isVisible)
-        XCTAssertEqual(visibleRows.prefix(2).map(\.id), [
-            "developer.showDeveloperSettings",
-            "developer.issueReport"
-        ])
+        let reportingModel = try XCTUnwrap(sections.first { $0.id == advancedID + 1 })
+        let optionsModel = try XCTUnwrap(sections.first { $0.id == advancedID + 2 })
+        XCTAssertTrue(reportingModel.section().rows.filter(\.isVisible).isEmpty)
+        XCTAssertTrue(optionsModel.section().rows.filter(\.isVisible).isEmpty)
+        XCTAssertNotNil(advancedSection.title)
+        XCTAssertNotNil(advancedSection.iconSymbolName)
+        XCTAssertNil(reportingModel.section().title)
+        XCTAssertNil(reportingModel.section().iconSymbolName)
+        XCTAssertNil(optionsModel.section().title)
+        XCTAssertNil(optionsModel.section().iconSymbolName)
 
-        let issueReportRow = try XCTUnwrap(visibleRows.first { $0.id == "developer.issueReport" })
-        XCTAssertEqual(issueReportRow.title, Texts_SettingsView.issueReportTitle)
+        UserDefaults.standard.showDeveloperSettings = true
+        XCTAssertEqual(advancedSectionModel.section().rows.map(\.id), ["developer.showDeveloperSettings"])
+        let reportRows = reportingModel.section().rows.filter(\.isVisible)
+        XCTAssertEqual(reportRows.map(\.id), ["trace.debugLevel", "developer.issueReport"])
+        let previousDebugLevel = UserDefaults.standard.addDebugLevelLogsInTraceFileAndNSLog
+        defer { UserDefaults.standard.addDebugLevelLogsInTraceFileAndNSLog = previousDebugLevel }
+        guard case let .toggle(isOn, setIsOn, _) = reportRows[0].control else {
+            return XCTFail("Use Debug Level must retain its existing setting")
+        }
+        setIsOn(!previousDebugLevel)
+        XCTAssertEqual(isOn(), !previousDebugLevel)
+        XCTAssertEqual(UserDefaults.standard.addDebugLevelLogsInTraceFileAndNSLog, !previousDebugLevel)
+        let options = optionsModel.section().rows.filter(\.isVisible).map(\.id)
+        XCTAssertTrue(options.contains("developer.translateOnlineHelp"))
+        XCTAssertFalse(options.contains("developer.issueReport"))
+        XCTAssertFalse(options.contains("trace.debugLevel"))
+        let issueReportRow = try XCTUnwrap(reportRows.last)
+        XCTAssertEqual(issueReportRow.title, Texts_SettingsView.shareIssueReport)
         guard case let .settingsScreen(makeScreen)? = issueReportRow.action else {
             return XCTFail("Issue Report must open a child Settings screen")
         }
@@ -65,11 +115,12 @@ final class TroubleshootingLogTests: XCTestCase {
         let issueReportScreen = makeScreen()
         XCTAssertEqual(issueReportScreen.title, Texts_SettingsView.issueReportTitle)
         let reportSections = issueReportScreen.makeSections(SettingsActionPresenter(router: SettingsRouter()))
-        XCTAssertEqual(reportSections.count, 1)
-        let reportSection = try XCTUnwrap(reportSections.first?.section())
-        XCTAssertNil(reportSection.title)
-        XCTAssertEqual(reportSection.rows.map(\.id), ["trace.debugLevel", "trace.sendTraceFile"])
-        XCTAssertEqual(reportSection.footer, Texts_SettingsView.issueReportSectionFooter)
+        XCTAssertEqual(reportSections.count, 4)
+        XCTAssertEqual(reportSections.flatMap { $0.section().rows.map(\.id) },
+                       ["trace.warning", "trace.includeWatchLogs", "trace.sendTraceFile", "trace.shareReport"])
+        XCTAssertEqual(reportSections[1].section().footer, Texts_SettingsView.reportWatchFooter)
+        XCTAssertEqual(reportSections[2].section().footer, Texts_SettingsView.reportSendFooter)
+        XCTAssertEqual(reportSections[3].section().footer, Texts_SettingsView.reportShareFooter)
     }
 
     func testTwentyFourHourRetentionRemovesOnlyOlderEntries() {
@@ -339,6 +390,42 @@ final class TroubleshootingLogTests: XCTestCase {
         let storedText = String(decoding: try Data(contentsOf: fixture.fileURL), as: UTF8.self)
         XCTAssertTrue(storedText.contains("0000"))
         XCTAssertTrue(report.reportText.contains("0000"))
+    }
+
+    func testLegacyLibre3ReceiverActivityKeepsStorageCompatibilityAndRedactsReports() throws {
+        let fixture = makeStore()
+        defer { removeFixture(fixture.directory) }
+        for confirmed in [false, true] {
+            fixture.store.record(.standard(.sensor(.libre3ReceiverID(
+                sensorSerial: "ABC123456", receiverID: 0x12345678, confirmed: confirmed
+            )), timestamp: referenceDate.addingTimeInterval(confirmed ? 1 : 0)))
+        }
+        let entries = fixture.store.snapshot()
+        XCTAssertEqual(entries.count, 2)
+        let report = makeReport(entries: entries)
+        XCTAssertEqual(entries.map(report.message(for:)), [
+            "Libre 3 NFC confirmed.",
+            "Libre 3 NFC attempt."
+        ])
+        XCTAssertFalse(report.reportText.contains("ABC123456"))
+        XCTAssertFalse(report.reportText.contains("78563412"))
+        let restored = TroubleshootingLogStore(fileURL: fixture.fileURL).snapshot()
+        XCTAssertEqual(restored.map(\.kind), entries.map(\.kind))
+    }
+
+    func testLibre3NFCActivityStoresNoRecoveryIdentifiers() throws {
+        let fixture = makeStore()
+        defer { removeFixture(fixture.directory) }
+        fixture.store.record(.standard(.sensor(.libre3NFC(confirmed: true)), timestamp: referenceDate))
+        // Writes are queued. Flush this store before asking a separate reader to reopen its file.
+        _ = fixture.store.snapshot()
+        let restored = TroubleshootingLogStore(fileURL: fixture.fileURL, now: { self.referenceDate }).snapshot()
+        XCTAssertEqual(restored.count, 1)
+        let entry = try XCTUnwrap(restored.first)
+        XCTAssertEqual(makeReport(entries: restored).message(for: entry), "Libre 3 NFC confirmed.")
+        let storedText = String(decoding: try Data(contentsOf: fixture.fileURL), as: UTF8.self)
+        XCTAssertFalse(storedText.contains("receiverID"))
+        XCTAssertFalse(storedText.contains("sensorSerial"))
     }
 
     func testSensorLabelScanActivityRetainsDecodedInformationAndFailures() throws {
@@ -887,6 +974,29 @@ final class TroubleshootingLogTests: XCTestCase {
         ])
     }
 
+    func testDexcomShareUsesHourlyUpdatesAndKeepsUploadFailureAcrossAccountVerification() {
+        let fixture = makeStore()
+        defer { removeFixture(fixture.directory) }
+        let kinds: [TroubleshootingLogKind] = [
+            .configuration(.dexcomShareUploadChanged(enabled: true)),
+            .integration(name: .dexcomShareUpload, activity: .succeeded(itemCount: 1)),
+            .integration(name: .dexcomShareUpload, activity: .succeeded(itemCount: 1)),
+            .integration(name: .dexcomShareUpload, activity: .succeeded(itemCount: 1)),
+            .integration(name: .dexcomShareUpload, activity: .failed),
+            .integration(name: .dexcomShareUpload, activity: .failed),
+            .integration(name: .dexcomShareUploadAccount, activity: .succeeded(itemCount: nil)),
+            .integration(name: .dexcomShareUpload, activity: .succeeded(itemCount: 1)),
+            .configuration(.dexcomShareUploadChanged(enabled: false))
+        ]
+        let times: [TimeInterval] = [0, 1, 300, 3601, 3602, 3603, 3604, 3605, 3606]
+        for (kind, offset) in zip(kinds, times) {
+            fixture.store.record(.standard(kind, timestamp: referenceDate.addingTimeInterval(offset)))
+        }
+        XCTAssertEqual(fixture.store.snapshot().map(\.kind), [
+            kinds[8], .integration(name: .dexcomShareUpload, activity: .recovered), kinds[6], kinds[4], kinds[3], kinds[1], kinds[0]
+        ])
+    }
+
     func testRoutineIntegrationSuccessIsLimitedToOnePerHour() {
         let fixture = makeStore()
         defer { removeFixture(fixture.directory) }
@@ -1198,6 +1308,62 @@ final class TroubleshootingLogTests: XCTestCase {
 
         let reloadedStore = TroubleshootingLogStore(fileURL: fileURL, now: { self.referenceDate })
         XCTAssertEqual(reloadedStore.snapshot().map(\.kind), [.app(.terminated), .app(.started)])
+    }
+
+    @MainActor
+    func testActivityLogReloadDoesNotBlockMainWhileStoreIsBusy() async throws {
+        let fixture = makeStore()
+        defer { removeFixture(fixture.directory) }
+        let gate = DispatchGroup()
+        gate.enter()
+        let enteredStore = expectation(description: "Store is busy on its own queue")
+        enteredStore.assertForOverFulfill = false
+        let referenceDate = referenceDate
+        let store = TroubleshootingLogStore(fileURL: fixture.fileURL, now: {
+            enteredStore.fulfill()
+            _ = gate.wait(timeout: .now() + 5)
+            return referenceDate
+        })
+        store.record(.standard(.app(.started), timestamp: referenceDate))
+        await fulfillment(of: [enteredStore], timeout: 2)
+
+        let start = Date()
+        let appInfo = appInfo
+        let model = TroubleshootingLogViewModel(store: store, appInfoProvider: { appInfo })
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+        XCTAssertNil(model.reportText)
+        // Repeated appearances and live updates must coalesce while the snapshot is waiting.
+        model.reload()
+        model.reload()
+        let exported = expectation(description: "Complete report published after store unblocks")
+        let observation = model.$reportText.compactMap { $0 }.first().sink { text in
+            XCTAssertTrue(text.contains("App started."))
+            exported.fulfill()
+        }
+        gate.leave()
+        await fulfillment(of: [exported], timeout: 5)
+        XCTAssertEqual(model.report.entries.map(\.kind), [.app(.started)])
+        XCTAssertEqual(model.reportText, model.report.reportText)
+        observation.cancel()
+    }
+
+    func testMaximumOvernightReportKeepsEveryReadingAndFormatsWithinWatchdogBudget() {
+        let entries = (0..<TroubleshootingLogStore.maximumEntryCount).map { index in
+            let date = referenceDate.addingTimeInterval(-Double(index) * 15)
+            return TroubleshootingLogEntry.standard(
+                .glucoseAccepted(mgDl: 123, source: .libre2EU, measuredAt: date), timestamp: date
+            )
+        }
+        let report = makeReport(entries: entries)
+        let start = Date()
+        let text = report.reportText
+        let elapsed = Date().timeIntervalSince(start)
+        XCTAssertEqual(text.components(separatedBy: "New reading:").count - 1, entries.count)
+        XCTAssertTrue(text.contains("App Name: xDrip4iOS"))
+        // A generous regression guard for a simulator. Export also runs away from main, but it
+        // should not spend the scene watchdog's entire allowance constructing ICU formatters.
+        XCTAssertLessThan(elapsed, 5)
+        print("Maximum Activity Log export: \(entries.count) entries in \(elapsed) seconds")
     }
 
     func testReportAlwaysIncludesEveryRetainedEntryAndCompleteExportHeader() {
@@ -1740,7 +1906,7 @@ final class TroubleshootingLogTests: XCTestCase {
         XCTAssertEqual(report.entries(matching: "HEARTbeat").map(\.kind), [
             .heartbeatReceived
         ])
-        XCTAssertEqual(report.entries(matching: "123 mg/dL").map(\.kind), [
+        XCTAssertEqual(report.entries(matching: "New reading: 123").map(\.kind), [
             entries[2].kind
         ])
         XCTAssertEqual(report.entries(matching: "no match"), [])
@@ -1902,4 +2068,434 @@ private extension JSONDecoder {
 
 private extension Data.SubSequence {
     var data: Data { Data(self) }
+}
+
+extension TroubleshootingLogTests {
+    func testLibre3AuthenticationKeepsFailureAndOneRecoveryAcrossReplay() throws {
+        let fixture = makeStore()
+        defer { removeFixture(fixture.directory) }
+        let activities: [TroubleshootingCGMActivity] = [
+            .authenticationSucceeded, .authenticationStarted, .authenticationFailed,
+            .authenticationStarted, .authenticationFailed, .authenticationSucceeded, .authenticationSucceeded
+        ]
+        for (index, activity) in activities.enumerated() {
+            fixture.store.record(.standard(.cgm(source: .libre3, activity: activity), timestamp: referenceDate.addingTimeInterval(Double(index))))
+        }
+        let entries = fixture.store.snapshot()
+        XCTAssertEqual(entries.map(\.kind), [
+            .cgm(source: .libre3, activity: .authenticationRecovered),
+            .cgm(source: .libre3, activity: .authenticationFailed)
+        ])
+        XCTAssertEqual(TroubleshootingLogStore(fileURL: fixture.fileURL).snapshot().map(\.kind), entries.map(\.kind))
+    }
+
+    func testLibre3ProvisioningKeepsOnlyProblemAndRecovery() throws {
+        let fixture = makeStore()
+        defer { removeFixture(fixture.directory) }
+        for (index, activity) in [TroubleshootingCGMActivity.credentialsReady, .credentialsUnavailable, .credentialsUnavailable, .credentialsReady, .credentialsReady].enumerated() {
+            fixture.store.record(.standard(.cgm(source: .libre3, activity: activity), timestamp: referenceDate.addingTimeInterval(Double(index))))
+        }
+        XCTAssertEqual(fixture.store.snapshot().map(\.kind), [
+            .cgm(source: .libre3, activity: .credentialsReady),
+            .cgm(source: .libre3, activity: .credentialsUnavailable)
+        ])
+    }
+
+    func testLibre3NFCNextAttemptKeepsItsOwnConnectionOutcome() throws {
+        let fixture = makeStore()
+        defer { removeFixture(fixture.directory) }
+        let activities: [TroubleshootingCGMActivity] = [.nfcScanStarted, .nfcScanCancelled, .nfcScanStarted, .nfcScanSucceeded, .connected, .connected]
+        for (index, activity) in activities.enumerated() {
+            fixture.store.record(.standard(.cgm(source: .libre3, activity: activity), timestamp: referenceDate.addingTimeInterval(Double(index))))
+        }
+        XCTAssertEqual(fixture.store.snapshot().count, 5)
+        XCTAssertEqual(fixture.store.snapshot().first?.kind, .cgm(source: .libre3, activity: .connected))
+    }
+
+    func testLibre3SensorExpiryIsNotReportedAsSensorFailure() throws {
+        let fixture = makeStore()
+        defer { removeFixture(fixture.directory) }
+        for (index, activity) in [TroubleshootingCGMActivity.sensorOkay, .sensorCheckRequired, .sensorCheckRequired, .sensorOkay, .sensorOkay, .sensorExpired, .sensorExpired].enumerated() {
+            fixture.store.record(.standard(.cgm(source: .libre3, activity: activity), timestamp: referenceDate.addingTimeInterval(Double(index))))
+        }
+        let entries = fixture.store.snapshot()
+        XCTAssertEqual(entries.count, 3)
+        let text = makeReport(entries: entries).reportText
+        XCTAssertTrue(text.contains("sensor session ended"))
+        XCTAssertFalse(text.contains("sensor failure"))
+    }
+
+    func testLibre3LookupEventsContainNoAccountDetails() throws {
+        let fixture = makeStore()
+        defer { removeFixture(fixture.directory) }
+        for (index, activity) in [TroubleshootingCGMActivity.accountLookupStarted, .accountLookupFailed, .accountLookupStarted, .accountLookupSucceeded].enumerated() {
+            fixture.store.record(.standard(.cgm(source: .libre3, activity: activity), timestamp: referenceDate.addingTimeInterval(Double(index))))
+        }
+        let entries = fixture.store.snapshot()
+        XCTAssertEqual(entries.count, 4)
+        let text = makeReport(entries: entries).reportText
+        XCTAssertTrue(text.contains("Account ID lookup succeeded"))
+        XCTAssertFalse(text.contains("password"))
+    }
+}
+
+extension TroubleshootingLogTests {
+    func testLibre3ManualReconnectDoesNotLoseAuthenticationRecovery() throws {
+        let fixture = makeStore()
+        defer { removeFixture(fixture.directory) }
+        let activities: [TroubleshootingCGMActivity] = [.authenticationFailed, .disconnected, .connectionRequested, .connected, .authenticationSucceeded]
+        for (index, activity) in activities.enumerated() {
+            fixture.store.record(.standard(.cgm(source: .libre3, activity: activity), timestamp: referenceDate.addingTimeInterval(Double(index))))
+        }
+        XCTAssertEqual(fixture.store.snapshot().first?.kind, .cgm(source: .libre3, activity: .authenticationRecovered))
+    }
+}
+
+
+extension TroubleshootingLogTests {
+    @MainActor func testIssueReportShareWorksWithoutMailAndCleansUpAfterDismissal() throws {
+        let report = TraceReportFixture()
+        report.mailConfigured = false
+        report.presenter.requestTraceShare()
+        let share = try XCTUnwrap(report.presenter.traceShare)
+        XCTAssertEqual(share.files.map(\.lastPathComponent), ["phone.log", "appinfo.txt"])
+        XCTAssertEqual(try Data(contentsOf: share.files[0]), Data("Phone logs".utf8))
+        XCTAssertFalse(report.router.showsTraceEmail)
+        XCTAssertNil(report.presenter.alert)
+        report.presenter.requestTraceShare()
+        report.presenter.requestTraceEmail()
+        XCTAssertEqual(report.presenter.traceShare?.id, share.id)
+        XCTAssertFalse(report.router.showsTraceEmail)
+        report.presenter.cancelTraceEmailPreparation()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: share.directory.path))
+        report.presenter.clearTraceShare()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: share.directory.path))
+        XCTAssertNil(report.presenter.traceShare)
+    }
+
+    @MainActor func testIssueReportShareWaitsForWatchSnapshot() throws {
+        let report = TraceReportFixture()
+        report.presenter.setIncludeTraceWatchLogs(true)
+        report.presenter.requestTraceShare()
+        report.presenter.requestTraceEmail()
+        XCTAssertNil(report.presenter.traceShare)
+        XCTAssertFalse(report.router.showsTraceEmail)
+        let logs = Data("Requested Watch logs".utf8)
+        report.presenter.receiveTraceWatchLog(requestID: try XCTUnwrap(report.requestID), data: logs, failed: false)
+        XCTAssertNil(report.presenter.traceShare)
+        report.presenter.requestTraceShare()
+        let share = try XCTUnwrap(report.presenter.traceShare)
+        XCTAssertEqual(share.files.count, 3)
+        XCTAssertEqual(share.files.last?.lastPathComponent, SettingsActionPresenter.traceWatchLogFilename)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(share.files.last)), logs)
+        report.presenter.clearTraceShare()
+        XCTAssertFalse(report.presenter.includeTraceWatchLogs)
+        XCTAssertNil(report.presenter.traceWatchLogData)
+    }
+
+    @MainActor func testIssueReportEmptyShareShowsPreparationError() {
+        let report = TraceReportFixture()
+        report.attachments = []
+        report.presenter.requestTraceShare()
+        XCTAssertNil(report.presenter.traceShare)
+        XCTAssertNotNil(report.presenter.alert)
+        XCTAssertFalse(report.router.showsTraceEmail)
+    }
+
+    @MainActor func testIssueReportEmailOpensWithoutGuidanceConfirmation() {
+        let report = TraceReportFixture()
+        report.presenter.requestTraceEmail()
+        XCTAssertTrue(report.router.showsTraceEmail)
+        XCTAssertNil(report.presenter.confirmation)
+        XCTAssertNil(report.presenter.alert)
+    }
+
+    @MainActor func testIssueReportEmailStillRequiresConfiguredMail() {
+        let report = TraceReportFixture()
+        report.mailConfigured = false
+        report.presenter.requestTraceEmail()
+        XCTAssertFalse(report.router.showsTraceEmail)
+        XCTAssertNil(report.presenter.confirmation)
+        XCTAssertNotNil(report.presenter.alert)
+    }
+
+    @MainActor func testIssueReportEmailWaitsForRequestedWatchLogs() throws {
+        let report = TraceReportFixture()
+        report.presenter.setIncludeTraceWatchLogs(true)
+        report.presenter.requestTraceEmail()
+        XCTAssertFalse(report.router.showsTraceEmail)
+        XCTAssertNil(report.presenter.confirmation)
+        report.presenter.receiveTraceWatchLog(requestID: try XCTUnwrap(report.requestID), data: Data("Watch logs".utf8), failed: false)
+        report.presenter.requestTraceEmail()
+        XCTAssertTrue(report.router.showsTraceEmail)
+        XCTAssertNil(report.presenter.confirmation)
+        XCTAssertNil(report.presenter.alert)
+    }
+
+    @MainActor func testIssueReportWithoutWatchSelectionOpensImmediately() {
+        let report = TraceReportFixture()
+        report.presenter.requestTraceEmail()
+        XCTAssertTrue(report.router.showsTraceEmail)
+        XCTAssertFalse(report.presenter.includeTraceWatchLogs)
+        XCTAssertNil(report.requestID)
+    }
+
+    @MainActor func testIssueReportWatchConfirmationStartsOnlyAfterYes() throws {
+        let report = TraceReportFixture()
+        report.presenter.confirmTraceWatchLogs(true)
+        let confirmation = try XCTUnwrap(report.presenter.confirmation)
+        XCTAssertEqual(confirmation.actionTitle, Texts_Common.yes)
+        XCTAssertEqual(confirmation.cancelTitle, Texts_Common.Cancel)
+        let message = try XCTUnwrap(confirmation.message)
+        XCTAssertTrue(message.contains(ConstantsHomeView.applicationName))
+        XCTAssertEqual(message.components(separatedBy: "\n\n").count, 2)
+        XCTAssertNil(report.requestID)
+        XCTAssertFalse(report.presenter.includeTraceWatchLogs)
+        report.now += 20
+        confirmation.action()
+        XCTAssertNotNil(report.requestID)
+        XCTAssertTrue(report.presenter.preparingTraceEmail)
+        report.now += 7
+        report.presenter.receiveTraceWatchLog(requestID: report.requestID, data: Data("fresh".utf8), failed: false)
+        XCTAssertNotNil(report.presenter.traceWatchLogData)
+    }
+
+    @MainActor func testIssueReportWatchConfirmationCancelDoesNotRequestLogs() throws {
+        let report = TraceReportFixture()
+        report.presenter.confirmTraceWatchLogs(true)
+        let confirmation = try XCTUnwrap(report.presenter.confirmation)
+        confirmation.cancel?()
+        XCTAssertNil(report.presenter.confirmation)
+        XCTAssertNil(report.requestID)
+        XCTAssertFalse(report.presenter.includeTraceWatchLogs)
+        XCTAssertFalse(report.presenter.preparingTraceEmail)
+    }
+
+    @MainActor func testIssueReportWatchConfirmationRechecksConnection() throws {
+        let report = TraceReportFixture()
+        report.presenter.confirmTraceWatchLogs(true)
+        let confirmation = try XCTUnwrap(report.presenter.confirmation)
+        report.connectionAvailable = false
+        confirmation.action()
+        XCTAssertNil(report.requestID)
+        XCTAssertFalse(report.presenter.includeTraceWatchLogs)
+    }
+
+    @MainActor func testIssueReportWatchLogsRemainAvailableWhileCollectionIsPaused() throws {
+        let defaults = UserDefaults.standard
+        let keys = [DirectWatchSettings.configurationKey, DirectWatchSettings.collectionControlKey,
+                    DirectWatchSettings.unavailableReasonKey]
+        let previous = keys.map { defaults.object(forKey: $0) }
+        defer {
+            for (key, value) in zip(keys, previous) { defaults.set(value, forKey: key) }
+        }
+        let report = TraceReportFixture()
+        let configuration = try XCTUnwrap(report.configuration)
+        defaults.set(try JSONEncoder().encode(configuration), forKey: DirectWatchSettings.configurationKey)
+        defaults.removeObject(forKey: DirectWatchSettings.collectionControlKey)
+        defaults.removeObject(forKey: DirectWatchSettings.unavailableReasonKey)
+        let presenter = SettingsActionPresenter(router: report.router, traceNotifications: report.notifications,
+                                               traceUptime: { report.now }, traceConfiguration: { report.configuration })
+        XCTAssertTrue(presenter.traceWatchLogsAvailable)
+        presenter.setIncludeTraceWatchLogs(true)
+        let requestID = try XCTUnwrap(report.requestID)
+
+        let pause = DirectWatchCollectionControl(connection: configuration.connectionIdentity, isPaused: true)
+        defaults.set(try JSONEncoder().encode(pause), forKey: DirectWatchSettings.collectionControlKey)
+        XCTAssertTrue(DirectWatchSettings.watchIsPaused)
+        presenter.traceReportConfigurationChanged()
+        XCTAssertTrue(presenter.traceWatchLogsAvailable)
+        XCTAssertTrue(presenter.includeTraceWatchLogs)
+        XCTAssertTrue(presenter.preparingTraceEmail)
+        let data = Data("Paused Watch logs".utf8)
+        presenter.receiveTraceWatchLog(requestID: requestID, data: data, failed: false)
+        XCTAssertEqual(presenter.traceWatchLogData, data)
+        XCTAssertFalse(presenter.preparingTraceEmail)
+
+        presenter.setIncludeTraceWatchLogs(false)
+        presenter.setIncludeTraceWatchLogs(true)
+        XCTAssertEqual(report.requestCount, 2)
+        XCTAssertTrue(presenter.preparingTraceEmail)
+        presenter.cancelTraceEmailPreparation()
+    }
+
+    @MainActor func testIssueReportWatchSelectionRequiresAvailableConnection() {
+        let report = TraceReportFixture()
+        report.connectionAvailable = false
+        XCTAssertFalse(report.presenter.traceWatchLogsAvailable)
+        report.presenter.setIncludeTraceWatchLogs(true)
+        XCTAssertFalse(report.presenter.includeTraceWatchLogs)
+        XCTAssertNil(report.requestID)
+        report.connectionAvailable = true
+        report.configuration = nil
+        report.presenter.setIncludeTraceWatchLogs(true)
+        XCTAssertFalse(report.presenter.traceWatchLogsAvailable)
+        XCTAssertNil(report.requestID)
+    }
+
+    @MainActor func testIssueReportWaitsForMatchingLogsAndAnExplicitSend() throws {
+        let report = TraceReportFixture()
+        report.presenter.setIncludeTraceWatchLogs(true)
+        let id = try XCTUnwrap(report.requestID)
+        XCTAssertTrue(report.presenter.preparingTraceEmail)
+        report.presenter.requestTraceEmail()
+        XCTAssertFalse(report.router.showsTraceEmail)
+        let data = Data("fresh Watch log".utf8)
+        report.presenter.receiveTraceWatchLog(requestID: nil, data: data, failed: false)
+        report.presenter.receiveTraceWatchLog(requestID: "old", data: data, failed: false)
+        report.presenter.receiveTraceWatchLog(requestID: id, data: nil, failed: false)
+        XCTAssertTrue(report.presenter.preparingTraceEmail)
+        report.now += 7
+        report.presenter.receiveTraceWatchLog(requestID: id, data: data, failed: false)
+        XCTAssertEqual(report.presenter.traceWatchLogData, data)
+        XCTAssertFalse(report.presenter.preparingTraceEmail)
+        XCTAssertTrue(report.presenter.includeTraceWatchLogs)
+        XCTAssertFalse(report.router.showsTraceEmail)
+        report.presenter.traceReportDeadlineReached(requestID: id)
+        XCTAssertNil(report.presenter.alert)
+        report.presenter.requestTraceEmail()
+        XCTAssertTrue(report.router.showsTraceEmail)
+        report.presenter.cancelTraceEmailPreparation()
+        XCTAssertFalse(report.presenter.includeTraceWatchLogs)
+        XCTAssertNil(report.presenter.traceWatchLogData)
+    }
+
+    @MainActor func testIssueReportTimeoutAndFailureResetSelectionWithoutOpeningMail() throws {
+        for failure in [false, true] {
+            let report = TraceReportFixture()
+            report.presenter.setIncludeTraceWatchLogs(true)
+            let id = try XCTUnwrap(report.requestID)
+            if failure {
+                report.presenter.receiveTraceWatchLog(requestID: id, data: nil, failed: true)
+            } else {
+                report.now += 8
+                report.presenter.traceReportDeadlineReached(requestID: id)
+            }
+            XCTAssertFalse(report.router.showsTraceEmail)
+            XCTAssertFalse(report.presenter.preparingTraceEmail)
+            XCTAssertFalse(report.presenter.includeTraceWatchLogs)
+            XCTAssertNil(report.presenter.traceWatchLogData)
+            XCTAssertNotNil(report.presenter.alert)
+            report.presenter.receiveTraceWatchLog(requestID: id, data: Data("late".utf8), failed: false)
+            XCTAssertNil(report.presenter.traceWatchLogData)
+            report.presenter.requestTraceEmail()
+            XCTAssertTrue(report.router.showsTraceEmail)
+        }
+    }
+
+    @MainActor func testIssueReportRejectsReceiptAtEightSecondDeadline() throws {
+        let report = TraceReportFixture()
+        report.presenter.setIncludeTraceWatchLogs(true)
+        report.now += 8
+        report.presenter.receiveTraceWatchLog(requestID: try XCTUnwrap(report.requestID), data: Data("late".utf8), failed: false)
+        XCTAssertFalse(report.router.showsTraceEmail)
+        XCTAssertFalse(report.presenter.includeTraceWatchLogs)
+        XCTAssertNil(report.presenter.traceWatchLogData)
+        XCTAssertNotNil(report.presenter.alert)
+    }
+
+    @MainActor func testIssueReportCancelledRequestCannotFinishNewRequest() throws {
+        let report = TraceReportFixture()
+        report.presenter.setIncludeTraceWatchLogs(true)
+        let oldID = try XCTUnwrap(report.requestID)
+        report.presenter.setIncludeTraceWatchLogs(true)
+        XCTAssertEqual(report.requestCount, 1)
+        report.presenter.setIncludeTraceWatchLogs(false)
+        XCTAssertFalse(report.presenter.preparingTraceEmail)
+        report.presenter.setIncludeTraceWatchLogs(true)
+        let newID = try XCTUnwrap(report.requestID)
+        XCTAssertNotEqual(oldID, newID)
+        report.presenter.traceReportDeadlineReached(requestID: oldID)
+        report.presenter.receiveTraceWatchLog(requestID: oldID, data: Data("old".utf8), failed: false)
+        XCTAssertTrue(report.presenter.preparingTraceEmail)
+        report.presenter.receiveTraceWatchLog(requestID: newID, data: Data("new".utf8), failed: false)
+        XCTAssertEqual(report.presenter.traceWatchLogData, Data("new".utf8))
+        XCTAssertFalse(report.router.showsTraceEmail)
+    }
+
+    @MainActor func testIssueReportNavigationAndConnectionChangesCancelSelection() throws {
+        let report = TraceReportFixture()
+        report.router.path = [SettingsRoute(.troubleshootingLog)]
+        report.presenter.setIncludeTraceWatchLogs(true)
+        let id = try XCTUnwrap(report.requestID)
+        report.router.path.removeAll()
+        report.presenter.traceReportNavigationChanged()
+        report.presenter.receiveTraceWatchLog(requestID: id, data: Data("late".utf8), failed: false)
+        XCTAssertFalse(report.presenter.includeTraceWatchLogs)
+        XCTAssertFalse(report.router.showsTraceEmail)
+        report.presenter.setIncludeTraceWatchLogs(true)
+        report.configuration?.sensorStartDate += 300
+        report.presenter.traceReportConfigurationChanged()
+        XCTAssertFalse(report.presenter.includeTraceWatchLogs)
+        XCTAssertFalse(report.router.showsTraceEmail)
+        report.presenter.setIncludeTraceWatchLogs(true)
+        report.connectionAvailable = false
+        report.presenter.traceReportConfigurationChanged()
+        XCTAssertFalse(report.presenter.includeTraceWatchLogs)
+        XCTAssertFalse(report.presenter.traceWatchLogsAvailable)
+    }
+
+    @MainActor func testIssueReportReadyLogsAreInvalidatedWhenConnectionChanges() throws {
+        let report = TraceReportFixture()
+        report.presenter.setIncludeTraceWatchLogs(true)
+        report.presenter.receiveTraceWatchLog(requestID: try XCTUnwrap(report.requestID), data: Data("original".utf8), failed: false)
+        report.configuration = DirectWatchConfiguration(
+            transmitterID: "DX0112", slot: 2, isAnubis: false, sensorStartDate: Date(timeIntervalSince1970: 1_800_000_000),
+            isMgDl: true, low: 70, high: 180, family: .g7, pairingCode: "1234")
+        report.presenter.traceReportConfigurationChanged()
+        XCTAssertFalse(report.presenter.includeTraceWatchLogs)
+        XCTAssertNil(report.presenter.traceWatchLogData)
+        XCTAssertFalse(report.router.showsTraceEmail)
+    }
+
+    @MainActor func testIssueReportUsesReceiptObserverWithoutOpeningMail() async throws {
+        let report = TraceReportFixture()
+        report.presenter.setIncludeTraceWatchLogs(true)
+        let id = try XCTUnwrap(report.requestID)
+        let received = expectation(description: "Matching Watch logs received")
+        let observation = report.presenter.$preparingTraceEmail.filter { !$0 }.prefix(1).sink { _ in received.fulfill() }
+        defer { observation.cancel() }
+        report.notifications.post(name: DirectWatchSettings.logsChanged, object: nil,
+                                  userInfo: [DirectWatchSettings.logRequestIDKey: id, DirectWatchSettings.logDataKey: Data("original".utf8)])
+        await fulfillment(of: [received], timeout: 2)
+        XCTAssertEqual(report.presenter.traceWatchLogData, Data("original".utf8))
+        XCTAssertFalse(report.router.showsTraceEmail)
+    }
+}
+
+@MainActor private final class TraceReportFixture {
+    let router = SettingsRouter()
+    let notifications = NotificationCenter()
+    var now: TimeInterval = 100
+    var connectionAvailable = true
+    var mailConfigured = true
+    var attachments = [SettingsReportAttachment(name: "phone.log", data: Data("Phone logs".utf8)),
+                       SettingsReportAttachment(name: "appinfo.txt", data: Data("App info".utf8))]
+    var configuration: DirectWatchConfiguration? = DirectWatchConfiguration(
+        transmitterID: "DX0112", slot: 3, isAnubis: false, sensorStartDate: Date(timeIntervalSince1970: 1_800_000_000),
+        isMgDl: true, low: 70, high: 180, family: .g7, pairingCode: "1234")
+    var requestID: String?
+    var requestCount = 0
+    private var observer: NSObjectProtocol?
+    lazy var presenter = SettingsActionPresenter(router: router, traceNotifications: notifications,
+                                                 traceUptime: { [unowned self] in now },
+                                                 traceConfiguration: { [unowned self] in configuration },
+                                                 traceConnectionAvailable: { [unowned self] in connectionAvailable },
+                                                 traceCanSendMail: { [unowned self] in mailConfigured },
+                                                 traceAttachments: { [unowned self] watchLogs in
+                                                     attachments + (watchLogs.map { [SettingsReportAttachment(name: SettingsActionPresenter.traceWatchLogFilename, data: $0)] } ?? [])
+                                                 })
+
+    init() {
+        observer = notifications.addObserver(forName: DirectWatchSettings.requestLogs, object: nil, queue: .main) { [weak self] notification in
+            MainActor.assumeIsolated {
+                self?.requestID = notification.userInfo?[DirectWatchSettings.logRequestIDKey] as? String
+                self?.requestCount += 1
+            }
+        }
+    }
+
+    deinit {
+        if let observer { notifications.removeObserver(observer) }
+    }
 }

@@ -53,9 +53,7 @@
 "settingsviews_alert_types_section_footer" = "Alarmtypes bepalen hoe alarmen werken, inclusief geluid, trillen, snooze en stille modus negeren.";
 "settingsviews_alerts_section_footer" = "Alarmen bepalen wanneer de app je moet waarschuwen voor glucosewaarden, gemiste metingen en andere situaties.";
 "settingsviews_sectiontitlehealthkit" = "Apple Gezondheid";
-"settingsviews_healthkit" = "Schrijf naar Apple Gezondheid";
 "settingsviews_sectiontitledexcomshareupload" = "Dexcom Share";
-"settingsviews_uploadReadingstoDexcomShare" = "Uploaden";
 "settingsviews_dexcomShareUploadSerialNumber" = "Ontvanger Serie Nummer";
 "settingsviews_useUSDexcomShareurl" = "US-servers";
 "settingsviews_dexcomShareAccountName" = "Account Naam";
@@ -64,7 +62,6 @@
 "settingsviews_givedexcomShareUploadSerialNumber" = "Voer het Dexcom Ontvanger Serie Nummer In";
 "settingsviews_sectiontitlenightscout" = "Nightscout";
 "settingsviews_nightscoutUploadOptionsSectionTitle" = "Uploadopties";
-"settingsviews_nightscoutEnabled" = "Nightscout Inschakelen";
 "settingsviews_nightscoutUrl" = "URL";
 /* Enable the configured time schedule for uploads or spoken glucose readings. Does not enable the underlying feature; its master switch remains separate. */
 "settingsviews_enableSchedule" = "Schema inschakelen";
@@ -100,9 +97,8 @@
 "infoCalendarAccessWriteOnly" = "Je kunt Agenda Activiteiten niet gebruiken totdat je de Agenda-toegang hebt gewijzigd van 'Voeg alleen activiteiten toe' naar 'Volledige toegang'.\n\nGa naar iPhone-instellingen > Apps > %@ > Agenda's en kies 'Volledige toegang'.";
 "infoCalendarAccessRestricted" = "Geen toegang voor %@ tot je agenda. Dit komt waarschijnlijk door actieve beperkingen zoals Ouderlijk Toezicht.";
 "sectionTitleTrace" = "Probleemrapportage";
-"sendTraceFile" = "Verstuur Probleemrapportage";
+"sendTraceFile" = "Verstuur per e-mail";
 "settingsviews_issueReportTitle" = "Probleemrapportage";
-"describeProblem" = "Leg uit waarom je de log bestanden verstuurd met zoveel mogelijk details als mogelijk (in het Engels). Als je het probleem ook in de Facebook support groep '%@' hebt gerapporteerd, benoem dan ook je facebook naam in de e-mail.";
 "emailNotConfigured" = "Je moet een e-mail account configureren op je iOS apparaat.";
 "emailbodyText" = "Probleembeschrijving: ";
 "failedToSendEmail" = "Email versturen mislukt";
@@ -110,7 +106,7 @@
 "volumeTestiOSSoundExplanation" = "Een alarm geluid wordt nu afgespeeld met hetzelfde volume als wordt gebruikt voor een Alarm Type met 'Dempen Negeren' uit.\n\n(Ook gebruikt voor Gemiste Meting alarmen welke het iOS volume gebruiken.)\n\nVStop het geluid met een van de volumeknoppen, pas het volume aan en test opnieuw.";
 "volumeTestSoundPlayer" = "Wanneer stille modus is ingeschakeld";
 "volumeTestiOSSound" = "Wanneer stille modus is uitgeschakeld";
-"debugLevel" = "Inclusief Debug Niveau";
+"debugLevel" = "Debugniveau gebruiken";
 "warningChangeFromMasterToFollower" = "Wisselen van Master naar Volger stopt de huidige sensor. Wil je doorgaan ?";
 "nightscoutPort" = "Port";
 
@@ -199,8 +195,6 @@
 /////   Translation needed - remove this header after translation                       /////
 /////////////////////////////////////////////////////////////////////////////////////////////
 
-/// Settings screen for loop delay
-"Select Time" = "Select Time";
 
 /// transmitter settings, to explain that the reset option only works for certain transmitters
 "settingsviews_resetDexcomTransmitterMessage" = "This option will attempt to reset your Anubis transmitter on the next connection.";
@@ -214,8 +208,6 @@
 /// data source settings, keep-alive mode is set to disabled
 "settingsviews_followerKeepAliveTypeDisabledMessage" = "Actief houden is disabled.\n\nWhen the app is not on screen, no alarms, app badges, notifications or BG updates will take place.\n\nThe app will remain sleeping until you open it again.\n\nThis mode has very little impact on the battery of your device.";
 
-/// Settings screen for loop delay, explanatory text for value
-"expanatoryTextSelectValue" = "Delay in minutes, applied to readings shared with OS-AID";
 
 /// statistics settings, prefer time in tight range
 "settingsviews_timeInRangeTypeTightRange" = "Tight Range";
@@ -242,8 +234,6 @@
 
 /// When clicking the interval setting, a pop up asks for minimum number of minutes between two calendar events, this is the pop up message - this is used for setting the interval between two calendar events, Speak readings, Apple Watch
 
-/// When user creates new loopdelay, with a timestamp that already exists - this is the warning text
-"warningLoopDelayAlreadyExists" = "There is already a loopDelay for this time.";
 
 /// statistics settings, prefer user-defined range
 "settingsviews_timeInRangeTypeUserDefinedRange" = "User Range";
@@ -300,11 +290,7 @@
 /// When enabled, then it should be possible to run xDrip4iOS/Libre 2 in parallel with other app(s)
 "suppressUnLockPayLoad" = "Suppress Unlock Payload";
 
-/// Settings screen for loop delay
-"Select Value" = "Select Value";
 
-/// Settings screen for loop delay, explanatory text for time
-"expanatoryTextSelectTime" = "As of what time should the value apply";
 
 /// data source settings, data source region
 "settingsviews_labelFollowerDataSourceRegion" = "Region";
@@ -599,3 +585,55 @@
 "homeScreen.basalTop" = "Boven";
 "homeScreen.basalBottom" = "Onder";
 "settingsviews_homeScreenChartDisplaySectionTitle" = "Glucosegrafiek";
+
+"therapy.none" = "Geen";
+
+/* Treatment label thresholds. Only the bolus threshold also affects list classification. None disables label hiding. */
+"therapy.treatmentThresholds" = "Behandelgrenzen";
+"therapy.smallBolusThreshold" = "Minibolus";
+"therapy.smallCarbThreshold" = "Weinig KH";
+"therapy.treatmentThresholdsExplanation" = "Bolus- en koolhydraatwaarden onder de grenzen zijn verborgen in de grafiek. De bolusgrens bepaalt ook kleine bolussen in de behandellijst. «Geen» toont alles.";
+
+"settingsviews_useIFCCA1C" = "HbA1c in mmols/mol";
+
+"settingsviews_statisticsEstimate" = "Glucoseschatting";
+
+/* Treatment marker sizing only. Standard keeps the existing ranges; Small Doses uses larger minimum markers. */
+"therapy.treatmentScale" = "Therapieschaal";
+"therapy.scaleStandard" = "Normaal";
+"therapy.scaleSmallDoses" = "Kleine dos.";
+"therapy.treatmentScaleExplanation" = "Kleine doses maken kleine markeringen beter zichtbaar. Bolus: 0.1–2.0U; koolhydraten: 1–50g. Hogere hoeveelheden gebruiken de grootste markering.";
+
+/* Live Activity styles */
+"settingsviews_liveActivityTypeMinimal" = "Minimaal";
+"settingsviews_liveActivityTypeNormal" = "Normaal";
+"settingsviews_liveActivityTypeLarge" = "Groot";
+
+/* Dexcom Share upload enable section heading */
+"settingsviews_dexcomShareUploadSectionTitle" = "Dexcom Share-upload";
+
+/* Speak Glucose wording and preview. */
+"speak.introduction" = "Inleiding uitspreken";
+"speak.preview" = "Glucose-uitspraak testen";
+
+/* Issue Report */
+"settingsviews_includeWatchLogs" = "Watch-logboeken toevoegen";
+"settingsviews_reportWatchFooter" = "Direct to Watch-logboeken van de verbonden Watch ophalen.";
+"settingsviews_reportSendFooter" = "Een e-mail voorbereiden voor de ontwikkelaars van xDrip4iOS.";
+"settingsviews_requestingWatchLogs" = "Aanvragen...";
+"settingsviews_watchLogsNotReceived" = "Watch-logboeken niet ontvangen";
+"settingsviews_watchLogsTimeout" = "De Watch-logboeken zijn niet binnen 8 seconden ontvangen. Probeer opnieuw of verstuur het rapport zonder deze logboeken.";
+"settingsviews_watchLogsFailure" = "De Watch-logboeken konden niet worden ontvangen. Probeer opnieuw of verstuur het rapport zonder deze logboeken.";
+"settingsviews_openWatchApp" = "Open de Watch-app";
+"settingsviews_confirmWatchAppOpen" = "Open %@ op je Watch en houd de app open tot de logboeken binnen zijn.\n\nIs de app nu open?";
+"settingsviews_reportShareFooter" = "De logbestanden delen.";
+"settingsviews_shareReport" = "Rapport delen";
+"settingsviews_shareIssueReport" = "Probleemrapport delen";
+"settingsviews_reportShareFailed" = "De logbestanden konden niet worden voorbereid. Probeer het opnieuw.";
+
+"settingsviews_loopShareSmoothedLatestReading" = "Afgevlakte waarde delen";
+"settingsviews_loopShareSmoothedLatestReadingConfirmationTitle" = "Afgevlakte waarden delen?";
+"settingsviews_loopShareSmoothedLatestReadingAction" = "Delen";
+"settingsviews_loopShareSmoothedLatestReadingDifferenceMessage" = "Je AID-app ontvangt de laatste glucosewaarde zonder afvlakking. Daardoor kunnen de twee apps verschillende waarden tonen.";
+"settingsviews_loopShareSmoothedLatestReadingEnabledMessage" = "Je AID-app ontvangt de afgevlakte glucosewaarde die %@ toont. De app gebruikt deze waarde om de insulinedosis te bepalen.\n\nSnelle stijgingen of dalingen kunnen met enige vertraging zichtbaar worden, maar de afvlakking filtert plotselinge ruis en sprongen in het signaal.";
+"settingsviews_loopShareSmoothedLatestReadingWarning" = "Als afvlakking de laatste glucosewaarde verandert, ontvangt je AID-app de aangepaste waarde en gebruikt deze om de insulinedosis te bepalen.";
