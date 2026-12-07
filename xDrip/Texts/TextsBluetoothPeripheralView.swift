@@ -15,8 +15,15 @@ class Texts_BluetoothPeripheralView {
     static let signalStrengthStrong = NSLocalizedString("signalStrengthStrong", tableName: filename, bundle: .main, value: "Strong", comment: "Strong reception end of RSSI gauge")
     static let signalStrengthChartExplanation = NSLocalizedString("signalStrengthChartExplanation", tableName: filename, bundle: .main, value: "Live signal over the last two minutes. New measurements arrive about every second while connected.", comment: "Live RSSI chart timing and gaps")
 
-    static let nearbySensorsTitle = NSLocalizedString("nearbySensorsTitle", tableName: filename, bundle: .main, value: "Nearby Sensors", comment: "Heartbeat device name screen, header of the list of nearby Abbott sensors")
-    static let nearbySensorsFooter = NSLocalizedString("nearbySensorsFooter", tableName: filename, bundle: .main, value: "Tap a sensor to connect to it. A sensor wakes about once a minute, so it can take a minute to appear and to connect. Hold the phone against the sensor to tell two apart: the strongest signal is listed first. If yours never appears, force-close the Libre app.", comment: "Heartbeat device name screen, explains the list of nearby Abbott sensors")
+    static let addHeartbeat = NSLocalizedString("addHeartbeat", tableName: filename, bundle: .main, value: "Add Heartbeat", comment: "Title of the generic heartbeat setup screen")
+    static let nearbyDevices = NSLocalizedString("nearbyDevices", tableName: filename, bundle: .main, value: "Nearby Devices", comment: "Tab for picking a nearby Bluetooth device")
+    static let nearbyLibreDevices = NSLocalizedString("nearbyLibreDevices", tableName: filename, bundle: .main, value: "Libre devices", comment: "Group of nearby Libre devices")
+    static let nearbyOtherDevices = NSLocalizedString("nearbyOtherDevices", tableName: filename, bundle: .main, value: "Other devices", comment: "Group of other nearby Bluetooth devices")
+    static let filterNearbyDevices = NSLocalizedString("filterNearbyDevices", tableName: filename, bundle: .main, value: "Filter by device name", comment: "Filter field for nearby heartbeat devices")
+    static let noMatchingNearbyDevices = NSLocalizedString("noMatchingNearbyDevices", tableName: filename, bundle: .main, value: "No matching devices", comment: "Empty result when a nearby device name filter is applied")
+    static let manualDeviceEntry = NSLocalizedString("manualDeviceEntry", tableName: filename, bundle: .main, value: "Manual Entry", comment: "Tab for entering a Bluetooth device name")
+    static let heartbeatPreparation = NSLocalizedString("heartbeatPreparation", tableName: filename, bundle: .main, value: "Force-close the source app before connecting. You can reopen it once connected.", comment: "Preparation for connecting a generic heartbeat device")
+    static let heartbeatManualPlaceholder = NSLocalizedString("heartbeatManualPlaceholder", tableName: filename, bundle: .main, value: "Name shown in Bluetooth settings", comment: "Placeholder for manual heartbeat device name entry")
     
     static let address: String = {
         return NSLocalizedString("address", tableName: filename, bundle: Bundle.main, value: "Address:", comment: "when M5Stack is shown, title of the cell with the address")

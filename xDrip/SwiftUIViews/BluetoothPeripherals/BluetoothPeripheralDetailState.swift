@@ -67,6 +67,8 @@ final class BluetoothPeripheralDetailState: NSObject, ObservableObject {
     // MARK: - Working State
 
     private var transmitterIdTempValue: String?
+    // Keep the selected UUID if the user retries this scan from the detail screen.
+    private var selectedHeartbeatPeripheralID: UUID?
     private var dexcomG6BluetoothSlot: DexcomG6BluetoothSlot
     private var dexcomG7BluetoothSlot: DexcomG7BluetoothSlot
     private var isScanning = false
@@ -1422,6 +1424,7 @@ private extension BluetoothPeripheralDetailState {
         bluetoothPeripheralManager.startScanningForNewDevice(
             type: type,
             transmitterId: transmitterIdTempValue,
+            selectedPeripheralID: selectedHeartbeatPeripheralID,
             dexcomG6BluetoothSlot: dexcomG6BluetoothSlot,
             dexcomConfiguration: currentDexcomConfiguration,
             bluetoothTransmitterDelegate: self,
@@ -1619,6 +1622,7 @@ private extension BluetoothPeripheralDetailState {
 
 private extension BluetoothPeripheralDetailState {
     func requestTransmitterId() {
+        let isGenericHeartbeat = expectedBluetoothPeripheralType == .Libre3HeartBeatType
         var transmitterIdTitleText = Texts_SettingsView.labelTransmitterId
         var transmitterIdMessageText = Texts_SettingsView.labelGiveTransmitterId
         var placeholder = "00000"
@@ -1627,23 +1631,17 @@ private extension BluetoothPeripheralDetailState {
 
         switch expectedBluetoothPeripheralType {
         case .Libre3HeartBeatType:
-            transmitterIdTitleText = Texts_SettingsView.labelBluetoothDeviceName
-            transmitterIdMessageText = Texts_SettingsView.heartbeatLibreMessage
-            placeholder = "000000000000"
+            transmitterIdTitleText = Texts_BluetoothPeripheralView.addHeartbeat
+            transmitterIdMessageText = Texts_BluetoothPeripheralView.heartbeatPreparation
+            placeholder = Texts_BluetoothPeripheralView.heartbeatManualPlaceholder
+            textInputAutocapitalization = .never
+            actionIsEnabled = { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         case .DexcomType:
             textInputAutocapitalization = .characters
+            actionIsEnabled = { $0.count == 6 }
         case .DexcomG7Type, .DexcomG7HeartBeatType:
             transmitterIdMessageText = Texts_SettingsView.dexcomG7Message
             placeholder = "DX0000"
-        default:
-            break
-        }
-
-        switch expectedBluetoothPeripheralType {
-        case .DexcomType:
-            actionIsEnabled = { transmitterId in
-                transmitterId.count == 6
-            }
         default:
             break
         }
@@ -1655,28 +1653,39 @@ private extension BluetoothPeripheralDetailState {
             textInputAutocapitalization: textInputAutocapitalization,
             text: transmitterIdTempValue,
             placeholder: placeholder,
-            actionTitle: Texts_Common.Ok,
+            actionTitle: isGenericHeartbeat ? Texts_BluetoothPeripheralView.connect : Texts_Common.Ok,
             cancelTitle: Texts_Common.Cancel,
             actionHandler: { [weak self] transmitterId in
-                self?.setTransmitterId(transmitterId)
+                guard let self else { return }
+                if isGenericHeartbeat {
+                    self.connectHeartbeat(name: transmitterId.trimmingCharacters(in: .whitespacesAndNewlines), identifier: nil)
+                } else {
+                    self.setTransmitterId(transmitterId)
+                }
             },
             actionIsEnabled: actionIsEnabled,
             inputValidator: { [weak self] transmitterId in
                 self?.expectedBluetoothPeripheralType.validateTransmitterId(transmitterId: transmitterId)
             }
         )
-        if expectedBluetoothPeripheralType == .Libre3HeartBeatType {
-            textEntry.nearbyAbbottSensorPicked = { [weak self] name in
-                self?.setTransmitterId(name)
-                // An unconnected sensor only wakes about once a minute, so connect without waiting
-                // for another tap. Start once navigation has returned to this screen.
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    self.requestScanForBluetoothPeripheral(type: self.expectedBluetoothPeripheralType)
-                }
-            }
+        if isGenericHeartbeat {
+            // Saved devices can be reconnected from their existing detail screens.
+            let savedPeripherals = bluetoothPeripheralManager?.getBluetoothPeripherals() ?? []
+            let excludedIDs = Set(savedPeripherals.compactMap { UUID(uuidString: $0.blePeripheral.address) })
+            textEntry.nearbyDevicePicker = (excludedIDs, { [weak self] device in
+                self?.connectHeartbeat(name: device.name, identifier: device.id)
+            })
         }
         presentTextEntryView(textEntry)
+    }
+
+    func connectHeartbeat(name: String, identifier: UUID?) {
+        selectedHeartbeatPeripheralID = identifier
+        setTransmitterId(name)
+        // Let the name screen dismiss before a scan result presents an alert.
+        DispatchQueue.main.async { [weak self] in
+            self?.requestScanForBluetoothPeripheral(type: .Libre3HeartBeatType)
+        }
     }
 
     func setTransmitterId(_ transmitterId: String) {
@@ -2162,9 +2171,8 @@ struct BluetoothPeripheralDetailAlert: Identifiable {
 struct BluetoothPeripheralTextEntry: Identifiable {
     // Setup opens the next screen instead of closing the entry screen.
     var dismissAfterSubmit = true
-    // When set, nearby Abbott sensors are listed above the text field and tapping one calls this
-    // with its Bluetooth name, to pick a Libre heartbeat by signal strength.
-    var nearbyAbbottSensorPicked: ((String) -> Void)?
+    // Only the generic heartbeat route can pick a nearby device.
+    var nearbyDevicePicker: (excludedIDs: Set<UUID>, onPick: (NearbyBluetoothDevices.Device) -> Void)?
     let id = UUID()
     let title: String?
     let message: String?

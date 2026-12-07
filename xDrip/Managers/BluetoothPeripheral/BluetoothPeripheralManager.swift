@@ -510,10 +510,11 @@ class BluetoothPeripheralManager: NSObject {
     }
 
     /// - parameters:
-    ///     - transmitterId : only for transmitter types that need it (at the moment only Dexcom)
+    ///     - transmitterId: the identifier or name for device types that require one
+    ///     - selectedPeripheralID: the UUID of a device selected in the nearby heartbeat picker
     ///     - dexcomG6BluetoothSlot: the role to use when creating a temporary G6 transmitter
     ///     - bluetoothTransmitterDelegate : if not nil then this bluetoothTransmitterDelegate will be used when creating bluetoothTransmitter, otherwise self is used
-    public func createNewTransmitter(type: BluetoothPeripheralType, transmitterId: String?, dexcomG6BluetoothSlot: DexcomG6BluetoothSlot, dexcomConfiguration: DexcomAddConfiguration? = nil, bluetoothTransmitterDelegate: BluetoothTransmitterDelegate?) -> BluetoothTransmitter {
+    public func createNewTransmitter(type: BluetoothPeripheralType, transmitterId: String?, selectedPeripheralID: UUID?, dexcomG6BluetoothSlot: DexcomG6BluetoothSlot, dexcomConfiguration: DexcomAddConfiguration? = nil, bluetoothTransmitterDelegate: BluetoothTransmitterDelegate?) -> BluetoothTransmitter {
         
         switch type {
             
@@ -564,7 +565,7 @@ class BluetoothPeripheralManager: NSObject {
                 fatalError("in createNewTransmitter, type Libre2HeartBeatType, transmitterId is nil")
             }
             
-            return Libre3HeartBeatBluetoothTransmitter(address: nil, name: nil, transmitterID: transmitterId, bluetoothTransmitterDelegate: bluetoothTransmitterDelegate ?? self)
+            return Libre3HeartBeatBluetoothTransmitter(address: nil, name: nil, transmitterID: transmitterId, bluetoothTransmitterDelegate: bluetoothTransmitterDelegate ?? self, selectedPeripheralID: selectedPeripheralID)
 
         case .DexcomG7HeartBeatType:
             
@@ -1273,12 +1274,12 @@ extension BluetoothPeripheralManager: BluetoothPeripheralManaging {
         
     }
     
-    func startScanningForNewDevice(type: BluetoothPeripheralType, transmitterId: String?, dexcomG6BluetoothSlot: DexcomG6BluetoothSlot, dexcomConfiguration: DexcomAddConfiguration?, bluetoothTransmitterDelegate: BluetoothTransmitterDelegate?, callBackForScanningResult: ((BluetoothTransmitter.startScanningResult) -> Void)?, callback: @escaping (BluetoothPeripheral) -> Void)  {
+    func startScanningForNewDevice(type: BluetoothPeripheralType, transmitterId: String?, selectedPeripheralID: UUID?, dexcomG6BluetoothSlot: DexcomG6BluetoothSlot, dexcomConfiguration: DexcomAddConfiguration?, bluetoothTransmitterDelegate: BluetoothTransmitterDelegate?, callBackForScanningResult: ((BluetoothTransmitter.startScanningResult) -> Void)?, callback: @escaping (BluetoothPeripheral) -> Void)  {
         
         callBackAfterDiscoveringDevice = callback
         
         // create a temporary transmitter of requested type
-        let newBluetoothTranmsitter = createNewTransmitter(type: type, transmitterId: transmitterId, dexcomG6BluetoothSlot: dexcomG6BluetoothSlot, dexcomConfiguration: dexcomConfiguration, bluetoothTransmitterDelegate: bluetoothTransmitterDelegate ?? self)
+        let newBluetoothTranmsitter = createNewTransmitter(type: type, transmitterId: transmitterId, selectedPeripheralID: selectedPeripheralID, dexcomG6BluetoothSlot: dexcomG6BluetoothSlot, dexcomConfiguration: dexcomConfiguration, bluetoothTransmitterDelegate: bluetoothTransmitterDelegate ?? self)
         
         // assign transmitterTypeBeingScannedFor, will be needed in case tempBlueToothTransmitterWhileScanningForNewBluetoothPeripheral is being recreated (search for transmitterTypeBeingScannedFor in BluetoothPeripheralManager+BluetoothTransmitterDelegate
         transmitterTypeBeingScannedFor = type

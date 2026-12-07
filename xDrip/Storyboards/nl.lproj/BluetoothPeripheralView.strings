@@ -200,6 +200,13 @@
 "bluetoothAccessInstructions" = "Open Instellingen → Privacy en beveiliging → Bluetooth en geef %@ toegang om verbinding te maken.";
 "bluetoothAccessRestrictedInstructions" = "Apparaatbeperkingen verhinderen Bluetooth-toegang. Controleer Schermtijd of neem contact op met de apparaatbeheerder om toegang in te schakelen.";
 
-/* Nearby Abbott sensor list on the heartbeat device name screen. */
-"nearbySensorsTitle" = "Sensoren in de buurt";
-"nearbySensorsFooter" = "Tik op een sensor om ermee te verbinden. Een sensor wordt ongeveer één keer per minuut actief, dus het kan een minuut duren voordat hij verschijnt en verbinding maakt. Houd de telefoon tegen de sensor om er twee uit elkaar te houden: het sterkste signaal staat bovenaan. Als de jouwe nooit verschijnt, sluit dan de Libre-app geforceerd af.";
+/* Generic heartbeat setup */
+"addHeartbeat" = "Heartbeat toevoegen";
+"nearbyDevices" = "Apparaten in de buurt";
+"nearbyLibreDevices" = "Libre-apparaten";
+"nearbyOtherDevices" = "Andere apparaten";
+"filterNearbyDevices" = "Filter op apparaatnaam";
+"noMatchingNearbyDevices" = "Geen overeenkomende apparaten";
+"manualDeviceEntry" = "Handmatige invoer";
+"heartbeatPreparation" = "Sluit de bronapp geforceerd af voordat je verbinding maakt. Zodra de verbinding tot stand is gebracht, kun je de app weer openen.";
+"heartbeatManualPlaceholder" = "Naam in de Bluetooth-instellingen";

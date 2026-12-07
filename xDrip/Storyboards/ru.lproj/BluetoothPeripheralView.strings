@@ -196,6 +196,13 @@
 "bluetoothAccessInstructions" = "Для подключения откройте Настройки → Конфиденциальность и безопасность → Bluetooth и разрешите доступ для %@.";
 "bluetoothAccessRestrictedInstructions" = "Ограничения устройства блокируют доступ к Bluetooth. Проверьте настройки Экранного времени или обратитесь к администратору устройства, чтобы включить доступ.";
 
-/* Nearby Abbott sensor list on the heartbeat device name screen. */
-"nearbySensorsTitle" = "Сенсоры поблизости";
-"nearbySensorsFooter" = "Нажмите на сенсор, чтобы подключиться к нему. Сенсор выходит на связь примерно раз в минуту, поэтому его появление и подключение могут занять минуту. Чтобы различить два сенсора, поднесите телефон вплотную к сенсору: первым в списке идёт самый сильный сигнал. Если ваш сенсор так и не появился, принудительно закройте приложение Libre.";
+/* Generic heartbeat setup */
+"addHeartbeat" = "Добавить сигнал heartbeat";
+"nearbyDevices" = "Устройства поблизости";
+"nearbyLibreDevices" = "Устройства Libre";
+"nearbyOtherDevices" = "Другие устройства";
+"filterNearbyDevices" = "Фильтр по имени устройства";
+"noMatchingNearbyDevices" = "Нет подходящих устройств";
+"manualDeviceEntry" = "Ручной ввод";
+"heartbeatPreparation" = "Принудительно закройте приложение-источник перед подключением. После подключения его можно снова открыть.";
+"heartbeatManualPlaceholder" = "Имя в настройках Bluetooth";

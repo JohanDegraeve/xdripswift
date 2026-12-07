@@ -351,6 +351,7 @@ struct BluetoothPeripheralTextEntryView: View {
     @State private var text: String
     @State private var validationMessage: String?
     @State private var hasSubmitted = false
+    @State private var showsNearbyDevices = true
 
     init(textEntry: BluetoothPeripheralTextEntry, close: @escaping () -> Void) {
         self.textEntry = textEntry
@@ -360,36 +361,51 @@ struct BluetoothPeripheralTextEntryView: View {
 
     var body: some View {
         Form {
-            if let message = textEntry.message {
+            if textEntry.nearbyDevicePicker != nil {
+                Section {
+                    Picker(Texts_BluetoothPeripheralView.addHeartbeat, selection: $showsNearbyDevices) {
+                        Text(Texts_BluetoothPeripheralView.nearbyDevices).tag(true)
+                        Text(Texts_BluetoothPeripheralView.manualDeviceEntry).tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                } footer: {
+                    if let message = textEntry.message {
+                        Text(message)
+                    }
+                }
+            } else if let message = textEntry.message {
                 Section {
                     Text(message)
                         .foregroundStyle(Color(.colorSecondary))
                 }
             }
 
-            if let nearbyAbbottSensorPicked = textEntry.nearbyAbbottSensorPicked {
-                NearbyAbbottSensorsSection { name in
+            // The scanner belongs to this tab and is released when leaving it.
+            if showsNearbyDevices, let picker = textEntry.nearbyDevicePicker {
+                NearbyBluetoothDevicesSection(excludedIDs: picker.excludedIDs) { device in
                     guard !hasSubmitted else { return }
 
                     hasSubmitted = true
-                    nearbyAbbottSensorPicked(name)
+                    picker.onPick(device)
                     close()
                 }
-            }
-
-            Section {
-                TextField(textEntry.placeholder ?? "", text: $text)
-                    .keyboardType(textEntry.keyboardType)
-                    .textInputAutocapitalization(textEntry.textInputAutocapitalization)
-                    .autocorrectionDisabled()
-                    .submitLabel(.done)
-                    .onSubmit(submit)
-            }
-
-            if let validationMessage {
+            } else {
                 Section {
-                    Text(validationMessage)
-                        .foregroundStyle(Color.red)
+                    TextField(textEntry.placeholder ?? "", text: $text)
+                        .keyboardType(textEntry.keyboardType)
+                        .textInputAutocapitalization(textEntry.textInputAutocapitalization)
+                        .autocorrectionDisabled()
+                        .submitLabel(.done)
+                        .onSubmit(submit)
+                }
+
+                if let validationMessage {
+                    Section {
+                        Text(validationMessage)
+                            .foregroundStyle(Color.red)
+                    }
                 }
             }
         }
@@ -404,10 +420,12 @@ struct BluetoothPeripheralTextEntryView: View {
                     .foregroundStyle(ConstantsAppColors.toolbarNeutralAction)
             }
 
-            ToolbarItem(placement: .confirmationAction) {
-                Button(textEntry.actionTitle, action: submit)
-                    .tint(ConstantsAppColors.toolbarAction)
-                    .disabled(!actionIsEnabled || hasSubmitted)
+            if textEntry.nearbyDevicePicker == nil || !showsNearbyDevices {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(textEntry.actionTitle, action: submit)
+                        .tint(ConstantsAppColors.toolbarAction)
+                        .disabled(!actionIsEnabled || hasSubmitted)
+                }
             }
         }
         .colorScheme(.dark)

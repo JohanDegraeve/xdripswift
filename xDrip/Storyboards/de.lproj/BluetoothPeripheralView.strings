@@ -262,6 +262,13 @@
 "bluetoothAccessInstructions" = "Öffne zum Verbinden Einstellungen → Datenschutz & Sicherheit → Bluetooth und erlaube den Zugriff für %@.";
 "bluetoothAccessRestrictedInstructions" = "Geräteeinschränkungen verhindern den Bluetooth-Zugriff. Prüfe die Bildschirmzeit-Einstellungen oder kontaktiere den Geräteadministrator, um den Zugriff zu aktivieren.";
 
-/* Nearby Abbott sensor list on the heartbeat device name screen. */
-"nearbySensorsTitle" = "Sensoren in der Nähe";
-"nearbySensorsFooter" = "Tippe auf einen Sensor, um die Verbindung herzustellen. Ein Sensor meldet sich etwa einmal pro Minute, daher kann es eine Minute dauern, bis er erscheint und verbunden ist. Halte das Telefon an den Sensor, um zwei zu unterscheiden: Das stärkste Signal steht an erster Stelle. Wenn deiner nie erscheint, beende die Libre-App vollständig.";
+/* Generic heartbeat setup */
+"addHeartbeat" = "Heartbeat hinzufügen";
+"nearbyDevices" = "Geräte in der Nähe";
+"nearbyLibreDevices" = "Libre-Geräte";
+"nearbyOtherDevices" = "Andere Geräte";
+"filterNearbyDevices" = "Nach Gerätename filtern";
+"noMatchingNearbyDevices" = "Keine passenden Geräte";
+"manualDeviceEntry" = "Manuelle Eingabe";
+"heartbeatPreparation" = "Beende die Quell-App vor dem Verbinden vollständig. Nach dem Verbinden kannst du sie wieder öffnen.";
+"heartbeatManualPlaceholder" = "Name in den Bluetooth-Einstellungen";

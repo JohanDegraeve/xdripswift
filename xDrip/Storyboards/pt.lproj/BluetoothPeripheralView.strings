@@ -195,6 +195,13 @@
 "bluetoothAccessInstructions" = "Para estabelecer ligação, abre Definições → Privacidade e segurança → Bluetooth e permite o acesso à aplicação %@.";
 "bluetoothAccessRestrictedInstructions" = "As restrições do dispositivo impedem o acesso ao Bluetooth. Verifica o Tempo de ecrã ou contacta o administrador do dispositivo para ativar o acesso.";
 
-/* Nearby Abbott sensor list on the heartbeat device name screen. */
-"nearbySensorsTitle" = "Sensores próximos";
-"nearbySensorsFooter" = "Toque num sensor para estabelecer ligação. Um sensor desperta cerca de uma vez por minuto, pelo que pode demorar um minuto a aparecer e a ligar. Encoste o telemóvel ao sensor para distinguir dois: o sinal mais forte aparece primeiro. Se o seu nunca aparecer, force o encerramento da aplicação Libre.";
+/* Generic heartbeat setup */
+"addHeartbeat" = "Adicionar heartbeat";
+"nearbyDevices" = "Dispositivos próximos";
+"nearbyLibreDevices" = "Dispositivos Libre";
+"nearbyOtherDevices" = "Outros dispositivos";
+"filterNearbyDevices" = "Filtrar por nome do dispositivo";
+"noMatchingNearbyDevices" = "Nenhum dispositivo correspondente";
+"manualDeviceEntry" = "Introdução manual";
+"heartbeatPreparation" = "Force o encerramento da app de origem antes de ligar. Pode voltar a abri-la depois de estabelecer a ligação.";
+"heartbeatManualPlaceholder" = "Nome apresentado nas definições de Bluetooth";

@@ -201,6 +201,8 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     /// if never connected before to the device, then possibily we expect a specific device name. For example for G5, if transmitter id is ABCDEF, we expect as devicename DexcomEF. For an xDrip bridge, we don't expect a specific devicename, in which case the value stays nil
     /// the value is only used during first time connection to a new device. Once we've connected at least once, we know the final name (eg xBridge) and will store this name in the name attribute, the expectedName value can then be ignored
     private var expectedName:String?
+    // Nearby setup captures the chosen UUID and the advertised name for the saved device record.
+    private let selectedPeripheral: (id: UUID, name: String)?
     
     /// the write Characteristic
     private var writeCharacteristic:CBCharacteristic?
@@ -255,9 +257,14 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         case .alreadyConnectedBefore(let address, let name):
             deviceAddress = address
             deviceName = name
+            selectedPeripheral = nil
             
         case .notYetConnected(let newexpectedName):
             expectedName = newexpectedName
+            selectedPeripheral = nil
+
+        case .selectedPeripheral(let id, let name):
+            selectedPeripheral = (id, name)
         }
         
         //assign uuid's
@@ -602,7 +609,7 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         self.centralManager?.stopScan()
         let forgetDeviceOnTimeout = deviceAddress != peripheral.identifier.uuidString
         self.deviceAddress = peripheral.identifier.uuidString
-        self.deviceName = peripheral.name
+        self.deviceName = peripheral.name ?? selectedPeripheral?.name
         peripheral.delegate = self
         self.peripheral = peripheral
         
@@ -720,6 +727,12 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         
         timeStampLastStatusUpdate = Date()
         
+        // A device picked by UUID must stay selected even if another peripheral shares its name.
+        if let selectedPeripheral {
+            guard peripheral.identifier == selectedPeripheral.id,
+                  (advertisementData[CBAdvertisementDataIsConnectable] as? NSNumber)?.boolValue != false else { return }
+        }
+
         // devicename needed unwrapped for logging
         var deviceName = "unknown"
         if let temp = peripheral.name {
@@ -818,7 +831,7 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
                 deviceAddress = uuidString
                 didChange = true
             }
-            let newName = peripheral.name
+            let newName = peripheral.name ?? selectedPeripheral?.name
             if deviceName != newName {
                 deviceName = newName
                 didChange = true
@@ -1189,6 +1202,9 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         ///     * example for G5, if transmitter id is ABCDEF, we expect as devicename DexcomEF.
         ///     * For an xDrip bridge, we don't expect a specific devicename, in which case the value stays nil
         case notYetConnected (expectedName:String?)
+
+        /// A nearby device selected before its first connection.
+        case selectedPeripheral(id: UUID, name: String)
         
     }
 }

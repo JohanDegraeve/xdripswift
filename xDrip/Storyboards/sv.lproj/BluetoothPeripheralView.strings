@@ -203,6 +203,13 @@
 "bluetoothAccessInstructions" = "För att ansluta, öppna Inställningar → Integritet och säkerhet → Bluetooth och tillåt åtkomst för %@.";
 "bluetoothAccessRestrictedInstructions" = "Enhetens begränsningar förhindrar Bluetooth-åtkomst. Kontrollera Skärmtid eller kontakta enhetens administratör för att aktivera åtkomst.";
 
-/* Nearby Abbott sensor list on the heartbeat device name screen. */
-"nearbySensorsTitle" = "Sensorer i närheten";
-"nearbySensorsFooter" = "Tryck på en sensor för att ansluta till den. En sensor vaknar ungefär en gång i minuten, så det kan ta en minut innan den visas och ansluter. Håll telefonen mot sensorn för att skilja två åt: den starkaste signalen visas först. Om din aldrig visas, tvångsavsluta Libre-appen.";
+/* Generic heartbeat setup */
+"addHeartbeat" = "Lägg till heartbeat";
+"nearbyDevices" = "Enheter i närheten";
+"nearbyLibreDevices" = "Libre-enheter";
+"nearbyOtherDevices" = "Andra enheter";
+"filterNearbyDevices" = "Filtrera efter enhetsnamn";
+"noMatchingNearbyDevices" = "Inga matchande enheter";
+"manualDeviceEntry" = "Manuell inmatning";
+"heartbeatPreparation" = "Tvångsavsluta källappen innan du ansluter. Du kan öppna den igen när anslutningen är klar.";
+"heartbeatManualPlaceholder" = "Namnet som visas i Bluetooth-inställningarna";

@@ -269,6 +269,13 @@
 "bluetoothAccessInstructions" = "Za povezavo odprite Nastavitve → Zasebnost in varnost → Bluetooth in omogočite dostop za %@.";
 "bluetoothAccessRestrictedInstructions" = "Omejitve naprave preprečujejo dostop do povezave Bluetooth. Preverite nastavitve časa uporabe ali se obrnite na skrbnika naprave, da omogoči dostop.";
 
-/* Nearby Abbott sensor list on the heartbeat device name screen. */
-"nearbySensorsTitle" = "Senzorji v bližini";
-"nearbySensorsFooter" = "Tapnite senzor, da se povežete z njim. Senzor se prebudi približno enkrat na minuto, zato lahko traja minuto, da se prikaže in poveže. Telefon prislonite k senzorju, da ločite dva: najmočnejši signal je naveden prvi. Če se vaš nikoli ne prikaže, prisilno zaprite aplikacijo Libre.";
+/* Generic heartbeat setup */
+"addHeartbeat" = "Dodaj heartbeat";
+"nearbyDevices" = "Naprave v bližini";
+"nearbyLibreDevices" = "Naprave Libre";
+"nearbyOtherDevices" = "Druge naprave";
+"filterNearbyDevices" = "Filtriraj po imenu naprave";
+"noMatchingNearbyDevices" = "Ni ujemajočih se naprav";
+"manualDeviceEntry" = "Ročni vnos";
+"heartbeatPreparation" = "Pred vzpostavitvijo povezave prisilno zaprite izvorno aplikacijo. Ko je povezava vzpostavljena, jo lahko znova odprete.";
+"heartbeatManualPlaceholder" = "Ime, prikazano v nastavitvah Bluetooth";

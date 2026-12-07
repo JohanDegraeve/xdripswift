@@ -441,8 +441,8 @@
 		B1A8324387D6FC2FF8B2D235 /* Libre3ClinicalReadingRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45E1BF6C45B60B81D33AD7F6 /* Libre3ClinicalReadingRecord.swift */; };
 		B1E511022026091100000001 /* BluetoothSignalStrengthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1E511012026091100000001 /* BluetoothSignalStrengthTests.swift */; };
 		B1E511042026091100000001 /* BluetoothSignalStrengthView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1E511032026091100000001 /* BluetoothSignalStrengthView.swift */; };
-		6C10C05E00000000000000A2 /* NearbyAbbottSensors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C10C05E00000000000000A1 /* NearbyAbbottSensors.swift */; };
-		6C10C05E00000000000000B2 /* NearbyAbbottSensorsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C10C05E00000000000000B1 /* NearbyAbbottSensorsTests.swift */; };
+		6C10C05E00000000000000A2 /* NearbyBluetoothDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C10C05E00000000000000A1 /* NearbyBluetoothDevices.swift */; };
+		6C10C05E00000000000000B2 /* NearbyBluetoothDevicesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C10C05E00000000000000B1 /* NearbyBluetoothDevicesTests.swift */; };
 		B25E6EE942D79C98CD184CCD /* Libre3PatchControlCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF320075EB600CCA1DE1440F /* Libre3PatchControlCommand.swift */; };
 		B3DBAE6F4DF8465BBF554DE4 /* xDrip/Managers/Therapy/TherapyMetricsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F219EC5BAAF4D5E924415FA /* xDrip/Managers/Therapy/TherapyMetricsManager.swift */; };
 		AB5E04E6F6CEDAE08F65B316 /* DirectWatchCompatibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B7970B360C99EBC27912166 /* DirectWatchCompatibility.swift */; };
@@ -1610,8 +1610,8 @@
 		AE7570012026092700000002 /* SheetCloseButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetCloseButton.swift; sourceTree = "<group>"; };
 		B1E511012026091100000001 /* BluetoothSignalStrengthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BluetoothSignalStrengthTests.swift; sourceTree = "<group>"; };
 		B1E511032026091100000001 /* BluetoothSignalStrengthView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BluetoothSignalStrengthView.swift; sourceTree = "<group>"; };
-		6C10C05E00000000000000A1 /* NearbyAbbottSensors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbyAbbottSensors.swift; sourceTree = "<group>"; };
-		6C10C05E00000000000000B1 /* NearbyAbbottSensorsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbyAbbottSensorsTests.swift; sourceTree = "<group>"; };
+		6C10C05E00000000000000A1 /* NearbyBluetoothDevices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbyBluetoothDevices.swift; sourceTree = "<group>"; };
+		6C10C05E00000000000000B1 /* NearbyBluetoothDevicesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbyBluetoothDevicesTests.swift; sourceTree = "<group>"; };
 		B7A32F780DBE240AE91ECDBB /* CareLinkModels.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CareLinkModels.swift; sourceTree = "<group>"; };
 		BA0000010000000000000011 /* BackupModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupModels.swift; sourceTree = "<group>"; };
 		BA0000010000000000000012 /* BackupCrypto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupCrypto.swift; sourceTree = "<group>"; };
@@ -2933,7 +2933,7 @@
 				9F0E0001000000000000001A /* NovoPenHistoryView.swift */,
 				4C2000022F65000100000001 /* BluetoothPeripheralsViewModel.swift */,
 				B1E511032026091100000001 /* BluetoothSignalStrengthView.swift */,
-				6C10C05E00000000000000A1 /* NearbyAbbottSensors.swift */,
+				6C10C05E00000000000000A1 /* NearbyBluetoothDevices.swift */,
 				0FF0721330F7432C937F01C6 /* DirectWatchSetupView.swift */,
 				A1D1EC770000000000000001 /* DirectWatchStatusBanner.swift */,
 				4C20000D2F65000100000001 /* TransmitterReadSuccessView.swift */,
@@ -3070,7 +3070,7 @@
 				4F3200023008000100000001 /* BgReadingTrendTests.swift */,
 				4D7D00013016000200000001 /* BluetoothPeripheralDisplayStatusTests.swift */,
 				B1E511012026091100000001 /* BluetoothSignalStrengthTests.swift */,
-				6C10C05E00000000000000B1 /* NearbyAbbottSensorsTests.swift */,
+				6C10C05E00000000000000B1 /* NearbyBluetoothDevicesTests.swift */,
 				4D7C00013015000100000001 /* CalibrationReadinessTests.swift */,
 				AB1101022026110100000001 /* GlucoseAdjustmentTests.swift */,
 				ABA4DE8668C9A16DFF21A411 /* CareLinkTests.swift */,
@@ -5122,7 +5122,7 @@
 				4F3100053007000100000001 /* BatteryHistoryTests.swift in Sources */,
 				4D7D00023016000200000001 /* BluetoothPeripheralDisplayStatusTests.swift in Sources */,
 				B1E511022026091100000001 /* BluetoothSignalStrengthTests.swift in Sources */,
-				6C10C05E00000000000000B2 /* NearbyAbbottSensorsTests.swift in Sources */,
+				6C10C05E00000000000000B2 /* NearbyBluetoothDevicesTests.swift in Sources */,
 				4D800004301F000100000001 /* Libre2FrameAssemblerTests.swift in Sources */,
 				4D7C00023015000100000001 /* CalibrationReadinessTests.swift in Sources */,
 				AB1101012026110100000001 /* GlucoseAdjustmentTests.swift in Sources */,
@@ -5650,7 +5650,7 @@
 				4F3100033007000100000001 /* BatteryHistoryManager.swift in Sources */,
 				4F3100043007000100000001 /* BatteryHistoryView.swift in Sources */,
 				B1E511042026091100000001 /* BluetoothSignalStrengthView.swift in Sources */,
-				6C10C05E00000000000000A2 /* NearbyAbbottSensors.swift in Sources */,
+				6C10C05E00000000000000A2 /* NearbyBluetoothDevices.swift in Sources */,
 				47D2DB3B2B14F6D000C8EE6B /* ScreenLockDimmingType.swift in Sources */,
 				F8A1584D22ECA445007F5B5D /* SettingsViewDevelopmentSettingsViewModel.swift in Sources */,
 				F8A2BC3525DB0D6D001D1E78 /* BluetoothPeripheralManager+BluetoothTransmitterDelegate.swift in Sources */,

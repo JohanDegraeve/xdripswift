@@ -193,6 +193,13 @@
 "bluetoothAccessInstructions" = "For at oprette forbindelse skal du åbne Indstillinger → Anonymitet & sikkerhed → Bluetooth og give %@ adgang.";
 "bluetoothAccessRestrictedInstructions" = "Enhedens begrænsninger forhindrer Bluetooth-adgang. Kontrollér Skærmtid, eller kontakt enhedens administrator for at aktivere adgang.";
 
-/* Nearby Abbott sensor list on the heartbeat device name screen. */
-"nearbySensorsTitle" = "Sensorer i nærheden";
-"nearbySensorsFooter" = "Tryk på en sensor for at oprette forbindelse til den. En sensor vågner cirka én gang i minuttet, så det kan tage et minut, før den vises og får forbindelse. Hold telefonen mod sensoren for at skelne mellem to: det stærkeste signal vises først. Hvis din aldrig vises, skal du tvangslukke Libre-appen.";
+/* Generic heartbeat setup */
+"addHeartbeat" = "Tilføj heartbeat";
+"nearbyDevices" = "Enheder i nærheden";
+"nearbyLibreDevices" = "Libre-enheder";
+"nearbyOtherDevices" = "Andre enheder";
+"filterNearbyDevices" = "Filtrer efter enhedsnavn";
+"noMatchingNearbyDevices" = "Ingen matchende enheder";
+"manualDeviceEntry" = "Manuel indtastning";
+"heartbeatPreparation" = "Tving kildeappen til at lukke, før du opretter forbindelse. Du kan åbne den igen, når forbindelsen er oprettet.";
+"heartbeatManualPlaceholder" = "Navn vist i Bluetooth-indstillinger";

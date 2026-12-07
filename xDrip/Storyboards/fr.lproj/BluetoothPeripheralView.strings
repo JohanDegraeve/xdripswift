@@ -203,6 +203,13 @@
 "bluetoothAccessInstructions" = "Pour vous connecter, ouvrez Réglages → Confidentialité et sécurité → Bluetooth et autorisez l’accès pour %@.";
 "bluetoothAccessRestrictedInstructions" = "Les restrictions de l’appareil empêchent l’accès au Bluetooth. Vérifiez Temps d’écran ou contactez l’administrateur de l’appareil pour activer l’accès.";
 
-/* Nearby Abbott sensor list on the heartbeat device name screen. */
-"nearbySensorsTitle" = "Capteurs à proximité";
-"nearbySensorsFooter" = "Touchez un capteur pour vous y connecter. Un capteur se réveille environ une fois par minute : il peut donc falloir une minute pour qu'il apparaisse et se connecte. Tenez le téléphone contre le capteur pour en distinguer deux : le signal le plus fort apparaît en premier. Si le vôtre n'apparaît jamais, forcez la fermeture de l'app Libre.";
+/* Generic heartbeat setup */
+"addHeartbeat" = "Ajouter un signal de maintien en activité";
+"nearbyDevices" = "Appareils à proximité";
+"nearbyLibreDevices" = "Appareils Libre";
+"nearbyOtherDevices" = "Autres appareils";
+"filterNearbyDevices" = "Filtrer par nom d’appareil";
+"noMatchingNearbyDevices" = "Aucun appareil correspondant";
+"manualDeviceEntry" = "Saisie manuelle";
+"heartbeatPreparation" = "Forcez la fermeture de l’app source avant de vous connecter. Vous pouvez la rouvrir une fois la connexion établie.";
+"heartbeatManualPlaceholder" = "Nom affiché dans les réglages Bluetooth";
