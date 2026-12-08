@@ -93,7 +93,7 @@ struct DirectWatchSingleLinkSetupView: View {
     @State private var failedStandbyAction: DirectWatchSingleLinkPolicy.StandbyAction?
 
     var body: some View {
-        let (status, canExchange, handoffDirection, canHandoff, handoffQueued, queuedHandoffFailure) = displayedStatus ?? readStatus()
+        let (status, canExchange, handoffDirection, canHandoff, handoffQueued, queuedHandoffFailure, requiresNativeAlgorithm) = displayedStatus ?? readStatus()
         let readiness = liveControls.sensorReadiness(statusNow)
         Form {
             let report = status.phase == .collecting ? connectionReport : nil
@@ -132,7 +132,7 @@ struct DirectWatchSingleLinkSetupView: View {
                 Section {
                     Button(TextsDirectWatch.cancelQueuedSwitch, action: liveControls.cancelQueuedHandoff)
                 } footer: {
-                    Text(TextsDirectWatch.queuedSwitchAdvice)
+                    Text(requiresNativeAlgorithm ? TextsDirectWatch.handoffRequiresNativeAlgorithm : TextsDirectWatch.queuedSwitchAdvice)
                 }
             } else if status.isPrepared, status.phase != .suspended, let handoff {
                 Section {
@@ -158,7 +158,9 @@ struct DirectWatchSingleLinkSetupView: View {
                         Text(readiness.title)
                         Text(TextsDirectWatch.waitForPhoneReading)
                     }
-                    if let queuedHandoffFailure {
+                    if requiresNativeAlgorithm {
+                        Text(TextsDirectWatch.handoffRequiresNativeAlgorithm)
+                    } else if let queuedHandoffFailure {
                         Text(queuedHandoffFailure)
                     } else if canHandoff || waitingForHandoff {
                         Text(TextsDirectWatch.openWatchForHandoff)

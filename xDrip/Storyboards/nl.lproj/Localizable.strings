@@ -118,6 +118,7 @@
 "directWatchSwitchToPhone" = "Overschakelen naar iPhone";
 "directWatchSwitchToPhoneForConnection" = "Kies ‘Overschakelen naar iPhone’ in ‘Direct naar Watch’ om met deze iPhone metingen te verzamelen.";
 "directWatchSwitchBackBeforeConnecting" = "Schakel in ‘Direct naar Watch’ over naar de iPhone voordat je de sensorverbinding wijzigt.";
+"directWatchSwitchBackBeforeChangingAlgorithm" = "Schakel in ‘Direct naar Watch’ over naar de iPhone voordat je het algoritme wijzigt.";
 "directWatchRetryReturnConfirmation" = "Bevestiging opnieuw proberen";
 "directWatchReturnUnconfirmed" = "De overschakeling naar de iPhone kon niet worden bevestigd. Probeer het opnieuw wanneer de Watch bereikbaar is.";
 "directWatchReturningToPhone" = "Overschakelen naar iPhone…";
@@ -126,6 +127,8 @@
 "directWatchWatchRevocationPending" = "Deactivering van Watch-verbinding in afwachting";
 "directWatchHandoffUnconfirmed" = "De overschakeling kon niet worden bevestigd. Probeer het opnieuw wanneer beide apparaten bereikbaar zijn.";
 "directWatchHandoffRequiresNativeAlgorithm" = "Kies op de iPhone bij Algoritmetype het native algoritme om metingen op de Watch te verzamelen.";
+"directWatchBGAdjustmentsLocked" = "Glucoseaanpassingen zijn uitgeschakeld terwijl de Watch metingen verzamelt";
+"directWatchHandoffWatchAdjustmentUnavailable" = "De Watch kon de glucoseaanpassing niet bevestigen. Controleer de versie van de Watch-app en je glucoseaanpassingen voordat je overschakelt.";
 "directWatchAddWatchConnectionAdvice" = "De iPhone blijft metingen verzamelen totdat je op ‘Overschakelen naar Watch’ tikt.";
 "directWatchWaitingForSensorReading" = "Wachten op een sensormeting";
 "directWatchWaitForPhoneReading" = "Wacht op een meting van deze sensor op de iPhone voordat je de verzameling op de Watch test.";

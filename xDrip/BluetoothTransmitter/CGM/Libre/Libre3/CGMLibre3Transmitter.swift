@@ -83,6 +83,7 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
     private var delivered = Set<UInt16>()
     private var lastBackfillRequest: Date?
     private var historyAnchor: UInt16?
+    private var backfillWindow = Libre3BackfillWindow()
     private var backfillSummary = Libre3BackfillSummary()
     private var backfillSummaryGeneration = 0
     private var backfillGeneration = 0
@@ -226,6 +227,13 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
         }
         logStage("Subscription updated, channel=\(characteristic.uuid.uuidString), notifying=\(characteristic.isNotifying)")
         beginAuthenticationIfReady()
+        if characteristic.isNotifying {
+            switch characteristic.uuid {
+            case GATT.Char.historicData: requestHistory()
+            case GATT.Char.clinicalData: scheduleClinicalBackfill()
+            default: break
+            }
+        }
     }
 
     override func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
@@ -366,6 +374,7 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
         outboundSequence = 0
         invalidPacketCount = 0
         lastBackfillRequest = nil
+        backfillWindow = Libre3BackfillWindow()
         backfillGeneration += 1
         pendingClinicalMinute = nil
         snapshotLock.lock()
@@ -622,7 +631,10 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
             values.append(GlucoseData(timeStamp: start.addingTimeInterval(Double(age) * 60), glucoseLevelRaw: Double(glucose)))
         }
         deliver(values, age: age)
-        requestHistory(currentAge: age)
+        // The first glucose packet can arrive before history notifications are ready.
+        // Keep its age until the subscription callback can start backfill.
+        backfillWindow.latestRealtimeAge = age
+        requestHistory()
     }
 
     private func receive(_ page: Libre3HistoricalReadingPage) {
@@ -702,15 +714,14 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
         _ = writeDataToPeripheral(data: frame.raw, characteristicToWriteTo: characteristic, type: .withResponse, logPayload: false)
     }
 
-    private func requestHistory(currentAge: Int) {
-        // During warm-up there is no eligible glucose history. Never request a future minute.
-        guard currentAge > record.warmupMinutes, !record.sensorEnded,
+    private func requestHistory() {
+        guard !record.sensorEnded,
             lastBackfillRequest.map({ Date().timeIntervalSince($0) >= 22 * 60 }) ?? true,
             let decoder, let characteristic = characteristics[GATT.Char.patchControl],
-            characteristics[GATT.Char.historicData]?.isNotifying == true, outboundSequence < UInt16.max
-        else { return }
-        guard let minute = Libre3BackfillWindow.startMinute(
-            currentAge: currentAge, lastKnownAge: historyAnchor, warmupMinutes: record.warmupMinutes)
+            outboundSequence < UInt16.max,
+            let currentAge = backfillWindow.latestRealtimeAge,
+            let minute = backfillWindow.startMinute(historyIsNotifying: characteristics[GATT.Char.historicData]?.isNotifying == true,
+                                                   lastKnownAge: historyAnchor, warmupMinutes: record.warmupMinutes)
         else { return }
         let command = Libre3PatchControlCommand.historicalBackfillGreaterEqual(lifeCount: minute)
         outboundSequence += 1
@@ -848,7 +859,14 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
 
 /// Keep routine overlap, but include a longer interruption when a previous sensor minute is known.
 /// The sensor supplies the history it still retains, which may have a lower sampling frequency.
-enum Libre3BackfillWindow {
+struct Libre3BackfillWindow {
+    var latestRealtimeAge: Int?
+
+    func startMinute(historyIsNotifying: Bool, lastKnownAge: UInt16?, warmupMinutes: Int) -> UInt16? {
+        guard historyIsNotifying, let latestRealtimeAge else { return nil }
+        return Self.startMinute(currentAge: latestRealtimeAge, lastKnownAge: lastKnownAge, warmupMinutes: warmupMinutes)
+    }
+
     static func startMinute(currentAge: Int, lastKnownAge: UInt16?, warmupMinutes: Int) -> UInt16? {
         guard warmupMinutes >= 0, currentAge > warmupMinutes, currentAge <= Int(UInt16.max) else { return nil }
         let overlapStart = max(warmupMinutes, currentAge - 180)

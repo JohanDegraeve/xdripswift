@@ -87,22 +87,32 @@ struct DirectWatchCollectedReadingsView: View {
 
     private func readingRows(_ readings: [DirectWatchBgReading], session: DirectWatchCollectionSession?, showsStart: Bool = false) -> some View {
         ForEach(readings) { reading in
+            let isBackfilled = reading.isWatchBackfill
             // The interval measures the gap to the earlier reading or session start.
             let hasEarlierReading = reading.id != readings.last?.id
             let interval = (showsStart || hasEarlierReading) ? session?.intervalBefore(reading, in: readings) : nil
             let uploadRows = uploadCoordinator.readingUploadRows(for: reading)
             VStack(spacing: 2) {
                 ScaledDataSourceRow(height: 24) {
-                    Text(Self.timestampFormatter.string(from: reading.timeStamp))
-                        .monospacedDigit()
+                    HStack(spacing: 4) {
+                        Text(Self.timestampFormatter.string(from: reading.timeStamp))
+                            .monospacedDigit()
+                        if isBackfilled {
+                            Circle()
+                                .foregroundStyle(ConstantsUI.backfilledReadingIndicatorDotColor)
+                                .frame(width: ConstantsUI.backfilledReadingIndicatorDotSize, height: ConstantsUI.backfilledReadingIndicatorDotSize)
+                                .accessibilityLabel(Texts_Common.backfilled)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
                 } trailing: {
-                    Text("\(reading.mgDl.mgDlToMmolAndToString(mgDl: watchState.isMgDl)) \(watchState.bgUnitString())")
+                    Text(collectedGlucoseText(reading))
                         .monospacedDigit()
                 }
                 .font(.system(size: 17))
                 .foregroundStyle(.colorPrimary)
 
-                if interval != nil || !uploadRows.isEmpty {
+                if !isBackfilled && (interval != nil || !uploadRows.isEmpty) {
                     HStack(spacing: 5) {
                         if let interval {
                             let status = DirectWatchReadingStatus(age: interval)
@@ -119,6 +129,15 @@ struct DirectWatchCollectedReadingsView: View {
                 Divider()
             }
         }
+    }
+
+    private func collectedGlucoseText(_ reading: DirectWatchBgReading) -> String {
+        let value = reading.effectiveGlucoseInMgDl
+        if reading.watchAdjustment?.adjustedValue != nil {
+            if value >= ConstantsCalibrationAlgorithms.maximumBgReadingCalculatedValue { return Texts_Common.HIGH }
+            if value <= ConstantsCalibrationAlgorithms.minimumBgReadingCalculatedValue { return Texts_Common.LOW }
+        }
+        return "\(value.mgDlToMmolAndToString(mgDl: watchState.isMgDl)) \(watchState.bgUnitString())"
     }
 
     private func uploadStatusIcon(_ row: DirectWatchUploadCoordinator.ReadingUploadRow) -> some View {

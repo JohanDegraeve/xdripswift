@@ -118,6 +118,7 @@
 "directWatchSwitchToPhone" = "التبديل إلى الآيفون";
 "directWatchSwitchToPhoneForConnection" = "لتلقّي القراءات على هذا الآيفون، اختر «التبديل إلى الآيفون» في «مباشرة إلى Watch».";
 "directWatchSwitchBackBeforeConnecting" = "في «مباشرة إلى Watch»، انقل جمع القراءات إلى الآيفون قبل تغيير اتصال المستشعر.";
+"directWatchSwitchBackBeforeChangingAlgorithm" = "في «مباشرة إلى Watch»، انقل جمع القراءات إلى الآيفون قبل تغيير الخوارزمية.";
 "directWatchRetryReturnConfirmation" = "إعادة محاولة التأكيد";
 "directWatchReturnUnconfirmed" = "تعذّر تأكيد التبديل إلى الآيفون. حاول مجددًا عندما تصبح الساعة متاحة للاتصال.";
 "directWatchReturningToPhone" = "جارٍ التبديل إلى الآيفون…";
@@ -126,6 +127,8 @@
 "directWatchWatchRevocationPending" = "تعطيل اتصال الساعة قيد الانتظار";
 "directWatchHandoffUnconfirmed" = "تعذّر تأكيد التبديل. حاول مجددًا عندما يصبح الجهازان متاحين للاتصال.";
 "directWatchHandoffRequiresNativeAlgorithm" = "على الآيفون، اختر الخوارزمية الأصلية من إعداد «نوع الخوارزمية» لجمع القراءات على الساعة.";
+"directWatchBGAdjustmentsLocked" = "تعديلات سكر الدم معطّلة أثناء جمع القراءات على الساعة";
+"directWatchHandoffWatchAdjustmentUnavailable" = "تعذّر على الساعة تأكيد تعديل سكر الدم. تحقّق من إصدار تطبيق الساعة ومن تعديلات سكر الدم قبل التبديل.";
 "directWatchAddWatchConnectionAdvice" = "سيواصل الآيفون تلقّي القراءات حتى تضغط على «التبديل إلى الساعة».";
 "directWatchWaitingForSensorReading" = "بانتظار قراءة المستشعر";
 "directWatchWaitForPhoneReading" = "انتظر وصول قراءة من هذا المستشعر إلى الآيفون قبل اختبار جمع القراءات على الساعة.";

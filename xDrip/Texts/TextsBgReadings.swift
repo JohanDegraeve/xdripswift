@@ -48,10 +48,6 @@ enum Texts_BgReadings {
         return NSLocalizedString("timestamp", tableName: filename, bundle: Bundle.main, value: "Timestamp", comment: "timestamp of glucose reading")
     }()
 
-    static let backfilled: String = {
-        return NSLocalizedString("backfilled", tableName: filename, bundle: Bundle.main, value: "Backfilled", comment: "accessibility label for a glucose reading that was added from backfill")
-    }()
-
     static let receivedViaWatch: String = {
         NSLocalizedString("receivedViaWatch", tableName: filename, bundle: Bundle.main, value: "Received via Watch", comment: "accessibility label for a glucose reading collected by Apple Watch")
     }()

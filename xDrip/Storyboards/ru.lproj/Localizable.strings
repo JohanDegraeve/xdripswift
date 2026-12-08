@@ -118,6 +118,7 @@
 "directWatchSwitchToPhone" = "Переключить на iPhone";
 "directWatchSwitchToPhoneForConnection" = "Для сбора показаний на этом iPhone выберите «Переключить на iPhone» в разделе «Напрямую на Watch».";
 "directWatchSwitchBackBeforeConnecting" = "В разделе «Напрямую на Watch» переключите сбор на iPhone перед изменением подключения сенсора.";
+"directWatchSwitchBackBeforeChangingAlgorithm" = "В разделе «Напрямую на Watch» переключите сбор показаний на iPhone, прежде чем менять алгоритм.";
 "directWatchRetryReturnConfirmation" = "Повторить подтверждение";
 "directWatchReturnUnconfirmed" = "Не удалось подтвердить возврат на iPhone. Повторите попытку, когда часы будут доступны.";
 "directWatchReturningToPhone" = "Переключение на iPhone…";
@@ -126,6 +127,8 @@
 "directWatchWatchRevocationPending" = "Ожидается отключение часов";
 "directWatchHandoffUnconfirmed" = "Не удалось подтвердить переключение. Повторите попытку, когда оба устройства будут доступны.";
 "directWatchHandoffRequiresNativeAlgorithm" = "Для сбора показаний на часах выберите нативный алгоритм в настройке «Тип алгоритма» на iPhone.";
+"directWatchBGAdjustmentsLocked" = "Коррекция глюкозы недоступна, пока Watch собирает показания";
+"directWatchHandoffWatchAdjustmentUnavailable" = "Watch не смогли подтвердить коррекцию глюкозы. Перед переключением проверьте версию приложения на Watch и настройки коррекции глюкозы.";
 "directWatchAddWatchConnectionAdvice" = "iPhone получает показания, пока вы не нажмёте «Переключить на часы».";
 "directWatchWaitingForSensorReading" = "Ожидание показания сенсора";
 "directWatchWaitForPhoneReading" = "Дождитесь показания этого сенсора на iPhone, прежде чем проверять сбор на часах.";

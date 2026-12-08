@@ -547,7 +547,17 @@ enum DirectWatchPolicyControls {
         return (configured, configured && !available, paused, actions)
     }
 
-    enum HandoffBlock { case nativeAlgorithmRequired }
+    enum HandoffBlock: String {
+        case nativeAlgorithmRequired
+        case watchAdjustmentUnavailable
+
+        var message: String {
+            switch self {
+            case .nativeAlgorithmRequired: TextsDirectWatch.handoffRequiresNativeAlgorithm
+            case .watchAdjustmentUnavailable: TextsDirectWatch.handoffWatchAdjustmentUnavailable
+            }
+        }
+    }
 
     struct HandoffAvailability {
         let isRetry: Bool

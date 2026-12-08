@@ -258,6 +258,7 @@
 		4A9B10052F0A000100000001 /* BgPostProcessingManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A9B10152F0A000100000001 /* BgPostProcessingManager.swift */; };
 		4A9B10062F0A000100000001 /* BgAdjustmentsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A9B10162F0A000100000001 /* BgAdjustmentsView.swift */; };
 		4A9B10072F0A000100000001 /* ConstantsBgAdjustment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A9B10172F0A000100000001 /* ConstantsBgAdjustment.swift */; };
+		4A9B10072F0A000100000002 /* ConstantsBgAdjustment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A9B10172F0A000100000001 /* ConstantsBgAdjustment.swift */; };
 		4A9B10082F0A000100000001 /* BgSmoothingAlgorithmPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A9B10182F0A000100000001 /* BgSmoothingAlgorithmPlugin.swift */; };
 		4A9B100A2F0A000100000001 /* ExponentialBgSmoothing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A9B101A2F0A000100000001 /* ExponentialBgSmoothing.swift */; };
 		4A9B100B2F0A000100000001 /* KalmanBgSmoothing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A9B101B2F0A000100000001 /* KalmanBgSmoothing.swift */; };
@@ -2418,6 +2419,7 @@
 		AA2600010000000000000005 /* DirectWatchUploadCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchUploadCoordinator.swift; sourceTree = "<group>"; };
 		D17EC7390000000000000001 /* xdrip v39.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = "xdrip v39.xcdatamodel"; sourceTree = "<group>"; };
 		D17EC7420000000000000001 /* xdrip v42.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = "xdrip v42.xcdatamodel"; sourceTree = "<group>"; };
+		D17EC7430000000000000001 /* xdrip v43.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = "xdrip v43.xcdatamodel"; sourceTree = "<group>"; };
 		3C893D049853481CAFD4A172 /* DirectWatchLibre3Profile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchLibre3Profile.swift; sourceTree = "<group>"; };
 		9E82260C08754C5A97D5151F /* DirectWatchLibre3Phone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchLibre3Phone.swift; sourceTree = "<group>"; };
 		50DFB14F67C04FA583AE58CA /* DirectWatchLibre3Radio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchLibre3Radio.swift; sourceTree = "<group>"; };
@@ -4967,6 +4969,7 @@
 				0CBBA71026694A3BB6BD2C69 /* DirectWatchDualLinkPolicy.swift in Sources */,
 				0CBBA71026694A3BB6BD2C64 /* DirectWatchSingleLinkPolicy.swift in Sources */,
 				6A3F2EBFB17D4D13B8022E62 /* DirectWatchBgReading.swift in Sources */,
+				4A9B10072F0A000100000002 /* ConstantsBgAdjustment.swift in Sources */,
 				DE8D7DE65157474CBFCF8FF0 /* TextsDirectWatch.swift in Sources */,
 				A1D1EC770000000000000006 /* ConstantsDirectWatch.swift in Sources */,
 				A1D1EC770000000000000003 /* DirectWatchStatusBanner.swift in Sources */,
@@ -6999,6 +7002,7 @@
 				D17EC7380000000000000001 /* xdrip v38.xcdatamodel */,
 				D17EC7390000000000000001 /* xdrip v39.xcdatamodel */,
 				D17EC7420000000000000001 /* xdrip v42.xcdatamodel */,
+				D17EC7430000000000000001 /* xdrip v43.xcdatamodel */,
 				D17EC7370000000000000001 /* xdrip v37.xcdatamodel */,
 				D17EC7340000000000000001 /* xdrip v34.xcdatamodel */,
 				4F3300313009000100000001 /* xdrip v33 Watch.xcdatamodel */,
@@ -7025,7 +7029,7 @@
 				F85FF3C3252D0C32004E6FF1 /* xdrip v12.xcdatamodel */,
 				F7936B31E35D82919DCDE294 /* xdrip v33.xcdatamodel */,
 			);
-			currentVersion = D17EC7420000000000000001 /* xdrip v42.xcdatamodel */;
+			currentVersion = D17EC7430000000000000001 /* xdrip v43.xcdatamodel */;
 			path = xdrip.xcdatamodeld;
 			sourceTree = "<group>";
 			versionGroupType = wrapper.xcdatamodel;

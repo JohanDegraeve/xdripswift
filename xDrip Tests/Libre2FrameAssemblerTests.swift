@@ -30,6 +30,18 @@ final class Libre2FrameAssemblerTests: XCTestCase {
         XCTAssertTrue(previous.isHistoricalCollection)
     }
 
+    func testFrameHistoryUsesTheSameSensorMinuteAsAnEarlierLiveFrame() {
+        let earlierFrame = Date(timeIntervalSince1970: 1_700_000_000.25)
+        let newerFrame = earlierFrame.addingTimeInterval(122)
+        let liveMinute = Libre2BLEUtilities.sensorMinute(for: earlierFrame, newestReadingAt: earlierFrame, frameSensorMinute: 100)
+        let recoveredMinute = Libre2BLEUtilities.sensorMinute(for: newerFrame.addingTimeInterval(-120),
+                                                            newestReadingAt: newerFrame, frameSensorMinute: 102)
+        XCTAssertEqual(liveMinute, 100)
+        XCTAssertEqual(recoveredMinute, liveMinute)
+        XCTAssertNil(Libre2BLEUtilities.sensorMinute(for: newerFrame.addingTimeInterval(-120),
+                                                    newestReadingAt: newerFrame, frameSensorMinute: 1))
+    }
+
     func testConsecutiveFramesCompleteWithoutWaitingForTimeout() {
         var assembler = Libre2FrameAssembler(expectedByteCount: 6)
         let start = ContinuousClock.now

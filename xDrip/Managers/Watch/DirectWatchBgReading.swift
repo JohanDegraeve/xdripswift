@@ -10,6 +10,43 @@
 
 import Foundation
 
+/// The applied history captured at handoff. Its enclosing grant identifies the sensor and collection run.
+struct WatchCollectionAdjustment: Codable, Equatable {
+    static let version = 1
+    let version: Int
+    let adjustments: [GlucoseAdjustmentParameters]
+
+    init(adjustments: [GlucoseAdjustmentParameters]) {
+        version = Self.version
+        self.adjustments = adjustments
+    }
+
+    var isValid: Bool {
+        version == Self.version && adjustments.allSatisfy(\.isValidForWatch)
+            && zip(adjustments, adjustments.dropFirst()).allSatisfy { $0.effectiveFrom < $1.effectiveFrom }
+    }
+
+    func result(for reading: DirectWatchBgReading) -> WatchReadingAdjustment {
+        guard let adjustment = adjustments.last(where: { $0.effectiveFrom <= reading.timeStamp }) else {
+            return WatchReadingAdjustment(adjustedValue: nil, offsetInMgDl: nil)
+        }
+        return WatchReadingAdjustment(adjustedValue: adjustment.adjustedGlucose(reading.mgDl, boundsToLibreRange: true),
+                                      offsetInMgDl: adjustment.offsetInMgDl == 0 ? nil : adjustment.offsetInMgDl)
+    }
+}
+
+/// A present result with no adjusted value means the Watch evaluated the reading and used its native value.
+struct WatchReadingAdjustment: Codable, Equatable {
+    let adjustedValue: Double?
+    let offsetInMgDl: Double?
+
+    var isValid: Bool {
+        guard let adjustedValue else { return offsetInMgDl == nil }
+        return (ConstantsCalibrationAlgorithms.minimumBgReadingCalculatedValue...ConstantsCalibrationAlgorithms.maximumBgReadingCalculatedValueLimit)
+            .contains(adjustedValue) && (offsetInMgDl.map(ConstantsBgAdjustment.isValidOffset) ?? true)
+    }
+}
+
 struct DirectWatchBgReading: Codable, Equatable, Identifiable {
     /// Opaque reading ID supplied by the caller.
     let id: String
@@ -28,6 +65,9 @@ struct DirectWatchBgReading: Codable, Equatable, Identifiable {
     var watchNightscoutOwned: Bool? = nil
     var watchDexcomShareOwned: Bool? = nil
     var dexcom: DirectWatchReading? = nil
+    var watchAdjustment: WatchReadingAdjustment? = nil
+
+    var effectiveGlucoseInMgDl: Double { watchAdjustment?.adjustedValue ?? mgDl }
 
     /// A queued reading can still be imported after a handoff without describing the current collector.
     func belongsToSingleLinkCollection(_ generation: UUID, physicalSensorSessionID: String) -> Bool {
@@ -74,7 +114,7 @@ struct DirectWatchBgReading: Codable, Equatable, Identifiable {
 extension DirectWatchBgReading {
     private enum CodingKeys: String, CodingKey {
         case id, physicalSensorSessionId, timeStamp, mgDl, overlapWindow, watchCollectedAt, watchBackfilled,
-             collectionSessionId, watchNightscoutOwned, watchDexcomShareOwned, dexcom
+             collectionSessionId, watchNightscoutOwned, watchDexcomShareOwned, dexcom, watchAdjustment
     }
 
     init(from decoder: Decoder) throws {
@@ -97,6 +137,7 @@ extension DirectWatchBgReading {
         watchNightscoutOwned = try values.decodeIfPresent(Bool.self, forKey: .watchNightscoutOwned)
         watchDexcomShareOwned = try values.decodeIfPresent(Bool.self, forKey: .watchDexcomShareOwned)
         dexcom = try values.decodeIfPresent(DirectWatchReading.self, forKey: .dexcom)
+        watchAdjustment = try values.decodeIfPresent(WatchReadingAdjustment.self, forKey: .watchAdjustment)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -120,5 +161,6 @@ extension DirectWatchBgReading {
         try values.encodeIfPresent(watchNightscoutOwned, forKey: .watchNightscoutOwned)
         try values.encodeIfPresent(watchDexcomShareOwned, forKey: .watchDexcomShareOwned)
         try values.encodeIfPresent(dexcom, forKey: .dexcom)
+        try values.encodeIfPresent(watchAdjustment, forKey: .watchAdjustment)
     }
 }

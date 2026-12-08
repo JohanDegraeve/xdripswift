@@ -459,8 +459,13 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
         // that whole delayed path caused crashes when the dictionary payload was
         // rebuilt later on.
         let dateFormatter = Date.ISODateFormatter()
+        // The Watch owns delivery of its adjusted value. Local smoothing may still update the iPhone's history.
+        func iPhoneCanRewrite(_ reading: BgReading) -> Bool {
+            !(reading.watchNightscoutOwned && reading.watchAdjustedValue != nil)
+        }
         let bgReadingsToReplace = bgReadings
             .filter { !NightscoutImportService.isImportedBgReadingID($0.id) }
+            .filter(iPhoneCanRewrite)
             .sorted { $0.timeStamp < $1.timeStamp }
             .map {
                 var dictionaryRepresentation = $0.dictionaryRepresentationForNightscoutUpload(reuseDateFormatter: dateFormatter)
@@ -468,7 +473,9 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
                 dictionaryRepresentation.removeValue(forKey: "_id")
                 return BgReadingReplacementPayload(timeStamp: $0.timeStamp, dictionaryRepresentationForNightscoutUpload: dictionaryRepresentation)
             }
-        let bgReadingTimeStampsToDelete = Array(Set(bgReadingsToDelete.map { $0.timeStamp })).sorted()
+        let bgReadingTimeStampsToDelete = Set(bgReadingsToDelete
+            .filter(iPhoneCanRewrite)
+            .map(\.timeStamp)).sorted()
         enqueueBgReadingReplacements(bgReadingsToReplace, deletions: bgReadingTimeStampsToDelete, blocksDirectLiveUpload: blocksDirectLiveUpload)
     }
 

@@ -76,8 +76,8 @@ struct DirectWatchCollectionGesture: ViewModifier {
                     do {
                         try await watchState.requestSingleLinkHandoff(request)
                         return
-                    } catch DirectWatchSingleLinkPolicy.HandoffError.blocked(_) {
-                        handoffFailure = TextsDirectWatch.handoffRequiresNativeAlgorithm
+                    } catch DirectWatchSingleLinkPolicy.HandoffError.blocked(let block) {
+                        handoffFailure = block.message
                     } catch {
                         handoffFailure = TextsDirectWatch.handoffUnconfirmed
                     }

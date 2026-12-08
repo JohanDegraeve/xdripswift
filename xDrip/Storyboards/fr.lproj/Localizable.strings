@@ -118,6 +118,7 @@
 "directWatchSwitchToPhone" = "Passer à l’iPhone";
 "directWatchSwitchToPhoneForConnection" = "Pour collecter sur cet iPhone, choisissez « Passer à l’iPhone » dans « Direct vers la Watch ».";
 "directWatchSwitchBackBeforeConnecting" = "Dans « Direct vers la Watch », transférez la collecte vers l’iPhone avant de modifier la connexion du capteur.";
+"directWatchSwitchBackBeforeChangingAlgorithm" = "Dans « Direct vers la Watch », transférez la collecte vers l’iPhone avant de changer d’algorithme.";
 "directWatchRetryReturnConfirmation" = "Réessayer la confirmation";
 "directWatchReturnUnconfirmed" = "Impossible de confirmer le retour à l’iPhone. Réessayez lorsque la Watch est joignable.";
 "directWatchReturningToPhone" = "Transfert vers l’iPhone…";
@@ -126,6 +127,8 @@
 "directWatchWatchRevocationPending" = "Désactivation de la connexion de la Watch en attente";
 "directWatchHandoffUnconfirmed" = "Impossible de confirmer le transfert. Réessayez lorsque les deux appareils sont joignables.";
 "directWatchHandoffRequiresNativeAlgorithm" = "Sur l’iPhone, choisissez Algorithme natif dans Type d’algorithme pour collecter sur la Watch.";
+"directWatchBGAdjustmentsLocked" = "Les ajustements de glycémie sont désactivés pendant que la Watch collecte les mesures";
+"directWatchHandoffWatchAdjustmentUnavailable" = "La Watch n’a pas pu confirmer l’ajustement de glycémie. Vérifiez la version de l’app Watch et vos ajustements de glycémie avant de basculer.";
 "directWatchAddWatchConnectionAdvice" = "L’iPhone collecte les mesures jusqu’à ce que vous touchiez « Passer à la Watch ».";
 "directWatchWaitingForSensorReading" = "En attente d’une mesure du capteur";
 "directWatchWaitForPhoneReading" = "Attendez une mesure de ce capteur sur l’iPhone avant de tester la collecte sur la Watch.";

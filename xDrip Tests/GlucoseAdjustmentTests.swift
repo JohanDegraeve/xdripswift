@@ -124,6 +124,84 @@ final class GlucoseAdjustmentTests: XCTestCase {
     }
 
     @MainActor
+    func testNativeLibre2KeepsItsAdjustmentThroughWatchHandoffAndReturn() throws {
+        var handoff: DirectWatchSettings.SingleLinkHandoff?
+        try withManager(readSavedWatchCollectionHandover: { handoff }) { manager, core, start in
+            UserDefaults.standard.cgmTransmitterTypeAsString = CGMTransmitterType.Libre2.rawValue
+            let sensor = try XCTUnwrap(SensorsAccessor(coreDataManager: core).fetchActiveSensor())
+            let address = UUID()
+            let serial = "Libre2"
+            let libre = Libre2(address: address.uuidString, name: serial, alias: nil, nsManagedObjectContext: core.mainManagedObjectContext)
+            let peripheral = libre.blePeripheral
+            peripheral.sensorSerialNumber = serial
+            peripheral.webOOPEnabled = true
+            peripheral.shouldconnect = true
+            XCTAssertTrue(core.saveChangesSynchronously())
+            XCTAssertTrue(apply(manager, at: start, offset: 24))
+            let adjustmentID = try XCTUnwrap(manager.latestActiveBgAdjustment()?.id)
+
+            let binding = DirectWatchPolicyControls.Binding(watchID: "Watch", deviceID: serial, sensorSessionID: sensor.id)
+            let standby = DirectWatchPolicyControls.Standby.ID(binding: binding, generation: UUID(), revision: 1)
+            let id = DirectWatchPolicyControls.Grant.ID(standby: standby, generation: UUID(), sequence: 1)
+            let source = DirectWatchSingleLinkSource(peripheralID: libre.objectID.uriRepresentation(), address: address,
+                                                     service: "FDE3", profileData: Data())
+            peripheral.shouldconnect = false
+            for phase in [DirectWatchPolicyControls.Grant.PhonePhase.releasingPhone(resumeData: nil),
+                          .offeringGrant(resumeData: Data()), .collectingOnWatch, .releasingWatch,
+                          .adoptingOnPhone(resumeData: Data())] {
+                handoff = .init(grant: .phone(id, phase), source: source)
+                manager.refreshSourceContext()
+                XCTAssertTrue(manager.isBGAdjustmentEditingLocked)
+                XCTAssertFalse(apply(manager, at: start, offset: -40, smoothing: true))
+                XCTAssertTrue(manager.shouldAllowBgAdjustmentForCurrentSource())
+                XCTAssertTrue(UserDefaults.standard.enableAdjustment)
+                XCTAssertTrue(UserDefaults.standard.enableGlucoseAdjustment)
+                XCTAssertEqual(manager.latestActiveBgAdjustment()?.id, adjustmentID)
+            }
+
+            peripheral.shouldconnect = true
+            handoff = .init(grant: .phone(id, .returned(confirmed: false)), source: source)
+            XCTAssertTrue(manager.isBGAdjustmentEditingLocked)
+            handoff = .init(grant: .phone(id, .returned(confirmed: true)), source: source)
+            manager.refreshSourceContext()
+            XCTAssertFalse(manager.isBGAdjustmentEditingLocked)
+            XCTAssertEqual(manager.latestActiveBgAdjustment()?.intercept, 24)
+
+            peripheral.shouldconnect = false
+            manager.refreshSourceContext()
+            XCTAssertFalse(manager.shouldAllowBgAdjustmentForCurrentSource())
+            XCTAssertFalse(UserDefaults.standard.enableAdjustment)
+            XCTAssertNil(manager.latestActiveBgAdjustment())
+        }
+    }
+
+    @MainActor
+    func testAutomaticProcessingPreservesWatchAdjustmentUntilAnExplicitEdit() throws {
+        try withManager { manager, core, start in
+            let sensor = SensorsAccessor(coreDataManager: core).fetchActiveSensor()
+            XCTAssertTrue(apply(manager, at: start, offset: 10, smoothing: true))
+            let adjusted = BgReading(timeStamp: start, sensor: sensor, calibration: nil, rawData: 75, deviceName: nil, nsManagedObjectContext: core.mainManagedObjectContext)
+            let native = BgReading(timeStamp: start.addingTimeInterval(30), sensor: sensor, calibration: nil, rawData: 100, deviceName: nil, nsManagedObjectContext: core.mainManagedObjectContext)
+            adjusted.calculatedValue = 75
+            adjusted.recordWatchAdjustment(.init(adjustedValue: 65, offsetInMgDl: -10))
+            native.calculatedValue = 100
+            native.recordWatchAdjustment(.init(adjustedValue: nil, offsetInMgDl: nil))
+            XCTAssertTrue(core.saveChangesSynchronously())
+
+            manager.processLatestReadings(previousVisibleReadingTimeStamp: nil)
+            XCTAssertEqual(adjusted.calculatedValue, 75)
+            XCTAssertEqual(adjusted.adjustedValue, 65)
+            XCTAssertNil(native.adjustedValue)
+            XCTAssertTrue(apply(manager, at: start, offset: 15))
+            XCTAssertEqual(adjusted.calculatedValue, 75)
+            XCTAssertEqual(adjusted.adjustedValue, 90)
+            XCTAssertEqual(adjusted.watchAdjustedValue, 65)
+            XCTAssertEqual(adjusted.usesWatchCollectedAdjustment?.boolValue, false)
+            XCTAssertEqual(native.adjustedValue, 115)
+        }
+    }
+
+    @MainActor
     func testLegacyOversizedOffsetIsNotSilentlyReplaced() throws {
         try withManager { manager, core, start in
             let defaults = UserDefaults.standard
@@ -290,7 +368,8 @@ final class GlucoseAdjustmentTests: XCTestCase {
     }
 
     @MainActor
-    private func withManager(_ body: (BgPostProcessingManager, CoreDataManager, Date) throws -> Void) throws {
+    private func withManager(readSavedWatchCollectionHandover: @escaping () throws -> DirectWatchSettings.SingleLinkHandoff? = { nil },
+                             _ body: (BgPostProcessingManager, CoreDataManager, Date) throws -> Void) throws {
         let defaults = UserDefaults.standard
         let keys: [UserDefaults.Key] = [.isMaster, .transmitterTypeAsString, .enableAdjustment,
             .enableGlucoseAdjustment, .enableCurveAdjustment, .enableSmoothing, .bgSmoothingStrength,
@@ -313,7 +392,8 @@ final class GlucoseAdjustmentTests: XCTestCase {
         let start = Date().addingTimeInterval(-60)
         _ = Sensor(startDate: start, nsManagedObjectContext: core.mainManagedObjectContext)
         XCTAssertTrue(core.saveChangesSynchronously())
-        let manager = BgPostProcessingManager(coreDataManager: core, nightscoutSyncManager: nil, healthKitManager: nil)
+        let manager = BgPostProcessingManager(coreDataManager: core, nightscoutSyncManager: nil, healthKitManager: nil,
+                                              readSavedWatchCollectionHandover: readSavedWatchCollectionHandover)
         manager.refreshSourceContext()
         try body(manager, core, start)
     }

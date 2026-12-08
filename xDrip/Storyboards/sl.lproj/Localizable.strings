@@ -118,6 +118,7 @@
 "directWatchSwitchToPhone" = "Preklopi na iPhone";
 "directWatchSwitchToPhoneForConnection" = "Za prejemanje odčitkov na tem iPhonu izberite »Preklopi na iPhone« v »Neposredno na Watch«.";
 "directWatchSwitchBackBeforeConnecting" = "Pred spremembo povezave s senzorjem v »Neposredno na Watch« preklopite zbiranje na iPhone.";
+"directWatchSwitchBackBeforeChangingAlgorithm" = "V razdelku »Neposredno na Watch« pred spremembo algoritma preklopite zbiranje odčitkov na iPhone.";
 "directWatchRetryReturnConfirmation" = "Znova poskusi potrditi";
 "directWatchReturnUnconfirmed" = "Vrnitve na iPhone ni bilo mogoče potrditi. Poskusite znova, ko bo ura dosegljiva.";
 "directWatchReturningToPhone" = "Preklapljanje na iPhone…";
@@ -126,6 +127,8 @@
 "directWatchWatchRevocationPending" = "Čakanje na izklop povezave z uro";
 "directWatchHandoffUnconfirmed" = "Preklopa ni bilo mogoče potrditi. Poskusite znova, ko bosta dosegljivi obe napravi.";
 "directWatchHandoffRequiresNativeAlgorithm" = "Za zbiranje odčitkov na uri v nastavitvi Vrsta algoritma na iPhonu izberite izvorni algoritem.";
+"directWatchBGAdjustmentsLocked" = "Prilagoditve glukoze so onemogočene, dokler Watch zbira odčitke";
+"directWatchHandoffWatchAdjustmentUnavailable" = "Watch ni mogel potrditi prilagoditve glukoze. Pred preklopom preverite različico aplikacije na Watch in nastavitve prilagoditve glukoze.";
 "directWatchAddWatchConnectionAdvice" = "iPhone prejema odčitke, dokler ne tapnete »Preklopi na uro«.";
 "directWatchWaitingForSensorReading" = "Čakanje na odčitek senzorja";
 "directWatchWaitForPhoneReading" = "Pred preizkusom zbiranja na uri počakajte na odčitek tega senzorja na iPhonu.";

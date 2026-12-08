@@ -118,6 +118,7 @@
 "directWatchSwitchToPhone" = "Przełącz na iPhone’a";
 "directWatchSwitchToPhoneForConnection" = "Aby zbierać odczyty na tym iPhonie, wybierz „Przełącz na iPhone’a” w „Bezpośrednio do Watch”.";
 "directWatchSwitchBackBeforeConnecting" = "W „Bezpośrednio do Watch” przełącz zbieranie na iPhone’a przed zmianą połączenia z sensorem.";
+"directWatchSwitchBackBeforeChangingAlgorithm" = "W trybie „Bezpośrednio do Watch” przełącz zbieranie odczytów na iPhone’a przed zmianą algorytmu.";
 "directWatchRetryReturnConfirmation" = "Ponów potwierdzenie";
 "directWatchReturnUnconfirmed" = "Nie udało się potwierdzić powrotu do iPhone’a. Spróbuj ponownie, gdy zegarek będzie dostępny.";
 "directWatchReturningToPhone" = "Przełączanie na iPhone’a…";
@@ -126,6 +127,8 @@
 "directWatchWatchRevocationPending" = "Wyłączenie połączenia z zegarkiem oczekuje na potwierdzenie";
 "directWatchHandoffUnconfirmed" = "Nie udało się potwierdzić przełączenia. Spróbuj ponownie, gdy oba urządzenia będą dostępne.";
 "directWatchHandoffRequiresNativeAlgorithm" = "Aby zbierać odczyty na zegarku, wybierz na iPhonie algorytm natywny w ustawieniu Typ algorytmu.";
+"directWatchBGAdjustmentsLocked" = "Korekty glukozy są wyłączone, gdy Apple Watch zbiera odczyty";
+"directWatchHandoffWatchAdjustmentUnavailable" = "Apple Watch nie mógł potwierdzić korekty glukozy. Przed przełączeniem sprawdź wersję aplikacji na zegarku i ustawienia korekt glukozy.";
 "directWatchAddWatchConnectionAdvice" = "iPhone będzie odbierał odczyty, dopóki nie dotkniesz „Przełącz na zegarek”.";
 "directWatchWaitingForSensorReading" = "Oczekiwanie na odczyt z sensora";
 "directWatchWaitForPhoneReading" = "Poczekaj na odczyt z tego sensora na iPhonie, zanim sprawdzisz zbieranie na zegarku.";

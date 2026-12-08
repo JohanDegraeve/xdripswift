@@ -238,17 +238,18 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
     }
 
     /// Keep the grant and unlock counter. Confirm the old link is down before replacing the radio.
-    func prepareForReset() async -> Bool {
+    func prepareForReset(reconnectingPeripheralID: UUID?) async -> Bool {
         guard canReset else { return false }
         if transmitter != nil {
-            guard await captureStoppedPeripheral(requiresAddress: releasedPeripheral == nil, forReset: true) else { return false }
+            guard await captureStoppedPeripheral(requiresAddress: releasedPeripheral == nil, forReset: true,
+                                                 reconnectingPeripheralID: reconnectingPeripheralID) else { return false }
             if transmitter != nil { return true }
         }
         guard let releasedPeripheral else { return false }
         return await Self.verifyDisconnected((releasedPeripheral.id, releasedPeripheral.service))
     }
 
-    func startDiscoveryAfterReset() -> Bool {
+    func startAfterReset(reconnectingPeripheralID: UUID?) -> Bool {
         if let transmitter {
             guard bluetoothIsPoweredOn else { return false }
             let revision = connectionRevision
@@ -268,14 +269,16 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
         guard retiringTransmitter != nil else { return false }
         retiringTransmitter = nil
         bluetoothIsPoweredOn = false
-        restoresKnownPeripheral = false
         updateConnectionState(.reconnecting, restartsTimer: true)
+        if let reconnectingPeripheralID { return resume(peripheralID: reconnectingPeripheralID) }
+        restoresKnownPeripheral = false
         startTransmitter(peripheralID: nil)
         return true
     }
 
-    private func captureStoppedPeripheral(requiresAddress: Bool, forReset: Bool = false) async -> Bool {
-        guard let transmitter, let stopped = await stopTransmitter(requiresAddress: requiresAddress, forReset: forReset) else { return false }
+    private func captureStoppedPeripheral(requiresAddress: Bool, forReset: Bool = false, reconnectingPeripheralID: UUID? = nil) async -> Bool {
+        guard let transmitter, let stopped = await stopTransmitter(requiresAddress: requiresAddress, forReset: forReset,
+                                                                    reconnectingPeripheralID: reconnectingPeripheralID) else { return false }
         if case let .stopped(id, hadPeripheral) = stopped, let address = id {
             let service = CBUUID(string: transmitter.getCBUUID_Service())
             var evidence: DirectWatchStoppedPeripheralEvidence? = nil
@@ -340,11 +343,19 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
         case stopped(id: UUID?, hadPeripheral: Bool)
     }
 
-    private func stopTransmitter(requiresAddress: Bool, forReset: Bool = false) async -> TransmitterStop? {
+    private func stopTransmitter(requiresAddress: Bool, forReset: Bool = false, reconnectingPeripheralID: UUID? = nil) async -> TransmitterStop? {
         guard let transmitter else { return nil }
         let stopped: TransmitterStop? = await withCheckedContinuation { continuation in
             transmitter.runOnCentralQueue { [profile] in
                 let id = transmitter.deviceAddress.flatMap(UUID.init(uuidString:))
+                if let reconnectingPeripheralID {
+                    let state = BluetoothWakeState(transmitter: transmitter)
+                    // A connection can recover while main waits for the Bluetooth queue.
+                    guard id == reconnectingPeripheralID, state == .connecting || state == .knownIdle else {
+                        continuation.resume(returning: nil)
+                        return
+                    }
+                }
                 // Stock F001 advances the counter on this queue.
                 if forReset, UserDefaults.standard.suppressUnLockPayLoad || Self.provisionedCounter(for: profile) == nil {
                     continuation.resume(returning: nil)
@@ -364,7 +375,10 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
                 continuation.resume(returning: .stopped(id: id, hadPeripheral: hadPeripheral))
             }
         }
-        guard self.transmitter === transmitter, let stopped else { return nil }
+        guard self.transmitter === transmitter, let stopped else {
+            if reconnectingPeripheralID != nil { log("Libre 2 Watch recovery did not stop the radio, reconnect or provisioning changed") }
+            return nil
+        }
         if case .retainedForDiscovery = stopped { return stopped }
 
         self.transmitter = nil
@@ -475,24 +489,30 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
         let collectedAt = Date()
         let isFirstDecodedCallback = !hasLoggedDecodedCallback
         hasLoggedDecodedCallback = true
-        guard let sample = glucoseData.first, let sensorAge,
-              sample.glucoseLevelRaw.isFinite, sample.glucoseLevelRaw > 0,
-              sample.timeStamp.timeIntervalSince1970.isFinite,
-              let minute = UInt16(exactly: sensorAge / 60),
-              Double(minute) >= ConstantsMaster.minimumSensorWarmUpRequiredInMinutes else {
+        guard let newest = glucoseData.first, let sensorAge,
+              newest.glucoseLevelRaw.isFinite, newest.glucoseLevelRaw > 0,
+              newest.timeStamp.timeIntervalSince1970.isFinite,
+              let frameSensorMinute = UInt16(exactly: sensorAge / 60),
+              Double(frameSensorMinute) >= ConstantsMaster.minimumSensorWarmUpRequiredInMinutes else {
             if isFirstDecodedCallback { log("Libre 2 first decoded callback: sample rejected by Watch validation") }
             return
         }
         if isFirstDecodedCallback { log("Libre 2 first decoded callback: sample passed Watch validation") }
-        onSample(self, DirectWatchBgReading(
-            id: profile.readingIDPrefix + String(minute),
-            physicalSensorSessionId: profile.physicalSensorSessionId,
-            timeStamp: sample.timeStamp,
-            mgDl: min(sample.glucoseLevelRaw, ConstantsCalibrationAlgorithms.maximumBgReadingCalculatedValueLimit),
-            overlapWindow: 30, // Half the one-minute native cadence, in seconds.
-            watchCollectedAt: collectedAt,
-            watchBackfilled: sample.isHistoricalCollection
-        ))
+        for sample in glucoseData {
+            guard sample.glucoseLevelRaw.isFinite, sample.glucoseLevelRaw > 0,
+                  let minute = Libre2BLEUtilities.sensorMinute(for: sample.timeStamp, newestReadingAt: newest.timeStamp,
+                                                              frameSensorMinute: frameSensorMinute),
+                  Double(minute) >= ConstantsMaster.minimumSensorWarmUpRequiredInMinutes else { continue }
+            onSample(self, DirectWatchBgReading(
+                id: profile.readingIDPrefix + String(minute),
+                physicalSensorSessionId: profile.physicalSensorSessionId,
+                timeStamp: sample.timeStamp,
+                mgDl: min(sample.glucoseLevelRaw, ConstantsCalibrationAlgorithms.maximumBgReadingCalculatedValueLimit),
+                overlapWindow: 30, // Half the one-minute native cadence, in seconds.
+                watchCollectedAt: sample.backfilledAt ?? collectedAt,
+                watchBackfilled: sample.isHistoricalCollection
+            ))
+        }
     }
 
     func didConnectTo(bluetoothTransmitter: BluetoothTransmitter) {

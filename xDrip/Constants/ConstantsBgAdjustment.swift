@@ -63,3 +63,25 @@ enum ConstantsBgAdjustment {
     /// current sensor or follower source context.
     static let showOnlyLatestDataSourceInPreviewChart = false
 }
+
+/// One applied adjustment, shared by iPhone history processing and standalone Watch collection.
+struct GlucoseAdjustmentParameters: Codable, Equatable {
+    let effectiveFrom: Date
+    let slope: Double
+    let offsetInMgDl: Double
+    let curveCenterInMgDl: Double
+
+    var isValidForWatch: Bool {
+        effectiveFrom.timeIntervalSinceReferenceDate.isFinite
+            && (ConstantsBgAdjustment.minimumSlopeValue...ConstantsBgAdjustment.maximumSlopeValue).contains(slope)
+            && ConstantsBgAdjustment.isValidOffset(offsetInMgDl)
+            && BgAdjustmentShapeType.allCases.contains { $0.scaleCenterInMgDl == curveCenterInMgDl }
+    }
+
+    func adjustedGlucose(_ nativeGlucoseInMgDl: Double, boundsToLibreRange: Bool) -> Double {
+        let adjusted = curveCenterInMgDl + slope * (nativeGlucoseInMgDl - curveCenterInMgDl) + offsetInMgDl
+        guard boundsToLibreRange else { return adjusted }
+        return min(max(adjusted, ConstantsCalibrationAlgorithms.minimumBgReadingCalculatedValue),
+                   ConstantsCalibrationAlgorithms.maximumBgReadingCalculatedValueLimit)
+    }
+}

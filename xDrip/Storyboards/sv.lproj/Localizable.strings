@@ -118,6 +118,7 @@
 "directWatchSwitchToPhone" = "Byt till iPhone";
 "directWatchSwitchToPhoneForConnection" = "Välj ”Byt till iPhone” i ”Direkt till Watch” för att ta emot mätvärden på denna iPhone.";
 "directWatchSwitchBackBeforeConnecting" = "Byt insamling till iPhone i ”Direkt till Watch” innan du ändrar sensoranslutningen.";
+"directWatchSwitchBackBeforeChangingAlgorithm" = "Byt insamling till iPhone i ”Direkt till Watch” innan du ändrar algoritmen.";
 "directWatchRetryReturnConfirmation" = "Försök bekräfta igen";
 "directWatchReturnUnconfirmed" = "Kunde inte bekräfta bytet till iPhone. Försök igen när klockan är nåbar.";
 "directWatchReturningToPhone" = "Byter till iPhone…";
@@ -126,6 +127,8 @@
 "directWatchWatchRevocationPending" = "Väntar på att klockans anslutning inaktiveras";
 "directWatchHandoffUnconfirmed" = "Kunde inte bekräfta bytet. Försök igen när båda enheterna är nåbara.";
 "directWatchHandoffRequiresNativeAlgorithm" = "Välj den inbyggda algoritmen under Algoritmtyp på iPhone för att samla in mätvärden på klockan.";
+"directWatchBGAdjustmentsLocked" = "Glukosjusteringar är inaktiverade medan klockan samlar in värden";
+"directWatchHandoffWatchAdjustmentUnavailable" = "Klockan kunde inte bekräfta glukosjusteringen. Kontrollera klockappens version och dina glukosjusteringar innan du byter.";
 "directWatchAddWatchConnectionAdvice" = "iPhone fortsätter att ta emot mätvärden tills du trycker på ”Byt till klockan”.";
 "directWatchWaitingForSensorReading" = "Väntar på ett mätvärde från sensorn";
 "directWatchWaitForPhoneReading" = "Vänta på ett mätvärde från sensorn på iPhone innan du testar insamling på klockan.";

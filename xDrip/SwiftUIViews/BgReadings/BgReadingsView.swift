@@ -404,7 +404,7 @@ struct BackfilledReadingIndicatorDot: View {
     var body: some View {
         Circle()
             .foregroundStyle(isVisible ? ConstantsUI.backfilledReadingIndicatorDotColor : .clear)
-            .accessibilityLabel(Texts_BgReadings.backfilled)
+            .accessibilityLabel(Texts_Common.backfilled)
             .accessibilityHidden(!isVisible)
             .frame(width: ConstantsUI.backfilledReadingIndicatorDotSize, height: ConstantsUI.backfilledReadingIndicatorDotSize)
     }

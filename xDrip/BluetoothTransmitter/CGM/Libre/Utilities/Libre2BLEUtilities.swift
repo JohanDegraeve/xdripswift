@@ -24,6 +24,13 @@ class Libre2BLEUtilities {
         let temperatureAdjustment: [Int]
     }
 
+    /// Convert a decoded frame timestamp to a stable sensor minute, even across overlapping frames.
+    static func sensorMinute(for timestamp: Date, newestReadingAt: Date, frameSensorMinute: UInt16) -> UInt16? {
+        guard let minutesBeforeNewest = UInt16(exactly: newestReadingAt.timeIntervalSince(timestamp) / 60),
+              minutesBeforeNewest <= frameSensorMinute else { return nil }
+        return frameSensorMinute - minutesBeforeNewest
+    }
+
     /// this used to store 70 previous values because the old upstream Libre smoothing path reused a much longer raw history across BLE sessions
     ///
     /// after removing that smoothing workflow, the remaining job here is only o align the next sparse 16-value BLE frame against the previous one,

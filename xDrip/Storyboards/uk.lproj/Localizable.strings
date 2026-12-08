@@ -118,6 +118,7 @@
 "directWatchSwitchToPhone" = "Перемкнути на iPhone";
 "directWatchSwitchToPhoneForConnection" = "Щоб збирати показники на цьому iPhone, виберіть «Перемкнути на iPhone» у розділі «Безпосередньо на Watch».";
 "directWatchSwitchBackBeforeConnecting" = "У розділі «Безпосередньо на Watch» перемкніть збір на iPhone, перш ніж змінювати підключення сенсора.";
+"directWatchSwitchBackBeforeChangingAlgorithm" = "У розділі «Безпосередньо на Watch» перемкніть збір показників на iPhone, перш ніж змінювати алгоритм.";
 "directWatchRetryReturnConfirmation" = "Повторити підтвердження";
 "directWatchReturnUnconfirmed" = "Не вдалося підтвердити повернення на iPhone. Повторіть спробу, коли годинник буде доступний.";
 "directWatchReturningToPhone" = "Перемикання на iPhone…";
@@ -126,6 +127,8 @@
 "directWatchWatchRevocationPending" = "Очікується відключення годинника";
 "directWatchHandoffUnconfirmed" = "Не вдалося підтвердити перемикання. Повторіть спробу, коли обидва пристрої будуть доступні.";
 "directWatchHandoffRequiresNativeAlgorithm" = "Щоб збирати показники на годиннику, виберіть нативний алгоритм у налаштуванні «Тип алгоритму» на iPhone.";
+"directWatchBGAdjustmentsLocked" = "Коригування глюкози вимкнено, поки Watch збирає показники";
+"directWatchHandoffWatchAdjustmentUnavailable" = "Watch не зміг підтвердити коригування глюкози. Перед перемиканням перевірте версію застосунку на Watch і налаштування коригування глюкози.";
 "directWatchAddWatchConnectionAdvice" = "iPhone отримує показники, доки ви не натиснете «Перемкнути на годинник».";
 "directWatchWaitingForSensorReading" = "Очікування показника сенсора";
 "directWatchWaitForPhoneReading" = "Дочекайтеся показника цього сенсора на iPhone, перш ніж перевіряти збір на годиннику.";

@@ -203,6 +203,14 @@ extension Libre3IntegrationTests {
 }
 
 extension Libre3IntegrationTests {
+    func testBackfillCanStartWhenRealtimeOrTheHistorySubscriptionArrivesLast() {
+        var window = Libre3BackfillWindow()
+        XCTAssertNil(window.startMinute(historyIsNotifying: true, lastKnownAge: 6851, warmupMinutes: 60))
+        window.latestRealtimeAge = 7171
+        XCTAssertNil(window.startMinute(historyIsNotifying: false, lastKnownAge: 6851, warmupMinutes: 60))
+        XCTAssertEqual(window.startMinute(historyIsNotifying: true, lastKnownAge: 6851, warmupMinutes: 60), 6851)
+    }
+
     func testBackfillIncludesTheWholeKnownInterruption() {
         // Reproduce the five-hour gap from the overnight test without limiting it to three hours.
         XCTAssertEqual(Libre3BackfillWindow.startMinute(currentAge: 7171, lastKnownAge: 6851, warmupMinutes: 60), 6851)

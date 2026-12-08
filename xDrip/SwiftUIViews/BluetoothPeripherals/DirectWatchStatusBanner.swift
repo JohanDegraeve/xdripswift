@@ -407,7 +407,7 @@ struct DirectWatchHandoffButton: View {
                 Task { @MainActor in
                     defer { waiting = false }
                     do { try await handoff() }
-                    catch DirectWatchSingleLinkPolicy.HandoffError.blocked(_) { failure = TextsDirectWatch.handoffRequiresNativeAlgorithm }
+                    catch DirectWatchSingleLinkPolicy.HandoffError.blocked(let block) { failure = block.message }
                     catch { failure = failureMessage }
                 }
             }

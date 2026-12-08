@@ -182,12 +182,20 @@ private struct WatchAGPProfilePoint {
         if hasWatchSession {
             let now = Date()
             let earliest = now.addingTimeInterval(-ConstantsDirectWatch.localReadingRetention)
+            let activeLibreCollectionID = directWatchCollector.activeLibreCollectionID
+            var watchOwnedBounds: [ClosedRange<Date>] = []
             for reading in directWatchCollector.currentReadings(at: now) where reading.timeStamp > earliest {
-                guard let bounds = reading.overlapBounds,
-                      !phonePoints.contains(where: { bounds.contains($0.date) }) else { continue }
-                merged.append((reading.timeStamp, reading.mgDl, true))
+                guard let bounds = reading.overlapBounds else { continue }
+                if let activeLibreCollectionID, reading.collectionSessionId == activeLibreCollectionID {
+                    watchOwnedBounds.append(bounds)
+                } else if phonePoints.contains(where: { bounds.contains($0.date) }) {
+                    continue
+                }
+                merged.append((reading.timeStamp, reading.effectiveGlucoseInMgDl, true))
             }
-            merged = merged.filter { $0.date > earliest }.sorted { $0.date > $1.date }
+            merged = merged.filter { point in
+                point.date > earliest && (point.fromWatch || !watchOwnedBounds.contains { $0.contains(point.date) })
+            }.sorted { $0.date > $1.date }
         }
         let dates = hasWatchSession ? merged.map(\.date) : phoneReadings.dates
         let values = hasWatchSession ? merged.map(\.value) : phoneReadings.values

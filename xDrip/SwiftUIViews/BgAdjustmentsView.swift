@@ -108,6 +108,7 @@ struct BgAdjustmentsView: View {
     @State private var enableSmoothing = UserDefaults.standard.enableSmoothing
     @State private var latestReadingSmoothingMode = UserDefaults.standard.latestReadingSmoothingMode
     @State private var expandedSection: AdjustmentSection?
+    @State private var isBGAdjustmentEditingLocked = false
     @State private var useFiveMinuteReadings = UserDefaults.standard.useFiveMinuteReadings
     @State private var openingReferenceGlucoseValue: Double?
     @State private var draftAdjustedGlucoseValue = ""
@@ -188,11 +189,13 @@ struct BgAdjustmentsView: View {
                     OnlineHelpButton(topic: .glucoseAdjustments)
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(Texts_HomeView.postProcessingApply) {
-                        beginApply()
+                    if !isBGAdjustmentEditingLocked {
+                        Button(Texts_HomeView.postProcessingApply) {
+                            beginApply()
+                        }
+                        .tint(ConstantsAppColors.toolbarAction)
+                        .disabled(!canApplyChanges())
                     }
-                    .tint(ConstantsAppColors.toolbarAction)
-                    .disabled(!canApplyChanges())
                 }
             }
 
@@ -225,10 +228,14 @@ struct BgAdjustmentsView: View {
                 }
             }
             .onAppear {
+                refreshWatchCollectionEditingLock()
                 if !viewStateWasLoaded {
                     loadViewState()
                     viewStateWasLoaded = true
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: DirectWatchSettings.statusChanged)) { _ in
+                refreshWatchCollectionEditingLock()
             }
             .onChange(of: enableAdjustment) { _ in
                 updatePreviewData()
@@ -266,6 +273,7 @@ struct BgAdjustmentsView: View {
                 updatePreviewData()
             }
             .onReceive(chartRefreshTimer) { _ in
+                refreshWatchCollectionEditingLock()
                 if openedSourceContext == bgPostProcessingManager.postProcessingEditingSource {
                     loadBgReadings()
                     updatePreviewData()
@@ -276,16 +284,43 @@ struct BgAdjustmentsView: View {
 
     private var adjustmentList: some View {
         List {
-            Section {
-                VStack(alignment: .leading) { offsetAndCurveSection() }
-                    .listRowSeparator(.visible, edges: .bottom)
-                VStack(alignment: .leading) { smoothingSection() }
-                    .listRowSeparator(.visible, edges: .bottom)
-                VStack(alignment: .leading) { latestReadingSmoothingSection() }
+            if isBGAdjustmentEditingLocked {
+                Label {
+                    Text(TextsDirectWatch.bgAdjustmentsLockedDuringWatchCollection)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .accessibilityHidden(true)
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.vertical, 6)
+                .listRowBackground(Color(red: 0.59, green: 0.12, blue: 0.16))
+            } else {
+                Section {
+                    VStack(alignment: .leading) { offsetAndCurveSection() }
+                        .listRowSeparator(.visible, edges: .bottom)
+                    VStack(alignment: .leading) { smoothingSection() }
+                        .listRowSeparator(.visible, edges: .bottom)
+                    VStack(alignment: .leading) { latestReadingSmoothingSection() }
+                }
+                readingFrequencySection()
             }
-            readingFrequencySection()
         }
         .modifier(AdjustmentListTopMargin())
+    }
+
+    private func refreshWatchCollectionEditingLock() {
+        let locked = bgPostProcessingManager.isBGAdjustmentEditingLocked
+        guard locked != isBGAdjustmentEditingLocked else { return }
+        isBGAdjustmentEditingLocked = locked
+        if locked {
+            showingBasicAdjustmentInputSheet = false
+            showingApplyFromConfirmation = false
+            showingUnsavedChangesConfirmation = false
+            adjustmentAlert = nil
+            if viewStateWasLoaded { loadViewState() }
+        }
     }
 
     private var screenBackground: Color {
@@ -827,7 +862,8 @@ struct BgAdjustmentsView: View {
         }
 
         if effectiveEnableAnyAdjustment(), let latestIndex, let adjustment = currentAdjustmentPreview() {
-            let adjustedValue = adjustment.scaleCenterInMgDl + adjustment.slope * (bgReadings[latestIndex].calculatedValue - adjustment.scaleCenterInMgDl) + adjustment.intercept
+            let adjustedValue = adjustment.adjustedGlucose(bgReadings[latestIndex].calculatedValue,
+                boundsToLibreRange: bgPostProcessingManager.boundsAdjustmentsToLibreRange)
             chartContextParts.append((title: Texts_HomeView.postProcessingAdjusted, value: adjustedValue, isFinalValue: false))
         }
 
@@ -994,8 +1030,9 @@ struct BgAdjustmentsView: View {
         var finalValues = sourceValues
 
         if effectiveEnableAnyAdjustment(), let adjustmentPreview = currentAdjustmentPreview() {
+            let boundsToLibreRange = bgPostProcessingManager.boundsAdjustmentsToLibreRange
             finalValues = sourceValues.map {
-                adjustmentPreview.scaleCenterInMgDl + adjustmentPreview.slope * ($0 - adjustmentPreview.scaleCenterInMgDl) + adjustmentPreview.intercept
+                adjustmentPreview.adjustedGlucose($0, boundsToLibreRange: boundsToLibreRange)
             }
         }
 
@@ -1032,10 +1069,12 @@ struct BgAdjustmentsView: View {
         previewVisibleFinalBgReadingDates = visibleReadingIndexes.map { bgReadings[$0].timeStamp }
     }
 
-    private func currentAdjustmentPreview() -> (slope: Double, intercept: Double, scaleCenterInMgDl: Double)? {
+    private func currentAdjustmentPreview() -> GlucoseAdjustmentParameters? {
         guard let slopeAsDouble = slope.toDouble(), let interceptAsDouble = intercept.toDouble() else { return nil }
 
-        return (effectiveEnableCurveAdjustment() ? slopeAsDouble : 1.0, effectiveEnableAdjustment() ? interceptAsDouble : 0.0, adjustmentShapeType.scaleCenterInMgDl)
+        return .init(effectiveFrom: .distantPast, slope: effectiveEnableCurveAdjustment() ? slopeAsDouble : 1.0,
+                     offsetInMgDl: effectiveEnableAdjustment() ? interceptAsDouble : 0.0,
+                     curveCenterInMgDl: adjustmentShapeType.scaleCenterInMgDl)
     }
 
     private func selectedApplyFromTimeStamp() -> Date {
@@ -1095,7 +1134,7 @@ struct BgAdjustmentsView: View {
             enableGlucoseAdjustment: effectiveEnableAdjustment(),
             enableCurveAdjustment: effectiveEnableCurveAdjustment(),
             slope: adjustmentPreview?.slope,
-            intercept: adjustmentPreview?.intercept,
+            intercept: adjustmentPreview?.offsetInMgDl,
             adjustmentShapeType: adjustmentShapeType,
             applyFromTimeStamp: applyFromTimeStamp,
             isBasicAdjustment: false,
@@ -1142,7 +1181,8 @@ struct BgAdjustmentsView: View {
     }
 
     private func canApplyChanges() -> Bool {
-        guard let openedSourceContext, openedSourceContext == bgPostProcessingManager.postProcessingEditingSource,
+        guard !isBGAdjustmentEditingLocked, !bgPostProcessingManager.isBGAdjustmentEditingLocked,
+              let openedSourceContext, openedSourceContext == bgPostProcessingManager.postProcessingEditingSource,
               latestSourceReading != nil, !effectiveEnableAdjustment() || offsetIsValid() else { return false }
         return hasDraftChanges()
     }

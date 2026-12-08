@@ -133,6 +133,9 @@ enum TextsDirectWatch {
     static var switchBackBeforeConnecting: String {
         text("directWatchSwitchBackBeforeConnecting", "In Direct to Watch, switch collection to iPhone before changing the sensor connection.")
     }
+    static var switchBackBeforeChangingAlgorithm: String {
+        text("directWatchSwitchBackBeforeChangingAlgorithm", "In Direct to Watch, switch collection to iPhone before changing the algorithm.")
+    }
     static var retryReturnConfirmation: String { text("directWatchRetryReturnConfirmation", "Retry confirmation") }
     static var returnUnconfirmed: String { text("directWatchReturnUnconfirmed", "Return to iPhone could not be confirmed. Retry when the Watch is reachable.") }
     static var returningToPhone: String { text("directWatchReturningToPhone", "Switching to iPhone…") }
@@ -141,6 +144,12 @@ enum TextsDirectWatch {
     static var watchRevocationPending: String { text("directWatchWatchRevocationPending", "Watch revocation pending") }
     static var handoffUnconfirmed: String { text("directWatchHandoffUnconfirmed", "The switch could not be confirmed. Retry with both devices reachable.") }
     static var handoffRequiresNativeAlgorithm: String { text("directWatchHandoffRequiresNativeAlgorithm", "Set Algorithm Type to Native Algorithm on the iPhone to collect on Watch.") }
+    static var handoffWatchAdjustmentUnavailable: String {
+        text("directWatchHandoffWatchAdjustmentUnavailable", "The Watch could not confirm the BG Adjustment. Check the Watch app version and your BG Adjustments before switching.")
+    }
+    static var bgAdjustmentsLockedDuringWatchCollection: String {
+        text("directWatchBGAdjustmentsLocked", "BG Adjustments are disabled whilst the Watch is collecting readings")
+    }
     static var handoffNeedsRecovery: String { text("directWatchHandoffNeedsRecovery", "Open Direct to Watch on the iPhone to retry the switch.") }
     static var medicalSlot: String { text("directWatchMedicalSlot", "Medical device slot") }
     static var watchSlot: String { text("directWatchWatchSlot", "Watch slot") }

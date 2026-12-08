@@ -118,6 +118,7 @@
 "directWatchSwitchToPhone" = "Passa all’iPhone";
 "directWatchSwitchToPhoneForConnection" = "Per ricevere le letture su questo iPhone, scegli «Passa all’iPhone» in «Diretto al Watch».";
 "directWatchSwitchBackBeforeConnecting" = "In «Diretto al Watch», passa all’iPhone prima di modificare la connessione del sensore.";
+"directWatchSwitchBackBeforeChangingAlgorithm" = "In «Diretto al Watch», passa all’iPhone prima di cambiare l’algoritmo.";
 "directWatchRetryReturnConfirmation" = "Riprova la conferma";
 "directWatchReturnUnconfirmed" = "Impossibile confermare il passaggio all’iPhone. Riprova quando il Watch è raggiungibile.";
 "directWatchReturningToPhone" = "Passaggio all’iPhone…";
@@ -126,6 +127,8 @@
 "directWatchWatchRevocationPending" = "Disattivazione della connessione del Watch in attesa";
 "directWatchHandoffUnconfirmed" = "Impossibile confermare il passaggio. Riprova quando entrambi i dispositivi sono raggiungibili.";
 "directWatchHandoffRequiresNativeAlgorithm" = "Per ricevere le letture sul Watch, imposta Tipo di algoritmo su Algoritmo nativo sull’iPhone.";
+"directWatchBGAdjustmentsLocked" = "Le regolazioni della glicemia sono disattivate mentre il Watch raccoglie le letture";
+"directWatchHandoffWatchAdjustmentUnavailable" = "Il Watch non ha potuto confermare la regolazione della glicemia. Controlla la versione dell’app sul Watch e le regolazioni prima di passare al Watch.";
 "directWatchAddWatchConnectionAdvice" = "L’iPhone continua a ricevere le letture finché non tocchi «Passa al Watch».";
 "directWatchWaitingForSensorReading" = "In attesa di una lettura del sensore";
 "directWatchWaitForPhoneReading" = "Attendi una lettura di questo sensore sull’iPhone prima di provare la raccolta sul Watch.";

@@ -348,6 +348,14 @@ enum DirectWatchSingleLinkPolicy {
         return .started(id)
     }
 
+    static func stalledReconnectDeadline(isReconnecting: Bool, lastFreshReading: DirectWatchBgReading?,
+                                         attemptedForReadingID: String?) -> Date? {
+        guard isReconnecting, let lastFreshReading, !lastFreshReading.isWatchBackfill,
+              lastFreshReading.id != attemptedForReadingID,
+              let collectedAt = lastFreshReading.watchCollectedAt else { return nil }
+        return collectedAt.addingTimeInterval(5 * 60)
+    }
+
     @MainActor static func resetWatchConnection(
         _ id: Controls.Grant.ID, current: () -> Controls.Grant?, hasCurrentRadio: () -> Bool,
         prepare: () async -> Bool, startDiscovery: () -> Bool

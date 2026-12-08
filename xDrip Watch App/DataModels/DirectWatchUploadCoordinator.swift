@@ -158,14 +158,11 @@ import Foundation
                 collectedAt: collectedAt, phoneReachable: phoneReachable, phoneSyncDisabled: phoneSyncDisabled),
             dexcomShare: services.contains(.dexcomShare) && dexcomShareUploader.shouldOwnNewReading(
                 collectedAt: collectedAt, phoneReachable: phoneReachable, phoneSyncDisabled: phoneSyncDisabled))
-        let previous: () -> (timeStamp: Date, mgDl: Double)? = {
+        let previous: () -> DirectWatchBgReading? = {
             readings.first { $0.timeStamp < reading.timeStamp && $0.physicalSensorSessionId == reading.physicalSensorSessionId }
-                .map { ($0.timeStamp, $0.mgDl) }
         }
-        let nightscout = candidate.nightscout && nightscoutUploader.stageReading(
-            id: reading.id, timeStamp: reading.timeStamp, mgDl: reading.mgDl, previous: previous)
-        let dexcomShare = candidate.dexcomShare && dexcomShareUploader.stageReading(
-            id: reading.id, timeStamp: reading.timeStamp, mgDl: reading.mgDl, collectedAt: reading.watchCollectedAt, previous: previous)
+        let nightscout = candidate.nightscout && nightscoutUploader.stageReading(reading, previous: previous)
+        let dexcomShare = candidate.dexcomShare && dexcomShareUploader.stageReading(reading, previous: previous)
         return DirectWatchUploadOwnership(nightscout: nightscout, dexcomShare: dexcomShare)
     }
 

@@ -384,11 +384,14 @@ extension DirectWatchSettings {
         let grant: DirectWatchPolicyControls.Grant
         let source: DirectWatchSingleLinkSource
         let watchReleaseReceivedAt: Date?
+        let watchCollectionAdjustment: WatchCollectionAdjustment?
 
-        init(grant: DirectWatchPolicyControls.Grant, source: DirectWatchSingleLinkSource, watchReleaseReceivedAt: Date? = nil) {
+        init(grant: DirectWatchPolicyControls.Grant, source: DirectWatchSingleLinkSource, watchReleaseReceivedAt: Date? = nil,
+             watchCollectionAdjustment: WatchCollectionAdjustment? = nil) {
             self.grant = grant
             self.source = source
             self.watchReleaseReceivedAt = watchReleaseReceivedAt
+            self.watchCollectionAdjustment = watchCollectionAdjustment
         }
     }
 
@@ -396,10 +399,22 @@ extension DirectWatchSettings {
         .appendingPathComponent("DirectWatchSingleLinkGrant.json")
 
     static var requiresLibreReturnBeforePhoneConnection: Bool {
+        requiresLibreReturn()
+    }
+
+    static func requiresLibreReturnBeforeChangingAlgorithm(for peripheralID: NSManagedObjectID) -> Bool {
+        requiresLibreReturn(for: peripheralID.uriRepresentation())
+    }
+
+    private static func requiresLibreReturn(for peripheralURI: URL? = nil) -> Bool {
         guard let handoff = try? loadSingleLinkHandoff(), case .phone(_, let phase) = handoff.grant else { return false }
+        if let peripheralURI, handoff.source.peripheralID != peripheralURI { return false }
         switch phase {
         case .releasingPhone, .offeringGrant, .collectingOnWatch, .releasingWatch, .adoptingOnPhone, .revoking:
             return true
+        case .returned(false):
+            // Algorithm changes would invalidate the saved source needed to retry confirmation.
+            return peripheralURI != nil
         case .returned, .cancelled, .revoked:
             return false
         }

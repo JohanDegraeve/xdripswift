@@ -1,3 +1,4 @@
+"common_backfilled" = "Nachgetragen";
 
 /// blood glucose unit in short, for text field title
 "common_bloodglucoseunit_short" = "BZ Einheit";

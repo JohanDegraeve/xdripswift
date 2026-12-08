@@ -1021,6 +1021,9 @@ import AppIntents
         watchManager?.importDirectWatchReadings = { [weak self] readings in
             self?.importDirectWatchReadings(readings) ?? []
         }
+        watchManager?.singleLink.readWatchCollectionAdjustment = { [weak self] binding in
+            self?.bgPostProcessingManager?.watchCollectionAdjustment(forSensorID: binding.sensorSessionID)
+        }
         
     }
 
@@ -1165,11 +1168,14 @@ import AppIntents
             glucose.watchCollectedAt = reading.watchCollectedAt
             glucose.watchNightscoutOwned = reading.watchNightscoutOwned == true
             glucose.watchDexcomShareOwned = reading.watchDexcomShareOwned == true
+            glucose.watchAdjustment = reading.watchAdjustment
             return (reading, glucose, bounds)
         }
         guard let overlap = WatchImportOverlap(ranges: prepared.map({ ($0.glucose, $0.bounds) })) else { return [] }
         var data = prepared.map(\.glucose).sorted { $0.timeStamp > $1.timeStamp }
-        let live = !batch.historyOnly && prepared.contains { Date().timeIntervalSince($0.reading.timeStamp) <= ConstantsDirectWatch.readingDelayedAfter }
+        let live = !batch.historyOnly && prepared.contains {
+            !$0.reading.isWatchBackfill && receivedAt.timeIntervalSince($0.reading.timeStamp) <= ConstantsDirectWatch.readingDelayedAfter
+        }
         processNewGlucoseData(glucoseData: &data, sensorAge: nil, allowLiveDownstream: live,
                               watchImportOverlap: overlap, watchImportSource: batch.source)
         // A saved duplicate is also acknowledged: it confirms secondary Watch collection
@@ -1281,13 +1287,22 @@ import AppIntents
                 let existingReadingInSameSlot = matchingReading != nil
                 // Native Dexcom cycles and verified Watch slots can overlap stored readings.
                 let duplicateReading = coalescesOverlappingReadings && existingReadingInSameSlot
-                if duplicateReading, glucose.valueIsFromWatch, let receivedAt = glucose.watchReceivedAt {
-                    matchingReading?.recordWatchCollection(at: receivedAt, collectedAt: glucose.watchCollectedAt,
+                if duplicateReading, glucose.valueIsFromWatch, let matchingReading, let receivedAt = glucose.watchReceivedAt {
+                    let replacesPhoneBackfill = !allowsSharedCollection && !matchingReading.valueIsFromWatch
+                        && matchingReading.phoneCollectedLive?.boolValue == false && !glucose.isHistoricalCollection
+                    matchingReading.recordWatchCollection(at: receivedAt, collectedAt: glucose.watchCollectedAt,
                                                            isBackfill: glucose.isHistoricalCollection,
                                                            allowsSharedCollection: allowsSharedCollection)
-                    // Keep the stored glucose value and record which cloud services the Watch took responsibility for.
-                    if glucose.watchNightscoutOwned { matchingReading?.watchNightscoutOwned = true }
-                    if glucose.watchDexcomShareOwned { matchingReading?.watchDexcomShareOwned = true }
+                    // A live Watch reading takes precedence over a phone-recovered copy of the same Libre minute.
+                    if replacesPhoneBackfill, let watchAdjustment = glucose.watchAdjustment {
+                        matchingReading.rawData = glucose.glucoseLevelRaw
+                        matchingReading.calculatedValue = glucose.glucoseLevelRaw
+                        matchingReading.recordWatchAdjustment(watchAdjustment)
+                        newReadingCreated = true
+                        statisticsManager?.invalidate()
+                    }
+                    if glucose.watchNightscoutOwned { matchingReading.watchNightscoutOwned = true }
+                    if glucose.watchDexcomShareOwned { matchingReading.watchDexcomShareOwned = true }
                 } else if duplicateReading, !glucose.valueIsFromWatch, allowsSharedCollection,
                           matchingReading?.recordPhoneCollection(isBackfill: glucose.isHistoricalCollection) == true {
                     collectionProvenanceChanged = true
@@ -1323,6 +1338,9 @@ import AppIntents
                         newReading.watchCollectedAt = glucose.watchCollectedAt
                         newReading.watchNightscoutOwned = glucose.watchNightscoutOwned
                         newReading.watchDexcomShareOwned = glucose.watchDexcomShareOwned
+                        if let watchAdjustment = glucose.watchAdjustment {
+                            newReading.recordWatchAdjustment(watchAdjustment)
+                        }
                         // Persist live participation separately from eventual recovery. A phone
                         // backfill after a Watch-only run must not change the collection icon.
                         newReading.phoneCollectedLive = NSNumber(value: !glucose.valueIsFromWatch && !glucose.isHistoricalCollection)

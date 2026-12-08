@@ -118,6 +118,7 @@
 "directWatchSwitchToPhone" = "iPhone’a geç";
 "directWatchSwitchToPhoneForConnection" = "Bu iPhone’da ölçümleri almak için «Doğrudan Watch’a» bölümünde «iPhone’a geç» seçeneğini seçin.";
 "directWatchSwitchBackBeforeConnecting" = "Sensör bağlantısını değiştirmeden önce «Doğrudan Watch’a» bölümünden ölçüm toplamayı iPhone’a geçirin.";
+"directWatchSwitchBackBeforeChangingAlgorithm" = "Algoritmayı değiştirmeden önce «Doğrudan Watch’a» bölümünden ölçüm toplamayı iPhone’a geçirin.";
 "directWatchRetryReturnConfirmation" = "Doğrulamayı tekrar dene";
 "directWatchReturnUnconfirmed" = "iPhone’a dönüş doğrulanamadı. Watch erişilebilir olduğunda tekrar deneyin.";
 "directWatchReturningToPhone" = "iPhone’a geçiliyor…";
@@ -126,6 +127,8 @@
 "directWatchWatchRevocationPending" = "Watch bağlantısının devre dışı bırakılması bekleniyor";
 "directWatchHandoffUnconfirmed" = "Geçiş doğrulanamadı. Her iki aygıt da erişilebilir olduğunda tekrar deneyin.";
 "directWatchHandoffRequiresNativeAlgorithm" = "Watch’ta ölçüm almak için iPhone’da Algoritma Türü ayarını Yerel Algoritma olarak seçin.";
+"directWatchBGAdjustmentsLocked" = "Saat ölçümleri toplarken glikoz ayarları devre dışıdır";
+"directWatchHandoffWatchAdjustmentUnavailable" = "Saat glikoz ayarını doğrulayamadı. Geçiş yapmadan önce saat uygulamasının sürümünü ve glikoz ayarlarını kontrol edin.";
 "directWatchAddWatchConnectionAdvice" = "«Watch’a geç» seçeneğine dokunana kadar iPhone ölçümleri almaya devam eder.";
 "directWatchWaitingForSensorReading" = "Sensör ölçümü bekleniyor";
 "directWatchWaitForPhoneReading" = "Watch’ta ölçüm toplamayı denemeden önce bu sensörden iPhone’a bir ölçüm gelmesini bekleyin.";

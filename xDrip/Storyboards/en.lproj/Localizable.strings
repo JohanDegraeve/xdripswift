@@ -119,6 +119,7 @@
 "directWatchSwitchToPhone" = "Switch to iPhone";
 "directWatchSwitchToPhoneForConnection" = "To collect on this iPhone, choose Switch to iPhone in Direct to Watch.";
 "directWatchSwitchBackBeforeConnecting" = "In Direct to Watch, switch collection to iPhone before changing the sensor connection.";
+"directWatchSwitchBackBeforeChangingAlgorithm" = "In Direct to Watch, switch collection to iPhone before changing the algorithm.";
 "directWatchRetryReturnConfirmation" = "Retry confirmation";
 "directWatchReturnUnconfirmed" = "Return to iPhone could not be confirmed. Retry when the Watch is reachable.";
 "directWatchReturningToPhone" = "Switching to iPhone…";
@@ -127,6 +128,8 @@
 "directWatchWatchRevocationPending" = "Watch revocation pending";
 "directWatchHandoffUnconfirmed" = "The switch could not be confirmed. Retry with both devices reachable.";
 "directWatchHandoffRequiresNativeAlgorithm" = "Set Algorithm Type to Native Algorithm on the iPhone to collect on Watch.";
+"directWatchBGAdjustmentsLocked" = "BG Adjustments are disabled whilst the Watch is collecting readings";
+"directWatchHandoffWatchAdjustmentUnavailable" = "The Watch could not confirm the BG Adjustment. Check the Watch app version and your BG Adjustments before switching.";
 "directWatchAddWatchConnectionAdvice" = "Your iPhone keeps collecting until you tap Switch to Watch.";
 "directWatchWaitingForSensorReading" = "Waiting for sensor reading";
 "directWatchWaitForPhoneReading" = "Wait for a reading from this sensor on your iPhone before testing Watch collection.";

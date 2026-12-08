@@ -556,16 +556,19 @@ final class BluetoothPeripheralDetailState: NSObject, ObservableObject {
         webOOPSettingsSectionIsShown = true
 
         let detail = bluetoothPeripheral.blePeripheral.webOOPEnabled ? Texts_BluetoothPeripheralView.nativeAlgorithm : Texts_BluetoothPeripheralView.xDripAlgorithm
+        let algorithmChangeBlocked = algorithmChangeRequiresLibreReturn(for: bluetoothPeripheral)
 
         return BluetoothPeripheralDetailSection(
             id: "web-oop",
             title: Texts_SettingsView.labelWebOOP,
+            footer: algorithmChangeBlocked ? TextsDirectWatch.switchBackBeforeChangingAlgorithm : nil,
             rows: [
                 row(
                     id: "web-oop-enabled",
                     title: Texts_SettingsView.labelAlgorithmType,
                     detail: detail,
-                    showsDisclosure: true,
+                    showsDisclosure: !algorithmChangeBlocked,
+                    isEnabled: !algorithmChangeBlocked,
                     action: { [weak self] in
                         self?.requestAlgorithmType()
                     }
@@ -1844,8 +1847,14 @@ private extension BluetoothPeripheralDetailState {
 // MARK: - Algorithm and Calibration
 
 private extension BluetoothPeripheralDetailState {
+    func algorithmChangeRequiresLibreReturn(for peripheral: BluetoothPeripheral) -> Bool {
+        // A sensor saved in xDrip Algorithm mode by an earlier build can still be restored to Native to allow Return.
+        guard let libre2 = peripheral as? Libre2, libre2.blePeripheral.webOOPEnabled else { return false }
+        return DirectWatchSettings.requiresLibreReturnBeforeChangingAlgorithm(for: libre2.objectID)
+    }
+
     func requestAlgorithmType() {
-        guard let bluetoothPeripheral = bluetoothPeripheral else { return }
+        guard let bluetoothPeripheral, !algorithmChangeRequiresLibreReturn(for: bluetoothPeripheral) else { return }
 
         let currentAlgorithmType = bluetoothPeripheral.blePeripheral.webOOPEnabled ? AlgorithmType.nativeAlgorithm : AlgorithmType.xDripAlgorithm
         let data = AlgorithmType.allCases.map { $0.description }
@@ -1878,7 +1887,11 @@ private extension BluetoothPeripheralDetailState {
     }
 
     func setAlgorithmType(_ newAlgorithmType: AlgorithmType, oldAlgorithmType: AlgorithmType, bluetoothPeripheral: BluetoothPeripheral) {
-        guard let bluetoothPeripheralManager = bluetoothPeripheralManager else { return }
+        // A handoff can start from the Watch while the confirmation alert is open.
+        guard let bluetoothPeripheralManager, !algorithmChangeRequiresLibreReturn(for: bluetoothPeripheral) else {
+            refresh()
+            return
+        }
 
         bluetoothPeripheral.blePeripheral.webOOPEnabled = newAlgorithmType == .nativeAlgorithm
         bluetoothPeripheralManager.receivedNewValue(webOOPEnabled: newAlgorithmType == .nativeAlgorithm, for: bluetoothPeripheral)

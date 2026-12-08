@@ -118,6 +118,7 @@
 "directWatchSwitchToPhone" = "Siirrä iPhoneen";
 "directWatchSwitchToPhoneForConnection" = "Kerää mittauksia tällä iPhonella valitsemalla ”Siirrä iPhoneen” kohdassa ”Suoraan Watchiin”.";
 "directWatchSwitchBackBeforeConnecting" = "Siirrä mittausten keruu iPhoneen kohdassa ”Suoraan Watchiin” ennen sensoriyhteyden muuttamista.";
+"directWatchSwitchBackBeforeChangingAlgorithm" = "Siirrä mittausten keruu iPhoneen kohdassa ”Suoraan Watchiin” ennen algoritmin vaihtamista.";
 "directWatchRetryReturnConfirmation" = "Yritä vahvistaa uudelleen";
 "directWatchReturnUnconfirmed" = "Paluuta iPhoneen ei voitu vahvistaa. Yritä uudelleen, kun kello on tavoitettavissa.";
 "directWatchReturningToPhone" = "Siirretään iPhoneen…";
@@ -126,6 +127,8 @@
 "directWatchWatchRevocationPending" = "Kellon yhteyden poistamista käytöstä odotetaan";
 "directWatchHandoffUnconfirmed" = "Siirtoa ei voitu vahvistaa. Yritä uudelleen, kun molemmat laitteet ovat tavoitettavissa.";
 "directWatchHandoffRequiresNativeAlgorithm" = "Valitse iPhonessa Algoritmin tyypiksi Natiivi algoritmi, jotta kello voi kerätä mittauksia.";
+"directWatchBGAdjustmentsLocked" = "Glukoosisäädöt ovat poissa käytöstä, kun Watch kerää lukemia";
+"directWatchHandoffWatchAdjustmentUnavailable" = "Watch ei voinut vahvistaa glukoosisäätöä. Tarkista Watch-sovelluksen versio ja glukoosisäädöt ennen vaihtamista.";
 "directWatchAddWatchConnectionAdvice" = "iPhone vastaanottaa mittauksia, kunnes napautat ”Siirrä kelloon”.";
 "directWatchWaitingForSensorReading" = "Odotetaan sensorin mittaustulosta";
 "directWatchWaitForPhoneReading" = "Odota ensin tämän sensorin mittaustulosta iPhonessa, ennen kuin kokeilet keruuta kellolla.";

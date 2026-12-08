@@ -204,6 +204,12 @@ import Security
             collectedAt: collectedAt, enabledSince: configuration.enabledSince)
     }
 
+    func stageReading(_ reading: DirectWatchBgReading, previous: () -> DirectWatchBgReading?) -> Bool {
+        stageReading(id: reading.id, timeStamp: reading.timeStamp, mgDl: reading.effectiveGlucoseInMgDl, collectedAt: reading.watchCollectedAt) {
+            previous().map { ($0.timeStamp, $0.effectiveGlucoseInMgDl) }
+        }
+    }
+
     /// Save the pending upload before the collector marks the reading as Watch-owned.
     /// Wait for the collector to save the reading before sending it.
     func stageReading(id: String, timeStamp: Date, mgDl: Double, collectedAt: Date?,

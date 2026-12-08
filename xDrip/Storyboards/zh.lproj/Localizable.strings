@@ -118,6 +118,7 @@
 "directWatchSwitchToPhone" = "切换到 iPhone";
 "directWatchSwitchToPhoneForConnection" = "要在此 iPhone 上接收读数，请在“直连 Watch”中选择“切换到 iPhone”。";
 "directWatchSwitchBackBeforeConnecting" = "更改传感器连接之前，请先在“直连 Watch”中将读数采集切换到 iPhone。";
+"directWatchSwitchBackBeforeChangingAlgorithm" = "更改算法之前，请先在“直连 Watch”中将读数采集切换到 iPhone。";
 "directWatchRetryReturnConfirmation" = "重试确认";
 "directWatchReturnUnconfirmed" = "无法确认是否已切回 iPhone。请在 Watch 可连接时重试。";
 "directWatchReturningToPhone" = "正在切换到 iPhone…";
@@ -126,6 +127,8 @@
 "directWatchWatchRevocationPending" = "正在等待停用 Watch 连接";
 "directWatchHandoffUnconfirmed" = "无法确认切换是否完成。请在两台设备均可连接时重试。";
 "directWatchHandoffRequiresNativeAlgorithm" = "要在 Watch 上接收读数，请在 iPhone 的“算法类型”中选择“原生算法”。";
+"directWatchBGAdjustmentsLocked" = "Watch 采集读数时无法更改血糖调整设置";
+"directWatchHandoffWatchAdjustmentUnavailable" = "Watch 无法确认血糖调整。切换前，请检查 Watch 上的应用版本和血糖调整设置。";
 "directWatchAddWatchConnectionAdvice" = "轻点“切换到 Watch”之前，iPhone 会继续接收读数。";
 "directWatchWaitingForSensorReading" = "正在等待传感器读数";
 "directWatchWaitForPhoneReading" = "测试 Watch 采集前，请先等待 iPhone 收到此传感器的读数。";

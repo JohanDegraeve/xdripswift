@@ -3,6 +3,12 @@ import CoreData
 
 public class BgReading: NSManagedObject {
 
+    func recordWatchAdjustment(_ adjustment: WatchReadingAdjustment) {
+        usesWatchCollectedAdjustment = true
+        watchAdjustedValue = adjustment.adjustedValue.map { NSNumber(value: $0) }
+        adjustedValue = watchAdjustedValue
+    }
+
     /// Retain every Watch receipt, including historical collection, for diagnosis.
     /// Only a live collection contributes to the shared-collector icon. Phone delivery
     /// can happen much later and must not turn a live Watch collection into backfill.

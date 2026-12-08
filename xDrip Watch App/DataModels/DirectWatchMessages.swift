@@ -131,9 +131,7 @@ enum DirectWatchMessages {
         static func isHandoffPayload(_ payload: [String: Any]) -> Bool { payload[key] != nil }
 
         func reply(blockedBy block: DirectWatchPolicyControls.HandoffBlock) -> [String: Any] {
-            switch block {
-            case .nativeAlgorithmRequired: return [Self.key: data, Self.blockKey: "nativeAlgorithmRequired"]
-            }
+            [Self.key: data, Self.blockKey: block.rawValue]
         }
 
         /// Both outcomes must carry the original request bytes.
@@ -142,9 +140,9 @@ enum DirectWatchMessages {
         ) {
             guard reply[Self.key] as? Data == data else { return (nil, nil) }
             if reply.count == 1 { return (request, nil) }
-            guard reply.count == 2, request.direction == .toWatch,
-                  reply[Self.blockKey] as? String == "nativeAlgorithmRequired" else { return (nil, nil) }
-            return (nil, .nativeAlgorithmRequired)
+            guard reply.count == 2, request.direction == .toWatch, let reason = reply[Self.blockKey] as? String,
+                  let block = DirectWatchPolicyControls.HandoffBlock(rawValue: reason) else { return (nil, nil) }
+            return (nil, block)
         }
     }
 
@@ -172,6 +170,7 @@ enum DirectWatchMessages {
 
             var dexcomShare: DirectWatchDexcomShareConfiguration? = nil
             var dexcomShareCredentials: DirectWatchDexcomShareCredentials? = nil
+            var watchCollectionAdjustment: WatchCollectionAdjustment? = nil
 
             private var validDexcomShare: Bool {
                 guard let dexcomShare else { return dexcomShareCredentials == nil }
@@ -185,7 +184,7 @@ enum DirectWatchMessages {
             }
 
             var isValid: Bool {
-                alerts.isValid && validDexcomShare
+                alerts.isValid && validDexcomShare && (watchCollectionAdjustment?.isValid ?? true)
                     && nightscout.version == DirectWatchNightscoutConfiguration.version
                     && nightscout.revision.isFinite && nightscout.revision > 0
                     && nightscout.enabledSince.timeIntervalSince1970.isFinite
@@ -201,18 +200,26 @@ enum DirectWatchMessages {
             let id: ID
             let profile: Data?
             var resumeData: Data? = nil
+            var requiresWatchAdjustment: Bool? = nil
+            var watchAdjustmentVersion: Int? = nil
 
             var isValid: Bool {
                 id.sequence > 0 && id.standby.isValidForWire
             }
 
             var isRequest: Bool {
-                guard resumeData == nil else { return false }
+                guard resumeData == nil, watchAdjustmentVersion == nil,
+                      requiresWatchAdjustment == nil || action == .start else { return false }
                 switch action {
                 case .ready, .start: return profile?.isEmpty == false
                 case .release, .confirmReturn, .revoke, .settings: return profile == nil
                 }
             }
+        }
+
+        /// Older Watch builds cannot interpret this as a native Libre profile.
+        private struct AdjustedStartProfile: Codable {
+            let nativeProfile: Data
         }
 
         private static let key = "directWatchGrant"
@@ -231,7 +238,16 @@ enum DirectWatchMessages {
             return payload
         }
         init(action: Action, id: ID, profile: Data? = nil, settings: Settings? = nil) throws {
-            let wire = Wire(action: action, id: id, profile: profile)
+            let hasAdjustmentSettings = settings?.watchCollectionAdjustment != nil
+            let requiresAdjustment = settings?.watchCollectionAdjustment?.adjustments.isEmpty == false
+            guard !hasAdjustmentSettings || action == .start else { throw DirectWatchSingleLinkPolicy.HandoffError.unavailable }
+            let wireProfile: Data?
+            if requiresAdjustment, let profile {
+                wireProfile = try JSONEncoder().encode(AdjustedStartProfile(nativeProfile: profile))
+            } else {
+                wireProfile = profile
+            }
+            let wire = Wire(action: action, id: id, profile: wireProfile, requiresWatchAdjustment: requiresAdjustment ? true : nil)
             guard wire.isValid, wire.isRequest, (profile?.count ?? 0) <= Self.maximumBytes else {
                 throw DirectWatchSingleLinkPolicy.HandoffError.unavailable
             }
@@ -246,7 +262,7 @@ enum DirectWatchMessages {
                let companion = try? JSONEncoder().encode(settings), companion.count <= Self.maximumSettingsBytes {
                 settingsData = companion
             } else {
-                guard action != .settings else { throw DirectWatchSingleLinkPolicy.HandoffError.unavailable }
+                guard action != .settings, !hasAdjustmentSettings else { throw DirectWatchSingleLinkPolicy.HandoffError.unavailable }
                 settingsData = nil
             }
         }
@@ -267,7 +283,14 @@ enum DirectWatchMessages {
             }
             action = wire.action
             id = wire.id
-            self.profile = wire.profile
+            if wire.requiresWatchAdjustment == true {
+                guard let wireProfile = wire.profile,
+                      let adjustedProfile = try? JSONDecoder().decode(AdjustedStartProfile.self, from: wireProfile),
+                      !adjustedProfile.nativeProfile.isEmpty else { return nil }
+                self.profile = adjustedProfile.nativeProfile
+            } else {
+                self.profile = wire.profile
+            }
             self.data = data
             if let companion = payload[Self.settingsKey] as? Data, companion.count <= Self.maximumSettingsBytes,
                let decoded = try? JSONDecoder().decode(Settings.self, from: companion), decoded.isValid {
@@ -278,6 +301,8 @@ enum DirectWatchMessages {
                 settings = nil
                 settingsData = nil
             }
+            guard wire.requiresWatchAdjustment != true || settings?.watchCollectionAdjustment != nil,
+                  wire.action == .start || settings?.watchCollectionAdjustment == nil else { return nil }
         }
 
         private static func decode(_ payload: [String: Any]) -> (Wire, Data)? {
@@ -294,12 +319,18 @@ enum DirectWatchMessages {
             return receipt(resumeData: echoed.resumeData)
         }
 
+        func confirmsWatchAdjustmentSupport(in reply: [String: Any]) -> Bool {
+            action == .ready && receipt(in: reply) != nil
+                && Self.decode(reply)?.0.watchAdjustmentVersion == WatchCollectionAdjustment.version
+        }
+
         func reply(after receipt: Receipt?) -> [String: Any] {
             let resumeData: Data?
             if case .released(_, .watch, let saved)? = receipt { resumeData = saved }
             else { resumeData = nil }
             guard let receipt, receipt == self.receipt(resumeData: resumeData),
-                  let data = try? JSONEncoder().encode(Wire(action: action, id: id, profile: nil, resumeData: resumeData))
+                  let data = try? JSONEncoder().encode(Wire(action: action, id: id, profile: nil, resumeData: resumeData,
+                                                           watchAdjustmentVersion: action == .ready ? WatchCollectionAdjustment.version : nil))
             else { return [:] }
             return [Self.key: data]
         }

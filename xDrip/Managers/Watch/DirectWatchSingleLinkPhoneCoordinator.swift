@@ -41,6 +41,7 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
     var requestConfigurationRefresh: (@MainActor () -> Void)?
     /// Enqueues the retry on the main actor while retaining the session delegate through completion.
     var scheduleDeferredRevocationRetry: (@MainActor () -> Void)?
+    var readWatchCollectionAdjustment: (@MainActor (DirectWatchPolicyControls.Binding) -> WatchCollectionAdjustment?)?
 
     private let watchSelectionLock = NSLock()
     // The recovery event fences an in-flight handoff before the main actor can record recovery.
@@ -111,7 +112,7 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
 
     typealias PhoneSetupStatus = (policy: DirectWatchSingleLinkPolicy.PhoneStatus, canExchange: Bool,
                                   handoffDirection: DirectWatchPolicyControls.Direction, canHandoff: Bool,
-                                  handoffQueued: Bool, queuedHandoffFailure: String?)
+                                  handoffQueued: Bool, queuedHandoffFailure: String?, requiresNativeAlgorithm: Bool)
 
     private typealias SavedConnection = (standby: DirectWatchPolicyControls.Standby?, handoff: DirectWatchSettings.SingleLinkHandoff?)
 
@@ -133,9 +134,12 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
         let intent = request.flatMap { status.isPrepared ? makeQueuedHandoff($0, for: peripheralID) : nil }
         let isQueued = intent != nil && queuedHandoff == intent
         let failure = failedQueuedHandoff.flatMap { $0.intent == intent ? $0.message : nil }
+        let direction = request?.direction ?? .toWatch
+        let requiresNativeAlgorithm = direction == .toWatch && (selection?.peripheral as? Libre2)?.blePeripheral.webOOPEnabled == false
         // A retry can continue after the phone has already released its Bluetooth connection.
         let canRequest = request?.direction == .toPhone ? !updatingWatchStandby : status.handoff.enabled && (status.handoff.isRetry || canPrepare)
-        return (status, canExchange, request?.direction ?? .toWatch, canRequest && intent != nil && !isQueued, isQueued, failure)
+        return (status, canExchange, direction, canRequest && intent != nil && !isQueued && !requiresNativeAlgorithm,
+                isQueued, failure, requiresNativeAlgorithm)
     }
 
     // MARK: - Queued switch intent
@@ -206,8 +210,8 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
             }
             if reportsDeferredFailure {
                 let message: String
-                if case .blocked = error as? DirectWatchSingleLinkPolicy.HandoffError {
-                    message = TextsDirectWatch.handoffRequiresNativeAlgorithm
+                if case .blocked(let block) = error as? DirectWatchSingleLinkPolicy.HandoffError {
+                    message = block.message
                 } else {
                     message = intent.request.direction == .toPhone ? TextsDirectWatch.returnUnconfirmed : TextsDirectWatch.handoffUnconfirmed
                 }
@@ -432,6 +436,16 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
         let savedSource = admission == .newGrant ? nil : saved?.source
         let phone = try provider(for: peripheralID).init(for: peripheral, manager: manager, binding: binding,
                                              sensorStartDate: sensorStartDate, savedSource: savedSource, direction: direction)
+        let watchCollectionAdjustment: WatchCollectionAdjustment?
+        if admission == .newGrant {
+            watchCollectionAdjustment = readWatchCollectionAdjustment?(binding)
+            guard watchCollectionAdjustment?.isValid != false,
+                  watchCollectionAdjustment != nil || !UserDefaults.standard.enableAdjustment else {
+                throw Policy.HandoffError.blocked(.watchAdjustmentUnavailable)
+            }
+        } else {
+            watchCollectionAdjustment = saved?.watchCollectionAdjustment
+        }
 
         updatingWatchStandby = true
         defer { finishSingleLinkOperation() }
@@ -459,6 +473,7 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
         }
 
         var receivedWatchReleaseAt: Date?
+        var preflightedStartSettings: Request.Settings?
 
         func save(_ grant: Grant, source: DirectWatchSingleLinkSource) throws {
             guard isCurrent(saved?.grant) else { throw Policy.HandoffError.unconfirmed }
@@ -467,7 +482,8 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
                 receivedReleaseTime: receivedWatchReleaseAt
             )
             let record = DirectWatchSettings.SingleLinkHandoff(grant: grant, source: source,
-                                                          watchReleaseReceivedAt: watchReleaseReceivedAt)
+                                                          watchReleaseReceivedAt: watchReleaseReceivedAt,
+                                                          watchCollectionAdjustment: watchCollectionAdjustment)
             try watchSelectionLock.withLock {
                 guard singleLinkFence == fence else {
                     throw Policy.HandoffError.unconfirmed
@@ -475,6 +491,7 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
                 try DirectWatchSettings.saveSingleLinkHandoff(record)
             }
             saved = record
+            if case .phone(_, .releasingPhone) = grant { publishWatchStandbyStatus() }
             if case .phone(_, .returned(confirmed: true)) = grant {
                 DirectWatchSettings.advanceRevision()
                 requestConfigurationRefresh?()
@@ -486,7 +503,8 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
             if action == .start {
                 guard let profile, try phone.canSendStart(profile) else { throw Policy.HandoffError.unconfirmed }
             }
-            let settings = action == .start ? makeSingleLinkGrantSettings(for: id) : nil
+            let settings = action == .start
+                ? (preflightedStartSettings ?? makeSingleLinkGrantSettings(for: id, watchCollectionAdjustment: watchCollectionAdjustment)) : nil
             let request = try Request(action: action, id: id, profile: profile, settings: settings)
             let provisioning = action == .ready ? try (phone as? DirectWatchLibre3Phone)?.provisioning(for: id) : nil
             let isLibre3 = phone is DirectWatchLibre3Phone
@@ -496,7 +514,8 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
                       type: .info, diagnostic, String(provisioning != nil))
             }
             do {
-                let receipt = try await exchangeSingleLinkGrant(request, fence: fence, libre3Provisioning: provisioning) {
+                let receipt = try await exchangeSingleLinkGrant(request, fence: fence, libre3Provisioning: provisioning,
+                    requiresWatchAdjustmentSupport: action == .ready && watchCollectionAdjustment?.adjustments.isEmpty == false) {
                     isCurrent(saved?.grant)
                 }
                 if isLibre3 {
@@ -525,7 +544,26 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
                     guard let source = saved?.source else { throw Policy.HandoffError.unconfirmed }
                     try save($0, source: source)
                 },
-                requestReady: { try await exchange(action: .ready, id: $0, profile: phone.source.profileData) },
+                requestReady: { id in
+                    do {
+                        // Check the settings envelope before disconnecting the phone.
+                        if watchCollectionAdjustment != nil {
+                            let settings = self.makeSingleLinkGrantSettings(for: id, watchCollectionAdjustment: watchCollectionAdjustment)
+                            _ = try Request(action: .start, id: id, profile: phone.source.profileData,
+                                            settings: settings)
+                            preflightedStartSettings = settings
+                        }
+                    } catch {
+                        try save(.phone(id, .cancelled), source: phone.source)
+                        throw Policy.HandoffError.blocked(.watchAdjustmentUnavailable)
+                    }
+                    do {
+                        return try await exchange(action: .ready, id: id, profile: phone.source.profileData)
+                    } catch Policy.HandoffError.blocked(let block) {
+                        try save(.phone(id, .cancelled), source: phone.source)
+                        throw Policy.HandoffError.blocked(block)
+                    }
+                },
                 releasePhone: { _, isCurrent in
                     guard self.canExchangeWatchStandby else { throw Policy.HandoffError.unconfirmed }
                     return try await phone.release(isCurrent: isCurrent, saveDisabledChoice: savePhoneChoice)
@@ -552,7 +590,8 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
     }
 
     @MainActor private func exchangeSingleLinkGrant(
-        _ request: DirectWatchMessages.GrantRequest, fence: SingleLinkFence, libre3Provisioning: Data? = nil, isCurrent: () -> Bool
+        _ request: DirectWatchMessages.GrantRequest, fence: SingleLinkFence, libre3Provisioning: Data? = nil,
+        requiresWatchAdjustmentSupport: Bool = false, isCurrent: () -> Bool
     ) async throws -> DirectWatchPolicyControls.Receipt? {
         var payload = request.payload
         if let libre3Provisioning { payload[DirectWatchLibre3Profile.credentialMessageKey] = libre3Provisioning }
@@ -567,7 +606,14 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
                     continuation.resume(throwing: DirectWatchSingleLinkPolicy.HandoffError.unconfirmed)
                     return
                 }
-                session.sendMessage(payload, replyHandler: { continuation.resume(returning: request.receipt(in: $0)) },
+                session.sendMessage(payload, replyHandler: { reply in
+                    let receipt = request.receipt(in: reply)
+                    if requiresWatchAdjustmentSupport, receipt != nil, !request.confirmsWatchAdjustmentSupport(in: reply) {
+                        continuation.resume(throwing: DirectWatchSingleLinkPolicy.HandoffError.blocked(.watchAdjustmentUnavailable))
+                    } else {
+                        continuation.resume(returning: receipt)
+                    }
+                },
                                     errorHandler: { continuation.resume(throwing: $0) })
             }
         }
@@ -604,7 +650,8 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
             }
 
             func persist(_ grant: Grant) throws {
-                let record = DirectWatchSettings.SingleLinkHandoff(grant: grant, source: saved.source)
+                let record = DirectWatchSettings.SingleLinkHandoff(grant: grant, source: saved.source,
+                                                                  watchCollectionAdjustment: saved.watchCollectionAdjustment)
                 try DirectWatchSettings.saveSingleLinkHandoff(record)
                 saved = record
                 unsavedSingleLinkRecoveryID = nil
@@ -689,8 +736,18 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
         let binding = authority.id.standby.binding
         guard binding.sensorSessionID == activeSensorID else { return nil }
         guard let peripheralID = DirectWatchLibre2Phone.savedPeripheralID(for: record.source.peripheralID, coreDataManager: coreDataManager) else { return nil }
+        let admittedReadings = readings.filter { reading in
+            if reading.collectionSessionId != authority.id.generation {
+                // Earlier grants for the same verified sensor can still have buffered readings.
+                return reading.watchAdjustment == nil || (reading.collectionSessionId != nil && reading.watchAdjustment?.isValid == true)
+            }
+            guard let watchAdjustment = reading.watchAdjustment else {
+                return record.watchCollectionAdjustment?.adjustments.isEmpty != false
+            }
+            return watchAdjustment == record.watchCollectionAdjustment?.result(for: reading)
+        }
         return provider(for: peripheralID).importableReadings(
-            readings, source: record.source, binding: binding, sensorStartDate: sensorStartDate,
+            admittedReadings, source: record.source, binding: binding, sensorStartDate: sensorStartDate,
             watchReleaseReceivedAt: authority.watchReleaseReceivedAt, coreDataManager: coreDataManager,
             readSelection: { readStandbySelection(for: $0).source }
         )
@@ -848,7 +905,8 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
         }
     }
 
-    @MainActor private func makeSingleLinkGrantSettings(for id: DirectWatchPolicyControls.Grant.ID) -> DirectWatchMessages.GrantRequest.Settings {
+    @MainActor private func makeSingleLinkGrantSettings(for id: DirectWatchPolicyControls.Grant.ID,
+                                                        watchCollectionAdjustment: WatchCollectionAdjustment? = nil) -> DirectWatchMessages.GrantRequest.Settings {
         let defaults = UserDefaults.standard
         DirectWatchSettings.advanceRevision(in: defaults)
         let cloudUploadEnabled = defaults.bool(forKey: DirectWatchUploadSettings.enabledKey)
@@ -858,7 +916,8 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
             alerts: DirectWatchPhoneSettings.directWatchAlertSettings(coreDataManager: coreDataManager),
             nightscout: nightscout, credentials: nightscout.enabled ? credentials : nil,
             phoneSyncDisabled: singleLinkSyncBlockedGrant == id,
-            dexcomShare: share, dexcomShareCredentials: shareCredentials
+            dexcomShare: share, dexcomShareCredentials: shareCredentials,
+            watchCollectionAdjustment: watchCollectionAdjustment
         )
     }
 }

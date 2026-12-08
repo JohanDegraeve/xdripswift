@@ -118,6 +118,7 @@
 "directWatchSwitchToPhone" = "Skift til iPhone";
 "directWatchSwitchToPhoneForConnection" = "Vælg ”Skift til iPhone” i ”Direkte til Watch” for at indsamle målinger på denne iPhone.";
 "directWatchSwitchBackBeforeConnecting" = "Skift måleindsamling til iPhone i ”Direkte til Watch”, før du ændrer sensorforbindelsen.";
+"directWatchSwitchBackBeforeChangingAlgorithm" = "Skift måleindsamling til iPhone i ”Direkte til Watch”, før du ændrer algoritmen.";
 "directWatchRetryReturnConfirmation" = "Prøv at bekræfte igen";
 "directWatchReturnUnconfirmed" = "Kunne ikke bekræfte skiftet til iPhone. Prøv igen, når uret kan kontaktes.";
 "directWatchReturningToPhone" = "Skifter til iPhone…";
@@ -126,6 +127,8 @@
 "directWatchWatchRevocationPending" = "Afventer deaktivering af forbindelsen til uret";
 "directWatchHandoffUnconfirmed" = "Kunne ikke bekræfte skiftet. Prøv igen, når begge enheder kan kontaktes.";
 "directWatchHandoffRequiresNativeAlgorithm" = "Vælg den indbyggede algoritme under Algoritmetype på iPhone for at indsamle målinger på uret.";
+"directWatchBGAdjustmentsLocked" = "Glukosejusteringer er deaktiveret, mens uret indsamler målinger";
+"directWatchHandoffWatchAdjustmentUnavailable" = "Uret kunne ikke bekræfte glukosejusteringen. Kontrollér urappens version og dine glukosejusteringer, før du skifter.";
 "directWatchAddWatchConnectionAdvice" = "iPhone modtager målinger, indtil du trykker på ”Skift til uret”.";
 "directWatchWaitingForSensorReading" = "Venter på en sensormåling";
 "directWatchWaitForPhoneReading" = "Vent på en måling fra denne sensor på iPhone, før du tester indsamling på uret.";

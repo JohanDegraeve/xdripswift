@@ -118,6 +118,7 @@
 "directWatchSwitchToPhone" = "Μετάβαση στο iPhone";
 "directWatchSwitchToPhoneForConnection" = "Για να συλλέγετε μετρήσεις σε αυτό το iPhone, επιλέξτε «Μετάβαση στο iPhone» στο «Απευθείας στο Watch».";
 "directWatchSwitchBackBeforeConnecting" = "Στο «Απευθείας στο Watch», μεταφέρετε τη συλλογή στο iPhone πριν αλλάξετε τη σύνδεση του αισθητήρα.";
+"directWatchSwitchBackBeforeChangingAlgorithm" = "Στο «Απευθείας στο Watch», μεταφέρετε τη συλλογή μετρήσεων στο iPhone πριν αλλάξετε τον αλγόριθμο.";
 "directWatchRetryReturnConfirmation" = "Νέα προσπάθεια επιβεβαίωσης";
 "directWatchReturnUnconfirmed" = "Δεν επιβεβαιώθηκε η επιστροφή στο iPhone. Δοκιμάστε ξανά όταν το Watch είναι προσβάσιμο.";
 "directWatchReturningToPhone" = "Μετάβαση στο iPhone…";
@@ -126,6 +127,8 @@
 "directWatchWatchRevocationPending" = "Εκκρεμεί η απενεργοποίηση της σύνδεσης του Watch";
 "directWatchHandoffUnconfirmed" = "Δεν επιβεβαιώθηκε η μεταφορά. Δοκιμάστε ξανά όταν είναι προσβάσιμες και οι δύο συσκευές.";
 "directWatchHandoffRequiresNativeAlgorithm" = "Στο iPhone, ορίστε τον Τύπο αλγορίθμου σε Εγγενή αλγόριθμο για συλλογή στο Watch.";
+"directWatchBGAdjustmentsLocked" = "Οι προσαρμογές γλυκόζης είναι απενεργοποιημένες όσο το Watch συλλέγει μετρήσεις";
+"directWatchHandoffWatchAdjustmentUnavailable" = "Το Watch δεν μπόρεσε να επιβεβαιώσει την προσαρμογή γλυκόζης. Ελέγξτε την έκδοση της εφαρμογής στο Watch και τις ρυθμίσεις προσαρμογής πριν από την εναλλαγή.";
 "directWatchAddWatchConnectionAdvice" = "Το iPhone συλλέγει μετρήσεις μέχρι να πατήσετε «Μετάβαση στο Watch».";
 "directWatchWaitingForSensorReading" = "Αναμονή μέτρησης από τον αισθητήρα";
 "directWatchWaitForPhoneReading" = "Περιμένετε μια μέτρηση από αυτόν τον αισθητήρα στο iPhone πριν δοκιμάσετε τη συλλογή στο Watch.";

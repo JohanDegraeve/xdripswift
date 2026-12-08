@@ -76,6 +76,7 @@ class BgPostProcessingManager {
     private let treatmentEntryAccessor: TreatmentEntryAccessor
     private let bLEPeripheralAccessor: BLEPeripheralAccessor
     private let sensorsAccessor: SensorsAccessor
+    private let readSavedWatchCollectionHandover: () throws -> DirectWatchSettings.SingleLinkHandoff?
 
     private static let automaticSmoothingTraceInterval: TimeInterval = .minutes(30)
 
@@ -84,7 +85,8 @@ class BgPostProcessingManager {
 
     // MARK: - initializer
 
-    init(coreDataManager: CoreDataManager, nightscoutSyncManager: NightscoutSyncManager?, healthKitManager: HealthKitManager?) {
+    init(coreDataManager: CoreDataManager, nightscoutSyncManager: NightscoutSyncManager?, healthKitManager: HealthKitManager?,
+         readSavedWatchCollectionHandover: @escaping () throws -> DirectWatchSettings.SingleLinkHandoff? = DirectWatchSettings.loadSingleLinkHandoff) {
 
         self.coreDataManager = coreDataManager
         self.bgReadingsAccessor = BgReadingsAccessor(coreDataManager: coreDataManager)
@@ -92,6 +94,7 @@ class BgPostProcessingManager {
         self.treatmentEntryAccessor = TreatmentEntryAccessor(coreDataManager: coreDataManager)
         self.bLEPeripheralAccessor = BLEPeripheralAccessor(coreDataManager: coreDataManager)
         self.sensorsAccessor = SensorsAccessor(coreDataManager: coreDataManager)
+        self.readSavedWatchCollectionHandover = readSavedWatchCollectionHandover
         self.nightscoutSyncManager = nightscoutSyncManager
         self.healthKitManager = healthKitManager
 
@@ -150,7 +153,7 @@ class BgPostProcessingManager {
     /// when post processing is active. Manual historical apply explicitly opts
     /// into a full selected-window rewrite.
     @discardableResult
-    func processBgReadings(processingStartDateOverride: Date?, fiveMinuteReadingsStartTimeStampOverride: Date? = nil, forceFullDownstreamRewrite: Bool = false, allowHistoricalDownstreamRewrite: Bool = false, downstreamGate: BgPostProcessingDownstreamGate = .unrestricted) -> BgPostProcessingResult {
+    func processBgReadings(processingStartDateOverride: Date?, fiveMinuteReadingsStartTimeStampOverride: Date? = nil, forceFullDownstreamRewrite: Bool = false, allowHistoricalDownstreamRewrite: Bool = false, downstreamGate: BgPostProcessingDownstreamGate = .unrestricted, replaceWatchAdjustmentsFrom: Date? = nil) -> BgPostProcessingResult {
         refreshSourceContext()
 
         let hasActivePostProcessing = hasActiveDownstreamPostProcessing()
@@ -203,7 +206,8 @@ class BgPostProcessingManager {
         let rebuildFiveMinuteCadenceFromStart = fiveMinuteReadingsStartTimeStampOverride != nil
 
         if shouldRecomputePostProcessing, let sourceContextIdentifier = sourceContextIdentifier {
-            recomputeAdjustedValues(bgReadings: bgReadings, sourceContextIdentifier: sourceContextIdentifier)
+            recomputeAdjustedValues(bgReadings: bgReadings, sourceContextIdentifier: sourceContextIdentifier,
+                                    replaceWatchAdjustmentsFrom: replaceWatchAdjustmentsFrom)
             recomputeFiveMinuteCadenceSuppression(
                 bgReadings: bgReadings,
                 fiveMinuteReadingsStartTimeStampOverride: fiveMinuteReadingsStartTimeStampOverride,
@@ -494,6 +498,7 @@ class BgPostProcessingManager {
 
     /// store the current smoothing settings and immediately reprocess the latest readings
     func updateSmoothing(enableSmoothing: Bool, useFiveMinuteReadings: Bool, smoothingPeriodInMinutes: Int, smoothingStrength: Int, smoothingAlgorithm: BgSmoothingAlgorithm = UserDefaults.standard.bgSmoothingAlgorithm) {
+        guard !isBGAdjustmentEditingLocked else { return }
         let previousTroubleshootingSettings = troubleshootingPostProcessingSettings()
         if UserDefaults.standard.useFiveMinuteReadings != useFiveMinuteReadings {
             UserDefaults.standard.fiveMinuteReadingsStartTimeStamp = latestBgReadingForCurrentSourceContext()?.timeStamp ?? Date()
@@ -511,6 +516,7 @@ class BgPostProcessingManager {
 
     @discardableResult
     func applyPostProcessing(enableGlucoseAdjustment: Bool, enableCurveAdjustment: Bool, slope: Double?, intercept: Double?, adjustmentShapeType: BgAdjustmentShapeType, applyFromTimeStamp: Date, isBasicAdjustment: Bool, enteredBgValue: Double?, sourceCalculatedValue: Double?, enableSmoothing: Bool, useFiveMinuteReadings: Bool, smoothingPeriodInMinutes: Int, smoothingStrength: Int, smoothingAlgorithm: BgSmoothingAlgorithm = UserDefaults.standard.bgSmoothingAlgorithm, processingStartDateOverride: Date? = nil, troubleshootingApplyRange: TroubleshootingPostProcessingApplyRange = .now, acknowledgedWarnings: [TroubleshootingPostProcessingWarning] = [], latestReadingSmoothingMode: LatestReadingSmoothing.Mode? = nil) -> Bool {
+        guard !isBGAdjustmentEditingLocked else { return false }
         let allowsAdjustment = shouldAllowBgAdjustmentForCurrentSource()
         let enableAdjustment = allowsAdjustment && (enableGlucoseAdjustment || enableCurveAdjustment)
         let slope = enableCurveAdjustment ? slope : 1.0
@@ -527,8 +533,12 @@ class BgPostProcessingManager {
         }
         trace("%{public}@", log: log, category: ConstantsLog.categoryApplicationDataBgReadings, type: .info, applyPostProcessingDescription(enableAdjustment: enableAdjustment, slope: slope, intercept: intercept, adjustmentShapeType: adjustmentShapeType, applyFromTimeStamp: applyFromTimeStamp, enteredBgValue: enteredBgValue, sourceCalculatedValue: sourceCalculatedValue, enableSmoothing: enableSmoothing, useFiveMinuteReadings: useFiveMinuteReadings, smoothingStrength: smoothingStrength, smoothingAlgorithm: smoothingAlgorithm, processingStartDateOverride: processingStartDateOverride))
 
+        let previous = allowsAdjustment ? latestActiveBgAdjustment() : nil
+        let replacesWatchAdjustments = (previous != nil || enableAdjustment) &&
+            (enableAdjustment != (previous != nil) || slope != previous?.slope || intercept != previous?.intercept
+             || (enableCurveAdjustment && adjustmentShapeType.rawValue != previous?.adjustmentShapeType))
         var editingPreferences = adjustmentEditingPreferences
-        if allowsAdjustment, let previous = latestActiveBgAdjustment() {
+        if let previous {
             if UserDefaults.standard.enableGlucoseAdjustment, ConstantsBgAdjustment.isValidOffset(previous.intercept) {
                 editingPreferences.offset = previous.intercept
             }
@@ -593,7 +603,8 @@ class BgPostProcessingManager {
             troubleshootingPostProcessingSettings(applyRange: troubleshootingApplyRange)
         )
 
-        _ = processBgReadings(processingStartDateOverride: rewriteStartDate, fiveMinuteReadingsStartTimeStampOverride: rewriteStartDate, allowHistoricalDownstreamRewrite: true)
+        _ = processBgReadings(processingStartDateOverride: rewriteStartDate, fiveMinuteReadingsStartTimeStampOverride: rewriteStartDate,
+                              allowHistoricalDownstreamRewrite: true, replaceWatchAdjustmentsFrom: replacesWatchAdjustments ? applyFromTimeStamp : nil)
         replacePostProcessingNote(enableAdjustment: enableAdjustment, slope: slope, intercept: intercept, adjustmentShapeType: adjustmentShapeType, applyFromTimeStamp: applyFromTimeStamp, enableSmoothing: enableSmoothing, useFiveMinuteReadings: useFiveMinuteReadings, smoothingStrength: smoothingStrength, noteWindowStartDate: rewriteStartDate)
 
         if allowsAdjustment, currentSourceContextIdentifier() != nil,
@@ -617,6 +628,24 @@ class BgPostProcessingManager {
     /// disabled when the current master source already has its own calibration flow
     func shouldAllowBgAdjustmentForCurrentSource() -> Bool {
         return adjustmentDisabledReasonForCurrentSource() == nil
+    }
+
+    var isBGAdjustmentEditingLocked: Bool {
+        guard UserDefaults.standard.isMaster, let handover = try? readSavedWatchCollectionHandover(),
+              case .phone(let id, let phase) = handover.grant,
+              id.standby.binding.sensorSessionID == sensorsAccessor.fetchActiveSensor()?.id else { return false }
+        return !phase.isRetired || phase == .returned(confirmed: false)
+    }
+
+    func watchCollectionAdjustment(forSensorID sensorID: String) -> WatchCollectionAdjustment? {
+        guard UserDefaults.standard.isMaster, let sensor = sensorsAccessor.fetchActiveSensor(), sensor.id == sensorID else { return nil }
+        let sourceID = Self.masterSourceContextIdentifier(sensorID: sensor.id, startDate: sensor.startDate)
+        return WatchCollectionAdjustment(adjustments: appliedAdjustments(for: sourceID))
+    }
+
+    var boundsAdjustmentsToLibreRange: Bool {
+        let transmitter = UserDefaults.standard.cgmTransmitterType
+        return UserDefaults.standard.isMaster && (transmitter == .Libre2 || transmitter == .Libre3)
     }
 
     /// return a footer message for the adjustment section when the current source
@@ -889,45 +918,41 @@ class BgPostProcessingManager {
         return max(requestedStartDate, currentSensor.startDate)
     }
 
-    private func recomputeAdjustedValues(bgReadings: [BgReading], sourceContextIdentifier: String) {
-        if !UserDefaults.standard.enableAdjustment || !shouldAllowBgAdjustmentForCurrentSource() {
-            for bgReading in bgReadings {
-                bgReading.adjustedValue = nil
+    private func appliedAdjustments(for sourceContextIdentifier: String) -> [GlucoseAdjustmentParameters] {
+        guard UserDefaults.standard.enableAdjustment, shouldAllowBgAdjustmentForCurrentSource() else { return [] }
+        return bgAdjustmentsAccessor.getBgAdjustments(forSourceContextIdentifier: sourceContextIdentifier,
+                                                       on: coreDataManager.mainManagedObjectContext)
+            .filter(\.isEnabled)
+            .map { adjustment in
+                let shape = BgAdjustmentShapeType(rawValue: adjustment.adjustmentShapeType) ?? ConstantsBgAdjustment.defaultShapeType
+                return .init(effectiveFrom: adjustment.applyFromTimeStamp, slope: adjustment.slope,
+                             offsetInMgDl: adjustment.intercept, curveCenterInMgDl: shape.scaleCenterInMgDl)
             }
+    }
 
-            return
-        }
-
-        let bgAdjustments = bgAdjustmentsAccessor.getBgAdjustments(forSourceContextIdentifier: sourceContextIdentifier, on: coreDataManager.mainManagedObjectContext).filter({ $0.isEnabled })
-
-        if bgAdjustments.count == 0 {
-            for bgReading in bgReadings {
-                bgReading.adjustedValue = nil
-            }
-
-            return
-        }
-
+    private func recomputeAdjustedValues(bgReadings: [BgReading], sourceContextIdentifier: String, replaceWatchAdjustmentsFrom: Date?) {
+        let bgAdjustments = appliedAdjustments(for: sourceContextIdentifier)
+        let boundsToLibreRange = boundsAdjustmentsToLibreRange
         var bgAdjustmentIndex = 0
-        var currentBgAdjustment = bgAdjustments.first
-
         for bgReading in bgReadings {
-            // Move to the newest adjustment whose applyFromTimeStamp is now in scope
-            // for this reading. This lets one historical rewrite contain multiple
-            // adjustment segments without repeatedly scanning the whole array.
-            while bgAdjustmentIndex + 1 < bgAdjustments.count && bgAdjustments[bgAdjustmentIndex + 1].applyFromTimeStamp <= bgReading.timeStamp {
-                bgAdjustmentIndex += 1
-                currentBgAdjustment = bgAdjustments[bgAdjustmentIndex]
+            if bgReading.usesWatchCollectedAdjustment?.boolValue == true,
+               let replaceWatchAdjustmentsFrom, bgReading.timeStamp >= replaceWatchAdjustmentsFrom {
+                bgReading.usesWatchCollectedAdjustment = false
             }
-
-            guard let bgAdjustment = currentBgAdjustment, bgAdjustment.applyFromTimeStamp <= bgReading.timeStamp else {
+            if bgReading.usesWatchCollectedAdjustment?.boolValue == true {
+                bgReading.adjustedValue = bgReading.watchAdjustedValue
+                continue
+            }
+            // Advance through the effective dates once for the chronological reading batch.
+            while bgAdjustmentIndex + 1 < bgAdjustments.count && bgAdjustments[bgAdjustmentIndex + 1].effectiveFrom <= bgReading.timeStamp {
+                bgAdjustmentIndex += 1
+            }
+            guard bgAdjustments.indices.contains(bgAdjustmentIndex), bgAdjustments[bgAdjustmentIndex].effectiveFrom <= bgReading.timeStamp else {
                 bgReading.adjustedValue = nil
                 continue
             }
-
-            let scaleCenterInMgDl = BgAdjustmentShapeType(rawValue: bgAdjustment.adjustmentShapeType)?.scaleCenterInMgDl ?? ConstantsBgAdjustment.defaultShapeType.scaleCenterInMgDl
-            let adjustedValue = scaleCenterInMgDl + bgAdjustment.slope * (bgReading.calculatedValue - scaleCenterInMgDl) + bgAdjustment.intercept
-            bgReading.adjustedValue = NSNumber(value: adjustedValue)
+            bgReading.adjustedValue = NSNumber(value: bgAdjustments[bgAdjustmentIndex]
+                .adjustedGlucose(bgReading.calculatedValue, boundsToLibreRange: boundsToLibreRange))
         }
     }
 
@@ -1526,7 +1551,8 @@ class BgPostProcessingManager {
     }
 
     private func currentCGMBLEPeripheral() -> BLEPeripheral? {
-        let connectedCGMPeripherals = bLEPeripheralAccessor.getBLEPeripherals().filter { $0.shouldconnect }
+        let peripherals = bLEPeripheralAccessor.getBLEPeripherals()
+        let connectedCGMPeripherals = peripherals.filter { $0.shouldconnect }
 
         switch UserDefaults.standard.cgmTransmitterType {
         case .dexcom:
@@ -1538,7 +1564,15 @@ class BgPostProcessingManager {
         case .Libre3:
             return connectedCGMPeripherals.first { $0.libre3 != nil }
         case .Libre2:
-            return connectedCGMPeripherals.first { $0.libre2 != nil }
+            if let connected = connectedCGMPeripherals.first(where: { $0.libre2 != nil }) { return connected }
+            // The handoff disables the phone's Bluetooth link while retaining the same Libre 2 source.
+            guard let handoff = try? readSavedWatchCollectionHandover(), case .phone(let id, let phase) = handoff.grant,
+                  !phase.isRetired, id.standby.binding.sensorSessionID == sensorsAccessor.fetchActiveSensor()?.id else { return nil }
+            return peripherals.first {
+                $0.libre2?.objectID.uriRepresentation() == handoff.source.peripheralID
+                    && $0.sensorSerialNumber == id.standby.binding.deviceID
+                    && UUID(uuidString: $0.address) == handoff.source.address
+            }
         case .dexcomG7:
             return connectedCGMPeripherals.first { $0.dexcomG7 != nil }
         case .medtrumTouchCareNano:

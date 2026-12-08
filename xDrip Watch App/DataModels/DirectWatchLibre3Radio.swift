@@ -104,9 +104,10 @@ import Foundation
         receive(id)
     }
 
-    /// Clear the Watch's cached peripheral after release. The grant and pairing stay in place.
-    func prepareForReset() async -> Bool {
-        guard canReset, await stopAndConfirm() else { return false }
+    /// Manual reset clears the peripheral cache. Automatic recovery retries the same peripheral and pairing.
+    func prepareForReset(reconnectingPeripheralID: UUID?) async -> Bool {
+        guard canReset, await stopAndConfirm(reconnectingPeripheralID: reconnectingPeripheralID) else { return false }
+        if reconnectingPeripheralID != nil { return true }
         do {
             guard var record = try profile.store.load(serial: deviceID), profile.matches(record) else { return false }
             record.peripheralID = nil
@@ -118,7 +119,7 @@ import Foundation
         return true
     }
 
-    func startDiscoveryAfterReset() -> Bool { resume(peripheralID: nil) }
+    func startAfterReset(reconnectingPeripheralID: UUID?) -> Bool { resume(peripheralID: reconnectingPeripheralID) }
 
     func releaseForHandoff(recordStoppedPeripheral: (UUID, DirectWatchStoppedPeripheralEvidence) -> Void) async -> Data? {
         guard await stopAndConfirm(recordHandle: { id in
@@ -133,21 +134,35 @@ import Foundation
         try? profile.store.removeAll()
     }
 
-    private func stopAndConfirm(recordHandle: (UUID) -> Void = { _ in }) async -> Bool {
+    private func stopAndConfirm(reconnectingPeripheralID: UUID? = nil, recordHandle: (UUID) -> Void = { _ in }) async -> Bool {
         guard !stopping else { return false }
         stopping = true
         defer { stopping = false }
         if let transmitter {
-            self.transmitter = nil
-            retiring = transmitter
-            stoppedHandle = await withCheckedContinuation { continuation in
+            let result: (stopped: Bool, id: UUID?) = await withCheckedContinuation { continuation in
                 transmitter.runOnCentralQueue {
                     let id = transmitter.deviceAddress.flatMap(UUID.init(uuidString:))
+                    if let reconnectingPeripheralID {
+                        let state = transmitter.getConnectionStatus()
+                        // Keep a recovered or authenticating link if it progressed before teardown.
+                        guard id == reconnectingPeripheralID, !transmitter.isScanning(),
+                              state == .connecting || state == .disconnected else {
+                            continuation.resume(returning: (false, nil))
+                            return
+                        }
+                    }
                     transmitter.prepareForRelease()
                     transmitter.disconnectAndForget()
-                    continuation.resume(returning: id)
+                    continuation.resume(returning: (true, id))
                 }
             }
+            guard result.stopped else {
+                log("Libre 3 Watch recovery did not stop the radio, reconnect changed")
+                return false
+            }
+            self.transmitter = nil
+            retiring = transmitter
+            stoppedHandle = result.id
             stopped = true
         }
         guard stopped else { return false }
