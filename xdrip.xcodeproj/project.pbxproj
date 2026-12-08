@@ -340,6 +340,7 @@
 		4D7B00023014000200000001 /* CGMG5SensorSessionDetectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D7B00013014000200000001 /* CGMG5SensorSessionDetectionTests.swift */; };
 		AB1101012026110100000001 /* GlucoseAdjustmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1101022026110100000001 /* GlucoseAdjustmentTests.swift */; };
 		4D7C00023015000100000001 /* CalibrationReadinessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D7C00013015000100000001 /* CalibrationReadinessTests.swift */; };
+		68BA07F23015000100000001 /* DataManagementServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68BA07F13015000100000001 /* DataManagementServiceTests.swift */; };
 		4D7D00023016000200000001 /* BluetoothPeripheralDisplayStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D7D00013016000200000001 /* BluetoothPeripheralDisplayStatusTests.swift */; };
 		4D7E00023017000200000001 /* DexcomG6BluetoothSlotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D7E00013017000200000001 /* DexcomG6BluetoothSlotTests.swift */; };
 		4D7F00023018000100000001 /* DexcomG7CalibrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D7F00013018000100000001 /* DexcomG7CalibrationTests.swift */; };
@@ -1490,6 +1491,7 @@
 		4D7B00013014000200000001 /* CGMG5SensorSessionDetectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CGMG5SensorSessionDetectionTests.swift; sourceTree = "<group>"; };
 		AB1101022026110100000001 /* GlucoseAdjustmentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlucoseAdjustmentTests.swift; sourceTree = "<group>"; };
 		4D7C00013015000100000001 /* CalibrationReadinessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalibrationReadinessTests.swift; sourceTree = "<group>"; };
+		68BA07F13015000100000001 /* DataManagementServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataManagementServiceTests.swift; sourceTree = "<group>"; };
 		4D7D00013016000200000001 /* BluetoothPeripheralDisplayStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BluetoothPeripheralDisplayStatusTests.swift; sourceTree = "<group>"; };
 		4D7E00013017000200000001 /* DexcomG6BluetoothSlotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DexcomG6BluetoothSlotTests.swift; sourceTree = "<group>"; };
 		4D7F00013018000100000001 /* DexcomG7CalibrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DexcomG7CalibrationTests.swift; sourceTree = "<group>"; };
@@ -3072,6 +3074,7 @@
 				B1E511012026091100000001 /* BluetoothSignalStrengthTests.swift */,
 				6C10C05E00000000000000B1 /* NearbyBluetoothDevicesTests.swift */,
 				4D7C00013015000100000001 /* CalibrationReadinessTests.swift */,
+				68BA07F13015000100000001 /* DataManagementServiceTests.swift */,
 				AB1101022026110100000001 /* GlucoseAdjustmentTests.swift */,
 				ABA4DE8668C9A16DFF21A411 /* CareLinkTests.swift */,
 				4D7B00013014000200000001 /* CGMG5SensorSessionDetectionTests.swift */,
@@ -5125,6 +5128,7 @@
 				6C10C05E00000000000000B2 /* NearbyBluetoothDevicesTests.swift in Sources */,
 				4D800004301F000100000001 /* Libre2FrameAssemblerTests.swift in Sources */,
 				4D7C00023015000100000001 /* CalibrationReadinessTests.swift in Sources */,
+				68BA07F23015000100000001 /* DataManagementServiceTests.swift in Sources */,
 				AB1101012026110100000001 /* GlucoseAdjustmentTests.swift in Sources */,
 				4D7B00023014000200000001 /* CGMG5SensorSessionDetectionTests.swift in Sources */,
 				AB1900013014000200000001 /* LiveActivityWarmupTests.swift in Sources */,

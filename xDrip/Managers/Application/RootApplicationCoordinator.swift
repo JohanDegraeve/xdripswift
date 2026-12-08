@@ -520,6 +520,7 @@ import AppIntents
         
         NotificationCenter.default.addObserver(self, selector: #selector(refreshOSAidShare), name: ConstantsNotifications.osAidSharingDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refreshAfterGlucoseDeletion), name: .bgReadingsDeletedByUser, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshAfterHistoricalGlucoseDeletion), name: .historicalGlucoseDataDeleted, object: nil)
 
         // setup delegate for UNUserNotificationCenter
         UNUserNotificationCenter.current().delegate = self
@@ -1863,11 +1864,12 @@ import AppIntents
             $0 == .FirstofTwoBGsNeeded ? " (1/2)" : " (2/2)"
         } ?? ""
 
+        let isMgDl = UserDefaults.standard.bloodGlucoseUnitIsMgDl
         rootTabStateModel?.presentTextInput(
             title: Texts_Calibrations.enterCalibrationValue + calibrationStage,
             placeholder: "...",
-            usesDecimalKeyboard: !UserDefaults.standard.bloodGlucoseUnitIsMgDl,
-            initialText: prefill?.valueInMgDl.mgDlToMmolAndToString(mgDl: UserDefaults.standard.bloodGlucoseUnitIsMgDl) ?? "",
+            usesDecimalKeyboard: !isMgDl,
+            initialText: prefill?.valueInMgDl.mgDlToMmolAndToString(mgDl: isMgDl) ?? "",
             message: prefill.map {
                 String(format: Texts_Calibrations.previousCalibrationPrefillMessage,
                        $0.enteredAt.toStringInUserLocale(timeStyle: .short, dateStyle: .none))
@@ -1882,19 +1884,9 @@ import AppIntents
                     return
                 }
             }
-            guard let valueAsDouble = text.toDouble() else {
-                self.presentAlert(title: Texts_Common.warning, message: Texts_Common.invalidValue)
-                return
-            }
-
-            if expectedDexcomInitialCalibrationState != nil,
-               !(40.0...400.0).contains(valueAsDouble.mmolToMgdl(mgDl: UserDefaults.standard.bloodGlucoseUnitIsMgDl)) {
-                self.presentAlert(title: Texts_Common.warning, message: Texts_Common.invalidValue)
-                return
-            }
-
             if let errorMessage = self.submitCalibrationValue(
-                valueAsDouble,
+                text.toDouble(),
+                isMgDl: isMgDl,
                 calibrationsAccessor: calibrationsAccessor,
                 coreDataManager: coreDataManager,
                 bgReadingsAccessor: bgReadingsAccessor,
@@ -1911,7 +1903,8 @@ import AppIntents
     }
 
     private func submitCalibrationValue(
-        _ valueAsDouble: Double,
+        _ valueAsDouble: Double?,
+        isMgDl: Bool,
         readinessEvaluation: CalibrationReadinessEvaluation? = nil,
         calibrationsAccessor: CalibrationsAccessor,
         coreDataManager: CoreDataManager,
@@ -1920,7 +1913,10 @@ import AppIntents
         activeSensor: Sensor,
         deviceName: String?
     ) -> String? {
-        let valueAsDoubleConvertedToMgDl = valueAsDouble.mmolToMgdl(mgDl: UserDefaults.standard.bloodGlucoseUnitIsMgDl)
+        let range = CalibrationInput.range(for: cgmTransmitter)
+        guard let valueAsDoubleConvertedToMgDl = CalibrationInput.validatedValue(valueAsDouble, isMgDl: isMgDl, range: range) else {
+            return CalibrationInput.rangeMessage(isMgDl: isMgDl, range: range)
+        }
         let readinessTrace = readinessEvaluation?.traceDescription ?? "not evaluated by calibration guidance"
         trace(
             "calibration processing started. value = %{public}@ mg/dL, readiness: %{public}@",
@@ -2221,6 +2217,11 @@ import AppIntents
     @objc private func refreshAfterGlucoseDeletion() {
         loopManager?.clearSharedLoopReadings(preservingLiveValues: true)
         bgPostProcessingManager?.refreshLiveReadingForCurrentSource()
+    }
+
+    @objc private func refreshAfterHistoricalGlucoseDeletion() {
+        statisticsManager?.invalidate()
+        updateLabelsAndChart()
     }
 
     @objc private func refreshOSAidShare() {
@@ -2797,6 +2798,7 @@ import AppIntents
 
         return submitCalibrationValue(
             submission.enteredValue,
+            isMgDl: submission.isMgDl,
             readinessEvaluation: submission.readiness,
             calibrationsAccessor: calibrationsAccessor,
             coreDataManager: coreDataManager,

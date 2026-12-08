@@ -225,10 +225,48 @@ struct CalibrationReadinessEvaluation {
     }
 }
 
+enum CalibrationInput {
+    static let onDeviceRange = ConstantsGlucoseChart.absoluteMinimumChartValueInMgdl...ConstantsCalibrationAlgorithms.maximumBgReadingCalculatedValue
+    static let nativeDexcomRange = 40.0...400.0
+
+    static func range(for transmitter: CGMTransmitter?) -> ClosedRange<Double> {
+        guard let transmitter else { return onDeviceRange }
+
+        switch transmitter.cgmTransmitterType() {
+        case .dexcomG7:
+            return nativeDexcomRange
+        case .dexcom where transmitter.isWebOOPEnabled() || !transmitter.nonWebOOPAllowed():
+            return nativeDexcomRange
+        default:
+            return onDeviceRange
+        }
+    }
+
+    static func validatedValue(_ value: Double?, isMgDl: Bool, range: ClosedRange<Double>) -> Double? {
+        guard let valueInMgDl = value?.mmolToMgdl(mgDl: isMgDl),
+              valueInMgDl.isFinite, range.contains(valueInMgDl) else { return nil }
+        return valueInMgDl
+    }
+
+    static func rangeMessage(isMgDl: Bool, range: ClosedRange<Double>) -> String {
+        // Round inward at the displayed precision so both shown limits can be entered.
+        let lower = isMgDl ? range.lowerBound : ceil(range.lowerBound.mgDlToMmol() * 10) / 10
+        let upper = isMgDl ? range.upperBound : floor(range.upperBound.mgDlToMmol() * 10) / 10
+        let format: FloatingPointFormatStyle<Double> = .number.precision(.fractionLength(isMgDl ? 0 : 1))
+        return String(
+            format: Texts_Calibrations.allowableBgRange,
+            lower.formatted(format),
+            upper.formatted(format),
+            isMgDl ? Texts_Common.mgdl : Texts_Common.mmol
+        )
+    }
+}
+
 /// Carries the exact value and readiness state the user submitted across the view/coordinator boundary.
 /// Keeping them together prevents acceptance logging from recomputing conditions after calibration.
 struct CalibrationSubmission {
     let enteredValue: Double
+    let isMgDl: Bool
     let readiness: CalibrationReadinessEvaluation
 }
 

@@ -251,6 +251,11 @@ struct RootHomeView: View {
         .onChange(of: state.chartRevision) { _ in
             refreshChartsForDataChange()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .historicalGlucoseDataDeleted)) { _ in
+            // A deletion can be anywhere in the cache, outside the live refresh window.
+            requestChartState(forceReset: true, showsLoading: false)
+            requestMiniChartState(forceReset: true)
+        }
         .onChange(of: state.chartResetToNowRevision) { _ in
             resetChartsToNow()
         }

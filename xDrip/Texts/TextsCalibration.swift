@@ -4,6 +4,12 @@ import Foundation
 enum Texts_Calibrations {
     static private let filename = "CalibrationRequest"
 
+    static let allowableBgRange = NSLocalizedString(
+        "allowableBgRange", tableName: filename, bundle: .main,
+        value: "Enter a glucose value between %@ and %@ %@.",
+        comment: "Invalid calibration value. Placeholders are the minimum, maximum and glucose unit."
+    )
+
     static let previousCalibrationPrefillMessage = NSLocalizedString(
         "previousCalibrationPrefillMessage", tableName: filename, bundle: .main,
         value: "Your previous calibration from %@ is pre-filled. Check it against your current meter reading before confirming.",
