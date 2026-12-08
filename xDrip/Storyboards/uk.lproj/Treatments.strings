@@ -95,10 +95,7 @@
 "novopen_forgetPenAction" = "Забути";
 "novopen_forgetPenMessage" = "Додайте ручку знову для сканування. Імпортовані дози збережуться.";
 "novopen_serialNumber" = "Серійний номер";
-"novopen_importedDoseHistory" = "Імпортовані дози";
-"novopen_noImportedDoses" = "Немає імпортованих доз.";
-"novopen_deleteImportedDoseMessage" = "Дозу буде також видалено з розділу «Лікування».";
-"novopen_doseDeletionFailed" = "Не вдалося видалити дозу";
+"novopen_importedDoses" = "Імпортовані дози";
 "novopen_recentScans" = "Недавні сканування";
 "novopen_noRecentScans" = "Немає недавніх сканувань.";
 "novopen_clearScans" = "Очистити історію сканувань";
@@ -113,7 +110,7 @@
 "novopen_validEntries" = "Зчитано дійсних записів";
 "novopen_invalidEntries" = "Пропущено недійсних записів";
 "novopen_alreadyRecorded" = "Уже записано";
-"novopen_possiblePurgeShots" = "Пропущено можливих доз для видалення повітря";
+"novopen_purgeShotsIgnored" = "Пропущені дози для прокачування";
 "novopen_outsideImportWindow" = "Поза періодом імпорту";
 "novopen_transferResponse" = "Відповідь на передавання";
 "novopen_tagStatusWord" = "Код стану NFC";
@@ -154,3 +151,17 @@
 "novopen_lastScanDiagnostic" = "Діагностика останнього сканування";
 "novopen_noneRecorded" = "Немає запису";
 "novopen_deviceTypeCount" = "Типи: %d";
+
+"novopen_importMode" = "Режим імпорту";
+"novopen_automaticImport" = "Автоматично";
+"novopen_reviewImport" = "Спочатку перевірити";
+"novopen_importBolus" = "Імпорт болюсів";
+"novopen_importBasal" = "Імпорт базальних доз";
+"novopen_importAction" = "Імпортувати";
+"novopen_purgeShot" = "Доза для прокачування";
+"novopen_manualReview" = "Перевірити вручну";
+"novopen_proposedBoluses" = "Нові болюси для імпорту: %d";
+"novopen_proposedBasal" = "Нові базальні дози для імпорту: %d";
+"novopen_proposedPurgeShots" = "Дози для прокачування, які буде пропущено: %d";
+"novopen_purgeLimit" = "Межа прокачування";
+"novopen_purgeLimitExplanation" = "Доза, що не перевищує цю межу, вважається прокачуванням, якщо протягом 10 секунд за нею йде інша доза.";

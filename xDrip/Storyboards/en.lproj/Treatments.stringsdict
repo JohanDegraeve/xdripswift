@@ -82,5 +82,53 @@
 			<string>%d error entries</string>
 		</dict>
 	</dict>
+	<key>novopen_proposedBoluses</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@entries@</string>
+		<key>entries</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d new bolus to import</string>
+			<key>other</key>
+			<string>%d new boluses to import</string>
+		</dict>
+	</dict>
+	<key>novopen_proposedBasal</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@entries@</string>
+		<key>entries</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d new basal dose to import</string>
+			<key>other</key>
+			<string>%d new basal doses to import</string>
+		</dict>
+	</dict>
+	<key>novopen_proposedPurgeShots</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@entries@</string>
+		<key>entries</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d purge shot will be ignored</string>
+			<key>other</key>
+			<string>%d purge shots will be ignored</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

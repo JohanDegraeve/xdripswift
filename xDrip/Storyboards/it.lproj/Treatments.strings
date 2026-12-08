@@ -63,10 +63,7 @@
 "novopen_forgetPenAction" = "Dimentica";
 "novopen_forgetPenMessage" = "Aggiungi nuovamente la penna per scansionarla. Le dosi importate restano salvate.";
 "novopen_serialNumber" = "Numero di serie";
-"novopen_importedDoseHistory" = "Dosi importate";
-"novopen_noImportedDoses" = "Nessuna dose importata.";
-"novopen_deleteImportedDoseMessage" = "La dose verrà rimossa anche da Trattamenti.";
-"novopen_doseDeletionFailed" = "Impossibile eliminare la dose";
+"novopen_importedDoses" = "Dosi importate";
 "novopen_recentScans" = "Scansioni recenti";
 "novopen_noRecentScans" = "Nessuna scansione recente.";
 "novopen_clearScans" = "Cancella cronologia scansioni";
@@ -81,7 +78,7 @@
 "novopen_validEntries" = "Voci valide lette";
 "novopen_invalidEntries" = "Voci non valide ignorate";
 "novopen_alreadyRecorded" = "Già registrate";
-"novopen_possiblePurgeShots" = "Possibili spurghi ignorati";
+"novopen_purgeShotsIgnored" = "Dosi di spurgo ignorate";
 "novopen_outsideImportWindow" = "Fuori dal periodo di importazione";
 "novopen_transferResponse" = "Risposta al trasferimento";
 "novopen_tagStatusWord" = "Codice di stato NFC";
@@ -122,3 +119,17 @@
 "novopen_lastScanDiagnostic" = "Diagnostica ultima scansione";
 "novopen_noneRecorded" = "Nessuna registrazione";
 "novopen_deviceTypeCount" = "Tipi: %d";
+
+"novopen_importMode" = "Modalità di importazione";
+"novopen_automaticImport" = "Automatica";
+"novopen_reviewImport" = "Rivedi prima";
+"novopen_importBolus" = "Importa boli";
+"novopen_importBasal" = "Importa dosi basali";
+"novopen_importAction" = "Importa";
+"novopen_purgeShot" = "Dose di spurgo";
+"novopen_manualReview" = "Revisione manuale";
+"novopen_proposedBoluses" = "Nuovi boli da importare: %d";
+"novopen_proposedBasal" = "Nuove dosi basali da importare: %d";
+"novopen_proposedPurgeShots" = "Dosi di spurgo da ignorare: %d";
+"novopen_purgeLimit" = "Limite di spurgo";
+"novopen_purgeLimitExplanation" = "Una dose pari o inferiore a questo limite viene considerata uno spurgo se ne segue un’altra entro 10 secondi.";

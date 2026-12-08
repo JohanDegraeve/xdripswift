@@ -51,10 +51,7 @@
 "novopen_forgetPenAction" = "Забыть";
 "novopen_forgetPenMessage" = "Добавьте ручку снова для сканирования. Импортированные дозы сохранятся.";
 "novopen_serialNumber" = "Серийный номер";
-"novopen_importedDoseHistory" = "Импортированные дозы";
-"novopen_noImportedDoses" = "Нет импортированных доз.";
-"novopen_deleteImportedDoseMessage" = "Доза также будет удалена из раздела «Лечение».";
-"novopen_doseDeletionFailed" = "Не удалось удалить дозу";
+"novopen_importedDoses" = "Импортированные дозы";
 "novopen_recentScans" = "Недавние сканирования";
 "novopen_noRecentScans" = "Нет недавних сканирований.";
 "novopen_clearScans" = "Очистить историю сканирований";
@@ -69,7 +66,7 @@
 "novopen_validEntries" = "Прочитано допустимых записей";
 "novopen_invalidEntries" = "Пропущено недопустимых записей";
 "novopen_alreadyRecorded" = "Уже записано";
-"novopen_possiblePurgeShots" = "Пропущено возможных доз для удаления воздуха";
+"novopen_purgeShotsIgnored" = "Пропущенные дозы для прокачки";
 "novopen_outsideImportWindow" = "Вне периода импорта";
 "novopen_transferResponse" = "Ответ на передачу";
 "novopen_tagStatusWord" = "Код состояния NFC";
@@ -110,3 +107,17 @@
 "novopen_lastScanDiagnostic" = "Диагностика последнего сканирования";
 "novopen_noneRecorded" = "Нет записи";
 "novopen_deviceTypeCount" = "Типы: %d";
+
+"novopen_importMode" = "Режим импорта";
+"novopen_automaticImport" = "Автоматически";
+"novopen_reviewImport" = "Сначала проверить";
+"novopen_importBolus" = "Импорт болюсов";
+"novopen_importBasal" = "Импорт базальных доз";
+"novopen_importAction" = "Импортировать";
+"novopen_purgeShot" = "Доза для прокачки";
+"novopen_manualReview" = "Проверить вручную";
+"novopen_proposedBoluses" = "Новые болюсы для импорта: %d";
+"novopen_proposedBasal" = "Новые базальные дозы для импорта: %d";
+"novopen_proposedPurgeShots" = "Дозы для прокачки, которые будут пропущены: %d";
+"novopen_purgeLimit" = "Порог прокачки";
+"novopen_purgeLimitExplanation" = "Доза не выше этого порога считается прокачкой, если в течение 10 секунд за ней следует другая доза.";

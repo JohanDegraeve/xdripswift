@@ -79,17 +79,8 @@
 
 /* Scan result message for a pen entry too recent to classify. */
 
-/* Title of the saved treatment history for one NovoPen. */
-"novopen_importedDoseHistory" = "Imported doses";
-
-/* Empty state of the imported dose list. */
-"novopen_noImportedDoses" = "No imported doses for this pen.";
-
-/* Confirmation before deleting a treatment from a pen history. */
-"novopen_deleteImportedDoseMessage" = "This will also remove the dose from Treatments.";
-
-/* Alert title when a treatment could not be deleted. */
-"novopen_doseDeletionFailed" = "Could not delete the dose";
+/* Number of treatments saved from the scan. */
+"novopen_importedDoses" = "Imported doses";
 
 /* Title of the scan history for one NovoPen. */
 "novopen_recentScans" = "Recent scans";
@@ -134,7 +125,7 @@
 "novopen_alreadyRecorded" = "Already recorded";
 
 /* Count of entries excluded by the 10-second rule. */
-"novopen_possiblePurgeShots" = "Possible purge shots ignored";
+"novopen_purgeShotsIgnored" = "Purge shots ignored";
 
 /* Count of too-recent entries held back for the next scan. */
 
@@ -225,3 +216,14 @@
 "novopen_lastScan" = "Last scan";
 "novopen_lastScanDiagnostic" = "Last scan diagnostic";
 "novopen_noneRecorded" = "None recorded";
+
+"novopen_importMode" = "Import mode";
+"novopen_automaticImport" = "Automatic";
+"novopen_reviewImport" = "Review first";
+"novopen_importBolus" = "Import Bolus";
+"novopen_importBasal" = "Import Basal";
+"novopen_importAction" = "Import";
+"novopen_purgeShot" = "Purge shot";
+"novopen_manualReview" = "Manual review";
+"novopen_purgeLimit" = "Purge limit";
+"novopen_purgeLimitExplanation" = "A shot at or below this limit is treated as a purge if another shot follows within 10 seconds.";

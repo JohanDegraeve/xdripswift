@@ -63,10 +63,7 @@
 "novopen_forgetPenAction" = "Esquecer";
 "novopen_forgetPenMessage" = "Adicione novamente a caneta para a ler. As doses importadas são mantidas.";
 "novopen_serialNumber" = "Número de série";
-"novopen_importedDoseHistory" = "Doses importadas";
-"novopen_noImportedDoses" = "Nenhuma dose importada.";
-"novopen_deleteImportedDoseMessage" = "A dose também será removida de Tratamentos.";
-"novopen_doseDeletionFailed" = "Não foi possível eliminar a dose";
+"novopen_importedDoses" = "Doses importadas";
 "novopen_recentScans" = "Leituras recentes";
 "novopen_noRecentScans" = "Nenhuma leitura recente.";
 "novopen_clearScans" = "Limpar histórico de leituras";
@@ -81,7 +78,7 @@
 "novopen_validEntries" = "Registos válidos lidos";
 "novopen_invalidEntries" = "Registos inválidos ignorados";
 "novopen_alreadyRecorded" = "Já registados";
-"novopen_possiblePurgeShots" = "Possíveis purgas ignoradas";
+"novopen_purgeShotsIgnored" = "Purgas ignoradas";
 "novopen_outsideImportWindow" = "Fora do período de importação";
 "novopen_transferResponse" = "Resposta à transferência";
 "novopen_tagStatusWord" = "Código de estado NFC";
@@ -122,3 +119,17 @@
 "novopen_lastScanDiagnostic" = "Diagnóstico da última leitura";
 "novopen_noneRecorded" = "Sem registo";
 "novopen_deviceTypeCount" = "Tipos: %d";
+
+"novopen_importMode" = "Modo de importação";
+"novopen_automaticImport" = "Automático";
+"novopen_reviewImport" = "Rever primeiro";
+"novopen_importBolus" = "Importar bólus";
+"novopen_importBasal" = "Importar doses basais";
+"novopen_importAction" = "Importar";
+"novopen_purgeShot" = "Dose de purga";
+"novopen_manualReview" = "Revisão manual";
+"novopen_proposedBoluses" = "Novos bólus a importar: %d";
+"novopen_proposedBasal" = "Novas doses basais a importar: %d";
+"novopen_proposedPurgeShots" = "Doses de purga a ignorar: %d";
+"novopen_purgeLimit" = "Limite de purga";
+"novopen_purgeLimitExplanation" = "Uma dose igual ou inferior a este limite é tratada como purga se for seguida de outra dose no prazo de 10 segundos.";

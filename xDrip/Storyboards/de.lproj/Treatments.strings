@@ -63,10 +63,7 @@
 "novopen_forgetPenAction" = "Entfernen";
 "novopen_forgetPenMessage" = "Zum Scannen den Pen erneut hinzufügen. Importierte Dosen bleiben erhalten.";
 "novopen_serialNumber" = "Seriennummer";
-"novopen_importedDoseHistory" = "Importierte Dosen";
-"novopen_noImportedDoses" = "Keine importierten Dosen.";
-"novopen_deleteImportedDoseMessage" = "Die Dosis wird auch aus Behandlungen entfernt.";
-"novopen_doseDeletionFailed" = "Dosis konnte nicht gelöscht werden";
+"novopen_importedDoses" = "Importierte Dosen";
 "novopen_recentScans" = "Letzte Scans";
 "novopen_noRecentScans" = "Keine letzten Scans.";
 "novopen_clearScans" = "Scanverlauf löschen";
@@ -81,7 +78,7 @@
 "novopen_validEntries" = "Gültige Einträge gelesen";
 "novopen_invalidEntries" = "Ungültige Einträge übersprungen";
 "novopen_alreadyRecorded" = "Bereits erfasst";
-"novopen_possiblePurgeShots" = "Mögliche Entlüftungsdosen ignoriert";
+"novopen_purgeShotsIgnored" = "Übersprungene Entlüftungsdosen";
 "novopen_outsideImportWindow" = "Außerhalb des Importzeitraums";
 "novopen_transferResponse" = "Übertragungsantwort";
 "novopen_tagStatusWord" = "NFC-Statuswort";
@@ -122,3 +119,17 @@
 "novopen_lastScanDiagnostic" = "Diagnose des letzten Scans";
 "novopen_noneRecorded" = "Keine Aufzeichnung";
 "novopen_deviceTypeCount" = "Typen: %d";
+
+"novopen_importMode" = "Importmodus";
+"novopen_automaticImport" = "Automatisch";
+"novopen_reviewImport" = "Erst prüfen";
+"novopen_importBolus" = "Bolus importieren";
+"novopen_importBasal" = "Basal importieren";
+"novopen_importAction" = "Importieren";
+"novopen_purgeShot" = "Entlüftungsdosis";
+"novopen_manualReview" = "Manuell prüfen";
+"novopen_proposedBoluses" = "Neue Bolusdosen zum Import: %d";
+"novopen_proposedBasal" = "Neue Basaldosen zum Import: %d";
+"novopen_proposedPurgeShots" = "Entlüftungsdosen, die übersprungen werden: %d";
+"novopen_purgeLimit" = "Entlüftungsgrenze";
+"novopen_purgeLimitExplanation" = "Eine Dosis bis zu diesem Grenzwert gilt als Entlüftungsdosis, wenn innerhalb von 10 Sekunden eine weitere Dosis folgt.";

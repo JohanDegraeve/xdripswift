@@ -18,12 +18,23 @@ final class NovoPenScanModel: ObservableObject {
         case done(message: String)
     }
 
+    struct Review: Identifiable {
+        let read: NovoPenReadResult
+        let pen: NovoPenRegistration
+        let scannedAt: Date
+        let entries: [NovoPenDoseImporter.ReviewEntry]
+
+        var id: String { read.serial }
+    }
+
+    @Published var review: Review?
+    @Published private(set) var proposal: Review?
     @Published var state: State = .idle
     private(set) var resultTitle = Texts_NovoPen.scanResultTitle
 
     var resultMessage: String? {
         guard case let .done(message) = state else { return nil }
-        return "\n" + message
+        return message
     }
 
     /// Drives the result alert. Dismissing it returns to `idle`.
@@ -51,7 +62,7 @@ final class NovoPenScanModel: ObservableObject {
 
     func scan(serial: String? = nil) async {
         let registeredPens = defaults.registeredNovoPens
-        guard !isScanning, serial.map({ registeredPens[$0] != nil }) ?? !registeredPens.isEmpty else {
+        guard !isScanning, !isShowingResult, review == nil, serial.map({ registeredPens[$0] != nil }) ?? !registeredPens.isEmpty else {
             trace("NovoPen: scan skipped (busy or no matching registration)", log: log, category: ConstantsLog.categoryNovoPen, type: .debug)
             return
         }
@@ -62,6 +73,7 @@ final class NovoPenScanModel: ObservableObject {
         isScanning = true
         defer { isScanning = false }
         resultTitle = Texts_NovoPen.scanResultTitle
+        proposal = nil
         state = .idle
 
         let scannedAt = Date()
@@ -81,7 +93,7 @@ final class NovoPenScanModel: ObservableObject {
                 trace("NovoPen: pen %{public}@ forgotten during scan", log: log, category: ConstantsLog.categoryNovoPen, type: .info, result.serial)
                 return
             }
-            finish(result, pen: pen, scannedAt: scannedAt, history: history)
+            prepareImport(for: result, pen: pen, scannedAt: scannedAt)
         } catch is CancellationError {
             trace("NovoPen: treatment scan cancelled", log: log, category: ConstantsLog.categoryNovoPen, type: .info)
             if let serial {
@@ -109,44 +121,112 @@ final class NovoPenScanModel: ObservableObject {
         }
     }
 
-    private func finish(_ result: NovoPenReadResult, pen: NovoPenRegistration, scannedAt: Date, history: NovoPenScanHistory) {
-        let serial = result.serial
-        var record = NovoPenScanRecord(serial: serial, scannedAt: scannedAt, status: result.completed ? .completed : .partial,
-                                       diagnostic: result.diagnostic, transferResponse: result.transferResponse,
-                                       validEntries: result.doses.count, invalidEntries: result.skipped)
+    private func prepareImport(for result: NovoPenReadResult, pen: NovoPenRegistration, scannedAt: Date) {
         do {
-            let outcome = try importer.importDoses(result, kind: pen.kind, insulinName: pen.insulinName)
-            record.outcome = outcome
-            history.append(record)
-
-            trace("NovoPen: %{public}@ %{public}@ (%{public}@) scan %{public}@, valid %{public}d, invalid %{public}d, imported %{public}d, purge shots ignored %{public}d", log: log,
-                  category: ConstantsLog.categoryNovoPen, type: .info,
-                  troubleshooting: .standard(.novoPen(.scan(model: pen.model, kind: pen.kind, completed: result.completed,
-                                                            imported: outcome.created, purgeShots: outcome.possiblePurgeShots))),
-                  pen.model?.title ?? "NovoPen", serial, pen.kind.rawValue, result.completed ? "complete" : "partial",
-                  result.doses.count, result.skipped, outcome.created, outcome.possiblePurgeShots)
-            trace("NovoPen: %{public}@ diagnostic %{public}@, transfer %{public}@, already recorded %{public}d, outside import window %{public}d",
-                  log: log, category: ConstantsLog.categoryNovoPen, type: .debug,
-                  serial, result.diagnostic?.rawValue ?? "none", result.transferResponse.map { String($0) } ?? "none",
-                  outcome.alreadyRecorded, outcome.outsideImportWindow)
-
-            // Keep doses recovered from a partial read, but let the NFC sheet report the interruption.
-            guard result.completed else { return }
-
-            let importFormat = pen.kind == .bolus ? Texts_NovoPen.importedBoluses : Texts_NovoPen.importedBasal
-            var message = String.localizedStringWithFormat(importFormat, outcome.created)
-            if result.skipped > 0 { message += String.localizedStringWithFormat(Texts_NovoPen.skippedEntries, result.skipped) }
-            if outcome.possiblePurgeShots > 0 {
-                message += "\n\n" + String.localizedStringWithFormat(Texts_NovoPen.ignoredPurgeShots, outcome.possiblePurgeShots)
+            // A partial read must be retried before making import decisions.
+            let entries = result.completed ? try importer.reviewEntries(for: result, pen: pen) : []
+            guard !entries.isEmpty else {
+                let oldest = scannedAt.addingTimeInterval(-NovoPenSession.importWindow)
+                let outsideWindow = result.doses.filter { $0.date < oldest }.count
+                let outcome = NovoPenDoseImporter.Outcome(created: 0, purgeShotsIgnored: 0, outsideImportWindow: outsideWindow)
+                recordScan(result, pen: pen, scannedAt: scannedAt, outcome: outcome)
+                if result.completed {
+                    importer.recordCompletedScan(result)
+                    resultTitle = pen.model?.title ?? Texts_NovoPen.scanResultTitle
+                    let format = pen.kind == .bolus ? Texts_NovoPen.importedBoluses : Texts_NovoPen.importedBasal
+                    var message = String.localizedStringWithFormat(format, 0)
+                    if result.skipped > 0 { message += String.localizedStringWithFormat(Texts_NovoPen.skippedEntries, result.skipped) }
+                    state = .done(message: message)
+                }
+                return
             }
-            resultTitle = pen.model?.title ?? Texts_NovoPen.scanResultTitle
-            state = .done(message: message)
+            let pending = Review(read: result, pen: pen, scannedAt: scannedAt, entries: entries)
+            if pen.importMode == .review {
+                review = pending
+            } else {
+                proposal = pending
+                resultTitle = pen.model?.title ?? Texts_NovoPen.scanResultTitle
+                let doses = entries.filter(\.suggestedImport).count
+                let purges = entries.count - doses
+                let format = pen.kind == .bolus ? Texts_NovoPen.proposedBoluses : Texts_NovoPen.proposedBasal
+                var message = String.localizedStringWithFormat(format, doses)
+                if result.skipped > 0 { message += String.localizedStringWithFormat(Texts_NovoPen.skippedEntries, result.skipped) }
+                if purges > 0 {
+                    message += "\n\n" + String.localizedStringWithFormat(Texts_NovoPen.proposedPurgeShots, purges)
+                }
+                state = .done(message: message)
+            }
         } catch {
-            history.append(.init(serial: serial, scannedAt: scannedAt, status: .failed, diagnostic: .importFailed,
-                                 transferResponse: result.transferResponse, validEntries: result.doses.count, invalidEntries: result.skipped))
-            trace("NovoPen: %{public}@ import failed: %{public}@", log: log, category: ConstantsLog.categoryNovoPen, type: .error,
-                  troubleshooting: .standard(.novoPen(.scanFailed(.importFailed))), serial, String(describing: error))
+            recordImportFailure(result, scannedAt: scannedAt, error: error)
         }
+    }
+
+    func reviewProposal() {
+        guard let proposal else { return }
+        self.proposal = nil
+        state = .idle
+        review = proposal
+    }
+
+    func confirmProposal() {
+        guard let proposal else { return }
+        self.proposal = nil
+        state = .idle
+        let suggested = Set(proposal.entries.filter(\.suggestedImport).map(\.id))
+        confirm(proposal, importing: suggested)
+    }
+
+    func confirmReview(importing selectedIDs: Set<String>) -> Bool {
+        guard let review, confirm(review, importing: selectedIDs) else { return false }
+        self.review = nil
+        return true
+    }
+
+    @discardableResult
+    private func confirm(_ pending: Review, importing selectedIDs: Set<String>) -> Bool {
+        guard defaults.registeredNovoPens[pending.id] == pending.pen else { return false }
+        do {
+            // Recheck the whole scan before saving. Another scan or Nightscout sync may have added entries
+            // while the proposal was open. Match all eligible doses so a known row can't claim a different dose.
+            let displayed = Set(pending.entries.map(\.id))
+            let remaining = try importer.reviewEntries(for: pending.read, pen: pending.pen)
+            let reviewed = Dictionary(uniqueKeysWithValues: remaining.filter { displayed.contains($0.id) }.map {
+                ($0.id, selectedIDs.contains($0.id))
+            })
+            let outcome = try importer.importDoses(pending.read, kind: pending.pen.kind, insulinName: pending.pen.insulinName,
+                                                   purgeLimit: pending.pen.purgeLimit, reviewed: reviewed)
+            importer.recordCompletedScan(pending.read)
+            recordScan(pending.read, pen: pending.pen, scannedAt: pending.scannedAt, outcome: outcome)
+            return true
+        } catch {
+            recordImportFailure(pending.read, scannedAt: pending.scannedAt, error: error)
+            return false
+        }
+    }
+
+    private func recordScan(_ result: NovoPenReadResult, pen: NovoPenRegistration, scannedAt: Date, outcome: NovoPenDoseImporter.Outcome) {
+        let status: NovoPenScanRecord.Status = result.completed ? .completed : .partial
+        NovoPenScanHistory(defaults: defaults).append(.init(serial: result.serial, scannedAt: scannedAt, status: status,
+                                                           diagnostic: result.diagnostic, transferResponse: result.transferResponse,
+                                                           validEntries: result.doses.count, invalidEntries: result.skipped, outcome: outcome))
+        trace("NovoPen: %{public}@ %{public}@ (%{public}@) scan %{public}@, valid %{public}d, invalid %{public}d, imported %{public}d, purge shots ignored %{public}d", log: log,
+              category: ConstantsLog.categoryNovoPen, type: .info,
+              troubleshooting: .standard(.novoPen(.scan(model: pen.model, kind: pen.kind, completed: result.completed,
+                                                        imported: outcome.created, purgeShots: outcome.purgeShotsIgnored))),
+              pen.model?.title ?? "NovoPen", result.serial, pen.kind.rawValue, result.completed ? "complete" : "partial",
+              result.doses.count, result.skipped, outcome.created, outcome.purgeShotsIgnored)
+        trace("NovoPen: %{public}@ diagnostic %{public}@, transfer %{public}@, already recorded %{public}d, outside import window %{public}d",
+              log: log, category: ConstantsLog.categoryNovoPen, type: .debug,
+              result.serial, result.diagnostic?.rawValue ?? "none", result.transferResponse.map { String($0) } ?? "none",
+              outcome.alreadyRecorded, outcome.outsideImportWindow)
+    }
+
+    private func recordImportFailure(_ result: NovoPenReadResult, scannedAt: Date, error: Error) {
+        NovoPenScanHistory(defaults: defaults).append(.init(serial: result.serial, scannedAt: scannedAt, status: .failed,
+                                                           diagnostic: .importFailed, transferResponse: result.transferResponse,
+                                                           validEntries: result.doses.count, invalidEntries: result.skipped))
+        trace("NovoPen: %{public}@ import failed: %{public}@", log: log, category: ConstantsLog.categoryNovoPen, type: .error,
+              troubleshooting: .standard(.novoPen(.scanFailed(.importFailed))), result.serial, String(describing: error))
     }
 }
 

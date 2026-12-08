@@ -35,6 +35,22 @@ enum Texts_NovoPen {
         return NSLocalizedString("novopen_readIncomplete", tableName: filename, bundle: Bundle.main, value: "Read interrupted – scan again for the rest", comment: "Shown in the NFC sheet when the pen read was cut short.")
     }()
 
+    static let purgeLimit = NSLocalizedString("novopen_purgeLimit", tableName: filename, bundle: .main, value: "Purge limit", comment: "Maximum dose the app may suggest as a purge shot.")
+    static let purgeLimitExplanation = NSLocalizedString("novopen_purgeLimitExplanation", tableName: filename, bundle: .main, value: "A shot at or below this limit is treated as a purge if another shot follows within 10 seconds.", comment: "Explains the inclusive per-pen size limit and the fixed time window.")
+
+    static let importMode = NSLocalizedString("novopen_importMode", tableName: filename, bundle: .main, value: "Import mode", comment: "Per-pen preference for when to save treatments.")
+    static let automaticImport = NSLocalizedString("novopen_automaticImport", tableName: filename, bundle: .main, value: "Automatic", comment: "Show an import proposal with automatic dose and purge selections.")
+    static let reviewImport = NSLocalizedString("novopen_reviewImport", tableName: filename, bundle: .main, value: "Review first", comment: "Review doses before saving them.")
+    static let manualReview = NSLocalizedString("novopen_manualReview", tableName: filename, bundle: .main, value: "Manual review", comment: "Open the NovoPen import review from the automatic proposal.")
+    static let importBolus = NSLocalizedString("novopen_importBolus", tableName: filename, bundle: .main, value: "Import Bolus", comment: "Title of the NovoPen review screen for a bolus pen.")
+    static let importBasal = NSLocalizedString("novopen_importBasal", tableName: filename, bundle: .main, value: "Import Basal", comment: "Title of the NovoPen review screen for a basal pen.")
+    static let importAction = NSLocalizedString("novopen_importAction", tableName: filename, bundle: .main, value: "Import", comment: "Confirm the NovoPen import.")
+    static let purgeShot = NSLocalizedString("novopen_purgeShot", tableName: filename, bundle: .main, value: "Purge shot", comment: "Accessibility label for excluding a purge shot from Treatments.")
+
+    static let proposedBoluses = NSLocalizedString("novopen_proposedBoluses", tableName: filename, bundle: .main, value: "%d new boluses to import", comment: "Bolus count in an import proposal.")
+    static let proposedBasal = NSLocalizedString("novopen_proposedBasal", tableName: filename, bundle: .main, value: "%d new basal doses to import", comment: "Basal dose count in an import proposal.")
+    static let proposedPurgeShots = NSLocalizedString("novopen_proposedPurgeShots", tableName: filename, bundle: .main, value: "%d purge shots will be ignored", comment: "Purge shot count in an import proposal.")
+
     static let importedBoluses = NSLocalizedString("novopen_importedBoluses", tableName: filename, bundle: .main, value: "%d new boluses imported", comment: "Scan result count for new bolus entries.")
 
     static let importedBasal = NSLocalizedString("novopen_importedBasal", tableName: filename, bundle: .main, value: "%d new basal imported", comment: "Scan result count for new basal entries.")
@@ -76,13 +92,7 @@ enum Texts_NovoPen {
 
     static let serialNumber = NSLocalizedString("novopen_serialNumber", tableName: filename, bundle: .main, value: "Serial number", comment: "Label for the pen identifier read during NFC registration.")
 
-    static let importedDoseHistory = NSLocalizedString("novopen_importedDoseHistory", tableName: filename, bundle: .main, value: "Imported doses", comment: "Title of the saved treatment history for one NovoPen.")
-
-    static let noImportedDoses = NSLocalizedString("novopen_noImportedDoses", tableName: filename, bundle: .main, value: "No imported doses for this pen.", comment: "Empty state of the imported dose list.")
-
-    static let deleteImportedDoseMessage = NSLocalizedString("novopen_deleteImportedDoseMessage", tableName: filename, bundle: .main, value: "This will also remove the dose from Treatments.", comment: "Confirmation before deleting a treatment from a pen history.")
-
-    static let doseDeletionFailed = NSLocalizedString("novopen_doseDeletionFailed", tableName: filename, bundle: .main, value: "Could not delete the dose", comment: "Alert title when a treatment could not be deleted.")
+    static let importedDoses = NSLocalizedString("novopen_importedDoses", tableName: filename, bundle: .main, value: "Imported doses", comment: "Number of treatments saved from the scan.")
 
     static let recentScans = NSLocalizedString("novopen_recentScans", tableName: filename, bundle: .main, value: "Recent scans", comment: "Title of the scan history for one NovoPen.")
 
@@ -112,8 +122,7 @@ enum Texts_NovoPen {
 
     static let alreadyRecorded = NSLocalizedString("novopen_alreadyRecorded", tableName: filename, bundle: .main, value: "Already recorded", comment: "Count of entries already present as treatments or previously deleted.")
 
-    static let possiblePurgeShots = NSLocalizedString("novopen_possiblePurgeShots", tableName: filename, bundle: .main, value: "Possible purge shots ignored", comment: "Count of earlier entries ignored for newly imported doses by the 10-second rule.")
-
+    static let purgeShotsIgnored = NSLocalizedString("novopen_purgeShotsIgnored", tableName: filename, bundle: .main, value: "Purge shots ignored", comment: "Count of pen entries excluded as purge shots.")
 
     static let outsideImportWindow = NSLocalizedString("novopen_outsideImportWindow", tableName: filename, bundle: .main, value: "Outside the import window", comment: "Count of entries older than the treatment import window.")
 

@@ -63,10 +63,7 @@
 "novopen_forgetPenAction" = "Zapomnij";
 "novopen_forgetPenMessage" = "Dodaj ponownie wstrzykiwacz, aby go skanować. Zaimportowane dawki pozostaną zapisane.";
 "novopen_serialNumber" = "Numer seryjny";
-"novopen_importedDoseHistory" = "Zaimportowane dawki";
-"novopen_noImportedDoses" = "Brak zaimportowanych dawek.";
-"novopen_deleteImportedDoseMessage" = "Dawka zostanie usunięta także z Zabiegów.";
-"novopen_doseDeletionFailed" = "Nie udało się usunąć dawki";
+"novopen_importedDoses" = "Zaimportowane dawki";
 "novopen_recentScans" = "Ostatnie skany";
 "novopen_noRecentScans" = "Brak ostatnich skanów.";
 "novopen_clearScans" = "Wyczyść historię skanów";
@@ -81,7 +78,7 @@
 "novopen_validEntries" = "Odczytane poprawne wpisy";
 "novopen_invalidEntries" = "Pominięte nieprawidłowe wpisy";
 "novopen_alreadyRecorded" = "Już zapisano";
-"novopen_possiblePurgeShots" = "Pominięte możliwe dawki odpowietrzające";
+"novopen_purgeShotsIgnored" = "Pominięte dawki odpowietrzające";
 "novopen_outsideImportWindow" = "Poza okresem importu";
 "novopen_transferResponse" = "Odpowiedź transferu";
 "novopen_tagStatusWord" = "Kod stanu NFC";
@@ -122,3 +119,17 @@
 "novopen_lastScanDiagnostic" = "Diagnostyka ostatniego skanu";
 "novopen_noneRecorded" = "Brak zapisu";
 "novopen_deviceTypeCount" = "Typy: %d";
+
+"novopen_importMode" = "Tryb importu";
+"novopen_automaticImport" = "Automatyczny";
+"novopen_reviewImport" = "Najpierw sprawdź";
+"novopen_importBolus" = "Importuj bolusy";
+"novopen_importBasal" = "Importuj dawki bazowe";
+"novopen_importAction" = "Importuj";
+"novopen_purgeShot" = "Dawka odpowietrzająca";
+"novopen_manualReview" = "Sprawdź ręcznie";
+"novopen_proposedBoluses" = "Nowe bolusy do importu: %d";
+"novopen_proposedBasal" = "Nowe dawki bazowe do importu: %d";
+"novopen_proposedPurgeShots" = "Dawki odpowietrzające do pominięcia: %d";
+"novopen_purgeLimit" = "Limit odpowietrzania";
+"novopen_purgeLimitExplanation" = "Dawka nieprzekraczająca tego limitu jest traktowana jako odpowietrzanie, jeśli w ciągu 10 sekund nastąpi kolejna dawka.";

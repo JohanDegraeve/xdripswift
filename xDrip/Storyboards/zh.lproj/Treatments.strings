@@ -63,10 +63,7 @@
 "novopen_forgetPenAction" = "忘记";
 "novopen_forgetPenMessage" = "重新添加注射笔后即可扫描，已导入的剂量会保留。";
 "novopen_serialNumber" = "序列号";
-"novopen_importedDoseHistory" = "已导入的剂量";
-"novopen_noImportedDoses" = "没有已导入的剂量。";
-"novopen_deleteImportedDoseMessage" = "该剂量也会从治疗记录中删除。";
-"novopen_doseDeletionFailed" = "无法删除剂量";
+"novopen_importedDoses" = "已导入的剂量";
 "novopen_recentScans" = "最近扫描";
 "novopen_noRecentScans" = "没有最近扫描。";
 "novopen_clearScans" = "清除扫描历史";
@@ -81,7 +78,7 @@
 "novopen_validEntries" = "已读取的有效记录";
 "novopen_invalidEntries" = "已跳过的无效记录";
 "novopen_alreadyRecorded" = "已记录";
-"novopen_possiblePurgeShots" = "已忽略的疑似排气剂量";
+"novopen_purgeShotsIgnored" = "已忽略的排气剂量";
 "novopen_outsideImportWindow" = "超出导入时间范围";
 "novopen_transferResponse" = "传输响应";
 "novopen_tagStatusWord" = "NFC 状态字";
@@ -122,3 +119,17 @@
 "novopen_lastScanDiagnostic" = "上次扫描诊断";
 "novopen_noneRecorded" = "无记录";
 "novopen_deviceTypeCount" = "类型：%d";
+
+"novopen_importMode" = "导入模式";
+"novopen_automaticImport" = "自动";
+"novopen_reviewImport" = "先检查";
+"novopen_importBolus" = "导入餐时剂量";
+"novopen_importBasal" = "导入基础剂量";
+"novopen_importAction" = "导入";
+"novopen_purgeShot" = "排气剂量";
+"novopen_manualReview" = "手动检查";
+"novopen_proposedBoluses" = "待导入的新餐时剂量：%d";
+"novopen_proposedBasal" = "待导入的新基础剂量：%d";
+"novopen_proposedPurgeShots" = "将忽略的排气剂量：%d";
+"novopen_purgeLimit" = "排气上限";
+"novopen_purgeLimitExplanation" = "若在某次剂量后 10 秒内又有一条剂量记录，且前一次剂量不超过此上限，则将前一次视为排气剂量。";

@@ -55,10 +55,7 @@
 "novopen_forgetPenAction" = "Αφαίρεση";
 "novopen_forgetPenMessage" = "Προσθέστε ξανά την πένα για σάρωση. Οι εισαγόμενες δόσεις διατηρούνται.";
 "novopen_serialNumber" = "Σειριακός αριθμός";
-"novopen_importedDoseHistory" = "Εισαγόμενες δόσεις";
-"novopen_noImportedDoses" = "Δεν υπάρχουν εισαγόμενες δόσεις.";
-"novopen_deleteImportedDoseMessage" = "Η δόση θα αφαιρεθεί και από τις Θεραπείες.";
-"novopen_doseDeletionFailed" = "Δεν ήταν δυνατή η διαγραφή της δόσης";
+"novopen_importedDoses" = "Εισαγόμενες δόσεις";
 "novopen_recentScans" = "Πρόσφατες σαρώσεις";
 "novopen_noRecentScans" = "Δεν υπάρχουν πρόσφατες σαρώσεις.";
 "novopen_clearScans" = "Εκκαθάριση ιστορικού σαρώσεων";
@@ -73,7 +70,7 @@
 "novopen_validEntries" = "Έγκυρες εγγραφές που διαβάστηκαν";
 "novopen_invalidEntries" = "Μη έγκυρες εγγραφές που παραλείφθηκαν";
 "novopen_alreadyRecorded" = "Ήδη καταχωρισμένες";
-"novopen_possiblePurgeShots" = "Πιθανές δόσεις εξαέρωσης που παραλείφθηκαν";
+"novopen_purgeShotsIgnored" = "Δόσεις εξαέρωσης που παραλείφθηκαν";
 "novopen_outsideImportWindow" = "Εκτός περιόδου εισαγωγής";
 "novopen_transferResponse" = "Απάντηση μεταφοράς";
 "novopen_tagStatusWord" = "Κωδικός κατάστασης NFC";
@@ -114,3 +111,17 @@
 "novopen_lastScanDiagnostic" = "Διάγνωση τελευταίας σάρωσης";
 "novopen_noneRecorded" = "Καμία καταγραφή";
 "novopen_deviceTypeCount" = "Τύποι: %d";
+
+"novopen_importMode" = "Λειτουργία εισαγωγής";
+"novopen_automaticImport" = "Αυτόματα";
+"novopen_reviewImport" = "Έλεγχος πρώτα";
+"novopen_importBolus" = "Εισαγωγή bolus";
+"novopen_importBasal" = "Εισαγωγή βασικής δόσης";
+"novopen_importAction" = "Εισαγωγή";
+"novopen_purgeShot" = "Δόση εξαέρωσης";
+"novopen_manualReview" = "Χειροκίνητος έλεγχος";
+"novopen_proposedBoluses" = "Νέες δόσεις bolus για εισαγωγή: %d";
+"novopen_proposedBasal" = "Νέες βασικές δόσεις για εισαγωγή: %d";
+"novopen_proposedPurgeShots" = "Δόσεις εξαέρωσης που θα παραλειφθούν: %d";
+"novopen_purgeLimit" = "Όριο εξαέρωσης";
+"novopen_purgeLimitExplanation" = "Μια δόση έως αυτό το όριο θεωρείται δόση εξαέρωσης αν ακολουθήσει άλλη δόση μέσα σε 10 δευτερόλεπτα.";

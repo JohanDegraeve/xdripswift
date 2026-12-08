@@ -33,67 +33,166 @@ final class NovoPenDoseImporter {
     struct Outcome: Codable, Equatable {
         /// Rows created.
         let created: Int
-        /// Earlier entries ignored in sequences whose final dose was saved on this scan.
-        let possiblePurgeShots: Int
+        /// Entries excluded as purge shots on this scan.
+        let purgeShotsIgnored: Int
         var alreadyRecorded = 0
         var outsideImportWindow = 0
 
         private enum CodingKeys: String, CodingKey {
             case created, alreadyRecorded, outsideImportWindow
             // Keep the original stored key so previous scan history still loads.
-            case possiblePurgeShots = "possibleAirShots"
+            case purgeShotsIgnored = "possibleAirShots"
         }
     }
+
+    struct ReviewEntry: Identifiable {
+        let id: String
+        let dose: NovoPenDoseRecord
+        let suggestedImport: Bool
+    }
+
+    private struct ReviewBoundary: Codable {
+        let relativeTime: UInt32
+        let identifiers: Set<String>
+    }
+
+    private static let reviewBoundariesKey = "novoPenReviewBoundaries"
+    private static let reviewedPurgesKey = "novoPenReviewedPurgeEntries"
 
     private static let purgeShotWindow: UInt32 = 10
 
     /// A row without an identifier (from Nightscout, after a reinstall or on another phone) is this dose if it is this close.
     static let matchTolerance: TimeInterval = 60
 
-    static func importedDosesRequest(for serial: String) -> NSFetchRequest<TreatmentEntry> {
-        let request = TreatmentEntry.fetchRequest()
-        request.predicate = NSPredicate(format: "penDoseIdentifier BEGINSWITH %@ AND (treatmentdeleted == NO OR treatmentdeleted == nil)",
-                                        NovoPenDoseRecord.identifierPrefix(serial: serial))
-        request.sortDescriptors = [NSSortDescriptor(key: #keyPath(TreatmentEntry.date), ascending: false)]
-        request.fetchBatchSize = 50
-        return request
-    }
-
-    /// A dose already stored, even one the user deleted, is never created again.
+    /// Prepare the rows without attaching identifiers, saving treatments or recording purge decisions.
     @MainActor
-    func importDoses(_ result: NovoPenReadResult, kind: NovoPenPenKind, insulinName: String? = nil) throws -> Outcome {
-        let now = now()
-        let insulinName = NovoPenRegistration.normalizedInsulinName(insulinName)
-        let oldest = now.addingTimeInterval(-NovoPenSession.importWindow)
-        // The pen sends newest first. Stable sorting preserves that order for entries in the same second.
-        let newestFirst = result.doses.filter { $0.date >= oldest }.sorted { $0.relativeTime > $1.relativeTime }
-        let outsideImportWindow = result.doses.count - newestFirst.count
-        guard let newest = newestFirst.first else {
-            return Outcome(created: 0, possiblePurgeShots: 0, outsideImportWindow: outsideImportWindow)
-        }
-
-        // Keep the last dose in each sequence and associate the earlier entries with it.
-        var sequences: [(dose: NovoPenDoseRecord, possiblePurgeShots: Int)] = [(newest, 0)]
-        for (newer, older) in zip(newestFirst, newestFirst.dropFirst()) {
-            if newer.relativeTime - older.relativeTime > Self.purgeShotWindow {
-                sequences.append((older, 0))
-            } else {
-                sequences[sequences.count - 1].possiblePurgeShots += 1
+    func reviewEntries(for result: NovoPenReadResult, pen: NovoPenRegistration) throws -> [ReviewEntry] {
+        let oldest = now().addingTimeInterval(-NovoPenSession.importWindow)
+        var seen = Set<String>()
+        let doses = Self.dosesInImportWindow(result, since: oldest)
+        let entries = Self.sequences(for: doses, purgeLimit: pen.purgeLimit).flatMap { group in
+            group.enumerated().compactMap { index, dose -> ReviewEntry? in
+                let id = dose.identifier(serial: result.serial)
+                guard seen.insert(id).inserted else { return nil }
+                return ReviewEntry(id: id, dose: dose, suggestedImport: index == 0)
             }
         }
-        let doses = sequences.map { $0.dose }
+        let purges = reviewedPurges(since: oldest)
+        let boundary = reviewBoundaries[result.serial]
+        let previousScan = boundary == nil ? NovoPenScanHistory(defaults: defaults).scans(for: result.serial)
+            .first { $0.status == .completed && $0.outcome != nil } : nil
+        let firstDay = Calendar.current.startOfDay(for: now())
+        let eligible = entries.filter { purges[$0.id] == nil }
+        let candidates = eligible.filter { entry in
+            if let boundary {
+                let time = entry.dose.relativeTime
+                return time > boundary.relativeTime || (time == boundary.relativeTime && !boundary.identifiers.contains(entry.id))
+            }
+            if let previousScan { return entry.dose.date > previousScan.scannedAt }
+            return pen.importMode == .automatic || entry.dose.date >= firstDay
+        }
+        guard !candidates.isEmpty else { return [] }
+        let context = coreDataManager.privateChildManagedObjectContext()
+        return try context.performAndWait {
+            // Older entries can match a downloaded row too, even when they are outside the review boundary.
+            var known = try Self.recordedIdentifiers(eligible.map(\.id), in: context)
+            _ = try Self.matchRowsWithoutIdentifier(eligible.filter { !known.contains($0.id) }.map(\.dose),
+                                                    result: result, kind: pen.kind, insulinName: pen.insulinName,
+                                                    since: oldest, known: &known, context: context, attach: false)
+            return candidates.filter { !known.contains($0.id) }
+        }
+    }
+
+    private var reviewBoundaries: [String: ReviewBoundary] {
+        guard let data = defaults.data(forKey: Self.reviewBoundariesKey) else { return [:] }
+        return (try? PropertyListDecoder().decode([String: ReviewBoundary].self, from: data)) ?? [:]
+    }
+
+    /// Keep a pen-clock boundary separate from Recent Scans so clearing diagnostics cannot reopen old entries.
+    @MainActor
+    func recordCompletedScan(_ result: NovoPenReadResult) {
+        guard result.completed, let latest = result.doses.map(\.relativeTime).max() else { return }
+        var boundaries = reviewBoundaries
+        let previous = boundaries[result.serial]
+        guard previous.map({ latest >= $0.relativeTime }) ?? true else { return }
+        var identifiers = Set(result.doses.filter { $0.relativeTime == latest }.map { $0.identifier(serial: result.serial) })
+        if let previous, previous.relativeTime == latest { identifiers.formUnion(previous.identifiers) }
+        boundaries[result.serial] = ReviewBoundary(relativeTime: latest, identifiers: identifiers)
+        if let data = try? PropertyListEncoder().encode(boundaries) {
+            defaults.set(data, forKey: Self.reviewBoundariesKey)
+        }
+    }
+
+    private static func dosesInImportWindow(_ result: NovoPenReadResult, since oldest: Date) -> [NovoPenDoseRecord] {
+        // Stable sorting preserves the pen's newest-first order for entries in the same second.
+        result.doses.filter { $0.date >= oldest }.sorted { $0.relativeTime > $1.relativeTime }
+    }
+
+    private static func sequences(for doses: [NovoPenDoseRecord], purgeLimit: NovoPenPurgeLimit) -> [[NovoPenDoseRecord]] {
+        guard let newest = doses.first else { return [] }
+
+        var groups = [[newest]]
+        // A larger entry starts its own group even when another entry follows right away.
+        for (newer, older) in zip(doses, doses.dropFirst()) {
+            if newer.relativeTime - older.relativeTime > purgeShotWindow || older.units > Double(purgeLimit.rawValue) {
+                groups.append([older])
+            } else {
+                groups[groups.count - 1].append(older)
+            }
+        }
+        return groups
+    }
+
+    private func reviewedPurges(since oldest: Date) -> [String: Date] {
+        (defaults.dictionary(forKey: Self.reviewedPurgesKey) as? [String: Date] ?? [:]).filter { $0.value >= oldest }
+    }
+
+    private static func recordedIdentifiers(_ identifiers: [String], in context: NSManagedObjectContext) throws -> Set<String> {
+        guard !identifiers.isEmpty else { return [] }
+        let request: NSFetchRequest<TreatmentEntry> = TreatmentEntry.fetchRequest()
+        // Deleted rows included: an entry the user deleted must not come back.
+        request.predicate = NSPredicate(format: "penDoseIdentifier IN %@", identifiers)
+        return Set(try context.fetch(request).compactMap(\.penDoseIdentifier))
+    }
+
+    /// The automatic path uses the 10-second suggestions. Review supplies only the rows the user confirmed.
+    @MainActor
+    func importDoses(_ result: NovoPenReadResult, kind: NovoPenPenKind, insulinName: String? = nil,
+                     purgeLimit: NovoPenPurgeLimit = .two, reviewed: [String: Bool]? = nil) throws -> Outcome {
+        let oldest = now().addingTimeInterval(-NovoPenSession.importWindow)
+        let insulinName = NovoPenRegistration.normalizedInsulinName(insulinName)
+        let records = Self.dosesInImportWindow(result, since: oldest)
+        let outsideImportWindow = result.doses.count - records.count
+        var purges = reviewedPurges(since: oldest)
+        let serial = result.serial
+        let identifier: @Sendable (NovoPenDoseRecord) -> String = { $0.identifier(serial: serial) }
+
+        let sequences: [(dose: NovoPenDoseRecord, purgeShotsIgnored: Int)]
+        if let reviewed {
+            sequences = records.filter { reviewed[identifier($0)] == true && purges[identifier($0)] == nil }.map { ($0, 0) }
+        } else {
+            sequences = Self.sequences(for: records, purgeLimit: purgeLimit).compactMap { group in
+                guard let last = group.first, purges[identifier(last)] == nil else { return nil }
+                let newlyIgnored = group.dropFirst().filter { purges[identifier($0)] == nil }.count
+                return (last, newlyIgnored)
+            }
+        }
+        let doses = sequences.map(\.dose)
+        let excluded = records.filter { reviewed?[identifier($0)] == false && purges[identifier($0)] == nil }
+        guard !doses.isEmpty || !excluded.isEmpty else {
+            return Outcome(created: 0, purgeShotsIgnored: 0, outsideImportWindow: outsideImportWindow)
+        }
 
         let context = coreDataManager.privateChildManagedObjectContext()
-        let (created, matched, possiblePurgeShots) = try context.performAndWait { () throws -> (Int, Int, Int) in
-            let request: NSFetchRequest<TreatmentEntry> = TreatmentEntry.fetchRequest()
-            // Deleted rows included: a dose the user deleted must not come back.
-            request.predicate = NSPredicate(format: "penDoseIdentifier IN %@", doses.map { $0.identifier(serial: result.serial) })
-            var known = Set(try context.fetch(request).compactMap(\.penDoseIdentifier))
-            let matched = try Self.matchRowsWithoutIdentifier(doses.filter { !known.contains($0.identifier(serial: result.serial)) },
-                                                              result: result, kind: kind, insulinName: insulinName,
-                                                              since: oldest, known: &known, context: context)
+        let (created, matched, purgeShotsIgnored, exclusions) = try context.performAndWait {
+            var known = try Self.recordedIdentifiers((doses + excluded).map(identifier), in: context)
+            // Confirmed selections were matched against the whole scan before entering this transaction.
+            let matched = reviewed == nil ? try Self.matchRowsWithoutIdentifier(
+                doses.filter { !known.contains(identifier($0)) }, result: result, kind: kind, insulinName: insulinName,
+                since: oldest, known: &known, context: context
+            ) : 0
             var created = 0
-            var possiblePurgeShots = 0
+            var purgeShotsIgnored = 0
             for (dose, purgeShots) in sequences {
                 let identifier = dose.identifier(serial: result.serial)
                 guard known.insert(identifier).inserted else { continue }
@@ -103,18 +202,22 @@ final class NovoPenDoseImporter {
                 row.treatmentdeleted = false
                 row.penDoseIdentifier = identifier
                 created += 1
-                possiblePurgeShots += purgeShots
+                purgeShotsIgnored += purgeShots
             }
             if context.hasChanges { try context.save() }
-            return (created, matched, possiblePurgeShots)
+            return (created, matched, purgeShotsIgnored, excluded.filter { !known.contains(identifier($0)) })
         }
 
         trace("NovoPen: %{public}@ staged %{public}d new treatments, matched %{public}d without identifier", log: log,
               category: ConstantsLog.categoryNovoPen, type: .debug, result.serial, created, matched)
-        let outcome = Outcome(created: created, possiblePurgeShots: possiblePurgeShots,
+        if created + matched > 0, !coreDataManager.saveChangesSynchronously() { throw SaveFailed() }
+        var excludedIDs = Set<String>()
+        for dose in exclusions where excludedIDs.insert(identifier(dose)).inserted {
+            purges[identifier(dose)] = dose.date
+        }
+        if !excludedIDs.isEmpty { defaults.set(purges, forKey: Self.reviewedPurgesKey) }
+        let outcome = Outcome(created: created, purgeShotsIgnored: purgeShotsIgnored + excludedIDs.count,
                               alreadyRecorded: doses.count - created, outsideImportWindow: outsideImportWindow)
-        guard created + matched > 0 else { return outcome }
-        guard coreDataManager.saveChangesSynchronously() else { throw SaveFailed() }
         guard created > 0 else { return outcome }
         defaults.nightscoutTreatmentsUpdateCounter += 1
         if defaults.dataFlowPolicy.exportsTreatmentsToNightscout {
@@ -127,7 +230,8 @@ final class NovoPenDoseImporter {
     /// and within `matchTolerance`, is taken to be the dose, and gets its identifier. One row per dose, closest first,
     /// so two equal doses close together are not merged. Returns the number of rows matched.
     private static func matchRowsWithoutIdentifier(_ doses: [NovoPenDoseRecord], result: NovoPenReadResult, kind: NovoPenPenKind,
-                                                   insulinName: String?, since oldest: Date, known: inout Set<String>, context: NSManagedObjectContext) throws -> Int {
+                                                   insulinName: String?, since oldest: Date, known: inout Set<String>, context: NSManagedObjectContext,
+                                                   attach: Bool = true) throws -> Int {
         guard !doses.isEmpty else { return 0 }
         let request: NSFetchRequest<TreatmentEntry> = TreatmentEntry.fetchRequest()
         // Deleted rows included, as above.
@@ -144,10 +248,12 @@ final class NovoPenDoseImporter {
             }
         }.sorted { $0.distance < $1.distance }
         var matched = 0
-        for pair in pairs where pair.row.penDoseIdentifier == nil {
+        var matchedRows = Set<NSManagedObjectID>()
+        for pair in pairs where !matchedRows.contains(pair.row.objectID) {
             let identifier = pair.dose.identifier(serial: result.serial)
             guard known.insert(identifier).inserted else { continue }
-            pair.row.penDoseIdentifier = identifier
+            matchedRows.insert(pair.row.objectID)
+            if attach { pair.row.penDoseIdentifier = identifier }
             matched += 1
         }
         return matched

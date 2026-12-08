@@ -63,10 +63,7 @@
 "novopen_forgetPenAction" = "Oublier";
 "novopen_forgetPenMessage" = "Ajoutez à nouveau le stylo pour le scanner. Les doses importées sont conservées.";
 "novopen_serialNumber" = "Numéro de série";
-"novopen_importedDoseHistory" = "Doses importées";
-"novopen_noImportedDoses" = "Aucune dose importée.";
-"novopen_deleteImportedDoseMessage" = "La dose sera aussi supprimée de Traitements.";
-"novopen_doseDeletionFailed" = "Impossible de supprimer la dose";
+"novopen_importedDoses" = "Doses importées";
 "novopen_recentScans" = "Scans récents";
 "novopen_noRecentScans" = "Aucun scan récent.";
 "novopen_clearScans" = "Effacer l’historique des scans";
@@ -81,7 +78,7 @@
 "novopen_validEntries" = "Entrées valides lues";
 "novopen_invalidEntries" = "Entrées invalides ignorées";
 "novopen_alreadyRecorded" = "Déjà enregistrées";
-"novopen_possiblePurgeShots" = "Purges possibles ignorées";
+"novopen_purgeShotsIgnored" = "Doses de purge ignorées";
 "novopen_outsideImportWindow" = "Hors période d’importation";
 "novopen_transferResponse" = "Réponse au transfert";
 "novopen_tagStatusWord" = "Code d’état NFC";
@@ -122,3 +119,17 @@
 "novopen_lastScanDiagnostic" = "Diagnostic du dernier scan";
 "novopen_noneRecorded" = "Aucun enregistrement";
 "novopen_deviceTypeCount" = "Types : %d";
+
+"novopen_importMode" = "Mode d’importation";
+"novopen_automaticImport" = "Automatique";
+"novopen_reviewImport" = "Vérifier d’abord";
+"novopen_importBolus" = "Importer les bolus";
+"novopen_importBasal" = "Importer les doses basales";
+"novopen_importAction" = "Importer";
+"novopen_purgeShot" = "Dose de purge";
+"novopen_manualReview" = "Vérification manuelle";
+"novopen_proposedBoluses" = "Nouveaux bolus à importer : %d";
+"novopen_proposedBasal" = "Nouvelles doses basales à importer : %d";
+"novopen_proposedPurgeShots" = "Doses de purge à ignorer : %d";
+"novopen_purgeLimit" = "Limite de purge";
+"novopen_purgeLimitExplanation" = "Une dose inférieure ou égale à cette limite est traitée comme une purge si une autre dose suit dans les 10 secondes.";

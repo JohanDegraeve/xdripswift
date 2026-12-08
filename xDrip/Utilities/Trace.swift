@@ -858,7 +858,9 @@ class Trace {
                 "        \(Texts_NovoPen.serialNumber): \(serial)",
                 "        \(Texts_NovoPen.penColour): \(pen.colour?.title ?? Texts_Common.unknown)",
                 "        \(Texts_NovoPen.treatmentType): \(pen.kind.title)",
-                "        \(Texts_NovoPen.insulinName): \(insulinName ?? Texts_NovoPen.notSet)"
+                "        \(Texts_NovoPen.insulinName): \(insulinName ?? Texts_NovoPen.notSet)",
+                "        \(Texts_NovoPen.importMode): \(pen.importMode.title)",
+                "        \(Texts_NovoPen.purgeLimit): \(pen.purgeLimit.title)"
             ])
             if let model = pen.model {
                 lines.append("        \(Texts_NovoPen.doseIncrement): \(model.doseIncrement.formatted()) U")

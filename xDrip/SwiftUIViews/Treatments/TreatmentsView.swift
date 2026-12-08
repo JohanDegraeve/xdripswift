@@ -46,11 +46,10 @@ struct TreatmentsView: View {
                 treatmentEditorState = .edit(treatment)
             }
         )
-        .alert(novoPenScan.resultTitle, isPresented: $novoPenScan.isShowingResult) {
-            Button(Texts_Common.Ok, role: .cancel) {}
-        } message: {
-            if let message = novoPenScan.resultMessage { Text(message) }
+        .sheet(item: $novoPenScan.review) { review in
+            NovoPenImportScanView(review: review) { novoPenScan.confirmReview(importing: $0) }
         }
+        .modifier(NovoPenResultAlert(scan: novoPenScan))
         .sheet(item: $treatmentEditorState) { editorState in
             TreatmentEditorContainerView(
                 coreDataManager: viewModel.coreDataManager,

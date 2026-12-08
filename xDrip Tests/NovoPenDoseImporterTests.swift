@@ -72,7 +72,7 @@ final class NovoPenDoseImporterTests: XCTestCase {
         try treatments(store).first?.treatmentdeleted = true
         XCTAssertTrue(store.saveChangesSynchronously())
         XCTAssertEqual(try importer.importDoses(read, kind: .bolus),
-                       .init(created: 0, possiblePurgeShots: 0, alreadyRecorded: 1))
+                       .init(created: 0, purgeShotsIgnored: 0, alreadyRecorded: 1))
         XCTAssertEqual(try treatments(store).count, 1)
     }
 
@@ -82,7 +82,7 @@ final class NovoPenDoseImporterTests: XCTestCase {
         let (importer, store, _) = makeImporter()
         let downloaded = storedRow(store, -40, 3)
         XCTAssertEqual(try importer.importDoses(result([dose(-60, 3), dose(-65, 1)]), kind: .bolus),
-                       .init(created: 0, possiblePurgeShots: 0, alreadyRecorded: 1))
+                       .init(created: 0, purgeShotsIgnored: 0, alreadyRecorded: 1))
         XCTAssertEqual(try treatments(store).count, 1)
         XCTAssertEqual(downloaded.penDoseIdentifier, "EGDO2U:Open999940:3.0")
     }
@@ -119,20 +119,57 @@ final class NovoPenDoseImporterTests: XCTestCase {
     }
 
     @MainActor
-    func testKeepsOnlyTheLastEntryOfEachSequence() throws {
+    func testPurgeWindowIncludesTenSecondsAndKeepsSeparateDoses() throws {
         let (importer, store, _) = makeImporter()
         // Ten seconds joins a sequence. Eleven seconds starts a new one.
-        let read = result([dose(-30, 0.5), dose(-41, 3), dose(-51, 4), dose(-60, 2)])
+        let read = result([dose(-30, 0.5), dose(-41, 2), dose(-51, 2), dose(-60, 2)])
         XCTAssertEqual(try importer.importDoses(read, kind: .bolus),
-                       .init(created: 2, possiblePurgeShots: 2))
-        XCTAssertEqual(try treatments(store).map(\.value), [0.5, 3])
+                       .init(created: 2, purgeShotsIgnored: 2))
+        XCTAssertEqual(try treatments(store).map(\.value), [0.5, 2])
         XCTAssertEqual(try importer.importDoses(read, kind: .bolus),
-                       .init(created: 0, possiblePurgeShots: 0, alreadyRecorded: 2))
+                       .init(created: 0, purgeShotsIgnored: 0, alreadyRecorded: 2))
 
         let nextRead = result([dose(-3, 5), dose(-8, 1)] + read.doses)
         XCTAssertEqual(try importer.importDoses(nextRead, kind: .bolus),
-                       .init(created: 1, possiblePurgeShots: 1, alreadyRecorded: 2))
-        XCTAssertEqual(try treatments(store).map(\.value), [5, 0.5, 3])
+                       .init(created: 1, purgeShotsIgnored: 1, alreadyRecorded: 2))
+        XCTAssertEqual(try treatments(store).map(\.value), [5, 0.5, 2])
+    }
+
+    @MainActor
+    func testDefaultPurgeLimitKeepsBothPartsOfSplitDose() throws {
+        let (importer, store, _) = makeImporter()
+        let read = result([dose(-30, 1), dose(-34, 30), dose(-37, 2)])
+        XCTAssertEqual(try importer.importDoses(read, kind: .basal),
+                       .init(created: 2, purgeShotsIgnored: 1))
+        XCTAssertEqual(try treatments(store).map(\.value), [1, 30])
+    }
+
+    @MainActor
+    func testAutomaticAndManualUseTheScannedPensOwnPurgeLimit() async throws {
+        let doses = [dose(-30, 8), dose(-34, 4), dose(-38, 2.5)]
+        var serial = "EGDO2U"
+        let (model, store, defaults) = makeScanModel { _ in self.result(doses, serial: serial) }
+        defaults.registeredNovoPens = [
+            "EGDO2U": .init(kind: .bolus, purgeLimit: .three),
+            "OTHER": .init(kind: .basal, importMode: .review, purgeLimit: .four)
+        ]
+
+        await model.scan()
+        XCTAssertEqual(model.proposal?.entries.map(\.suggestedImport), [true, true, false])
+        XCTAssertTrue(try treatments(store).isEmpty)
+        model.confirmProposal()
+        XCTAssertEqual(try treatments(store).map(\.value), [8, 4])
+
+        serial = "OTHER"
+        await model.scan()
+        XCTAssertEqual(model.review?.entries.map(\.suggestedImport), [true, false, false])
+        XCTAssertEqual(defaults.registeredNovoPens["EGDO2U"]?.purgeLimit, .three)
+        XCTAssertEqual(defaults.registeredNovoPens["OTHER"]?.purgeLimit, .four)
+    }
+
+    func testLegacyAndUnsupportedPurgeLimitsDefaultToTwo() {
+        XCTAssertEqual(NovoPenRegistration(storedValues: ["kind": "bolus"])?.purgeLimit, .two)
+        XCTAssertEqual(NovoPenRegistration(storedValues: ["kind": "bolus", "purgeLimit": "5"])?.purgeLimit, .two)
     }
 
     @MainActor
@@ -156,9 +193,9 @@ final class NovoPenDoseImporterTests: XCTestCase {
         let (importer, store, _) = makeImporter()
         let read = result([dose(-1, 2)])
         XCTAssertEqual(try importer.importDoses(read, kind: .bolus),
-                       .init(created: 1, possiblePurgeShots: 0))
+                       .init(created: 1, purgeShotsIgnored: 0))
         XCTAssertEqual(try importer.importDoses(read, kind: .bolus),
-                       .init(created: 0, possiblePurgeShots: 0, alreadyRecorded: 1))
+                       .init(created: 0, purgeShotsIgnored: 0, alreadyRecorded: 1))
         XCTAssertEqual(try treatments(store).map(\.value), [2])
     }
 
@@ -167,7 +204,7 @@ final class NovoPenDoseImporterTests: XCTestCase {
         {"created":0,"possibleAirShots":1,"heldBackLatest":true,"alreadyRecorded":0,"outsideImportWindow":2}
         """.utf8)
         XCTAssertEqual(try JSONDecoder().decode(NovoPenDoseImporter.Outcome.self, from: stored),
-                       .init(created: 0, possiblePurgeShots: 1, outsideImportWindow: 2))
+                       .init(created: 0, purgeShotsIgnored: 1, outsideImportWindow: 2))
     }
 
     @MainActor
@@ -229,6 +266,7 @@ final class NovoPenDoseImporterTests: XCTestCase {
         ]
 
         await model.scan()
+        model.confirmProposal()
 
         let imported = try XCTUnwrap(try treatments(store).first)
         XCTAssertEqual(imported.treatmentType, .BasalInjection)
@@ -338,10 +376,12 @@ final class NovoPenDoseImporterTests: XCTestCase {
         let devices = NovoPenDevicesModel(defaults: defaults)
         devices.save(.init(kind: .bolus, insulinName: "Fiasp"), for: "EGDO2U")
         await model.scan(serial: "EGDO2U")
+        model.confirmProposal()
 
         loggedDoses.insert(dose(-30, 3), at: 0)
         devices.save(.init(kind: .bolus, insulinName: "NovoRapid"), for: "EGDO2U")
         await model.scan(serial: "EGDO2U")
+        model.confirmProposal()
 
         XCTAssertEqual(try treatments(store).map(\.notes), ["NovoRapid", "Fiasp"])
     }
@@ -390,12 +430,17 @@ final class NovoPenDoseImporterTests: XCTestCase {
     }
 
     @MainActor
-    func testKnownPenImportsDirectly() async throws {
+    func testAutomaticProposalSavesOnlyAfterOK() async throws {
         let (model, store, defaults) = makeScanModel { _ in self.result([self.dose(-60, 14)]) }
         defaults.registeredNovoPens = ["EGDO2U": .init(kind: .basal, model: .echoPlus, insulinName: "Tresiba")]
         await model.scan(serial: "EGDO2U")
         XCTAssertEqual(model.resultTitle, "NovoPen Echo Plus")
-        XCTAssertEqual(model.state, .done(message: "1 new basal imported"))
+        XCTAssertEqual(model.resultMessage, "1 new basal dose to import")
+        XCTAssertTrue(try treatments(store).isEmpty)
+        XCTAssertEqual(defaults.nightscoutTreatmentsUpdateCounter, 0)
+        model.isShowingResult = false
+        model.confirmProposal()
+        XCTAssertFalse(model.isShowingResult)
         XCTAssertEqual(try treatments(store).map(\.treatmentType), [.BasalInjection])
         XCTAssertEqual(try treatments(store).map(\.notes), ["Tresiba"])
 
@@ -404,20 +449,19 @@ final class NovoPenDoseImporterTests: XCTestCase {
         XCTAssertEqual(model.state, .done(message: "0 new basal imported"))
         let scans = NovoPenScanHistory(defaults: defaults).scans(for: "EGDO2U")
         XCTAssertEqual(scans.map(\.status), [.completed, .completed])
-        XCTAssertEqual(scans.map { $0.outcome?.alreadyRecorded }, [1, 0])
         XCTAssertEqual(scans.map { $0.outcome?.created }, [0, 1])
     }
 
     @MainActor
-    func testIncompleteReadImportsWithoutResultAlert() async throws {
+    func testIncompleteAutomaticReadRequiresRetry() async throws {
         let (model, store, defaults) = makeScanModel { _ in self.result([self.dose(-60, 3)], completed: false) }
         defaults.registeredNovoPens = ["EGDO2U": .init(kind: .bolus)]
         await model.scan(serial: "EGDO2U")
-        XCTAssertEqual(try treatments(store).count, 1)
+        XCTAssertTrue(try treatments(store).isEmpty)
         XCTAssertFalse(model.isShowingResult)
         let scan = NovoPenScanHistory(defaults: defaults).scans(for: "EGDO2U").first
         XCTAssertEqual(scan?.status, .partial)
-        XCTAssertEqual(scan?.outcome?.created, 1)
+        XCTAssertEqual(scan?.outcome?.created, 0)
     }
 
     @MainActor
@@ -426,20 +470,21 @@ final class NovoPenDoseImporterTests: XCTestCase {
         defaults.registeredNovoPens = ["EGDO2U": .init(kind: .bolus)]
         await model.scan(serial: "EGDO2U")
         guard case .done(let message) = model.state else { return XCTFail("\(model.state)") }
-        XCTAssertEqual(message, "2 new boluses imported, skipped 2 error entries")
+        XCTAssertEqual(message, "2 new boluses to import, skipped 2 error entries")
         XCTAssertFalse(message.contains(Texts_NovoPen.readIncomplete), message)
     }
 
     @MainActor
-    func testScanReportsImmediateImportAndIgnoredPurgeShot() async throws {
+    func testAutomaticProposalReportsPurgeAndConfirmAppliesIt() async throws {
         let (model, _, defaults) = makeScanModel { _ in self.result([self.dose(-3, 4), self.dose(-8, 2)]) }
         defaults.registeredNovoPens = ["EGDO2U": .init(kind: .bolus)]
         await model.scan(serial: "EGDO2U")
         XCTAssertEqual(model.resultTitle, Texts_NovoPen.scanResultTitle)
-        XCTAssertEqual(model.resultMessage, "\n1 new bolus imported\n\n1 purge shot ignored")
+        XCTAssertEqual(model.resultMessage, "1 new bolus to import\n\n1 purge shot will be ignored")
 
+        model.confirmProposal()
         await model.scan(serial: "EGDO2U")
-        XCTAssertEqual(model.resultMessage, "\n0 new boluses imported")
+        XCTAssertEqual(model.resultMessage, "0 new boluses imported")
     }
 
     /// A double tap while the pen is being read: one read, no failure.
@@ -460,8 +505,179 @@ final class NovoPenDoseImporterTests: XCTestCase {
         XCTAssertEqual(model.state, .idle)
         resume?.resume()
         await first.value
-        XCTAssertEqual(model.state, .done(message: "1 new bolus imported"))
+        XCTAssertEqual(model.resultMessage, "1 new bolus to import")
+        XCTAssertTrue(try treatments(store).isEmpty)
+        model.confirmProposal()
+        model.confirmProposal()
         XCTAssertEqual(try treatments(store).count, 1)
+    }
+
+    @MainActor
+    func testAutomaticProposalOpensManualReviewWithoutRescanningOrWriting() async throws {
+        var reads = 0
+        let (model, store, defaults) = makeScanModel { _ in
+            reads += 1
+            return self.result([self.dose(-3, 4), self.dose(-8, 2)])
+        }
+        defaults.registeredNovoPens = ["EGDO2U": .init(kind: .bolus)]
+        await model.scan()
+
+        model.isShowingResult = false
+        model.reviewProposal()
+        let entries = try XCTUnwrap(model.review?.entries)
+        XCTAssertEqual(entries.map(\.suggestedImport), [true, false])
+        XCTAssertTrue(try treatments(store).isEmpty)
+        XCTAssertEqual(reads, 1)
+        XCTAssertTrue(model.confirmReview(importing: Set(entries.map(\.id))))
+        XCTAssertEqual(try treatments(store).map(\.value), [4, 2])
+    }
+
+    @MainActor
+    func testReviewModePreselectsDosesAndDismissalWritesNothing() async throws {
+        let (model, store, defaults) = makeScanModel { _ in
+            self.result([self.dose(-3, 4), self.dose(-13, 2), self.dose(-24, 1)])
+        }
+        defaults.registeredNovoPens = ["EGDO2U": .init(kind: .bolus, importMode: .review)]
+        await model.scan()
+
+        XCTAssertEqual(model.review?.entries.map(\.suggestedImport), [true, false, true])
+        XCTAssertFalse(model.isShowingResult)
+        XCTAssertTrue(try treatments(store).isEmpty)
+        XCTAssertEqual(defaults.nightscoutTreatmentsUpdateCounter, 0)
+        model.review = nil
+
+        await model.scan()
+        XCTAssertEqual(model.review?.entries.count, 3)
+        XCTAssertTrue(try treatments(store).isEmpty)
+    }
+
+    @MainActor
+    func testReviewOverridesBothSelectionsAndRemembersPurge() async throws {
+        let (model, store, defaults) = makeScanModel { _ in
+            self.result([self.dose(-3, 4), self.dose(-8, 2), self.dose(-60, 1)])
+        }
+        defaults.registeredNovoPens = ["EGDO2U": .init(kind: .bolus, importMode: .review)]
+        await model.scan(serial: "EGDO2U")
+        let entries = try XCTUnwrap(model.review?.entries)
+        XCTAssertTrue(model.confirmReview(importing: Set(entries.prefix(2).map(\.id))))
+        XCTAssertNil(model.review)
+        XCTAssertFalse(model.isShowingResult)
+        XCTAssertEqual(try treatments(store).map(\.value), [4, 2])
+        XCTAssertEqual(NovoPenScanHistory(defaults: defaults).scans(for: "EGDO2U").first?.outcome?.purgeShotsIgnored, 1)
+
+        await model.scan(serial: "EGDO2U")
+        XCTAssertNil(model.review)
+        XCTAssertEqual(model.state, .done(message: "0 new boluses imported"))
+        model.isShowingResult = false
+        defaults.registeredNovoPens = ["EGDO2U": .init(kind: .bolus)]
+        await model.scan(serial: "EGDO2U")
+        XCTAssertEqual(try treatments(store).map(\.value), [4, 2])
+    }
+
+    @MainActor
+    func testReviewShowsOnlyEntriesAfterAutomaticScan() async throws {
+        let earlier = dose(-120, 8)
+        let earlierPurge = dose(-125, 2)
+        var doses = [earlier, earlierPurge]
+        let (model, store, defaults) = makeScanModel { _ in self.result(doses) }
+        defaults.registeredNovoPens = ["EGDO2U": .init(kind: .bolus)]
+        await model.scan()
+        model.confirmProposal()
+        XCTAssertEqual(try treatments(store).map(\.value), [8])
+        model.isShowingResult = false
+
+        defaults.registeredNovoPens = ["EGDO2U": .init(kind: .bolus, importMode: .review)]
+        doses = [dose(-20, 3), dose(-25, 2)] + doses
+        await model.scan()
+        XCTAssertEqual(model.review?.entries.map { $0.dose.units }, [3, 2])
+        XCTAssertEqual(model.review?.entries.map(\.suggestedImport), [true, false])
+    }
+
+    @MainActor
+    func testReviewBoundaryKeepsNewEntryInSamePenSecond() async throws {
+        let original = dose(-60, 8)
+        var doses = [original]
+        let (model, _, defaults) = makeScanModel { _ in self.result(doses) }
+        defaults.registeredNovoPens = ["EGDO2U": .init(kind: .bolus, importMode: .review)]
+        await model.scan()
+        let id = try XCTUnwrap(model.review?.entries.first?.id)
+        XCTAssertTrue(model.confirmReview(importing: [id]))
+
+        doses = [dose(-60, 3), original]
+        NovoPenScanHistory(defaults: defaults).clear(for: "EGDO2U")
+        await model.scan()
+        XCTAssertEqual(model.review?.entries.map { $0.dose.units }, [3])
+    }
+
+    @MainActor
+    func testReviewWithoutPreviousScanStartsToday() async throws {
+        let (importer, _, _) = makeImporter()
+        let yesterday = Calendar.current.startOfDay(for: now).addingTimeInterval(-1)
+        let old = NovoPenDoseRecord(date: yesterday, units: 7, relativeTime: 50)
+        let read = result([dose(-20, 3), old])
+        let entries = try importer.reviewEntries(for: read, pen: .init(kind: .bolus, importMode: .review))
+        XCTAssertEqual(entries.map { $0.dose.units }, [3])
+    }
+
+    @MainActor
+    func testReviewOfPartialScanRequiresRetry() async throws {
+        let (model, store, defaults) = makeScanModel { _ in
+            self.result([self.dose(-60, 3)], completed: false)
+        }
+        defaults.registeredNovoPens = ["EGDO2U": .init(kind: .bolus, importMode: .review)]
+        await model.scan(serial: "EGDO2U")
+        XCTAssertNil(model.review)
+        XCTAssertFalse(model.isShowingResult)
+        XCTAssertTrue(try treatments(store).isEmpty)
+        XCTAssertEqual(NovoPenScanHistory(defaults: defaults).scans(for: "EGDO2U").first?.status, .partial)
+    }
+
+    @MainActor
+    func testReviewSkipsLegacyNightscoutMatchWithoutAttachingIdentifier() async throws {
+        let (model, store, defaults) = makeScanModel { _ in self.result([self.dose(-60, 3)]) }
+        defaults.registeredNovoPens = ["EGDO2U": .init(kind: .bolus, importMode: .review)]
+        let downloaded = storedRow(store, -60, 3)
+        await model.scan()
+        XCTAssertNil(model.review)
+        XCTAssertNil(downloaded.penDoseIdentifier)
+        XCTAssertEqual(try treatments(store).count, 1)
+    }
+
+    @MainActor
+    func testLegacyMatchDoesNotSuppressNearbyDoseOnNextScan() async throws {
+        let earlier = dose(-60, 3)
+        var doses = [earlier]
+        let (model, store, defaults) = makeScanModel { _ in self.result(doses) }
+        defaults.registeredNovoPens = ["EGDO2U": .init(kind: .bolus)]
+        let downloaded = storedRow(store, -60, 3)
+        await model.scan()
+        XCTAssertNil(model.proposal)
+        XCTAssertNil(downloaded.penDoseIdentifier)
+        model.isShowingResult = false
+
+        doses.insert(dose(-30, 3), at: 0)
+        await model.scan()
+        XCTAssertEqual(model.proposal?.entries.map(\.dose.relativeTime), [doses[0].relativeTime])
+        model.confirmProposal()
+        XCTAssertEqual(try treatments(store).map(\.value), [3, 3])
+        XCTAssertNil(downloaded.penDoseIdentifier)
+    }
+
+    @MainActor
+    func testSecondPendingReviewCannotReimportConfirmedPurge() async throws {
+        let read = result([dose(-30, 8), dose(-34, 2)])
+        let (first, store, defaults) = makeScanModel { _ in read }
+        let second = NovoPenScanModel(importer: NovoPenDoseImporter(coreDataManager: store, defaults: defaults, now: { self.now }),
+                                     defaults: defaults, read: { _ in read })
+        defaults.registeredNovoPens = ["EGDO2U": .init(kind: .bolus, importMode: .review)]
+        await first.scan()
+        await second.scan()
+        let firstEntries = try XCTUnwrap(first.review?.entries)
+        let secondEntries = try XCTUnwrap(second.review?.entries)
+
+        XCTAssertTrue(first.confirmReview(importing: Set(firstEntries.filter(\.suggestedImport).map(\.id))))
+        XCTAssertTrue(second.confirmReview(importing: Set(secondEntries.map(\.id))))
+        XCTAssertEqual(try treatments(store).map(\.value), [8])
     }
 
     @MainActor
@@ -574,21 +790,16 @@ final class NovoPenDoseImporterTests: XCTestCase {
     }
 
     @MainActor
-    func testDeviceDoseHistoryMatchesOnlyThatPenAndHidesDeletedTreatments() throws {
+    func testDeletingNovoPenDoseInTreatmentsDoesNotReimportIt() throws {
         let (importer, store, _) = makeImporter()
-        _ = try importer.importDoses(result([dose(-30, 2)]), kind: .bolus)
-        _ = try importer.importDoses(result([dose(-50, 5)], serial: "EGDO2U2"), kind: .basal)
-        let request = NovoPenDoseImporter.importedDosesRequest(for: "EGDO2U")
-        let context = store.mainManagedObjectContext
-        let penDoses = try context.fetch(request)
+        let read = result([dose(-30, 2)])
+        _ = try importer.importDoses(read, kind: .bolus)
 
-        XCTAssertEqual(penDoses.map(\.value), [2])
-        let dose = try XCTUnwrap(penDoses.first)
+        let dose = try XCTUnwrap(try treatments(store).first)
         XCTAssertTrue(TreatmentSnapshot(treatmentEntry: dose).isNovoPenDose)
         XCTAssertTrue(TreatmentEditorViewModel(coreDataManager: store, treatmentToEdit: dose).deleteTreatment())
-        XCTAssertTrue(try context.fetch(request).isEmpty)
         XCTAssertTrue(dose.treatmentdeleted)
-        XCTAssertEqual(try importer.importDoses(result([self.dose(-30, 2)]), kind: .bolus).created, 0)
+        XCTAssertEqual(try importer.importDoses(read, kind: .bolus).created, 0)
     }
 
     @MainActor
@@ -622,7 +833,7 @@ final class NovoPenDoseImporterTests: XCTestCase {
 
         defaults.registeredNovoPens = [
             "SECOND": .init(kind: .basal),
-            "FIRST": .init(kind: .bolus, model: .echoPlus, colour: .red, insulinName: "Novo\nRapid")
+            "FIRST": .init(kind: .bolus, model: .echoPlus, colour: .red, insulinName: "Novo\nRapid", importMode: .review)
         ]
         let history = NovoPenScanHistory(defaults: defaults)
         history.append(.init(serial: "FIRST", scannedAt: now.addingTimeInterval(-60), status: .completed))
@@ -635,6 +846,8 @@ final class NovoPenDoseImporterTests: XCTestCase {
             "        Pen colour: \(NovoPenBodyColour.red.title)",
             "        Treatment type: \(NovoPenPenKind.bolus.title)",
             "        Insulin name: Novo Rapid",
+            "        \(Texts_NovoPen.importMode): \(NovoPenImportMode.review.title)",
+            "        \(Texts_NovoPen.purgeLimit): \(NovoPenPurgeLimit.two.title)",
             "        Dose increment: \(0.5.formatted()) U",
             "        Maximum dose: \(30.formatted()) U",
             "        Last scan: \(timestamp) (\(NovoPenScanRecord.Status.partial.title))",
@@ -645,6 +858,8 @@ final class NovoPenDoseImporterTests: XCTestCase {
             "        Pen colour: \(Texts_Common.unknown)",
             "        Treatment type: \(NovoPenPenKind.basal.title)",
             "        Insulin name: Not set",
+            "        \(Texts_NovoPen.importMode): \(NovoPenImportMode.automatic.title)",
+            "        \(Texts_NovoPen.purgeLimit): \(NovoPenPurgeLimit.two.title)",
             "        Last scan: None recorded"
         ])
     }
@@ -656,6 +871,12 @@ final class NovoPenDoseImporterTests: XCTestCase {
             let localized = try XCTUnwrap(Bundle(url: resource), locale)
             XCTAssertNotEqual(localized.localizedString(forKey: "novopen_scanComplete", value: nil, table: "Treatments"),
                               "novopen_scanComplete", locale)
+            for key in ["novopen_importMode", "novopen_automaticImport", "novopen_reviewImport", "novopen_importBolus", "novopen_importBasal",
+                        "novopen_importAction", "novopen_purgeShot", "novopen_manualReview", "novopen_proposedBoluses",
+                        "novopen_proposedBasal", "novopen_proposedPurgeShots", "novopen_purgeLimit", "novopen_purgeLimitExplanation",
+                        "novopen_importedDoses", "novopen_purgeShotsIgnored"] {
+                XCTAssertNotEqual(localized.localizedString(forKey: key, value: nil, table: "Treatments"), key, locale)
+            }
             let format = localized.localizedString(forKey: "novopen_importedBoluses", value: nil, table: "Treatments")
             XCTAssertTrue(String.localizedStringWithFormat(format, 2).contains("2"), locale)
             XCTAssertTrue(localized.localizedString(forKey: "NFCReaderUsageDescription", value: nil, table: "InfoPlist")

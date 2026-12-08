@@ -117,22 +117,194 @@ struct NovoPenAddView: View {
     }
 }
 
+struct NovoPenImportScanView: View {
+    private let review: NovoPenScanModel.Review
+    private let onImport: (Set<String>) -> Bool
+    private let timestampSamples: [String]
+    @Environment(\.dismiss) private var dismiss
+    @State private var selectedIDs: Set<String>
+    @State private var importFailed = false
+    @ScaledMetric(relativeTo: .caption) private var columnWidth: CGFloat = 56
+
+    init(review: NovoPenScanModel.Review, onImport: @escaping (Set<String>) -> Bool) {
+        self.review = review
+        self.onImport = onImport
+        // Reserve room for two-digit hours and either localized day period.
+        let calendar = Calendar.current
+        timestampSamples = [11, 23].compactMap { hour in
+            calendar.date(bySettingHour: hour, minute: 59, second: 59, of: review.scannedAt)?
+                .formatted(.dateTime.hour().minute().second())
+        }
+        _selectedIDs = State(initialValue: Set(review.entries.filter(\.suggestedImport).map(\.id)))
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if importFailed {
+                    Text(Texts_NovoPen.importFailed)
+                        .foregroundStyle(ConstantsAppColors.urgent)
+                }
+                let calendar = Calendar.current
+                let days = Dictionary(grouping: review.entries) { calendar.startOfDay(for: $0.dose.date) }
+                ForEach(days.keys.sorted(by: >), id: \.self) { day in
+                    Section {
+                        ForEach(days[day] ?? []) { entry in
+                            doseRow(entry)
+                        }
+                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 12))
+                    } header: {
+                        Text(day.formatted(.dateTime.weekday(.wide).year().month(.twoDigits).day(.twoDigits)))
+                            .textCase(nil)
+                    }
+                }
+            }
+            .navigationTitle(review.pen.kind == .bolus ? Texts_NovoPen.importBolus : Texts_NovoPen.importBasal)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(Texts_Common.Cancel) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(Texts_NovoPen.importAction) {
+                        importFailed = !onImport(selectedIDs)
+                    }
+                    .tint(ConstantsAppColors.toolbarAction)
+                    .disabled(importFailed)
+                }
+            }
+        }
+    }
+
+    private func doseRow(_ entry: NovoPenDoseImporter.ReviewEntry) -> some View {
+        let isDose = selectedIDs.contains(entry.id)
+        return HStack(spacing: 0) {
+            HStack(spacing: 24) {
+                ZStack(alignment: .leading) {
+                    ForEach(timestampSamples, id: \.self) { sample in
+                        Text(sample)
+                            .hidden()
+                            .accessibilityHidden(true)
+                    }
+                    Text(entry.dose.date.formatted(.dateTime.hour().minute().second()))
+                        .foregroundStyle(isDose ? ConstantsAppColors.secondaryText : ConstantsAppColors.tertiaryText)
+                }
+                .monospacedDigit()
+
+                HStack(spacing: 8) {
+                    review.pen.kind.treatmentType.iconView()
+                        .opacity(isDose ? 1 : 0)
+                        .accessibilityHidden(true)
+                    HStack(spacing: 4) {
+                        Text(entry.dose.units.formatted())
+                            .foregroundStyle(isDose ? ConstantsAppColors.primaryText : ConstantsAppColors.tertiaryText)
+                        Text(Texts_TreatmentsView.insulinUnit)
+                            .foregroundStyle(isDose ? ConstantsAppColors.secondaryText : ConstantsAppColors.tertiaryText)
+                    }
+                }
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 8)
+            Button {
+                if isDose {
+                    selectedIDs.remove(entry.id)
+                } else {
+                    selectedIDs.insert(entry.id)
+                }
+            } label: {
+                Image(systemName: isDose ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(isDose ? Color.green : Color.secondary)
+                    .frame(width: columnWidth, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(review.pen.kind.title)
+            .accessibilityValue(isDose ? Texts_Common.yes : Texts_NovoPen.purgeShot)
+            .accessibilityAddTraits(isDose ? .isSelected : [])
+        }
+    }
+}
+
+struct NovoPenResultAlert: ViewModifier {
+    @ObservedObject var scan: NovoPenScanModel
+    @AccessibilityFocusState private var titleFocused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .disabled(scan.isShowingResult)
+            .accessibilityHidden(scan.isShowingResult)
+            .overlay {
+                if let message = scan.resultMessage {
+                    ZStack {
+                        Color.black.opacity(0.45)
+                            .ignoresSafeArea()
+                            .accessibilityHidden(true)
+                        ViewThatFits(in: .vertical) {
+                            panel(message: message)
+                            ScrollView { panel(message: message) }
+                        }
+                        .frame(maxWidth: 340)
+                        .padding(24)
+                        .accessibilityAddTraits(.isModal)
+                        .accessibilityAction(.escape) { scan.isShowingResult = false }
+                        .onAppear { titleFocused = true }
+                    }
+                }
+            }
+    }
+
+    private func panel(message: String) -> some View {
+        VStack(spacing: 16) {
+            Text(scan.resultTitle)
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($titleFocused)
+            Text(message)
+                .font(.subheadline)
+            VStack(spacing: 8) {
+                if scan.proposal != nil {
+                    action(Texts_NovoPen.manualReview) { scan.reviewProposal() }
+                    action(Texts_Common.Ok) { scan.confirmProposal() }
+                } else {
+                    action(Texts_Common.Ok) { scan.isShowingResult = false }
+                }
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(20)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24))
+    }
+
+    private func action(_ title: String, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            Text(title)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, minHeight: 34)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(Color(red: 0.03, green: 0.34, blue: 0.74))
+    }
+}
+
 struct NovoPenDetailView: View {
     let serial: String
     let close: () -> Void
-    let coreDataManager: CoreDataManager
 
     @ObservedObject private var devices: NovoPenDevicesModel
     @StateObject private var scan: NovoPenScanModel
     @State private var selectedKind: NovoPenPenKind?
     @State private var editedInsulinName: String?
+    @State private var editedImportMode: NovoPenImportMode?
+    @State private var editedPurgeLimit: NovoPenPurgeLimit?
     @State private var confirmForget = false
 
     private let initialPen: NovoPenRegistration
     private var pen: NovoPenRegistration { devices.pens[serial] ?? initialPen }
     private var draft: NovoPenRegistration {
         NovoPenRegistration(kind: selectedKind ?? pen.kind, model: pen.model, colour: pen.colour,
-                            insulinName: editedInsulinName ?? pen.insulinName)
+                            insulinName: editedInsulinName ?? pen.insulinName, importMode: editedImportMode ?? pen.importMode,
+                            purgeLimit: editedPurgeLimit ?? pen.purgeLimit)
     }
     private var hasUnsavedChanges: Bool { draft != pen }
     private var canSave: Bool { hasUnsavedChanges && draft.insulinName != nil && !scan.isScanning }
@@ -142,7 +314,6 @@ struct NovoPenDetailView: View {
         self.serial = serial
         self.initialPen = pen
         self.devices = devices
-        self.coreDataManager = coreDataManager
         self.close = close
         _scan = StateObject(wrappedValue: NovoPenScanModel(importer: NovoPenDoseImporter(coreDataManager: coreDataManager),
                                                           read: { try await NovoPenScanModel.nfcRead(isKnown: $0) }))
@@ -152,15 +323,15 @@ struct NovoPenDetailView: View {
         List {
             Section(Texts_NovoPen.penActivity) {
                 NavigationLink {
-                    NovoPenImportedDosesView(serial: serial, coreDataManager: coreDataManager)
-                        .environment(\.managedObjectContext, coreDataManager.mainManagedObjectContext)
-                } label: {
-                    historyLabel(Texts_NovoPen.importedDoseHistory, systemImage: "list.bullet.clipboard")
-                }
-                NavigationLink {
                     NovoPenRecentScansView(serial: serial)
                 } label: {
-                    historyLabel(Texts_NovoPen.recentScans, systemImage: "clock.arrow.circlepath")
+                    Label {
+                        Text(Texts_NovoPen.recentScans)
+                            .foregroundStyle(ConstantsAppColors.rowTitleText)
+                    } icon: {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .foregroundStyle(ConstantsAppColors.rowDetailText)
+                    }
                 }
             }
 
@@ -178,7 +349,7 @@ struct NovoPenDetailView: View {
                 LabeledContent(Texts_NovoPen.serialNumber, value: serial)
             }
 
-            Section(Texts_NovoPen.penSettings) {
+            Section {
                 NovoPenKindPickerRow(selection: Binding(
                     get: { selectedKind ?? pen.kind },
                     set: { selectedKind = $0 }
@@ -187,6 +358,30 @@ struct NovoPenDetailView: View {
                     get: { editedInsulinName ?? pen.insulinName ?? "" },
                     set: { editedInsulinName = $0 }
                 ))
+                settingsMenu(Texts_NovoPen.importMode, detail: (editedImportMode ?? pen.importMode).title) {
+                    Picker(Texts_NovoPen.importMode, selection: Binding(
+                        get: { editedImportMode ?? pen.importMode },
+                        set: { editedImportMode = $0 }
+                    )) {
+                        ForEach(NovoPenImportMode.allCases, id: \.self) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                }
+                settingsMenu(Texts_NovoPen.purgeLimit, detail: (editedPurgeLimit ?? pen.purgeLimit).title) {
+                    Picker(Texts_NovoPen.purgeLimit, selection: Binding(
+                        get: { editedPurgeLimit ?? pen.purgeLimit },
+                        set: { editedPurgeLimit = $0 }
+                    )) {
+                        ForEach(NovoPenPurgeLimit.allCases, id: \.self) { limit in
+                            Text(limit.title).tag(limit)
+                        }
+                    }
+                }
+            } header: {
+                Text(Texts_NovoPen.penSettings)
+            } footer: {
+                Text(Texts_NovoPen.purgeLimitExplanation)
             }
 
             Section {
@@ -205,6 +400,8 @@ struct NovoPenDetailView: View {
                         devices.save(draft, for: serial)
                         selectedKind = nil
                         editedInsulinName = nil
+                        editedImportMode = nil
+                        editedPurgeLimit = nil
                     }
                     .disabled(!canSave)
                     .tint(ConstantsAppColors.toolbarAction)
@@ -226,11 +423,10 @@ struct NovoPenDetailView: View {
         }
         .disabled(scan.isScanning)
         .navigationBarBackButtonHidden(scan.isScanning)
-        .alert(scan.resultTitle, isPresented: $scan.isShowingResult) {
-            Button(Texts_Common.Ok, role: .cancel) {}
-        } message: {
-            if let message = scan.resultMessage { Text(message) }
+        .sheet(item: $scan.review) { review in
+            NovoPenImportScanView(review: review) { scan.confirmReview(importing: $0) }
         }
+        .modifier(NovoPenResultAlert(scan: scan))
         .alert(Texts_NovoPen.forgetPen, isPresented: $confirmForget) {
             Button(Texts_NovoPen.forgetPenAction, role: .destructive) {
                 close()
@@ -242,14 +438,24 @@ struct NovoPenDetailView: View {
         }
     }
 
-    private func historyLabel(_ title: String, systemImage: String) -> some View {
-        Label {
-            Text(title)
-                .foregroundStyle(ConstantsAppColors.rowTitleText)
-        } icon: {
-            Image(systemName: systemImage)
+    private func settingsMenu<Options: View>(_ title: String, detail: String, @ViewBuilder options: () -> Options) -> some View {
+        Menu(content: options) {
+            LabeledContent {
+                HStack(spacing: 6) {
+                    Text(detail)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.footnote.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
                 .foregroundStyle(ConstantsAppColors.rowDetailText)
+            } label: {
+                Text(title)
+                    .foregroundStyle(ConstantsAppColors.rowTitleText)
+            }
+            .contentShape(Rectangle())
         }
+        .accessibilityLabel(title)
+        .accessibilityValue(detail)
     }
 }
 

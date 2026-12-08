@@ -63,10 +63,7 @@
 "novopen_forgetPenAction" = "Glöm";
 "novopen_forgetPenMessage" = "Lägg till pennan igen för att skanna den. Importerade doser behålls.";
 "novopen_serialNumber" = "Serienummer";
-"novopen_importedDoseHistory" = "Importerade doser";
-"novopen_noImportedDoses" = "Inga importerade doser.";
-"novopen_deleteImportedDoseMessage" = "Dosen tas också bort från Behandlingar.";
-"novopen_doseDeletionFailed" = "Det gick inte att ta bort dosen";
+"novopen_importedDoses" = "Importerade doser";
 "novopen_recentScans" = "Senaste skanningar";
 "novopen_noRecentScans" = "Inga senaste skanningar.";
 "novopen_clearScans" = "Rensa skanningshistorik";
@@ -81,7 +78,7 @@
 "novopen_validEntries" = "Giltiga poster lästa";
 "novopen_invalidEntries" = "Ogiltiga poster hoppades över";
 "novopen_alreadyRecorded" = "Redan registrerade";
-"novopen_possiblePurgeShots" = "Möjliga luftningsdoser ignorerade";
+"novopen_purgeShotsIgnored" = "Överhoppade flödestester";
 "novopen_outsideImportWindow" = "Utanför importperioden";
 "novopen_transferResponse" = "Överföringssvar";
 "novopen_tagStatusWord" = "NFC-statuskod";
@@ -122,3 +119,17 @@
 "novopen_lastScanDiagnostic" = "Diagnos för senaste skanning";
 "novopen_noneRecorded" = "Ingen registrerad";
 "novopen_deviceTypeCount" = "Typer: %d";
+
+"novopen_importMode" = "Importläge";
+"novopen_automaticImport" = "Automatiskt";
+"novopen_reviewImport" = "Granska först";
+"novopen_importBolus" = "Importera bolus";
+"novopen_importBasal" = "Importera basal";
+"novopen_importAction" = "Importera";
+"novopen_purgeShot" = "Dos för flödestest";
+"novopen_manualReview" = "Granska manuellt";
+"novopen_proposedBoluses" = "Nya bolusdoser att importera: %d";
+"novopen_proposedBasal" = "Nya basaldoser att importera: %d";
+"novopen_proposedPurgeShots" = "Flödestest som hoppas över: %d";
+"novopen_purgeLimit" = "Gräns för flödestest";
+"novopen_purgeLimitExplanation" = "En dos på högst det här värdet räknas som ett flödestest om en annan dos följer inom 10 sekunder.";

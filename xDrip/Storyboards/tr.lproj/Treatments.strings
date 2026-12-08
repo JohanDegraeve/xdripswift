@@ -51,10 +51,7 @@
 "novopen_forgetPenAction" = "Unut";
 "novopen_forgetPenMessage" = "Taramak için kalemi tekrar ekleyin. İçe aktarılan dozlar korunur.";
 "novopen_serialNumber" = "Seri numarası";
-"novopen_importedDoseHistory" = "İçe aktarılan dozlar";
-"novopen_noImportedDoses" = "İçe aktarılan doz yok.";
-"novopen_deleteImportedDoseMessage" = "Doz, Tedaviler’den de silinecek.";
-"novopen_doseDeletionFailed" = "Doz silinemedi";
+"novopen_importedDoses" = "İçe aktarılan dozlar";
 "novopen_recentScans" = "Son taramalar";
 "novopen_noRecentScans" = "Yakın zamanda tarama yok.";
 "novopen_clearScans" = "Tarama geçmişini temizle";
@@ -69,7 +66,7 @@
 "novopen_validEntries" = "Okunan geçerli kayıtlar";
 "novopen_invalidEntries" = "Atlanan geçersiz kayıtlar";
 "novopen_alreadyRecorded" = "Zaten kayıtlı";
-"novopen_possiblePurgeShots" = "Atlanan olası hava alma dozları";
+"novopen_purgeShotsIgnored" = "Atlanan hava alma dozları";
 "novopen_outsideImportWindow" = "İçe aktarma süresi dışında";
 "novopen_transferResponse" = "Aktarım yanıtı";
 "novopen_tagStatusWord" = "NFC durum kodu";
@@ -110,3 +107,17 @@
 "novopen_lastScanDiagnostic" = "Son tarama tanısı";
 "novopen_noneRecorded" = "Kayıt yok";
 "novopen_deviceTypeCount" = "Tür sayısı: %d";
+
+"novopen_importMode" = "İçe aktarma modu";
+"novopen_automaticImport" = "Otomatik";
+"novopen_reviewImport" = "Önce gözden geçir";
+"novopen_importBolus" = "Bolusu içe aktar";
+"novopen_importBasal" = "Bazal dozu içe aktar";
+"novopen_importAction" = "İçe aktar";
+"novopen_purgeShot" = "Hava alma dozu";
+"novopen_manualReview" = "Elle gözden geçir";
+"novopen_proposedBoluses" = "İçe aktarılacak yeni boluslar: %d";
+"novopen_proposedBasal" = "İçe aktarılacak yeni bazal dozlar: %d";
+"novopen_proposedPurgeShots" = "Atlanacak hava alma dozları: %d";
+"novopen_purgeLimit" = "Hava alma sınırı";
+"novopen_purgeLimitExplanation" = "Bu sınırdaki veya daha düşük bir dozun ardından 10 saniye içinde başka bir doz gelirse ilk doz hava alma olarak değerlendirilir.";

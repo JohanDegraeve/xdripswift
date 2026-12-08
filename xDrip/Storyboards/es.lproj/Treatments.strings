@@ -61,10 +61,7 @@
 "novopen_forgetPenAction" = "Olvidar";
 "novopen_forgetPenMessage" = "Añade el bolígrafo de nuevo para escanearlo. Las dosis importadas se conservan.";
 "novopen_serialNumber" = "Número de serie";
-"novopen_importedDoseHistory" = "Dosis importadas";
-"novopen_noImportedDoses" = "No hay dosis importadas.";
-"novopen_deleteImportedDoseMessage" = "También se eliminará la dosis de Tratamientos.";
-"novopen_doseDeletionFailed" = "No se pudo eliminar la dosis";
+"novopen_importedDoses" = "Dosis importadas";
 "novopen_recentScans" = "Escaneos recientes";
 "novopen_noRecentScans" = "No hay escaneos recientes.";
 "novopen_clearScans" = "Borrar historial de escaneos";
@@ -79,7 +76,7 @@
 "novopen_validEntries" = "Registros válidos leídos";
 "novopen_invalidEntries" = "Registros no válidos omitidos";
 "novopen_alreadyRecorded" = "Ya registrados";
-"novopen_possiblePurgeShots" = "Posibles purgas ignoradas";
+"novopen_purgeShotsIgnored" = "Purgas ignoradas";
 "novopen_outsideImportWindow" = "Fuera del periodo de importación";
 "novopen_transferResponse" = "Respuesta de transferencia";
 "novopen_tagStatusWord" = "Código de estado NFC";
@@ -120,3 +117,17 @@
 "novopen_lastScanDiagnostic" = "Diagnóstico del último escaneo";
 "novopen_noneRecorded" = "Sin registros";
 "novopen_deviceTypeCount" = "Tipos: %d";
+
+"novopen_importMode" = "Modo de importación";
+"novopen_automaticImport" = "Automático";
+"novopen_reviewImport" = "Revisar primero";
+"novopen_importBolus" = "Importar bolos";
+"novopen_importBasal" = "Importar dosis basales";
+"novopen_importAction" = "Importar";
+"novopen_purgeShot" = "Dosis de purga";
+"novopen_manualReview" = "Revisión manual";
+"novopen_proposedBoluses" = "Bolos nuevos para importar: %d";
+"novopen_proposedBasal" = "Dosis basales nuevas para importar: %d";
+"novopen_proposedPurgeShots" = "Purgas que se omitirán: %d";
+"novopen_purgeLimit" = "Límite de purga";
+"novopen_purgeLimitExplanation" = "Una dosis igual o inferior a este límite se considera una purga si se registra otra dosis en los 10 segundos siguientes.";

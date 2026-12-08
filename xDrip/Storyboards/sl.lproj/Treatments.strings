@@ -63,10 +63,7 @@
 "novopen_forgetPenAction" = "Pozabi";
 "novopen_forgetPenMessage" = "Za branje znova dodajte pisalo. Uvoženi odmerki ostanejo shranjeni.";
 "novopen_serialNumber" = "Serijska številka";
-"novopen_importedDoseHistory" = "Uvoženi odmerki";
-"novopen_noImportedDoses" = "Ni uvoženih odmerkov.";
-"novopen_deleteImportedDoseMessage" = "Odmerek bo odstranjen tudi iz obravnav.";
-"novopen_doseDeletionFailed" = "Odmerka ni bilo mogoče izbrisati";
+"novopen_importedDoses" = "Uvoženi odmerki";
 "novopen_recentScans" = "Nedavna branja";
 "novopen_noRecentScans" = "Ni nedavnih branj.";
 "novopen_clearScans" = "Počisti zgodovino branj";
@@ -81,7 +78,7 @@
 "novopen_validEntries" = "Prebrani veljavni vnosi";
 "novopen_invalidEntries" = "Preskočeni neveljavni vnosi";
 "novopen_alreadyRecorded" = "Že zabeleženo";
-"novopen_possiblePurgeShots" = "Prezrti možni odzračevalni odmerki";
+"novopen_purgeShotsIgnored" = "Prezrti odzračevalni odmerki";
 "novopen_outsideImportWindow" = "Zunaj obdobja uvoza";
 "novopen_transferResponse" = "Odziv prenosa";
 "novopen_tagStatusWord" = "Koda stanja NFC";
@@ -122,3 +119,17 @@
 "novopen_lastScanDiagnostic" = "Diagnostika zadnjega branja";
 "novopen_noneRecorded" = "Ni zabeleženo";
 "novopen_deviceTypeCount" = "Vrste: %d";
+
+"novopen_importMode" = "Način uvoza";
+"novopen_automaticImport" = "Samodejno";
+"novopen_reviewImport" = "Najprej preglej";
+"novopen_importBolus" = "Uvozi boluse";
+"novopen_importBasal" = "Uvozi bazalne odmerke";
+"novopen_importAction" = "Uvozi";
+"novopen_purgeShot" = "Odmerek za odzračevanje";
+"novopen_manualReview" = "Ročni pregled";
+"novopen_proposedBoluses" = "Novi bolusi za uvoz: %d";
+"novopen_proposedBasal" = "Novi bazalni odmerki za uvoz: %d";
+"novopen_proposedPurgeShots" = "Odmerki za odzračevanje, ki bodo preskočeni: %d";
+"novopen_purgeLimit" = "Meja odzračevanja";
+"novopen_purgeLimitExplanation" = "Odmerek do vključno te meje se šteje za odzračevanje, če mu v 10 sekundah sledi drug odmerek.";

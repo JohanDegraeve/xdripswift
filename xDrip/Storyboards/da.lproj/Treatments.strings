@@ -59,10 +59,7 @@
 "novopen_forgetPenAction" = "Glem";
 "novopen_forgetPenMessage" = "Tilføj pennen igen for at scanne den. Importerede doser bevares.";
 "novopen_serialNumber" = "Serienummer";
-"novopen_importedDoseHistory" = "Importerede doser";
-"novopen_noImportedDoses" = "Ingen importerede doser.";
-"novopen_deleteImportedDoseMessage" = "Dosen fjernes også fra Behandlinger.";
-"novopen_doseDeletionFailed" = "Kunne ikke slette dosen";
+"novopen_importedDoses" = "Importerede doser";
 "novopen_recentScans" = "Seneste scanninger";
 "novopen_noRecentScans" = "Ingen seneste scanninger.";
 "novopen_clearScans" = "Ryd scanningshistorik";
@@ -77,7 +74,7 @@
 "novopen_validEntries" = "Gyldige poster læst";
 "novopen_invalidEntries" = "Ugyldige poster sprunget over";
 "novopen_alreadyRecorded" = "Allerede registreret";
-"novopen_possiblePurgeShots" = "Mulige udluftningsdoser ignoreret";
+"novopen_purgeShotsIgnored" = "Ignorerede klargøringsdoser";
 "novopen_outsideImportWindow" = "Uden for importperioden";
 "novopen_transferResponse" = "Overførselssvar";
 "novopen_tagStatusWord" = "NFC-statuskode";
@@ -118,3 +115,17 @@
 "novopen_lastScanDiagnostic" = "Diagnose for seneste scanning";
 "novopen_noneRecorded" = "Ingen registreret";
 "novopen_deviceTypeCount" = "Typer: %d";
+
+"novopen_importMode" = "Importtilstand";
+"novopen_automaticImport" = "Automatisk";
+"novopen_reviewImport" = "Gennemgå først";
+"novopen_importBolus" = "Importér bolus";
+"novopen_importBasal" = "Importér basal";
+"novopen_importAction" = "Importér";
+"novopen_purgeShot" = "Klargøringsdosis";
+"novopen_manualReview" = "Manuel gennemgang";
+"novopen_proposedBoluses" = "Nye bolusdoser til import: %d";
+"novopen_proposedBasal" = "Nye basaldoser til import: %d";
+"novopen_proposedPurgeShots" = "Klargøringsdoser, der ignoreres: %d";
+"novopen_purgeLimit" = "Grænse for klargøring";
+"novopen_purgeLimitExplanation" = "En dosis på eller under grænsen regnes som en klargøringsdosis, hvis en anden dosis følger inden for 10 sekunder.";

@@ -63,10 +63,7 @@
 "novopen_forgetPenAction" = "إزالة";
 "novopen_forgetPenMessage" = "أضف القلم مجددًا لمسحه. ستبقى الجرعات المستوردة محفوظة.";
 "novopen_serialNumber" = "الرقم التسلسلي";
-"novopen_importedDoseHistory" = "الجرعات المستوردة";
-"novopen_noImportedDoses" = "لا توجد جرعات مستوردة.";
-"novopen_deleteImportedDoseMessage" = "ستُحذف الجرعة أيضًا من العلاجات.";
-"novopen_doseDeletionFailed" = "تعذّر حذف الجرعة";
+"novopen_importedDoses" = "الجرعات المستوردة";
 "novopen_recentScans" = "عمليات المسح الأخيرة";
 "novopen_noRecentScans" = "لا توجد عمليات مسح حديثة.";
 "novopen_clearScans" = "مسح سجل عمليات المسح";
@@ -81,7 +78,7 @@
 "novopen_validEntries" = "السجلات الصالحة المقروءة";
 "novopen_invalidEntries" = "السجلات غير الصالحة المتخطّاة";
 "novopen_alreadyRecorded" = "مسجّلة بالفعل";
-"novopen_possiblePurgeShots" = "جرعات طرد الهواء المحتملة المتجاهلة";
+"novopen_purgeShotsIgnored" = "جرعات التفريغ المتجاهَلة";
 "novopen_outsideImportWindow" = "خارج فترة الاستيراد";
 "novopen_transferResponse" = "استجابة النقل";
 "novopen_tagStatusWord" = "رمز حالة NFC";
@@ -122,3 +119,17 @@
 "novopen_lastScanDiagnostic" = "تشخيص آخر مسح";
 "novopen_noneRecorded" = "لا يوجد سجل";
 "novopen_deviceTypeCount" = "الأنواع: %d";
+
+"novopen_importMode" = "وضع الاستيراد";
+"novopen_automaticImport" = "تلقائي";
+"novopen_reviewImport" = "المراجعة أولًا";
+"novopen_importBolus" = "استيراد جرعات البلعة";
+"novopen_importBasal" = "استيراد الجرعات القاعدية";
+"novopen_importAction" = "استيراد";
+"novopen_purgeShot" = "جرعة تفريغ";
+"novopen_manualReview" = "مراجعة يدوية";
+"novopen_proposedBoluses" = "جرعات البلعة الجديدة للاستيراد: %d";
+"novopen_proposedBasal" = "الجرعات القاعدية الجديدة للاستيراد: %d";
+"novopen_proposedPurgeShots" = "جرعات التفريغ التي سيتم تجاهلها: %d";
+"novopen_purgeLimit" = "حد التفريغ";
+"novopen_purgeLimitExplanation" = "تُعامل الجرعة التي تساوي هذا الحد أو تقل عنه كجرعة تفريغ إذا تلتها جرعة أخرى خلال 10 ثوانٍ.";

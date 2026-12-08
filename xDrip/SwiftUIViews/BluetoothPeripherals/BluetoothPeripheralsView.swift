@@ -896,6 +896,10 @@ private struct NovoPenDeviceListRow: View {
                 .accessibilityHidden(true)
 
             DeviceListRowText(title: pen.model?.title ?? Texts_NovoPen.scanResultTitle) {
+                if let colour = pen.colour {
+                    PenColourSwatch(colour: colour)
+                }
+
                 Image(systemName: pen.kind.treatmentType.iconSystemName)
                     .foregroundStyle(pen.kind.treatmentType.iconColor)
                     .accessibilityLabel(pen.kind.title)
@@ -904,10 +908,6 @@ private struct NovoPenDeviceListRow: View {
                 Text(pen.insulinName ?? pen.kind.title)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
-
-                if let colour = pen.colour {
-                    PenColourSwatch(colour: colour)
-                }
             }
 
             Image(systemName: "chevron.right")

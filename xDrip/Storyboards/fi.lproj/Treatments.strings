@@ -59,10 +59,7 @@
 "novopen_forgetPenAction" = "Unohda";
 "novopen_forgetPenMessage" = "Lisää kynä uudelleen, jotta voit lukea sen. Tuodut annokset säilyvät.";
 "novopen_serialNumber" = "Sarjanumero";
-"novopen_importedDoseHistory" = "Tuodut annokset";
-"novopen_noImportedDoses" = "Ei tuotuja annoksia.";
-"novopen_deleteImportedDoseMessage" = "Annos poistetaan myös Hoidot-näkymästä.";
-"novopen_doseDeletionFailed" = "Annosta ei voitu poistaa";
+"novopen_importedDoses" = "Tuodut annokset";
 "novopen_recentScans" = "Viimeisimmät lukukerrat";
 "novopen_noRecentScans" = "Ei viimeaikaisia lukukertoja.";
 "novopen_clearScans" = "Tyhjennä lukuhistoria";
@@ -77,7 +74,7 @@
 "novopen_validEntries" = "Luetut kelvolliset merkinnät";
 "novopen_invalidEntries" = "Ohitetut virheelliset merkinnät";
 "novopen_alreadyRecorded" = "Jo tallennettu";
-"novopen_possiblePurgeShots" = "Ohitetut mahdolliset ilmausannokset";
+"novopen_purgeShotsIgnored" = "Ohitetut ilmausannokset";
 "novopen_outsideImportWindow" = "Tuontijakson ulkopuolella";
 "novopen_transferResponse" = "Siirtovastaus";
 "novopen_tagStatusWord" = "NFC-tilakoodi";
@@ -118,3 +115,17 @@
 "novopen_lastScanDiagnostic" = "Viimeisimmän luvun diagnostiikka";
 "novopen_noneRecorded" = "Ei merkintöjä";
 "novopen_deviceTypeCount" = "Tyypit: %d";
+
+"novopen_importMode" = "Tuontitapa";
+"novopen_automaticImport" = "Automaattinen";
+"novopen_reviewImport" = "Tarkista ensin";
+"novopen_importBolus" = "Tuo bolukset";
+"novopen_importBasal" = "Tuo basaaliannokset";
+"novopen_importAction" = "Tuo";
+"novopen_purgeShot" = "Ilmausannos";
+"novopen_manualReview" = "Tarkista itse";
+"novopen_proposedBoluses" = "Uusia tuotavia boluksia: %d";
+"novopen_proposedBasal" = "Uusia tuotavia basaaliannoksia: %d";
+"novopen_proposedPurgeShots" = "Ohitettavia ilmausannoksia: %d";
+"novopen_purgeLimit" = "Ilmausraja";
+"novopen_purgeLimitExplanation" = "Enintään tämän suuruinen annos tulkitaan ilmausannokseksi, jos seuraava annos tulee 10 sekunnin kuluessa.";
