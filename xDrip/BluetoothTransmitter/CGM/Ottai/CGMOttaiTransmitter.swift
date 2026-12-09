@@ -93,9 +93,13 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
 
     private enum Phase { case idle, enablingNotify, auth, streaming }
     private enum AuthStep { case none, readDeviceTime, readDeviceParam, readDeviceSign, writeAppParam, writeAppSign, done }
-    private enum ActStep {
+    enum ActStep {
         case none, serverFirmware, serverCmdGate, preparationBind, preparationFirmware, preparation
         case rtc, maxActive, destruction, command, done
+
+        static func lifetimeWrites(isSyai: Bool) -> [ActStep] {
+            isSyai ? [.rtc, .maxActive, .command] : [.rtc, .maxActive, .destruction, .command]
+        }
 
         var writeCharacteristic: String? {
             switch self {
@@ -111,6 +115,7 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
     private var phase: Phase = .idle
     private var authStep: AuthStep = .none
     private var actStep: ActStep = .none
+    private var remainingWrites = ArraySlice<ActStep>()
     private let commandStatusLock = NSLock()
     private var storedCommandStatus = -1
     private var commandStatus: Int {
@@ -1958,17 +1963,27 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
             maxActiveCandidateIndex = 0
         }
         trace("starting activation sequence attempt=%{public}d/%{public}d", log: log, category: ConstantsLog.categoryCGMOttai, type: .info, maxActiveCandidateIndex + 1, maxActiveCandidatesMs.count)
-        actStep = .rtc
-        writeRtc()
+        remainingWrites = ActStep.lifetimeWrites(isSyai: syaiConnection)[...]
+        writeNextLifetimeStep()
     }
 
     private func advanceActivation() {
         switch actStep {
         case .preparation: writeNextPreparationPacket()
-        case .rtc: actStep = .maxActive; writeMaxActiveTime()
-        case .maxActive: actStep = .destruction; writeDestructionTime()
-        case .destruction: actStep = .command; writeActivateCmd()
+        case .rtc, .maxActive, .destruction: writeNextLifetimeStep()
         case .command: actStep = .done; markActivationCommandSent()
+        default: break
+        }
+    }
+
+    private func writeNextLifetimeStep() {
+        guard let next = remainingWrites.popFirst() else { return }
+        actStep = next
+        switch next {
+        case .rtc: writeRtc()
+        case .maxActive: writeMaxActiveTime()
+        case .destruction: writeDestructionTime()
+        case .command: writeActivateCmd()
         default: break
         }
     }
@@ -1989,7 +2004,7 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
             failActivation("maxActive encryption failed"); return
         }
         if !writeChar(OttaiConstants.charMaxActiveTime, payload) {
-            trace("maxActive char absent — skipping to destruction", log: log, category: ConstantsLog.categoryCGMOttai, type: .error)
+            trace("maxActive characteristic unavailable", log: log, category: ConstantsLog.categoryCGMOttai, type: .error)
             advanceActivation()
         }
     }

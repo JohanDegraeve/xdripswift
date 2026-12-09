@@ -564,6 +564,12 @@ final class OttaiPreparationTests: XCTestCase {
         XCTAssertThrowsError(try OttaiPreparation.packets(version: "V1.8", coefficients: "1,2", k: nil, b: nil, session: ""))
         XCTAssertThrowsError(try OttaiPreparation.packets(version: "unknown", coefficients: "1,2", k: nil, b: nil, session: ""))
     }
+    func testLifetimeWritesByRegion() {
+        typealias Step = CGMOttaiTransmitter.ActStep
+        XCTAssertEqual(Step.lifetimeWrites(isSyai: true), [.rtc, .maxActive, .command])
+        XCTAssertEqual(Step.lifetimeWrites(isSyai: false), [.rtc, .maxActive, .destruction, .command])
+    }
+
     func testSyaiV18OnlyWritesCoefficients() throws {
         for k in [nil, 1.0] {
             let packets = try OttaiPreparation.packets(version: "V1.8", coefficients: "1", k: k, b: k, session: "", isSyai: true)
