@@ -70,6 +70,7 @@ struct DirectWatchTestRequest: Codable {
     enum DiscoveryConnectTimeout: Int, CaseIterable, Codable, Sendable {
         case fiveSeconds = 5
         case thirtySeconds = 30
+        case twoMinutes = 120
 
         static let standard: Self = .fiveSeconds
     }

@@ -199,7 +199,8 @@ enum TextsDirectWatch {
         text("directWatchDiscoveryConnectTimeoutAdvice", "Sets how long the Watch waits to connect after FDE3 discovery finds the sensor. The default is 5 seconds.")
     }
     static func discoveryConnectTimeoutSeconds(_ seconds: Int) -> String {
-        String(format: text("directWatchDiscoveryConnectTimeoutSeconds", "%d seconds"), seconds)
+        if seconds == 120 { return text("directWatchDiscoveryConnectTimeoutTwoMinutes", "2 minutes") }
+        return String(format: text("directWatchDiscoveryConnectTimeoutSeconds", "%d seconds"), seconds)
     }
     static func watchBLEProbeReceived(at receipt: Date) -> String {
         String(format: text("directWatchWatchBLEProbeReceivedFormat", "Last probe received on the iPhone at %@."),
