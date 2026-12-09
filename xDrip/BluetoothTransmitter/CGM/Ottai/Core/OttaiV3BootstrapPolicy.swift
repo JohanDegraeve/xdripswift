@@ -14,7 +14,7 @@ enum OttaiSetupStep: Equatable {
 
     static func resolve(sensorID: String, signedIn: Bool, hasKeys: Bool, bootstrapPending: Bool,
                         pendingBind: Bool, activationRequested: Bool, activationStarted: Bool,
-                        commandStatus: Int, savedCommandStatus: Int, startMs: Int64, nowMs: Int64) -> Self {
+                        commandStatus: Int, savedCommandStatus: Int, startMs: Int64, nowMs: Int64, retryPreparation: Bool = false) -> Self {
         guard OttaiConstants.looksLikeMac(sensorID) else { return .enterID }
         if commandStatus >= 4 || savedCommandStatus >= 4 { return .ended }
         if pendingBind { return signedIn ? .finishingSetup : .signIn }
@@ -25,6 +25,10 @@ enum OttaiSetupStep: Equatable {
                 return .warmup(minutes: Int((remaining + 59_999) / 60_000))
             }
             return .active
+        }
+        if retryPreparation {
+            guard signedIn else { return .signIn }
+            return activationRequested ? .starting : .activate
         }
         if !hasKeys && !signedIn { return .signIn }
         if !hasKeys && !bootstrapPending { return .fetch }
@@ -92,8 +96,13 @@ func ottaiAuthEntryMode(
     pendingBind: Bool,
     bootstrapPending: Bool,
     sessionAvailable: Bool,
-    activationRequested: Bool
+    activationRequested: Bool,
+    factoryRetry: Bool = false
 ) -> OttaiAuthEntryMode {
+    if factoryRetry {
+        if pendingBind { return .awaitingBind }
+        if activationRequested { return sessionAvailable ? .serverAssistedActivation : .blocked }
+    }
     if hasAuthKeys { return .storedMaterialAuth }
     if pendingBind { return .awaitingBind }
     if bootstrapPending, sessionAvailable, activationRequested { return .serverAssistedActivation }

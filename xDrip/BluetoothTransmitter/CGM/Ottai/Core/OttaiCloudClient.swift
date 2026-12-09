@@ -113,7 +113,25 @@ enum OttaiCloudClient {
     struct V3AuthMaterial {
         let authHost: String
         let authFlag: String
+        var factoryFrames: SyaiFactoryFrames?
         var ok: Bool { !authHost.isEmpty && !authFlag.isEmpty }
+    }
+
+    struct SyaiFactoryFrames {
+        let coefficients: [UInt8]
+        let duration: [UInt8]
+        let command: [UInt8]
+
+        init?(_ data: [String: Any]?) {
+            func frame(_ field: String) -> [UInt8]? {
+                guard let hex = data?[field] as? String, !hex.isEmpty else { return nil }
+                return try? OttaiCrypto.hexToBytesStrict(hex)
+            }
+            guard let coefficients = frame("cf"), let duration = frame("d"), let command = frame("c") else { return nil }
+            self.coefficients = coefficients
+            self.duration = duration
+            self.command = command
+        }
     }
 
     enum MaterialsOutcome {
@@ -464,7 +482,8 @@ enum OttaiCloudClient {
             lastFailure = CloudFailure(text: "cgmAuth/verify answered for a different sensor")
             return nil
         }
-        let mat = V3AuthMaterial(authHost: str(data, "auth"), authFlag: str(data, "shaInfo"))
+        let mat = V3AuthMaterial(authHost: str(data, "auth"), authFlag: str(data, "shaInfo"),
+                                 factoryFrames: isSyai ? SyaiFactoryFrames(data) : nil)
         if !mat.ok, lastFailure == nil { lastFailure = CloudFailure(text: "cgmAuth/verify gave no auth answer") }
         return mat.ok ? mat : nil
     }
@@ -532,7 +551,8 @@ enum OttaiCloudClient {
         let canonical = OttaiConstants.canonicalSensorId(mac)
         let contract: BindContract = base() == OttaiConstants.apiBase ? .v3 : .legacy
         var m: OttaiRegistry.DeviceMaterials?
-        if let resp = bind(mac: canonical, deviceVersion: deviceVersion, userId: OttaiRegistry.loadUserId(), contract: contract, activeTimeMs: activatedAtMs) {
+        if let resp = bind(mac: canonical, deviceVersion: deviceVersion, userId: OttaiRegistry.loadUserId(), contract: contract, activeTimeMs: activatedAtMs),
+           !isSyai || OttaiConstants.canonicalSensorId(resp.mac) == canonical {
             m = toMaterials(mac: canonical, resp: resp).flatMap { $0.authKeys != nil ? $0 : nil }
         }
         if m == nil {
@@ -544,13 +564,36 @@ enum OttaiCloudClient {
         return m
     }
 
-    /// The keys of this sensor if it is the one bound to the account. On Syai, authInfo
-    /// gives the keys like in the app; its values win over getBindDevice (as in SyaiKit).
+    private static let factoryBindLock = NSLock()
+
+    static func finishFactoryBind(
+        _ id: String,
+        bind: (String, String, Int64) -> OttaiRegistry.DeviceMaterials? = bindAfterServerActivation
+    ) -> OttaiRegistry.DeviceMaterials? {
+        factoryBindLock.lock()
+        defer { factoryBindLock.unlock() }
+        let start = OttaiRegistry.loadPendingBind(id)
+        if start == 0 {
+            let saved = OttaiRegistry.loadMaterials(sensorId: id)
+            return saved.authKeys == nil ? nil : saved
+        }
+        guard let checkpoint = OttaiRegistry.preparation(id), checkpoint.stage == .factoryRetry,
+              var record = bind(id, deviceVersion(fromFirmware: checkpoint.version), start),
+              OttaiPreparation.versionMatches(checkpoint.version, record.deviceVersion) else { return nil }
+        guard OttaiRegistry.loadPendingBind(id) == start, OttaiRegistry.preparation(id)?.stage == .factoryRetry else { return nil }
+        if OttaiRegistry.startAttemptMs(id) > 0 { record.activeTimeMs = start }
+        guard OttaiRegistry.saveMaterials(sensorId: id, record) else { return nil }
+        OttaiRegistry.saveStartAttempt(id, at: 0)
+        OttaiRegistry.clearPendingBind(id)
+        OttaiRegistry.clearPreparation(id)
+        return record
+    }
+
     static func confirmsEmptyBind(_ response: [String: Any]) -> Bool {
         guard let payload = response["data"] ?? response["result"] else { return false }
         if payload is NSNull { return true }
         guard let data = payload as? [String: Any] else { return false }
-        return data.isEmpty || data["cgmDeviceRespVO"] is NSNull
+        return data.isEmpty || (data["cgmDeviceRespVO"] is NSNull && str(data, "mac").isEmpty)
     }
 
     private static func boundSensorMaterials(_ canonical: String) -> OttaiRegistry.DeviceMaterials? {
@@ -559,17 +602,35 @@ enum OttaiCloudClient {
     }
 
     private static func boundSensorMaterials(_ canonical: String, response: [String: Any]) -> OttaiRegistry.DeviceMaterials? {
+        guard let data = dataObject(response) else { return nil }
+        let device = (data["cgmDeviceRespVO"] as? [String: Any]) ?? data
+        let boundId = OttaiConstants.canonicalSensorId(str(device, "mac"))
+        guard OttaiConstants.matchesCanonicalOrKnownNativeAlias(boundId, canonical) else { return nil }
         var raw = response
-        guard var data = dataObject(raw) else { return nil }
-        if let vo = data["cgmDeviceRespVO"] as? [String: Any] { data = vo }
-        let boundId = OttaiConstants.canonicalSensorId(str(data, "mac"))
-        guard !boundId.isEmpty, OttaiConstants.matchesCanonicalOrKnownNativeAlias(boundId, canonical) else { return nil }
         if isSyai, let auth = dataObject(OttaiSyaiClient.authInfo(mac: boundId)) {
-            data.merge(auth.filter { !($0.value is NSNull) }) { _, fromAuthInfo in fromAuthInfo }
-            raw = ["data": data]
+            guard let merged = mergedSyaiRecord(bound: data, auth: auth, mac: boundId) else {
+                lastFailure = CloudFailure(text: "authInfo returned a different sensor")
+                return nil
+            }
+            raw = ["data": merged]
         }
         guard let resp = parseDeviceResp(raw), let m = toMaterials(mac: boundId, resp: resp), m.authKeys != nil else { return nil }
         return m
+    }
+
+    static func mergedSyaiRecord(bound: [String: Any], auth: [String: Any], mac: String) -> [String: Any]? {
+        let authDevice = (auth["cgmDeviceRespVO"] as? [String: Any]) ?? auth
+        for record in [auth, authDevice] {
+            let id = str(record, "mac")
+            if !id.isEmpty, !OttaiConstants.matchesCanonicalOrKnownNativeAlias(id, mac) { return nil }
+        }
+        func fields(_ record: [String: Any]) -> [String: Any] {
+            let device = (record["cgmDeviceRespVO"] as? [String: Any]) ?? record
+            let method = record["cgmDeviceMethodVO"] as? [String: Any] ?? [:]
+            let keys = ["method", "methodUpdateTime", "coefficient", "coeffUpdateTime", "calibrationValueK", "calibrationValueB"]
+            return device.merging(method.filter { keys.contains($0.key) && !($0.value is NSNull) }) { _, value in value }
+        }
+        return fields(bound).merging(fields(auth).filter { !($0.value is NSNull) }) { _, value in value }
     }
 
     /// GET deviceBind/getBindDevice, raw.
@@ -710,6 +771,9 @@ enum OttaiCloudClient {
     static func fetchAndSaveMaterials(cloudId: String) -> MaterialsOutcome {
         let canonical = OttaiConstants.canonicalSensorId(cloudId)
         if canonical.isEmpty { return .failed }
+        if isSyai, OttaiRegistry.preparation(canonical)?.stage == .factoryRetry, OttaiRegistry.loadPendingBind(canonical) > 0 {
+            return finishFactoryBind(canonical) == nil ? .failed : .saved
+        }
         if OttaiRegistry.loadMaterials(sensorId: canonical).authKeys != nil { return .saved }
         func save(_ m: OttaiRegistry.DeviceMaterials) -> MaterialsOutcome {
             OttaiRegistry.saveMaterials(sensorId: canonical, m) ? .saved : .failed

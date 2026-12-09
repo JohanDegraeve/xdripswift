@@ -3169,7 +3169,8 @@ private extension BluetoothPeripheralDetailState {
             commandStatus: ottaiTransmitter(for: ottai)?.sensorCommandStatus ?? -1,
             savedCommandStatus: OttaiRegistry.sensorStatus(id),
             startMs: materials.activeTimeMs > 0 ? materials.activeTimeMs : provisionalStart,
-            nowMs: Int64(Date().timeIntervalSince1970 * 1000)
+            nowMs: Int64(Date().timeIntervalSince1970 * 1000),
+            retryPreparation: OttaiRegistry.loadApiBase() == OttaiConstants.apiBaseSyai && OttaiRegistry.preparation(id) != nil
         )
     }
 
@@ -3564,9 +3565,10 @@ private extension BluetoothPeripheralDetailState {
     func requestOttaiActivation(for ottai: Ottai) {
         guard ottaiBusyMessage == nil, ottaiSetupStep(for: ottai) == .activate, canActivateCurrentPeripheral() else { return }
         let id = ottaiCloudId(for: ottai)
+        let factoryRetry = OttaiRegistry.loadApiBase() == OttaiConstants.apiBaseSyai && OttaiRegistry.preparation(id) != nil
         pendingAlert = BluetoothPeripheralDetailAlert(
             title: "Start sensor",
-            message: "Start sensor \(id)? Put it on first and keep the phone nearby. Its lifetime starts now. Warmup takes about 30 minutes.",
+            message: factoryRetry ? "Retry sensor \(id) with its factory wear time?" : "Start sensor \(id)? Put it on first and keep the phone nearby. Its lifetime starts now. Warmup takes about 30 minutes.",
             primaryButtonTitle: "Start sensor",
             primaryAction: { [weak self] in
                 guard let self = self, !ottai.isDeleted, self.ottaiCloudId(for: ottai) == id,

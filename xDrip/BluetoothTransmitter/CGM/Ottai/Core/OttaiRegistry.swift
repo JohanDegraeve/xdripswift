@@ -279,7 +279,10 @@ enum OttaiRegistry {
         markActivationStarted(id)
     }
 
+    enum PreparationStage: String { case preparing, coefficientsWritten, factoryRetry }
+
     struct PreparationCheckpoint {
+        let stage: PreparationStage
         let version: String
         let address: String
     }
@@ -288,11 +291,12 @@ enum OttaiRegistry {
         guard let saved = d.dictionary(forKey: K.preparationPrefix + canonical(id)),
               let version = saved["version"] as? String,
               let address = saved["address"] as? String else { return nil }
-        return PreparationCheckpoint(version: version, address: address)
+        let stage = (saved["stage"] as? String).flatMap(PreparationStage.init(rawValue:)) ?? .preparing
+        return PreparationCheckpoint(stage: stage, version: version, address: address)
     }
 
-    static func savePreparation(_ id: String, version: String, address: String) {
-        d.set(["version": version, "address": address], forKey: K.preparationPrefix + canonical(id))
+    static func savePreparation(_ id: String, version: String, address: String, stage: PreparationStage = .preparing) {
+        d.set(["version": version, "address": address, "stage": stage.rawValue], forKey: K.preparationPrefix + canonical(id))
     }
 
     static func clearPreparation(_ id: String) {

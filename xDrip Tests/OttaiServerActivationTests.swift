@@ -481,7 +481,8 @@ final class OttaiPreparationTests: XCTestCase {
         for response: [String: Any] in [["data": NSNull()], ["data": [:]], ["data": ["cgmDeviceRespVO": NSNull()]]] {
             XCTAssertTrue(OttaiCloudClient.confirmsEmptyBind(response))
         }
-        for response: [String: Any] in [[:], ["data": "invalid"], ["data": ["mac": "AABBCCDDEEFF"]], ["data": ["keyA": "partial"]]] {
+        for response: [String: Any] in [[:], ["data": "invalid"], ["data": ["mac": "AABBCCDDEEFF"]], ["data": ["keyA": "partial"]],
+                                         ["data": ["cgmDeviceRespVO": NSNull(), "mac": "AABBCCDDEEFF"]]] {
             XCTAssertFalse(OttaiCloudClient.confirmsEmptyBind(response))
         }
     }
@@ -573,6 +574,86 @@ final class OttaiPreparationTests: XCTestCase {
         XCTAssertThrowsError(try OttaiPreparation.packets(version: "V1.8", coefficients: "1,2", k: nil, b: nil, session: ""))
         XCTAssertThrowsError(try OttaiPreparation.packets(version: "unknown", coefficients: "1,2", k: nil, b: nil, session: ""))
     }
+    func testFactoryBindResumesAfterFailureAndUsesTheConfirmedStart() throws {
+        let id = "1122334455F2"
+        defer { OttaiRegistry.removeSensor(id) }
+        let start: Int64 = 1_800_000_000_000
+        OttaiRegistry.savePreparation(id, version: "E2(V1.7)", address: "device", stage: .factoryRetry)
+        OttaiRegistry.saveStartAttempt(id, at: start)
+        OttaiRegistry.savePendingBind(id, activatedAtMs: start)
+        XCTAssertNil(OttaiCloudClient.finishFactoryBind(id) { _, _, _ in nil })
+        XCTAssertEqual(OttaiRegistry.loadPendingBind(id), start)
+        let result = try XCTUnwrap(OttaiCloudClient.finishFactoryBind(id) { mac, version, time in
+            XCTAssertEqual(mac, id)
+            XCTAssertEqual(version, "V1.7")
+            XCTAssertEqual(time, start)
+            var record = self.materials()
+            record.activeTimeMs = start - 60_000
+            return record
+        })
+        XCTAssertEqual(result.activeTimeMs, start)
+        XCTAssertEqual(OttaiRegistry.loadMaterials(sensorId: id).activeTimeMs, start)
+        XCTAssertNil(OttaiRegistry.preparation(id))
+        XCTAssertEqual(OttaiRegistry.startAttemptMs(id), 0)
+        XCTAssertEqual(OttaiRegistry.loadPendingBind(id), 0)
+        XCTAssertNotNil(OttaiCloudClient.finishFactoryBind(id) { _, _, _ in XCTFail("Unexpected second bind"); return nil })
+    }
+
+    func testFactoryBindRecoveryChecksIdentityAndKeepsMethodFields() throws {
+        let bound: [String: Any] = ["cgmDeviceRespVO": ["mac": "ABC", "id": 5],
+                                     "cgmDeviceMethodVO": ["id": 99, "method": "original"]]
+        XCTAssertNil(OttaiCloudClient.mergedSyaiRecord(bound: bound, auth: ["cgmDeviceRespVO": ["mac": "DEF"]], mac: "ABC"))
+        let merged = try XCTUnwrap(OttaiCloudClient.mergedSyaiRecord(bound: bound, auth: ["mac": "abc", "keyA": "new", "method": NSNull()], mac: "ABC"))
+        XCTAssertEqual(merged["id"] as? Int, 5)
+        XCTAssertEqual(merged["method"] as? String, "original")
+        XCTAssertEqual(merged["keyA"] as? String, "new")
+    }
+
+    func testPreparationStageSurvivesReopeningTheSensor() throws {
+        let id = "1122334455F1"
+        defer { OttaiRegistry.removeSensor(id) }
+        for stage: OttaiRegistry.PreparationStage in [.preparing, .coefficientsWritten, .factoryRetry] {
+            OttaiRegistry.savePreparation(id, version: "V1.8", address: "device", stage: stage)
+            let restored = try XCTUnwrap(OttaiRegistry.preparation(id))
+            XCTAssertEqual(restored.stage, stage)
+            XCTAssertEqual(restored.version, "V1.8")
+            XCTAssertEqual(restored.address, "device")
+        }
+    }
+
+    func testFactoryRetryWritesServerFramesInOrder() throws {
+        let frames = try XCTUnwrap(OttaiCloudClient.SyaiFactoryFrames(["cf": "0902", "d": "A1B2", "c": "DEAD"]))
+        let writes = CGMOttaiTransmitter.ActStep.factoryWrites(frames)
+        XCTAssertEqual(writes.map { $0.0.writeCharacteristic }, [OttaiConstants.charDestructive, OttaiConstants.charMaxActiveTime,
+                                                                  OttaiConstants.charCurrentTime, OttaiConstants.charCommand])
+        XCTAssertEqual(writes.map { $0.1 }, [[9, 2], [0xa1, 0xb2], [0, 0, 0, 0], [0xde, 0xad]])
+        for key in ["cf", "d", "c"] {
+            for bad in [nil, "", "f", "gg"] {
+                var response = ["cf": "09", "d": "01", "c": "03"]
+                response[key] = bad
+                XCTAssertNil(OttaiCloudClient.SyaiFactoryFrames(response))
+            }
+        }
+    }
+
+    func testFactoryRetryUsesFreshServerAuthEvenWithSavedKeys() {
+        for hasKeys in [true, false] {
+            XCTAssertEqual(ottaiAuthEntryMode(hasAuthKeys: hasKeys, pendingBind: false, bootstrapPending: false,
+                                              sessionAvailable: true, activationRequested: true, factoryRetry: true), .serverAssistedActivation)
+            XCTAssertEqual(ottaiAuthEntryMode(hasAuthKeys: hasKeys, pendingBind: true, bootstrapPending: false,
+                                              sessionAvailable: true, activationRequested: false, factoryRetry: true), .awaitingBind)
+        }
+    }
+
+    func testSetupOffersFactoryRetryAfterFailedPreparation() {
+        for hasKeys in [true, false] {
+            XCTAssertEqual(OttaiSetupStep.resolve(sensorID: "112233445566", signedIn: true, hasKeys: hasKeys,
+                                                  bootstrapPending: false, pendingBind: false, activationRequested: false,
+                                                  activationStarted: false, commandStatus: -1, savedCommandStatus: -1,
+                                                  startMs: 0, nowMs: 100, retryPreparation: true), .activate)
+        }
+    }
+
     func testStartAttemptSurvivesReconnectWithoutMarkingSensorActive() {
         let id = "FFEEDDCCBBA9"
         defer { OttaiRegistry.removeSensor(id) }

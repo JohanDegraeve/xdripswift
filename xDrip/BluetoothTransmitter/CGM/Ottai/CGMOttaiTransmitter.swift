@@ -95,10 +95,14 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
     private enum AuthStep { case none, readDeviceTime, readDeviceParam, readDeviceSign, writeAppParam, writeAppSign, done }
     enum ActStep {
         case none, serverFirmware, serverCmdGate, preparationBind, preparationFirmware, preparation
-        case rtc, maxActive, destruction, command, done
+        case rtc, maxActive, destruction, command, factoryConfirm, done
 
         static func lifetimeWrites(isSyai: Bool) -> [ActStep] {
             isSyai ? [.maxActive, .rtc, .command] : [.rtc, .maxActive, .destruction, .command]
+        }
+
+        static func factoryWrites(_ frames: OttaiCloudClient.SyaiFactoryFrames) -> [(ActStep, [UInt8])] {
+            [(.preparation, frames.coefficients), (.maxActive, frames.duration), (.rtc, [0, 0, 0, 0]), (.command, frames.command)]
         }
 
         var writeCharacteristic: String? {
@@ -153,6 +157,11 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
     private var serverAuthFlagBytes: [UInt8]?
     private var syaiConnection = false
     private var serverActivating = false
+    private var factoryWrites = ArraySlice<(ActStep, [UInt8])>()
+    private var factoryFrames: OttaiCloudClient.SyaiFactoryFrames?
+    private var factoryRetry: Bool {
+        syaiConnection && OttaiRegistry.preparation(sensorId)?.stage == .factoryRetry
+    }
     private var preparationPackets: [[UInt8]] = []
     private var preparationFirmware = ""
     private var pendingActivation = false
@@ -358,6 +367,13 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
             }
             self.activationRequested = true
             OttaiRegistry.setActivationAttempted(self.sensorId, true)
+            if OttaiRegistry.loadApiBase() == OttaiConstants.apiBaseSyai,
+               let checkpoint = OttaiRegistry.preparation(self.sensorId) {
+                OttaiRegistry.savePreparation(self.sensorId, version: checkpoint.version, address: checkpoint.address, stage: .factoryRetry)
+                self.serverActivationStarts = 0
+                if self.connectedPeripheral?.state == .connected { self.disconnect() }
+                return
+            }
             // New sensor without keyA: an idle connected link starts the server activation now.
             if self.authKeys == nil {
                 self.serverActivationStarts = 0
@@ -401,6 +417,8 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
         serverAuthHostBytes = nil
         serverAuthFlagBytes = nil
         serverActivating = false
+        factoryWrites = []
+        factoryFrames = nil
         preparationFirmware = ""
         preparationPackets = []
         pendingActivation = false
@@ -535,7 +553,8 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
             pendingBind: OttaiRegistry.loadPendingBind(sensorId) > 0,
             bootstrapPending: OttaiRegistry.isV3CredentialBootstrapPending(sensorId),
             sessionAvailable: OttaiCloudClient.isSignedIn,
-            activationRequested: activationRequested || OttaiRegistry.loadActivationAttempted(sensorId)
+            activationRequested: activationRequested || OttaiRegistry.loadActivationAttempted(sensorId),
+            factoryRetry: factoryRetry
         ) {
         case .storedMaterialAuth:
             phase = .enablingNotify
@@ -617,7 +636,9 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
         case OttaiConstants.charGlucoseHistory:
             handleGlucosePayload(value, live: false)
         case OttaiConstants.charCommand:
-            if actStep == .serverCmdGate {
+            if actStep == .factoryConfirm {
+                if let status = value.first, status >= 3 { handleServerCmdGate(Int(status)) }
+            } else if actStep == .serverCmdGate {
                 handleServerCmdGate(value.first.map { Int($0) } ?? -1)
             } else {
                 handleCommandStatus(value.first.map { Int($0) } ?? -1)
@@ -654,7 +675,7 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
 
     private func handleAuthSign(_ value: [UInt8]) {
         let authFlagHex = OttaiCrypto.bytesToHex(value)
-        if serverActivating && authKeys == nil {
+        if serverActivating {
             requestCgmAuthVerify(authDevHex: lastAuthDevHex, authFlagHex: authFlagHex)
             return
         }
@@ -706,6 +727,14 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
             guard let self = self else { return }
             if let error = error {
                 trace("write err %{public}@ %{public}@ authStep=%{public}@ actStep=%{public}@", log: self.log, category: ConstantsLog.categoryCGMOttai, type: .error, characteristic.uuid.uuidString, error.localizedDescription, "\(self.authStep)", "\(self.actStep)")
+                if self.syaiConnection, self.actStep == .command, uuid == OttaiConstants.charCommand {
+                    self.recoverAndReconnect("checking the sensor after a start write error")
+                    return
+                }
+                if self.serverActivating, self.actStep.writeCharacteristic == uuid {
+                    self.giveUpServerActivation("factory activation write failed")
+                    return
+                }
                 if self.actStep == .maxActive, uuid == OttaiConstants.charMaxActiveTime, self.retryMaxActiveTime() { return }
                 if self.actStep.writeCharacteristic == uuid {
                     self.failActivation("aborted after \(self.actStep) write error")
@@ -775,6 +804,17 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
             return
         }
         if actStep.writeCharacteristic == uuid {
+            if serverActivating, factoryRetry {
+                if actStep == .command {
+                    actStep = .factoryConfirm
+                    activationConfirmAttempt = 0
+                    afterDelay(Self.postActivationConfirmDelay) { [weak self] in self?.activationConfirmTick() }
+                } else {
+                    if actStep == .maxActive { adoptActivatedMaxActive(0, "factory-duration") }
+                    writeNextFactoryFrame()
+                }
+                return
+            }
             if actStep == .maxActive, uuid == OttaiConstants.charMaxActiveTime { markMaxActiveAccepted() }
             advanceActivation()
         }
@@ -830,6 +870,7 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
                     return
                 }
                 self.serverAuthSignatureFailures = 0
+                self.factoryFrames = m.factoryFrames
                 self.serverAuthHostBytes = host
                 self.serverAuthFlagBytes = flag
                 self.writeAppParam()
@@ -861,8 +902,12 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
 
     /// Nothing is written to a sensor with cmd 3 or more.
     private func handleServerCmdGate(_ status: Int) {
+        if factoryRetry, let checkpoint = OttaiRegistry.preparation(sensorId),
+           checkpoint.address != deviceAddress || checkpoint.version != preparationFirmware {
+            giveUpServerActivation("factory retry belongs to a different device or firmware")
+            return
+        }
         commandStatus = status
-        OttaiRegistry.saveSensorStatus(sensorId, status)
         actStep = .none
         trace("server activation: cmd gate status=%{public}d", log: log, category: ConstantsLog.categoryCGMOttai, type: .info, status)
         switch status {
@@ -873,9 +918,42 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
             let attempt = syaiConnection ? OttaiRegistry.startAttemptMs(sensorId) : 0
             serverActivationLanded(atMs: attempt > 0 ? attempt : nowMs())
         case 4...:
+            OttaiRegistry.saveSensorStatus(sensorId, status)
             giveUpServerActivation("the sensor has ended (cmd=\(status))")
         default:
-            bindBeforeActivation()
+            if factoryRetry {
+                OttaiRegistry.saveStartAttempt(sensorId, at: 0)
+                guard let frames = factoryFrames, !activationHasStarted else {
+                    giveUpServerActivation("factory activation frames or sensor state unavailable")
+                    return
+                }
+                let writes = ActStep.factoryWrites(frames)
+                guard let peripheral = connectedPeripheral, writes.allSatisfy({ step, bytes in
+                    step.writeCharacteristic.flatMap(char) != nil && bytes.count <= peripheral.maximumWriteValueLength(for: .withResponse)
+                }) else {
+                    giveUpServerActivation("factory activation characteristics unavailable")
+                    return
+                }
+                factoryWrites = writes[...]
+                writeNextFactoryFrame()
+            } else {
+                bindBeforeActivation()
+            }
+        }
+    }
+
+    private func writeNextFactoryFrame() {
+        guard let (step, bytes) = factoryWrites.popFirst(), let uuid = step.writeCharacteristic,
+              ottaiCanWriteActivation(commandStatus: commandStatus, activationStarted: activationHasStarted) else {
+            giveUpServerActivation("factory activation state changed")
+            return
+        }
+        if step == .command { OttaiRegistry.saveStartAttempt(sensorId, at: nowMs()) }
+        actStep = step
+        guard writeChar(uuid, bytes) else {
+            if step == .command { OttaiRegistry.saveStartAttempt(sensorId, at: 0) }
+            giveUpServerActivation("factory activation characteristic unavailable")
+            return
         }
     }
 
@@ -914,7 +992,11 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
 
     private func writeNextPreparationPacket() {
         guard !preparationPackets.isEmpty else {
-            OttaiRegistry.clearPreparation(sensorId)
+            if syaiConnection, let checkpoint = OttaiRegistry.preparation(sensorId) {
+                OttaiRegistry.savePreparation(sensorId, version: checkpoint.version, address: checkpoint.address, stage: .coefficientsWritten)
+            } else {
+                OttaiRegistry.clearPreparation(sensorId)
+            }
             actStep = .none
             startActivationWrites()
             return
@@ -943,7 +1025,8 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
 
     private func serverActivationLanded(atMs startMs: Int64) {
         OttaiRegistry.savePendingBind(sensorId, activatedAtMs: startMs)
-        if syaiConnection { OttaiRegistry.saveStartAttempt(sensorId, at: 0) }
+        OttaiRegistry.saveSensorStatus(sensorId, 3)
+        if syaiConnection, !factoryRetry { OttaiRegistry.saveStartAttempt(sensorId, at: 0) }
         if materials.activeTimeMs <= 0 { setProvisionalActiveTime(startMs, "server-activation") }
         trace("sensor activated through the server; binding", log: log, category: ConstantsLog.categoryCGMOttai, type: .info)
         endServerActivation()
@@ -970,19 +1053,21 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
     private func startPendingBind() {
         let id = sensorId
         let activatedAtMs = OttaiRegistry.loadPendingBind(id)
-        guard !isReleased, activatedAtMs > 0, authKeys == nil, !pendingBindInFlight else { return }
+        guard !isReleased, activatedAtMs > 0, (authKeys == nil || factoryRetry), !pendingBindInFlight else { return }
         pendingBindInFlight = true
+        let completingFactoryRetry = factoryRetry
         let version = OttaiCloudClient.serverActivationBindVersion(id)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let result = OttaiCloudClient.perform {
-                version.isEmpty ? nil : OttaiCloudClient.bindAfterServerActivation(mac: id, deviceVersion: version, activatedAtMs: activatedAtMs)
+                if completingFactoryRetry { return OttaiCloudClient.finishFactoryBind(id) }
+                return version.isEmpty ? nil : OttaiCloudClient.bindAfterServerActivation(mac: id, deviceVersion: version, activatedAtMs: activatedAtMs)
             }
             let mats = result.value
             let failure = result.failure
             self?.workQueue.async { [weak self] in
                 guard let self = self, !self.isReleased else { return }
                 self.pendingBindInFlight = false
-                guard let mats = mats, OttaiRegistry.saveMaterials(sensorId: id, mats) else {
+                guard let mats = mats, completingFactoryRetry || OttaiRegistry.saveMaterials(sensorId: id, mats) else {
                     trace("bind after server activation failed: %{public}@", log: self.log, category: ConstantsLog.categoryCGMOttai, type: .error,
                           version.isEmpty ? "no deviceVersion" : (failure?.text ?? "unknown"))
                     // A server code (e.g. another sensor still bound) needs the user.
@@ -991,7 +1076,7 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
                     }
                     return
                 }
-                OttaiRegistry.clearPendingBind(id)
+                if !completingFactoryRetry { OttaiRegistry.clearPendingBind(id) }
                 self.materials = OttaiRegistry.loadMaterials(sensorId: id)
                 self.authKeys = self.materials.authKeys
                 trace("sensor bound, keys saved; reconnecting", log: self.log, category: ConstantsLog.categoryCGMOttai, type: .info)
@@ -1005,6 +1090,10 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
     private func handleCommandStatus(_ status: Int) {
         let previous = commandStatus
         commandStatus = status
+        if status == 3, factoryRetry, OttaiRegistry.startAttemptMs(sensorId) > 0 {
+            serverActivationLanded(atMs: OttaiRegistry.startAttemptMs(sensorId))
+            return
+        }
         OttaiRegistry.saveSensorStatus(sensorId, status)
         trace("cmd/activation status=%{public}d (official: 3=activated, <3=needs activation)", log: log, category: ConstantsLog.categoryCGMOttai, type: .info, status)
         if status < 0 { return }
@@ -1961,12 +2050,15 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
                 failActivation("preparation identity or command state mismatch")
                 return
             }
-            do {
-                preparationPackets = try OttaiPreparation.packets(version: checkpoint.version, coefficients: materials.coefficient,
-                    k: materials.calibrationK, b: materials.calibrationB, session: sessionKeyHex, isSyai: syaiConnection)
-                writeNextPreparationPacket()
-            } catch { failActivation("invalid or missing factory parameters") }
-            return
+            if checkpoint.stage == .factoryRetry { return }
+            if checkpoint.stage != .coefficientsWritten {
+                do {
+                    preparationPackets = try OttaiPreparation.packets(version: checkpoint.version, coefficients: materials.coefficient,
+                        k: materials.calibrationK, b: materials.calibrationB, session: sessionKeyHex, isSyai: syaiConnection)
+                    writeNextPreparationPacket()
+                } catch { failActivation("invalid or missing factory parameters") }
+                return
+            }
         }
         if maxActiveCandidatesMs.isEmpty {
             let cloudExpireMs = materials.activeExpireTimeMs > 0 ? materials.activeExpireTimeMs : OttaiConstants.defaultActiveExpireMs
@@ -2083,6 +2175,7 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
     private func activationConfirmTick() {
         if commandStatus == 3 { return }
         if activationConfirmAttempt >= Self.postActivationConfirmMaxAttempts {
+            if syaiConnection { recoverAndReconnect("checking the start on a fresh connection") }
             trace("activation confirmation read never landed after %{public}d attempts; awaiting the next poll or reconnect", log: log, category: ConstantsLog.categoryCGMOttai, type: .error, activationConfirmAttempt)
             return
         }
@@ -2092,7 +2185,7 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
     }
 
     private func adoptActivatedMaxActive(_ ms: Int64, _ source: String) {
-        if ms <= 0 || ms == activatedMaxActiveMs { return }
+        if ms < 0 || ms == activatedMaxActiveMs { return }
         activatedMaxActiveMs = ms
         OttaiRegistry.saveAcceptedMaxActive(sensorId, ms)
         trace("activated lifetime = %{public}dd source=%{public}@", log: log, category: ConstantsLog.categoryCGMOttai, type: .info, Int(ms / 86_400_000), source)
