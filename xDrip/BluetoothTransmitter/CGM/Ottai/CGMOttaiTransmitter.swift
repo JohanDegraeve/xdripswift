@@ -98,7 +98,7 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
         case rtc, maxActive, destruction, command, done
 
         static func lifetimeWrites(isSyai: Bool) -> [ActStep] {
-            isSyai ? [.rtc, .maxActive, .command] : [.rtc, .maxActive, .destruction, .command]
+            isSyai ? [.maxActive, .rtc, .command] : [.rtc, .maxActive, .destruction, .command]
         }
 
         var writeCharacteristic: String? {
@@ -1989,7 +1989,7 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
     }
 
     private func writeRtc() {
-        let secs = Int32(truncatingIfNeeded: Int64(Date().timeIntervalSince1970))
+        let secs = syaiConnection ? 0 : Int32(truncatingIfNeeded: Int64(Date().timeIntervalSince1970))
         if !writeChar(OttaiConstants.charCurrentTime, OttaiBleAuth.intToBytesLE(secs)) {
             failActivation("RTC characteristic is unavailable")
         }

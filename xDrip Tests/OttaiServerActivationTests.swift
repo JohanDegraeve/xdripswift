@@ -566,7 +566,7 @@ final class OttaiPreparationTests: XCTestCase {
     }
     func testLifetimeWritesByRegion() {
         typealias Step = CGMOttaiTransmitter.ActStep
-        XCTAssertEqual(Step.lifetimeWrites(isSyai: true), [.rtc, .maxActive, .command])
+        XCTAssertEqual(Step.lifetimeWrites(isSyai: true), [.maxActive, .rtc, .command])
         XCTAssertEqual(Step.lifetimeWrites(isSyai: false), [.rtc, .maxActive, .destruction, .command])
     }
 
