@@ -203,3 +203,4 @@
 "manualDeviceEntry" = "Χειροκίνητη εισαγωγή";
 "heartbeatPreparation" = "Κλείστε αναγκαστικά την εφαρμογή προέλευσης πριν από τη σύνδεση. Μπορείτε να την ανοίξετε ξανά μετά τη σύνδεση.";
 "heartbeatManualPlaceholder" = "Όνομα που εμφανίζεται στις ρυθμίσεις Bluetooth";
+"connectToNearbyDevice" = "Σύνδεση με %@;";

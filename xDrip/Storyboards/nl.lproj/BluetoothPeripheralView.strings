@@ -210,3 +210,4 @@
 "manualDeviceEntry" = "Handmatige invoer";
 "heartbeatPreparation" = "Sluit de bronapp geforceerd af voordat je verbinding maakt. Zodra de verbinding tot stand is gebracht, kun je de app weer openen.";
 "heartbeatManualPlaceholder" = "Naam in de Bluetooth-instellingen";
+"connectToNearbyDevice" = "Verbinden met %@?";

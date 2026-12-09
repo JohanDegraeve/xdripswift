@@ -213,3 +213,4 @@
 "manualDeviceEntry" = "Manuell inmatning";
 "heartbeatPreparation" = "Tvångsavsluta källappen innan du ansluter. Du kan öppna den igen när anslutningen är klar.";
 "heartbeatManualPlaceholder" = "Namnet som visas i Bluetooth-inställningarna";
+"connectToNearbyDevice" = "Ansluta till %@?";

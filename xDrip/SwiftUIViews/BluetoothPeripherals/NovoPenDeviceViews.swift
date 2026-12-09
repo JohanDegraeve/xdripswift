@@ -227,63 +227,20 @@ struct NovoPenImportScanView: View {
 
 struct NovoPenResultAlert: ViewModifier {
     @ObservedObject var scan: NovoPenScanModel
-    @AccessibilityFocusState private var titleFocused: Bool
 
     func body(content: Content) -> some View {
-        content
-            .disabled(scan.isShowingResult)
-            .accessibilityHidden(scan.isShowingResult)
-            .overlay {
-                if let message = scan.resultMessage {
-                    ZStack {
-                        Color.black.opacity(0.45)
-                            .ignoresSafeArea()
-                            .accessibilityHidden(true)
-                        ViewThatFits(in: .vertical) {
-                            panel(message: message)
-                            ScrollView { panel(message: message) }
-                        }
-                        .frame(maxWidth: 340)
-                        .padding(24)
-                        .accessibilityAddTraits(.isModal)
-                        .accessibilityAction(.escape) { scan.isShowingResult = false }
-                        .onAppear { titleFocused = true }
-                    }
-                }
+        content.modifier(ActionAlert(
+            title: scan.isShowingResult ? scan.resultTitle : nil,
+            message: scan.resultMessage,
+            dismiss: { scan.isShowingResult = false }
+        ) {
+            if scan.proposal != nil {
+                ActionAlertButton(title: Texts_NovoPen.manualReview) { scan.reviewProposal() }
+                ActionAlertButton(title: Texts_Common.Ok) { scan.confirmProposal() }
+            } else {
+                ActionAlertButton(title: Texts_Common.Ok) { scan.isShowingResult = false }
             }
-    }
-
-    private func panel(message: String) -> some View {
-        VStack(spacing: 16) {
-            Text(scan.resultTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityFocused($titleFocused)
-            Text(message)
-                .font(.subheadline)
-            VStack(spacing: 8) {
-                if scan.proposal != nil {
-                    action(Texts_NovoPen.manualReview) { scan.reviewProposal() }
-                    action(Texts_Common.Ok) { scan.confirmProposal() }
-                } else {
-                    action(Texts_Common.Ok) { scan.isShowingResult = false }
-                }
-            }
-        }
-        .multilineTextAlignment(.center)
-        .padding(20)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24))
-    }
-
-    private func action(_ title: String, perform: @escaping () -> Void) -> some View {
-        Button(action: perform) {
-            Text(title)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: 34)
-        }
-        .buttonStyle(.borderedProminent)
-        .tint(Color(red: 0.03, green: 0.34, blue: 0.74))
+        })
     }
 }
 

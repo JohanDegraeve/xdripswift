@@ -110,13 +110,29 @@ final class NearbyBluetoothDevicesTests: XCTestCase {
     func testReturningDeviceStartsWithFreshSignalAndClassification() {
         var nearby = NearbyBluetoothDevices()
         nearby.record(id: firstID, name: "Sensor", isConnectable: true, rssi: -65, isAbbott: true, at: now)
-        let later = now.addingTimeInterval(91)
-        XCTAssertTrue(nearby.listed(at: later).isEmpty)
+        let later = now.addingTimeInterval(90)
 
+        // Discovery can resume before the timer has published the expired list.
         nearby.record(id: firstID, name: "Sensor", isConnectable: true, rssi: -90, at: later)
 
         XCTAssertEqual(nearby.listed(at: later).first?.rssi, -90)
         XCTAssertEqual(nearby.listed(at: later).first?.isAbbott, false)
+    }
+
+    func testAdvertisementWithoutNameRefreshesOnlyAFreshNamedDevice() {
+        var nearby = NearbyBluetoothDevices()
+        nearby.record(id: firstID, name: "Sensor", isConnectable: true, rssi: -60, isAbbott: true, at: now)
+        nearby.record(id: firstID, name: nil, isConnectable: true, rssi: -90, at: now.addingTimeInterval(65))
+        nearby.record(id: secondID, name: " ", isConnectable: true, rssi: -55, at: now.addingTimeInterval(65))
+
+        let devices = nearby.listed(at: now.addingTimeInterval(100))
+        XCTAssertEqual(devices.map(\.name), ["Sensor"])
+        XCTAssertEqual(devices.first?.rssi, -70)
+        XCTAssertEqual(devices.first?.isAbbott, true)
+
+        let expired = now.addingTimeInterval(155)
+        nearby.record(id: firstID, name: nil, isConnectable: true, rssi: -80, at: expired)
+        XCTAssertTrue(nearby.listed(at: expired).isEmpty)
     }
 
     func testReadingsAreSmoothed() {

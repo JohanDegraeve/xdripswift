@@ -203,3 +203,4 @@
 "manualDeviceEntry" = "Elle giriş";
 "heartbeatPreparation" = "Bağlanmadan önce kaynak uygulamayı zorla kapatın. Bağlantı kurulduktan sonra uygulamayı yeniden açabilirsiniz.";
 "heartbeatManualPlaceholder" = "Bluetooth ayarlarında görünen ad";
+"connectToNearbyDevice" = "%@ adlı cihaza bağlanılsın mı?";

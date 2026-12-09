@@ -43,10 +43,16 @@ struct NearbyBluetoothDevices {
         // Missing connectability data is allowed, but a known non-connectable advertisement
         // does not give the user anything they can connect to.
         guard isConnectable != false,
-              let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty,
               BluetoothSignalStrength(rssi: rssi) != nil else { return }
 
-        let previous = devices[id]?.device
+        // The publish timer may be delayed while the user is scrolling. Expire the old
+        // observation before borrowing its name, signal or classification.
+        let previous = devices[id].flatMap { observation in
+            date.timeIntervalSince(observation.lastHeard) < Self.secondsUntilDropped ? observation.device : nil
+        }
+        let advertisedName = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let name = advertisedName?.toNilIfLength0() ?? previous?.name else { return }
+
         let smoothed = previous.map { ($0.rssi * 2 + rssi) / 3 } ?? rssi
         // Some packets carry less metadata than others. Keep the classification once observed.
         let device = Device(id: id, name: name, rssi: smoothed, isAbbott: isAbbott || previous?.isAbbott == true)
@@ -77,8 +83,6 @@ final class NearbyBluetoothDeviceScanner: NSObject, ObservableObject, CBCentralM
     private var nearby = NearbyBluetoothDevices()
     private var centralManager: CBCentralManager?
     private var publishTimer: Timer?
-
-    var isScanning: Bool { centralManager?.isScanning == true }
 
     override init() {
         super.init()
@@ -133,6 +137,7 @@ struct NearbyBluetoothDevicesSection: View {
 
     @StateObject private var scanner = NearbyBluetoothDeviceScanner()
     @State private var search = ""
+    @FocusState private var searchFocused: Bool
 
     var body: some View {
         let devices = scanner.devices.filter { !excludedIDs.contains($0.id) }
@@ -144,6 +149,7 @@ struct NearbyBluetoothDevicesSection: View {
             TextField(Texts_BluetoothPeripheralView.filterNearbyDevices, text: $search)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                .focused($searchFocused)
         }
 
         if scanner.bluetoothState == .poweredOff {
@@ -172,7 +178,7 @@ struct NearbyBluetoothDevicesSection: View {
         Section {
             if devices.isEmpty {
                 HStack(spacing: 8) {
-                    if !hasDiscoveredDevices, scanner.isScanning {
+                    if !hasDiscoveredDevices, scanner.bluetoothState == .poweredOn {
                         ProgressView()
                             .controlSize(.small)
                             .tint(Color(.colorTertiary))
@@ -186,6 +192,7 @@ struct NearbyBluetoothDevicesSection: View {
 
             ForEach(devices) { device in
                 Button {
+                    searchFocused = false
                     onPick(device)
                 } label: {
                     HStack {

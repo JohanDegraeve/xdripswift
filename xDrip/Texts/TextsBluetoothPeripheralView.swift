@@ -24,6 +24,10 @@ class Texts_BluetoothPeripheralView {
     static let manualDeviceEntry = NSLocalizedString("manualDeviceEntry", tableName: filename, bundle: .main, value: "Manual Entry", comment: "Tab for entering a Bluetooth device name")
     static let heartbeatPreparation = NSLocalizedString("heartbeatPreparation", tableName: filename, bundle: .main, value: "Force-close the source app before connecting. You can reopen it once connected.", comment: "Preparation for connecting a generic heartbeat device")
     static let heartbeatManualPlaceholder = NSLocalizedString("heartbeatManualPlaceholder", tableName: filename, bundle: .main, value: "Name shown in Bluetooth settings", comment: "Placeholder for manual heartbeat device name entry")
+
+    static func connectToNearbyDevice(named name: String) -> String {
+        String(format: NSLocalizedString("connectToNearbyDevice", tableName: filename, bundle: .main, value: "Connect to %@?", comment: "Heartbeat picker confirmation. %@ is the Bluetooth device name."), name)
+    }
     
     static let address: String = {
         return NSLocalizedString("address", tableName: filename, bundle: Bundle.main, value: "Address:", comment: "when M5Stack is shown, title of the cell with the address")

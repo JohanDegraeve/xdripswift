@@ -352,6 +352,7 @@ struct BluetoothPeripheralTextEntryView: View {
     @State private var validationMessage: String?
     @State private var hasSubmitted = false
     @State private var showsNearbyDevices = true
+    @State private var pendingNearbyDevice: NearbyBluetoothDevices.Device?
 
     init(textEntry: BluetoothPeripheralTextEntry, close: @escaping () -> Void) {
         self.textEntry = textEntry
@@ -385,11 +386,9 @@ struct BluetoothPeripheralTextEntryView: View {
             // The scanner belongs to this tab and is released when leaving it.
             if showsNearbyDevices, let picker = textEntry.nearbyDevicePicker {
                 NearbyBluetoothDevicesSection(excludedIDs: picker.excludedIDs) { device in
-                    guard !hasSubmitted else { return }
+                    guard !hasSubmitted, pendingNearbyDevice == nil else { return }
 
-                    hasSubmitted = true
-                    picker.onPick(device)
-                    close()
+                    pendingNearbyDevice = device
                 }
             } else {
                 Section {
@@ -428,6 +427,21 @@ struct BluetoothPeripheralTextEntryView: View {
                 }
             }
         }
+        .modifier(ActionAlert(
+            title: pendingNearbyDevice.map { Texts_BluetoothPeripheralView.connectToNearbyDevice(named: $0.name) },
+            dismiss: { pendingNearbyDevice = nil }
+        ) {
+            ActionAlertButton(title: Texts_Common.Cancel, role: .cancel) { pendingNearbyDevice = nil }
+            ActionAlertButton(title: Texts_BluetoothPeripheralView.connect) {
+                guard !hasSubmitted, let device = pendingNearbyDevice, let picker = textEntry.nearbyDevicePicker else { return }
+
+                // Keep the selected UUID even if the scan results change while the alert is open.
+                hasSubmitted = true
+                pendingNearbyDevice = nil
+                picker.onPick(device)
+                close()
+            }
+        })
         .colorScheme(.dark)
     }
 

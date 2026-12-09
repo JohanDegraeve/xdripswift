@@ -203,3 +203,4 @@
 "manualDeviceEntry" = "Manuel indtastning";
 "heartbeatPreparation" = "Tving kildeappen til at lukke, før du opretter forbindelse. Du kan åbne den igen, når forbindelsen er oprettet.";
 "heartbeatManualPlaceholder" = "Navn vist i Bluetooth-indstillinger";
+"connectToNearbyDevice" = "Opret forbindelse til %@?";

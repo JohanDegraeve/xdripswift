@@ -213,3 +213,4 @@
 "manualDeviceEntry" = "Saisie manuelle";
 "heartbeatPreparation" = "Forcez la fermeture de l’app source avant de vous connecter. Vous pouvez la rouvrir une fois la connexion établie.";
 "heartbeatManualPlaceholder" = "Nom affiché dans les réglages Bluetooth";
+"connectToNearbyDevice" = "Se connecter à %@ ?";

@@ -205,3 +205,4 @@
 "manualDeviceEntry" = "Introdução manual";
 "heartbeatPreparation" = "Force o encerramento da app de origem antes de ligar. Pode voltar a abri-la depois de estabelecer a ligação.";
 "heartbeatManualPlaceholder" = "Nome apresentado nas definições de Bluetooth";
+"connectToNearbyDevice" = "Ligar a %@?";

@@ -448,6 +448,7 @@
 		B25E6EE942D79C98CD184CCD /* Libre3PatchControlCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF320075EB600CCA1DE1440F /* Libre3PatchControlCommand.swift */; };
 		B3DBAE6F4DF8465BBF554DE4 /* xDrip/Managers/Therapy/TherapyMetricsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F219EC5BAAF4D5E924415FA /* xDrip/Managers/Therapy/TherapyMetricsManager.swift */; };
 		AB5E04E6F6CEDAE08F65B316 /* DirectWatchCompatibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B7970B360C99EBC27912166 /* DirectWatchCompatibility.swift */; };
+		BF0821202612090000000002 /* ActionAlert.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF0821202612090000000001 /* ActionAlert.swift */; };
 		AE7570012026092700000001 /* SheetCloseButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE7570012026092700000002 /* SheetCloseButton.swift */; };
 		B1E511022026091100000001 /* BluetoothSignalStrengthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1E511012026091100000001 /* BluetoothSignalStrengthTests.swift */; };
 		B1E511042026091100000001 /* BluetoothSignalStrengthView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1E511032026091100000001 /* BluetoothSignalStrengthView.swift */; };
@@ -1610,6 +1611,7 @@
 		A77400023018000100000001 /* MissedReadingSnoozeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MissedReadingSnoozeTests.swift; sourceTree = "<group>"; };
 		ABA4DE8668C9A16DFF21A411 /* CareLinkTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CareLinkTests.swift; sourceTree = "<group>"; };
 		AC2A2C9102E6CAD34C48303E /* Libre3TestHelpers.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Libre3TestHelpers.swift; path = Libre3TestHelpers.swift; sourceTree = "<group>"; };
+		BF0821202612090000000001 /* ActionAlert.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActionAlert.swift; sourceTree = "<group>"; };
 		AE7570012026092700000002 /* SheetCloseButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetCloseButton.swift; sourceTree = "<group>"; };
 		B1E511012026091100000001 /* BluetoothSignalStrengthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BluetoothSignalStrengthTests.swift; sourceTree = "<group>"; };
 		B1E511032026091100000001 /* BluetoothSignalStrengthView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BluetoothSignalStrengthView.swift; sourceTree = "<group>"; };
@@ -3544,6 +3546,7 @@
 				4D20C0012FF1000100000001 /* RootHomeState.swift */,
 				4D20C0032FF1000100000001 /* RootHomeView.swift */,
 				4D20C0092FF1000100000001 /* RootTabView.swift */,
+				BF0821202612090000000001 /* ActionAlert.swift */,
 				AE7570012026092700000002 /* SheetCloseButton.swift */,
 				475F2A862D0DA80E00DE6019 /* ShowHideItemsView.swift */,
 				4AC0D0022F1D000100000001 /* SnoozeView.swift */,
@@ -5365,6 +5368,7 @@
 				F85DC2F421CFE3D400B9F74A /* Sensor+CoreDataClass.swift in Sources */,
 				F8B3A844227F090E004BA588 /* SettingsViewAlertSettingsViewModel.swift in Sources */,
 				47244D662E8318DB007357C3 /* TransmitterReadSuccessManager.swift in Sources */,
+				BF0821202612090000000002 /* ActionAlert.swift in Sources */,
 				AE7570012026092700000001 /* SheetCloseButton.swift in Sources */,
 				475F2A872D0DA81400DE6019 /* ShowHideItemsView.swift in Sources */,
 				4AC0D0012F1D000100000001 /* SnoozeView.swift in Sources */,

@@ -206,3 +206,4 @@
 "manualDeviceEntry" = "Ручной ввод";
 "heartbeatPreparation" = "Принудительно закройте приложение-источник перед подключением. После подключения его можно снова открыть.";
 "heartbeatManualPlaceholder" = "Имя в настройках Bluetooth";
+"connectToNearbyDevice" = "Подключиться к устройству %@?";

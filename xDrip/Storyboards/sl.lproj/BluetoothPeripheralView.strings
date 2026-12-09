@@ -279,3 +279,4 @@
 "manualDeviceEntry" = "Ročni vnos";
 "heartbeatPreparation" = "Pred vzpostavitvijo povezave prisilno zaprite izvorno aplikacijo. Ko je povezava vzpostavljena, jo lahko znova odprete.";
 "heartbeatManualPlaceholder" = "Ime, prikazano v nastavitvah Bluetooth";
+"connectToNearbyDevice" = "Vzpostavi povezavo z napravo %@?";

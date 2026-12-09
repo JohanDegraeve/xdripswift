@@ -203,3 +203,4 @@
 "manualDeviceEntry" = "إدخال يدوي";
 "heartbeatPreparation" = "أغلق التطبيق المصدر بالقوة قبل الاتصال. يمكنك إعادة فتحه بعد الاتصال.";
 "heartbeatManualPlaceholder" = "الاسم الظاهر في إعدادات Bluetooth";
+"connectToNearbyDevice" = "هل تريد الاتصال بـ %@؟";

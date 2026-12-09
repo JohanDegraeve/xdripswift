@@ -279,3 +279,4 @@
 "manualDeviceEntry" = "手动输入";
 "heartbeatPreparation" = "连接前请强制关闭数据来源 App。连接后可以重新打开该 App。";
 "heartbeatManualPlaceholder" = "蓝牙设置中显示的名称";
+"connectToNearbyDevice" = "连接到 %@？";

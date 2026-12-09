@@ -212,3 +212,4 @@
 "manualDeviceEntry" = "Manuaalinen syöttö";
 "heartbeatPreparation" = "Sulje lähdesovellus pakotetusti ennen yhdistämistä. Voit avata sen uudelleen, kun yhteys on muodostettu.";
 "heartbeatManualPlaceholder" = "Bluetooth-asetuksissa näkyvä nimi";
+"connectToNearbyDevice" = "Yhdistetäänkö laitteeseen %@?";

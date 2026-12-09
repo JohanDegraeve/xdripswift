@@ -272,3 +272,4 @@
 "manualDeviceEntry" = "Manuelle Eingabe";
 "heartbeatPreparation" = "Beende die Quell-App vor dem Verbinden vollständig. Nach dem Verbinden kannst du sie wieder öffnen.";
 "heartbeatManualPlaceholder" = "Name in den Bluetooth-Einstellungen";
+"connectToNearbyDevice" = "Mit %@ verbinden?";
