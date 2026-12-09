@@ -168,7 +168,7 @@ enum OttaiPreparation {
         }
         return OttaiCloudClient.deviceVersion(fromFirmware: a) == b || OttaiCloudClient.deviceVersion(fromFirmware: b) == a
     }
-    static func packets(version: String, coefficients: String, k: Double?, b: Double?, session: String) throws -> [[UInt8]] {
+    static func packets(version: String, coefficients: String, k: Double?, b: Double?, session: String, isSyai: Bool = false) throws -> [[UInt8]] {
         guard let minor = minor(version) else { throw Failure.firmware }
         var packets: [[UInt8]] = []
         if minor >= 6 {
@@ -184,7 +184,7 @@ enum OttaiPreparation {
             packet += [UInt8(truncatingIfNeeded: crc), UInt8(truncatingIfNeeded: crc >> 8)]
             packets.append(packet)
         }
-        if minor >= 8 {
+        if minor >= 8, !isSyai {
             guard let k = k, let b = b, k.isFinite, b.isFinite else { throw Failure.calibration }
             let plain = [k, b].flatMap { value in
                 (0..<8).map { UInt8(truncatingIfNeeded: value.bitPattern >> ($0 * 8)) }

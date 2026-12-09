@@ -146,6 +146,7 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
     private var serverAuthSignatureFailures = 0
     private var serverAuthHostBytes: [UInt8]?
     private var serverAuthFlagBytes: [UInt8]?
+    private var syaiConnection = false
     private var serverActivating = false
     private var preparationPackets: [[UInt8]] = []
     private var preparationFirmware = ""
@@ -522,6 +523,7 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
     }
 
     private func onServicesDiscovered() {
+        syaiConnection = OttaiRegistry.loadApiBase() == OttaiConstants.apiBaseSyai
         authKeys = materials.authKeys
         switch ottaiAuthEntryMode(
             hasAuthKeys: authKeys != nil,
@@ -1945,7 +1947,7 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
             }
             do {
                 preparationPackets = try OttaiPreparation.packets(version: checkpoint.version, coefficients: materials.coefficient,
-                    k: materials.calibrationK, b: materials.calibrationB, session: sessionKeyHex)
+                    k: materials.calibrationK, b: materials.calibrationB, session: sessionKeyHex, isSyai: syaiConnection)
                 writeNextPreparationPacket()
             } catch { failActivation("invalid or missing factory parameters") }
             return

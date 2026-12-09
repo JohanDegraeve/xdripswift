@@ -564,6 +564,13 @@ final class OttaiPreparationTests: XCTestCase {
         XCTAssertThrowsError(try OttaiPreparation.packets(version: "V1.8", coefficients: "1,2", k: nil, b: nil, session: ""))
         XCTAssertThrowsError(try OttaiPreparation.packets(version: "unknown", coefficients: "1,2", k: nil, b: nil, session: ""))
     }
+    func testSyaiV18OnlyWritesCoefficients() throws {
+        for k in [nil, 1.0] {
+            let packets = try OttaiPreparation.packets(version: "V1.8", coefficients: "1", k: k, b: k, session: "", isSyai: true)
+            XCTAssertEqual(packets.map { $0.first }, [0x09])
+        }
+    }
+
     func testCalibrationUsesLocalSession() throws {
         let key = "00112233445566778899aabbccddeeff"
         let packets = try OttaiPreparation.packets(version: "V1.8", coefficients: "1", k: 1, b: -2, session: key)
