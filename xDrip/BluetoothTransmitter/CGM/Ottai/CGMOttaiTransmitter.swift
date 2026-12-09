@@ -870,7 +870,8 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
             recoverAndReconnect("server activation: empty cmd read")
         case 3:
             // The sensor was already started. Fetch its keys without activation writes.
-            serverActivationLanded(atMs: nowMs())
+            let attempt = syaiConnection ? OttaiRegistry.startAttemptMs(sensorId) : 0
+            serverActivationLanded(atMs: attempt > 0 ? attempt : nowMs())
         case 4...:
             giveUpServerActivation("the sensor has ended (cmd=\(status))")
         default:
@@ -942,6 +943,7 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
 
     private func serverActivationLanded(atMs startMs: Int64) {
         OttaiRegistry.savePendingBind(sensorId, activatedAtMs: startMs)
+        if syaiConnection { OttaiRegistry.saveStartAttempt(sensorId, at: 0) }
         if materials.activeTimeMs <= 0 { setProvisionalActiveTime(startMs, "server-activation") }
         trace("sensor activated through the server; binding", log: log, category: ConstantsLog.categoryCGMOttai, type: .info)
         endServerActivation()
@@ -1029,6 +1031,15 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
             return
         }
         if status == 3 {
+            if syaiConnection {
+                let attempt = OttaiRegistry.startAttemptMs(sensorId)
+                if attempt > 0 {
+                    activationCommandSentAtMs = attempt
+                    setProvisionalActiveTime(attempt, "confirmed-start")
+                    OttaiRegistry.saveStartAttempt(sensorId, at: 0)
+                    reportSensorSessionIfNeeded()
+                }
+            }
             actStep = .none
             pendingActivation = false
             activationRequested = false
@@ -2045,19 +2056,23 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
         guard let cmd = OttaiCrypto.encryptActivateCmd([OttaiConstants.activateCmd], sessionKeyHex: sessionKeyHex) else {
             failActivation("activation command encryption failed"); return
         }
+        if syaiConnection { OttaiRegistry.saveStartAttempt(sensorId, at: nowMs()) }
         if !writeChar(OttaiConstants.charCommand, cmd) {
+            if syaiConnection { OttaiRegistry.saveStartAttempt(sensorId, at: 0) }
             failActivation("activation command characteristic is unavailable")
         }
     }
 
     private func markActivationCommandSent() {
-        activationCommandSentAtMs = nowMs()
+        if !syaiConnection {
+            activationCommandSentAtMs = nowMs()
+            OttaiRegistry.markActivationStarted(sensorId)
+            if materials.activeTimeMs <= 0 { setProvisionalActiveTime(activationCommandSentAtMs, "activation-command") }
+            reportSensorSessionIfNeeded()
+        }
         maxActiveCandidatesMs = []
         maxActiveCandidateIndex = 0
-        OttaiRegistry.markActivationStarted(sensorId)
         activationRequested = false
-        if materials.activeTimeMs <= 0 { setProvisionalActiveTime(activationCommandSentAtMs, "activation-command") }
-        reportSensorSessionIfNeeded()
         trace("activation command sent; sensor accepted activation writes", log: log, category: ConstantsLog.categoryCGMOttai, type: .info)
         // Check that the activation worked. Send nothing else in the meantime (only one
         // Bluetooth operation at a time).

@@ -64,6 +64,7 @@ enum OttaiRegistry {
         static let continuityBaselinePrefix = "ottai_continuity_baseline_"
         static let deviceIdPrefix = "ottai_device_id_"
         static let activationAttemptedPrefix = "ottai_act_tried_"
+        static let startAttemptPrefix = "ottai_start_attempt_ms_"
         static let activationStartedPrefix = "ottai_activation_started_"
         static let sensorStatusPrefix = "ottai_sensor_status_"
         static let v3BootstrapPendingPrefix = "ottai_v3_bootstrap_pending_"
@@ -249,6 +250,14 @@ enum OttaiRegistry {
 
     static func setActivationAttempted(_ id: String, _ v: Bool) {
         d.set(v, forKey: K.activationAttemptedPrefix + OttaiConstants.canonicalSensorId(id))
+    }
+
+    static func startAttemptMs(_ id: String) -> Int64 {
+        int64(K.startAttemptPrefix + canonical(id))
+    }
+
+    static func saveStartAttempt(_ id: String, at time: Int64) {
+        d.set(NSNumber(value: time), forKey: K.startAttemptPrefix + canonical(id))
     }
 
     static func activationStarted(_ id: String) -> Bool {
@@ -437,7 +446,7 @@ enum OttaiRegistry {
                        K.provisionalActiveTimePrefix, K.activeExpirePrefix, K.retainTimePrefix,
                        K.preheatPeriodPrefix, K.deviceVersionPrefix, K.lastDataNoPrefix, K.deliveredDataNoPrefix, K.recordSizePrefix,
                        K.deviceIdPrefix, K.activationAttemptedPrefix, K.activationStartedPrefix, K.sensorStatusPrefix,
-                       K.v3BootstrapPendingPrefix, K.pendingBindPrefix,
+                       K.v3BootstrapPendingPrefix, K.pendingBindPrefix, K.startAttemptPrefix,
                        K.preparationPrefix, K.calibrationKPrefix, K.calibrationBPrefix] {
             d.removeObject(forKey: prefix + id)
         }

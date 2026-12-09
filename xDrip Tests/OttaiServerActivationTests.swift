@@ -573,6 +573,16 @@ final class OttaiPreparationTests: XCTestCase {
         XCTAssertThrowsError(try OttaiPreparation.packets(version: "V1.8", coefficients: "1,2", k: nil, b: nil, session: ""))
         XCTAssertThrowsError(try OttaiPreparation.packets(version: "unknown", coefficients: "1,2", k: nil, b: nil, session: ""))
     }
+    func testStartAttemptSurvivesReconnectWithoutMarkingSensorActive() {
+        let id = "FFEEDDCCBBA9"
+        defer { OttaiRegistry.removeSensor(id) }
+        OttaiRegistry.saveStartAttempt(id, at: 123456789)
+        XCTAssertEqual(OttaiRegistry.startAttemptMs(id), 123456789)
+        XCTAssertFalse(OttaiRegistry.activationStarted(id))
+        OttaiRegistry.removeSensor(id)
+        XCTAssertEqual(OttaiRegistry.startAttemptMs(id), 0)
+    }
+
     func testLifetimeWritesByRegion() {
         typealias Step = CGMOttaiTransmitter.ActStep
         XCTAssertEqual(Step.lifetimeWrites(isSyai: true), [.maxActive, .rtc, .command])
