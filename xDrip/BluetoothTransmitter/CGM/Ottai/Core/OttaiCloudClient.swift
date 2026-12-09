@@ -475,10 +475,9 @@ enum OttaiCloudClient {
     }
 
     /// Fetch keys for this sensor before activation.
-    /// After a lost bind response, only read the saved keys from the server.
     static func prepareMaterials(mac: String, version: String, allowBind: Bool) -> PreparationResult {
         let id = OttaiConstants.canonicalSensorId(mac)
-        let bindOperation: (() -> OperationResult<OttaiRegistry.DeviceMaterials?>)? = allowBind ? {
+        func bindOperation() -> OperationResult<OttaiRegistry.DeviceMaterials?> {
             perform {
                 let response = isSyai
                     ? OttaiSyaiClient.bindForPreparation(mac: id, firmware: version).flatMap { parseDeviceResp($0) }
@@ -486,8 +485,20 @@ enum OttaiCloudClient {
                 guard let response = response, OttaiConstants.canonicalSensorId(response.mac) == id else { return nil }
                 return toMaterials(mac: id, resp: response)
             }
-        } : nil
-        return recoverPreparation(version: version, bind: bindOperation, lookup: {
+        }
+        if isSyai, !allowBind {
+            let response = perform { bindDeviceResponse() }
+            if response.failure == nil, let raw = response.value, confirmsEmptyBind(raw) {
+                return recoverPreparation(version: version, bind: bindOperation, lookup: { perform { boundSensorMaterials(id) } })
+            }
+            return recoverPreparation(version: version, bind: nil, lookup: {
+                guard let raw = response.value, response.failure == nil else {
+                    return OperationResult(value: nil, failure: response.failure)
+                }
+                return perform { boundSensorMaterials(id, response: raw) }
+            })
+        }
+        return recoverPreparation(version: version, bind: allowBind ? bindOperation : nil, lookup: {
             perform { boundSensorMaterials(id) }
         })
     }
@@ -535,8 +546,21 @@ enum OttaiCloudClient {
 
     /// The keys of this sensor if it is the one bound to the account. On Syai, authInfo
     /// gives the keys like in the app; its values win over getBindDevice (as in SyaiKit).
+    static func confirmsEmptyBind(_ response: [String: Any]) -> Bool {
+        guard let payload = response["data"] ?? response["result"] else { return false }
+        if payload is NSNull { return true }
+        guard let data = payload as? [String: Any] else { return false }
+        return data.isEmpty || data["cgmDeviceRespVO"] is NSNull
+    }
+
     private static func boundSensorMaterials(_ canonical: String) -> OttaiRegistry.DeviceMaterials? {
-        guard var raw = bindDeviceResponse(), var data = dataObject(raw) else { return nil }
+        guard let raw = bindDeviceResponse() else { return nil }
+        return boundSensorMaterials(canonical, response: raw)
+    }
+
+    private static func boundSensorMaterials(_ canonical: String, response: [String: Any]) -> OttaiRegistry.DeviceMaterials? {
+        var raw = response
+        guard var data = dataObject(raw) else { return nil }
         if let vo = data["cgmDeviceRespVO"] as? [String: Any] { data = vo }
         let boundId = OttaiConstants.canonicalSensorId(str(data, "mac"))
         guard !boundId.isEmpty, OttaiConstants.matchesCanonicalOrKnownNativeAlias(boundId, canonical) else { return nil }

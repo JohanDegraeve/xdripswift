@@ -477,6 +477,15 @@ final class OttaiPreparationTests: XCTestCase {
         XCTAssertFalse(result.bindRejected)
     }
 
+    func testOnlyExplicitEmptyRecordsAllowANewSyaiBind() {
+        for response: [String: Any] in [["data": NSNull()], ["data": [:]], ["data": ["cgmDeviceRespVO": NSNull()]]] {
+            XCTAssertTrue(OttaiCloudClient.confirmsEmptyBind(response))
+        }
+        for response: [String: Any] in [[:], ["data": "invalid"], ["data": ["mac": "AABBCCDDEEFF"]], ["data": ["keyA": "partial"]]] {
+            XCTAssertFalse(OttaiCloudClient.confirmsEmptyBind(response))
+        }
+    }
+
     func testLookupOnlyFailureCannotProveThatBindWasRefused() {
         let result = OttaiCloudClient.recoverPreparation(version: "V1.7", bind: nil, lookup: {
             MaterialsResult(value: nil, failure: .init(text: "session expired", code: "TOKEN_EXPIRED"))
