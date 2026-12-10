@@ -8,9 +8,12 @@
 	<string>$(MAIN_APP_BUNDLE_IDENTIFIER)</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Connect directly to your glucose transmitter using Direct to Watch.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>When you enable background collection testing, xDrip uses location updates to give Direct to Watch more time to collect readings. xDrip discards location coordinates after each update.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>
+		<string>location</string>
 	</array>
 </dict>
 </plist>

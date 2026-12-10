@@ -15,6 +15,13 @@ import Foundation
 
 /// Routes each Watch reading to the configured services and keeps their upload status separate.
 @MainActor final class DirectWatchUploadCoordinator: ObservableObject {
+    struct ReadingUploadRow: Identifiable {
+        let service: DirectWatchUploadService
+        let title: String
+        let status: DirectWatchServiceReadingStatus
+        var id: DirectWatchUploadService { service }
+    }
+
     let nightscoutUploader: DirectWatchNightscoutUploader
     let dexcomShareUploader: DirectWatchDexcomShareUploader
     @Published private(set) var cloudUploadEnabled = false
@@ -38,51 +45,114 @@ import Foundation
             .merging(dexcomShareUploader.statusPayload, uniquingKeysWith: { _, new in new })]
     }
 
-    func isReady(_ service: DirectWatchUploadService) -> Bool {
-        switch service {
-        case .nightscout: return nightscoutUploader.isReady
-        case .dexcomShare: return dexcomShareUploader.isReady
+    func setupRows(for services: [DirectWatchUploadService], collectionAllowsUpload: Bool, isPaused: Bool) -> [DirectWatchUploadRow] {
+        guard cloudUploadEnabled else { return [] }
+        return services.map { service in
+            let provider: (title: String, ready: Bool, scheduleActive: Bool)
+            switch service {
+            case .nightscout:
+                provider = (TextsDirectWatch.nightscoutUpload, nightscoutUploader.isReady, nightscoutUploader.scheduleIsActive)
+            case .dexcomShare:
+                provider = ("Dexcom", dexcomShareUploader.isReady, dexcomShareUploader.scheduleIsActive)
+            }
+            let active = provider.ready && collectionAllowsUpload && provider.scheduleActive
+            let paused = provider.ready && (isPaused || (collectionAllowsUpload && !provider.scheduleActive))
+            return DirectWatchUploadRow(service: service, title: provider.title, status: active ? .enabled : paused ? .paused : .disabled)
         }
     }
 
-    func readingStatus(for reading: DirectWatchReading, service: DirectWatchUploadService) -> DirectWatchServiceReadingStatus {
-        switch service {
-        case .nightscout: return nightscoutUploader.readingStatus(for: reading)
-        case .dexcomShare: return dexcomShareUploader.readingStatus(for: reading)
+    func readingUploadRows(for reading: DirectWatchBgReading) -> [ReadingUploadRow] {
+        guard cloudUploadEnabled else { return [] }
+        let candidates: [(ReadingUploadRow, Bool?)] = [
+            (.init(service: .nightscout, title: TextsDirectWatch.nightscoutUpload,
+                   status: nightscoutUploader.readingStatus(forId: reading.id)), reading.watchNightscoutOwned),
+            (.init(service: .dexcomShare, title: TextsDirectWatch.dexcomShareUpload,
+                   status: dexcomShareUploader.readingStatus(forId: reading.id)), reading.watchDexcomShareOwned)
+        ]
+        return candidates.compactMap { row, watchOwned in
+            switch row.status {
+            case .pending, .uploaded, .error: return row
+            case .disabled, .notTracked: return watchOwned == true ? row : nil
+            }
         }
     }
 
-    func receiveConfiguration(_ payload: [String: Any]) {
-        if let enabled = payload[DirectWatchUploadSettings.enabledKey] as? Bool {
-            cloudUploadEnabled = enabled
-            UserDefaults.standard.set(enabled, forKey: DirectWatchUploadSettings.enabledKey)
+    var returnedNightscoutSettingsRevision: Double {
+        UserDefaults.standard.double(forKey: DirectWatchSettings.revisionKey)
+    }
+
+    // Keep an older grant configuration closed even if saving the new setup fails.
+    func holdReturnedNightscoutConfiguration(at revision: Double) {
+        saveCloudUploadSwitch(false)
+        UserDefaults.standard.set(revision, forKey: DirectWatchSettings.revisionKey)
+    }
+
+    func restoresReturnedNightscout(at revision: Double) -> Bool {
+        cloudUploadEnabled && returnedNightscoutSettingsRevision == revision
+            && UserDefaults.standard.object(forKey: DirectWatchUploadSettings.enabledKey) as? Bool == true
+    }
+
+    func receiveConfiguration(
+        _ payload: [String: Any], nightscout: DirectWatchNightscoutConfiguration?, forReturnedGrant: Bool
+    ) {
+        let enabled = payload[DirectWatchUploadSettings.enabledKey] as? Bool
+        if forReturnedGrant { cloudUploadEnabled = false }
+        else if let enabled { saveCloudUploadSwitch(enabled) }
+        let saved = nightscout.map {
+            nightscoutUploader.receiveConfiguration($0, from: payload, requirePersistence: forReturnedGrant)
+        } ?? false
+        if forReturnedGrant {
+            saveCloudUploadSwitch(saved && enabled == true)
+            if cloudUploadEnabled { nightscoutUploader.retryPendingUploads() }
         }
-        nightscoutUploader.receiveConfiguration(payload)
         dexcomShareUploader.receiveConfiguration(payload)
     }
 
-    // With normal sync, the phone uploads while it is reachable. Disabling sync lets us test Watch uploads nearby.
-    func shouldOwnNewReading(collectedAt: Date, phoneReachable: Bool, phoneSyncDisabled: Bool) -> DirectWatchUploadOwnership {
-        guard cloudUploadEnabled else { return DirectWatchUploadOwnership() }
-        return DirectWatchUploadOwnership(
-            nightscout: nightscoutUploader.shouldOwnNewReading(collectedAt: collectedAt,
-                phoneReachable: phoneReachable, phoneSyncDisabled: phoneSyncDisabled),
-            dexcomShare: dexcomShareUploader.shouldOwnNewReading(collectedAt: collectedAt,
-                phoneReachable: phoneReachable, phoneSyncDisabled: phoneSyncDisabled))
+    private func saveCloudUploadSwitch(_ enabled: Bool) {
+        cloudUploadEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: DirectWatchUploadSettings.enabledKey)
+    }
+
+    func restoreSingleLinkNightscout(revision: Double?) {
+        cloudUploadEnabled = revision.map { nightscoutUploader.isReady(forRevision: $0) } ?? false
+    }
+
+    func receiveSingleLinkNightscoutConfiguration(_ settings: DirectWatchMessages.GrantRequest.Settings, grantSaved: Bool) {
+        // Hold sends while the uploader saves configuration and Keychain credentials.
+        cloudUploadEnabled = false
+        guard let configurationData = try? JSONEncoder().encode(settings.nightscout) else { return }
+        var payload: [String: Any] = [DirectWatchUploadSettings.nightscoutConfigurationKey: configurationData]
+        if let credentials = settings.credentials {
+            payload[DirectWatchUploadSettings.nightscoutCredentialsKey] = try? JSONEncoder().encode(credentials)
+        }
+        guard nightscoutUploader.receiveConfiguration(payload, requirePersistence: true), grantSaved else { return }
+        restoreSingleLinkNightscout(revision: settings.nightscout.revision)
+        if cloudUploadEnabled { nightscoutUploader.retryPendingUploads() }
     }
 
     /// Mark ownership for each service only if its queue saved the reading.
-    func stageReading(_ reading: DirectWatchReading, alongside readings: [DirectWatchReading],
-               phoneReachable: Bool, phoneSyncDisabled: Bool) -> DirectWatchUploadOwnership {
-        let candidate = shouldOwnNewReading(collectedAt: reading.collectedAt ?? .distantPast,
-                                            phoneReachable: phoneReachable, phoneSyncDisabled: phoneSyncDisabled)
-        let nightscout = candidate.nightscout && nightscoutUploader.stageReading(reading, alongside: readings)
-        let dexcomShare = candidate.dexcomShare && dexcomShareUploader.stageReading(reading, alongside: readings)
+    func stageReading(_ reading: DirectWatchBgReading, alongside readings: [DirectWatchBgReading],
+                      phoneReachable: Bool, phoneSyncDisabled: Bool,
+                      services: Set<DirectWatchUploadService>) -> DirectWatchUploadOwnership {
+        let collectedAt = reading.watchCollectedAt ?? .distantPast
+        let candidate = DirectWatchUploadOwnership(
+            nightscout: services.contains(.nightscout) && nightscoutUploader.shouldOwnNewReading(
+                collectedAt: collectedAt, phoneReachable: phoneReachable, phoneSyncDisabled: phoneSyncDisabled),
+            dexcomShare: services.contains(.dexcomShare) && dexcomShareUploader.shouldOwnNewReading(
+                collectedAt: collectedAt, phoneReachable: phoneReachable, phoneSyncDisabled: phoneSyncDisabled))
+        let previous: () -> (timeStamp: Date, mgDl: Double)? = {
+            readings.first { $0.timeStamp < reading.timeStamp && $0.physicalSensorSessionId == reading.physicalSensorSessionId }
+                .map { ($0.timeStamp, $0.mgDl) }
+        }
+        let nightscout = candidate.nightscout && nightscoutUploader.stageReading(
+            id: reading.id, timeStamp: reading.timeStamp, mgDl: reading.mgDl, previous: previous)
+        let dexcomShare = candidate.dexcomShare && dexcomShareUploader.stageReading(
+            id: reading.id, timeStamp: reading.timeStamp, mgDl: reading.mgDl, collectedAt: reading.watchCollectedAt, previous: previous)
         return DirectWatchUploadOwnership(nightscout: nightscout, dexcomShare: dexcomShare)
     }
 
     // Only the matching ownership flag can confirm a staged upload after a restart.
-    func reconcileStagedReadings(in readings: [DirectWatchReading]) {
+    func reconcileStagedReadings(in readings: [DirectWatchBgReading]) {
         nightscoutUploader.reconcileStagedReadings(committedIDs: Set(readings.lazy.filter { $0.watchNightscoutOwned == true }.map(\.id)))
         dexcomShareUploader.reconcileStagedReadings(committedIDs: Set(readings.lazy.filter { $0.watchDexcomShareOwned == true }.map(\.id)))
     }

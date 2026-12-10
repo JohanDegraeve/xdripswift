@@ -56,13 +56,11 @@ final class DirectWatchBridgeTests: XCTestCase {
         XCTAssertTrue(first.scheduleIsOn(at: morning, calendar: calendar))
         XCTAssertFalse(first.scheduleIsOn(at: morning.addingTimeInterval(60), calendar: calendar))
 
-        let reading = DirectWatchReading(transmitterID: "8ABCDE", sensorStartCounter: 1,
-            sensorStartDate: start, transmitterSeconds: 600, measuredAt: start,
-            mgDl: 120, state: 6, family: .g6, collectedAt: start)
+        let reading = watchUploadReading(at: start)
         let encoded = try JSONEncoder().encode(reading)
         var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
         legacy.removeValue(forKey: "watchNightscoutOwned")
-        let decoded = try JSONDecoder().decode(DirectWatchReading.self, from: JSONSerialization.data(withJSONObject: legacy))
+        let decoded = try JSONDecoder().decode(DirectWatchBgReading.self, from: JSONSerialization.data(withJSONObject: legacy))
         XCTAssertNil(decoded.watchNightscoutOwned)
         XCTAssertTrue(DirectWatchUploadRouting.shouldUploadFromPhone(service: .nightscout, watchNightscoutOwned: decoded.watchNightscoutOwned == true, watchDexcomShareOwned: decoded.watchDexcomShareOwned == true))
     }
@@ -137,8 +135,7 @@ final class DirectWatchBridgeTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let destination = "https://\(UUID().uuidString.lowercased()).example"
         defer { deleteWatchUploadTestCredentials(destination: destination) }
-        let reading = DirectWatchReading(transmitterID: "8ABCDE", sensorStartCounter: 1,
-            sensorStartDate: start, transmitterSeconds: 600, measuredAt: start, mgDl: 120, state: 6, collectedAt: start)
+        let reading = watchUploadReading(at: start)
         var methods: [String] = []
         var acceptedEntry: Data?
         var canReadBack = false
@@ -161,7 +158,7 @@ final class DirectWatchBridgeTests: XCTestCase {
         original.receiveConfiguration(try watchUploadTestConfiguration(destination: destination, revision: 1, enabled: true))
         XCTAssertTrue(original.shouldOwnNewReading(collectedAt: start, phoneReachable: true, phoneSyncDisabled: true))
         XCTAssertFalse(original.shouldOwnNewReading(collectedAt: start, phoneReachable: true, phoneSyncDisabled: false))
-        XCTAssertTrue(original.stageReading(reading, alongside: []))
+        XCTAssertTrue(original.stageReading(id: reading.id, timeStamp: reading.timeStamp, mgDl: reading.mgDl) { nil })
 
         let restored = DirectWatchNightscoutUploader(directory: directory, send: send)
         XCTAssertEqual(restored.pendingCount, 0)
@@ -170,7 +167,7 @@ final class DirectWatchBridgeTests: XCTestCase {
         restored.retryPendingUploads()
         try await waitForWatchUpload(restored)
         XCTAssertEqual(methods, ["POST", "GET"])
-        XCTAssertEqual(restored.readingStatus(for: reading), .error)
+        XCTAssertEqual(restored.readingStatus(forId: reading.id), .error)
 
         restored.receiveConfiguration(try watchUploadTestConfiguration(destination: destination, revision: 2, enabled: false))
         restored.retryPendingUploads()
@@ -181,7 +178,7 @@ final class DirectWatchBridgeTests: XCTestCase {
         restored.receiveConfiguration(try watchUploadTestConfiguration(destination: destination, revision: 3, enabled: true))
         try await waitForWatchUpload(restored)
         XCTAssertEqual(methods, ["POST", "GET", "GET"])
-        XCTAssertEqual(restored.readingStatus(for: reading), .uploaded)
+        XCTAssertEqual(restored.readingStatus(forId: reading.id), .uploaded)
     }
 
     @MainActor func testWatchUploadAuthenticationFailureKeepsOriginalDestinationAndUnblocksOnCredentialChange() async throws {
@@ -202,14 +199,13 @@ final class DirectWatchBridgeTests: XCTestCase {
             let body = request.httpBody ?? Data("[]".utf8)
             return (body, try XCTUnwrap(HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: nil)))
         }
-        let reading = DirectWatchReading(transmitterID: "8ABCDE", sensorStartCounter: 1,
-            sensorStartDate: start, transmitterSeconds: 600, measuredAt: start, mgDl: 120, state: 6, collectedAt: start)
+        let reading = watchUploadReading(at: start)
         uploader.receiveConfiguration(try watchUploadTestConfiguration(destination: first, revision: 1, enabled: true))
-        XCTAssertTrue(uploader.stageReading(reading, alongside: []))
+        XCTAssertTrue(uploader.stageReading(id: reading.id, timeStamp: reading.timeStamp, mgDl: reading.mgDl) { nil })
         uploader.reconcileStagedReadings(committedIDs: [reading.id])
         uploader.retryPendingUploads()
         try await waitForWatchUpload(uploader)
-        XCTAssertEqual(uploader.readingStatus(for: reading), .error)
+        XCTAssertEqual(uploader.readingStatus(forId: reading.id), .error)
 
         uploader.receiveConfiguration(try watchUploadTestConfiguration(destination: second, revision: 2, enabled: true))
         XCTAssertFalse(uploader.isUploading)
@@ -218,7 +214,7 @@ final class DirectWatchBridgeTests: XCTestCase {
         try await waitForWatchUpload(uploader)
         XCTAssertEqual(requests.map(\.httpMethod), ["POST", "GET", "POST"])
         XCTAssertEqual(Set(requests.compactMap { $0.url?.host }), [try XCTUnwrap(URL(string: first)?.host)])
-        XCTAssertEqual(uploader.readingStatus(for: reading), .uploaded)
+        XCTAssertEqual(uploader.readingStatus(forId: reading.id), .uploaded)
     }
 
     private func watchUploadTestConfiguration(destination: String, revision: Double, enabled: Bool, token: String = "test") throws -> [String: Any] {
@@ -437,13 +433,13 @@ final class DirectWatchBridgeTests: XCTestCase {
     func testSessionHistoryDoesNotInventResumeGapAfterFirstReadingWasPruned() throws {
         var session = DirectWatchCollectionSession(id: UUID(), connection: configuration().connectionIdentity,
                                                   startedAt: start, isResume: true)
-        var first = reading(seconds: 4900)
-        first.collectionSessionID = session.id
-        first.collectedAt = start.addingTimeInterval(324)
+        var first = try XCTUnwrap(reading(seconds: 4900).asDirectWatchBgReading())
+        first.collectionSessionId = session.id
+        first.watchCollectedAt = start.addingTimeInterval(324)
         session.firstReadingID = first.id
-        var later = reading(seconds: 5200)
-        later.collectionSessionID = session.id
-        later.collectedAt = start.addingTimeInterval(650)
+        var later = try XCTUnwrap(reading(seconds: 5200).asDirectWatchBgReading())
+        later.collectionSessionId = session.id
+        later.watchCollectedAt = start.addingTimeInterval(650)
         XCTAssertEqual(session.intervalBefore(first, in: [first, later]), 324)
         XCTAssertEqual(session.intervalBefore(later, in: [first, later]), 326)
         XCTAssertNil(session.intervalBefore(later, in: [later]))
@@ -455,23 +451,23 @@ final class DirectWatchBridgeTests: XCTestCase {
         XCTAssertNil(legacySession.firstReadingID)
     }
 
-    func testCollectionIntervalsUseResumeAndPreviousAcquisitionWithinTheSameSession() {
+    func testCollectionIntervalsUseResumeAndPreviousAcquisitionWithinTheSameSession() throws {
         let session = DirectWatchCollectionSession(id: UUID(), connection: configuration().connectionIdentity,
                                                   startedAt: start, isResume: true)
-        var first = reading(seconds: 4900)
-        first.collectionSessionID = session.id
-        first.collectedAt = start.addingTimeInterval(324)
-        var next = reading(seconds: 5200)
-        next.collectionSessionID = session.id
-        next.collectedAt = start.addingTimeInterval(650)
+        var first = try XCTUnwrap(reading(seconds: 4900).asDirectWatchBgReading())
+        first.collectionSessionId = session.id
+        first.watchCollectedAt = start.addingTimeInterval(324)
+        var next = try XCTUnwrap(reading(seconds: 5200).asDirectWatchBgReading())
+        next.collectionSessionId = session.id
+        next.watchCollectedAt = start.addingTimeInterval(650)
         // Another session cannot become this session's previous reading.
-        var other = reading(seconds: 5000)
-        other.collectionSessionID = UUID()
-        other.collectedAt = start.addingTimeInterval(640)
+        var other = try XCTUnwrap(reading(seconds: 5000).asDirectWatchBgReading())
+        other.collectionSessionId = UUID()
+        other.watchCollectedAt = start.addingTimeInterval(640)
         XCTAssertEqual(session.intervalBefore(first, in: [first, next, other]), 324)
         XCTAssertEqual(session.intervalBefore(next, in: [first, next, other]), 326)
         XCTAssertNil(session.intervalBefore(other, in: [first, next, other]))
-        next.collectionSessionID = nil
+        next.collectionSessionId = nil
         XCTAssertNil(session.intervalBefore(next, in: [first, next, other]))
     }
 
@@ -646,15 +642,15 @@ final class DirectWatchBridgeTests: XCTestCase {
     }
 
     func testBackfilledReadingRetainsItsCollectionSessionThroughEncoding() throws {
-        var value = reading()
-        value.collectedAt = value.measuredAt.addingTimeInterval(900)
-        value.collectionSessionID = UUID()
-        let restored = try JSONDecoder().decode(DirectWatchReading.self, from: JSONEncoder().encode(value))
-        XCTAssertEqual(restored.collectionSessionID, value.collectionSessionID)
-        XCTAssertEqual(restored.measuredAt, value.measuredAt)
+        var value = try XCTUnwrap(reading().asDirectWatchBgReading())
+        value.watchCollectedAt = value.timeStamp.addingTimeInterval(900)
+        value.collectionSessionId = UUID()
+        let restored = try JSONDecoder().decode(DirectWatchBgReading.self, from: JSONEncoder().encode(value))
+        XCTAssertEqual(restored.collectionSessionId, value.collectionSessionId)
+        XCTAssertEqual(restored.timeStamp, value.timeStamp)
         var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? [String: Any])
-        legacy.removeValue(forKey: "collectionSessionID")
-        XCTAssertNil(try JSONDecoder().decode(DirectWatchReading.self, from: JSONSerialization.data(withJSONObject: legacy)).collectionSessionID)
+        legacy.removeValue(forKey: "collectionSessionId")
+        XCTAssertNil(try JSONDecoder().decode(DirectWatchBgReading.self, from: JSONSerialization.data(withJSONObject: legacy)).collectionSessionId)
     }
 
     @MainActor func testDexcomShareOutboxPausesAndResumesWithoutLosingReading() async throws {
@@ -686,13 +682,11 @@ final class DirectWatchBridgeTests: XCTestCase {
             let body = Data(#"{"Code":"DuplicateEgvPosted"}"#.utf8)
             return (body, try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 500, httpVersion: nil, headerFields: nil)))
         }
-        let reading = DirectWatchReading(transmitterID: "8ABCDE", sensorStartCounter: 1,
-            sensorStartDate: start, transmitterSeconds: 600, measuredAt: start,
-            mgDl: 120, state: 6, family: .g6, collectedAt: start)
+        let reading = watchUploadReading(at: start)
         uploader.receiveConfiguration(try shareUploadTestConfiguration(username: username, revision: 1, enabled: true))
         XCTAssertTrue(uploader.shouldOwnNewReading(collectedAt: start, phoneReachable: true, phoneSyncDisabled: true))
         XCTAssertFalse(uploader.shouldOwnNewReading(collectedAt: start, phoneReachable: true, phoneSyncDisabled: false))
-        XCTAssertTrue(uploader.stageReading(reading, alongside: []))
+        XCTAssertTrue(uploader.stageReading(id: reading.id, timeStamp: reading.timeStamp, mgDl: reading.mgDl, collectedAt: reading.watchCollectedAt) { nil })
         uploader.reconcileStagedReadings(committedIDs: [reading.id])
         uploader.retryPendingUploads()
         try await waitForShareUpload(uploader)
@@ -707,7 +701,7 @@ final class DirectWatchBridgeTests: XCTestCase {
         try await waitForShareUpload(uploader)
         XCTAssertEqual(postAttempts, 2)
         XCTAssertEqual(uploader.pendingCount, 0)
-        XCTAssertEqual(uploader.readingStatus(for: reading), .uploaded)
+        XCTAssertEqual(uploader.readingStatus(forId: reading.id), .uploaded)
         XCTAssertTrue(requestURLs.allSatisfy { $0.host == URL(string: ConstantsDexcomShare.usBaseShareUrl)?.host })
         XCTAssertEqual(requestURLs.first?.path, "/ShareWebServices/Services/General/AuthenticatePublisherAccount")
         let entries = try XCTUnwrap(uploadedPayload?["Egvs"] as? [[String: Any]])
@@ -715,7 +709,7 @@ final class DirectWatchBridgeTests: XCTestCase {
         XCTAssertEqual(entries.first?["ST"] as? String, "/Date(1790000000000)/")
         XCTAssertEqual(uploadedPayload?["SN"] as? String, "SM12345678")
         let restored = DirectWatchDexcomShareUploader(directory: directory)
-        XCTAssertEqual(restored.readingStatus(for: reading), .uploaded)
+        XCTAssertEqual(restored.readingStatus(forId: reading.id), .uploaded)
     }
 
     @MainActor func testShareAccountChangeDuringLoginKeepsQueuedDeliveriesOnTheirOriginalAccounts() async throws {
@@ -731,11 +725,9 @@ final class DirectWatchBridgeTests: XCTestCase {
                                kSecAttrAccount: account] as CFDictionary)
             }
         }
-        let firstReading = DirectWatchReading(transmitterID: "8ABCDE", sensorStartCounter: 1,
-            sensorStartDate: start, transmitterSeconds: 600, measuredAt: start, mgDl: 120, state: 6, collectedAt: start)
+        let firstReading = watchUploadReading(at: start)
         let secondDate = start.addingTimeInterval(300)
-        let secondReading = DirectWatchReading(transmitterID: "8ABCDE", sensorStartCounter: 1,
-            sensorStartDate: start, transmitterSeconds: 900, measuredAt: secondDate, mgDl: 125, state: 6, collectedAt: secondDate)
+        let secondReading = watchUploadReading(at: secondDate, transmitterSeconds: 900, mgDl: 125)
         let firstSession = UUID().uuidString
         let secondSession = UUID().uuidString
         let nextConfiguration = try shareUploadTestConfiguration(username: secondAccount, revision: 2, enabled: true)
@@ -751,7 +743,8 @@ final class DirectWatchBridgeTests: XCTestCase {
                 if authenticationAccounts.count == 1 {
                     let receiver = try XCTUnwrap(receivingUploader)
                     receiver.receiveConfiguration(nextConfiguration)
-                    XCTAssertTrue(receiver.stageReading(secondReading, alongside: [firstReading]))
+                    XCTAssertTrue(receiver.stageReading(id: secondReading.id, timeStamp: secondReading.timeStamp,
+                        mgDl: secondReading.mgDl, collectedAt: secondReading.watchCollectedAt) { (firstReading.timeStamp, firstReading.mgDl) })
                     receiver.reconcileStagedReadings(committedIDs: [secondReading.id])
                 }
                 return (try JSONEncoder().encode(UUID().uuidString), response)
@@ -766,7 +759,8 @@ final class DirectWatchBridgeTests: XCTestCase {
         }
         receivingUploader = uploader
         uploader.receiveConfiguration(try shareUploadTestConfiguration(username: firstAccount, revision: 1, enabled: true))
-        XCTAssertTrue(uploader.stageReading(firstReading, alongside: []))
+        XCTAssertTrue(uploader.stageReading(id: firstReading.id, timeStamp: firstReading.timeStamp,
+            mgDl: firstReading.mgDl, collectedAt: firstReading.watchCollectedAt) { nil })
         uploader.reconcileStagedReadings(committedIDs: [firstReading.id])
         uploader.retryPendingUploads()
         try await waitForShareUpload(uploader)
@@ -796,6 +790,12 @@ final class DirectWatchBridgeTests: XCTestCase {
     }
     private func reading(state: UInt8 = 6, mgDl: Double = 100, startOffset: Double = 0, seconds: UInt32 = 4600) -> DirectWatchReading {
         DirectWatchReading(transmitterID: "8ABCDE", sensorStartCounter: 1000, sensorStartDate: start.addingTimeInterval(startOffset), transmitterSeconds: seconds, measuredAt: start.addingTimeInterval(3600), mgDl: mgDl, state: state)
+    }
+
+    private func watchUploadReading(at timeStamp: Date, transmitterSeconds: UInt32 = 600, mgDl: Double = 120) -> DirectWatchBgReading {
+        DirectWatchBgReading(id: "8ABCDE:1:\(transmitterSeconds)", physicalSensorSessionId: "physical-session:g5g6:8ABCDE:1",
+                             timeStamp: timeStamp, mgDl: mgDl, overlapWindow: ConstantsDirectWatch.nativeReadingDuplicateWindow,
+                             watchCollectedAt: timeStamp)
     }
 
     func testCollectionControlRejectsOlderOfflineChoicesAndOrdersConcurrentChoices() throws {
@@ -908,7 +908,7 @@ final class DirectWatchBridgeTests: XCTestCase {
     }
 
     func testPendingRecoveryRetriesKnownPeripheralBeforeForegroundDiscovery() {
-        let policy = DirectWatchCollectionPolicy.self
+        let policy = DirectWatchDexcomCollectionPolicy.self
         XCTAssertEqual(policy.pendingRecovery(startedAt: nil, now: start, isForeground: true, savedRetryCount: 0), .wait)
         XCTAssertEqual(policy.pendingRecovery(startedAt: start, now: start.addingTimeInterval(60), isForeground: true, savedRetryCount: 0), .wait)
         XCTAssertEqual(policy.pendingRecovery(startedAt: start, now: start.addingTimeInterval(2 * 60), isForeground: true, savedRetryCount: 0), .retrySavedPeripheral)
@@ -918,7 +918,7 @@ final class DirectWatchBridgeTests: XCTestCase {
     }
 
     func testBackgroundWakeRetriesStalledRequestsAndNeverStartsDiscovery() {
-        let policy = DirectWatchCollectionPolicy.self
+        let policy = DirectWatchDexcomCollectionPolicy.self
         let retryAt = start.addingTimeInterval(policy.pendingConnectionLimit)
         XCTAssertEqual(policy.pendingRecovery(startedAt: nil, now: retryAt, isForeground: false, savedRetryCount: 0), .wait)
         XCTAssertEqual(policy.pendingRecovery(startedAt: start, now: retryAt.addingTimeInterval(-1), isForeground: false, savedRetryCount: 0), .wait)
@@ -936,16 +936,16 @@ final class DirectWatchBridgeTests: XCTestCase {
         updated.low = 80
         updated.high = 200
         updated.deviceName = "Anubis G6"
-        XCTAssertFalse(DirectWatchCollectionPolicy.requiresBluetoothRestart(previous: original, next: updated))
-        XCTAssertTrue(DirectWatchCollectionPolicy.requiresBluetoothRestart(previous: original, next: nil))
-        XCTAssertTrue(DirectWatchCollectionPolicy.requiresBluetoothRestart(previous: nil, next: original))
+        XCTAssertFalse(DirectWatchDexcomCollectionPolicy.requiresBluetoothRestart(previous: original, next: updated))
+        XCTAssertTrue(DirectWatchDexcomCollectionPolicy.requiresBluetoothRestart(previous: original, next: nil))
+        XCTAssertTrue(DirectWatchDexcomCollectionPolicy.requiresBluetoothRestart(previous: nil, next: original))
         updated.sensorStartDate = start.addingTimeInterval(3600)
-        XCTAssertTrue(DirectWatchCollectionPolicy.requiresBluetoothRestart(previous: original, next: updated))
-        XCTAssertTrue(DirectWatchCollectionPolicy.requiresBluetoothRestart(previous: original, next: configuration(slot: 2)))
+        XCTAssertTrue(DirectWatchDexcomCollectionPolicy.requiresBluetoothRestart(previous: original, next: updated))
+        XCTAssertTrue(DirectWatchDexcomCollectionPolicy.requiresBluetoothRestart(previous: original, next: configuration(slot: 2)))
     }
 
     func testG6ReconnectWaitsOutCompletedCycleWithoutMissingNextCycle() {
-        let policy = DirectWatchCollectionPolicy.self
+        let policy = DirectWatchDexcomCollectionPolicy.self
         XCTAssertEqual(policy.reconnectDelay(family: .g6, completedAt: nil, failedAttempts: 0, now: start), 0)
         XCTAssertEqual(policy.reconnectDelay(family: .g6, completedAt: start, failedAttempts: 0, now: start), 60)
         XCTAssertEqual(policy.reconnectDelay(family: .g6, completedAt: start, failedAttempts: 0, now: start.addingTimeInterval(20)), 40)
@@ -957,7 +957,7 @@ final class DirectWatchBridgeTests: XCTestCase {
     }
 
     func testFailedConnectionsBackOffWithoutUnboundedDelay() {
-        let policy = DirectWatchCollectionPolicy.self
+        let policy = DirectWatchDexcomCollectionPolicy.self
         for (attempt, expected) in [(1, 2.0), (2, 4.0), (3, 8.0), (4, 16.0), (5, 30.0), (100, 30.0)] {
             XCTAssertEqual(policy.reconnectDelay(family: .g6, completedAt: nil, failedAttempts: attempt, now: start), expected)
         }
@@ -966,11 +966,11 @@ final class DirectWatchBridgeTests: XCTestCase {
     }
 
     func testInvalidDelayedRequestFallsBackOnlyOnceAndNeverLoops() {
-        XCTAssertEqual(DirectWatchCollectionPolicy.invalidConnectionRecovery(usedDelayOption: true), .retryWithoutOptions)
+        XCTAssertEqual(DirectWatchDexcomCollectionPolicy.invalidConnectionRecovery(usedDelayOption: true), .retryWithoutOptions)
         // The fallback sends no options. Rejection of that request must stop, rather than
         // generating the thousands of invalid-parameter retries seen on the physical Watch.
         for _ in 0..<10 {
-            XCTAssertEqual(DirectWatchCollectionPolicy.invalidConnectionRecovery(usedDelayOption: false), .stopInvalidRequest)
+            XCTAssertEqual(DirectWatchDexcomCollectionPolicy.invalidConnectionRecovery(usedDelayOption: false), .stopInvalidRequest)
         }
     }
     func testAnubisAllowsExtraSlotButRejectsPhoneConflict() {
@@ -1020,24 +1020,24 @@ final class DirectWatchBridgeTests: XCTestCase {
         XCTAssertNotEqual(reading().id, reading(seconds: 4900).id)
     }
     func testRecordsRoundTripWithoutLosingMeasurementIdentity() throws {
-        let source = [reading(), reading(seconds: 4900)]
-        let restored = try JSONDecoder().decode([DirectWatchReading].self, from: JSONEncoder().encode(source))
+        let source = try [reading(), reading(seconds: 4900)].map { try XCTUnwrap($0.asDirectWatchBgReading()) }
+        let restored = try JSONDecoder().decode([DirectWatchBgReading].self, from: JSONEncoder().encode(source))
         XCTAssertEqual(restored, source)
         XCTAssertEqual(Set(restored.map(\.id)).count, 2)
     }
 
     func testWatchBackfillUsesWatchCollectionTimeRatherThanPhoneSyncTime() throws {
-        var collected = reading()
-        collected.collectedAt = collected.measuredAt.addingTimeInterval(5 * 60 - 1)
+        var collected = try XCTUnwrap(reading().asDirectWatchBgReading())
+        collected.watchCollectedAt = collected.timeStamp.addingTimeInterval(5 * 60 - 1)
         XCTAssertFalse(collected.isWatchBackfill)
-        collected.collectedAt = collected.measuredAt.addingTimeInterval(5 * 60)
+        collected.watchCollectedAt = collected.timeStamp.addingTimeInterval(5 * 60)
         XCTAssertTrue(collected.isWatchBackfill)
-        let restored = try JSONDecoder().decode(DirectWatchReading.self, from: JSONEncoder().encode(collected))
-        XCTAssertEqual(restored.collectedAt, collected.collectedAt)
+        let restored = try JSONDecoder().decode(DirectWatchBgReading.self, from: JSONEncoder().encode(collected))
+        XCTAssertEqual(restored.watchCollectedAt, collected.watchCollectedAt)
         var legacyPayload = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(collected)) as? [String: Any])
-        legacyPayload.removeValue(forKey: "collectedAt") // Earlier Watch builds did not send this timestamp.
-        let legacy = try JSONDecoder().decode(DirectWatchReading.self, from: JSONSerialization.data(withJSONObject: legacyPayload))
-        XCTAssertNil(legacy.collectedAt)
+        legacyPayload.removeValue(forKey: "watchCollectedAt")
+        let legacy = try JSONDecoder().decode(DirectWatchBgReading.self, from: JSONSerialization.data(withJSONObject: legacyPayload))
+        XCTAssertNil(legacy.watchCollectedAt)
         XCTAssertFalse(legacy.isWatchBackfill)
     }
 
@@ -1123,14 +1123,14 @@ final class DirectWatchBridgeTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let pending = try JSONEncoder().encode([reading()])
+        let pending = try JSONEncoder().encode([XCTUnwrap(reading().asDirectWatchBgReading())])
         let legacy = directory.appendingPathComponent("G6WatchCollector.json")
         try pending.write(to: legacy)
         let migrated = DirectWatchCompatibility.collectorStoreURL(in: directory)
         XCTAssertEqual(migrated.lastPathComponent, "DirectWatchCollector.json")
         XCTAssertEqual(try Data(contentsOf: migrated), pending)
         XCTAssertEqual(try Data(contentsOf: legacy), pending)
-        let current = try JSONEncoder().encode([reading(seconds: 4900)])
+        let current = try JSONEncoder().encode([XCTUnwrap(reading(seconds: 4900).asDirectWatchBgReading())])
         try current.write(to: migrated)
         XCTAssertEqual(try Data(contentsOf: DirectWatchCompatibility.collectorStoreURL(in: directory)), current)
     }

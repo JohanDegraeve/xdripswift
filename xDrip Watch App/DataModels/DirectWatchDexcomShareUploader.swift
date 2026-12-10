@@ -185,36 +185,32 @@ import Security
 
     /// Save the pending upload before the collector marks the reading as Watch-owned.
     /// Wait for the collector to save the reading before sending it.
-    @discardableResult func stageReading(_ reading: DirectWatchReading, alongside readings: [DirectWatchReading]) -> Bool {
-        guard reading.isUsable, let configuration = store.configuration, configuration.enabled,
+    func stageReading(id: String, timeStamp: Date, mgDl: Double, collectedAt: Date?,
+                      previous: () -> (timeStamp: Date, mgDl: Double)?) -> Bool {
+        guard let value = Int(exactly: mgDl.rounded()), let configuration = store.configuration, configuration.enabled,
               let baseURL = configuration.baseURL, let username = configuration.username,
               let serialNumber = configuration.serialNumber, !serialNumber.isEmpty,
               let credentials = loadCredentials(baseURL: baseURL, username: username),
-              let collectedAt = reading.collectedAt, collectedAt >= configuration.enabledSince,
-              store.deliveries[reading.id] == nil else { return false }
+              let collectedAt, collectedAt >= configuration.enabledSince,
+              store.deliveries[id] == nil else { return false }
         guard canAcceptNewReading else {
             store.lastError = "Dexcom Share upload queue is full"
             publish()
             return false
         }
-        let previous = readings.first { $0.measuredAt < reading.measuredAt
-            && $0.transmitterID == reading.transmitterID
-            && $0.sensorStartCounter == reading.sensorStartCounter
-            && $0.family == reading.family }
         let slope: Double
-        if let previous {
-            let minutes = reading.measuredAt.timeIntervalSince(previous.measuredAt) / 60
-            slope = minutes > 0 && minutes <= 10 ? (reading.mgDl - previous.mgDl) / minutes : 0
+        if let previousReading = previous() {
+            let minutes = timeStamp.timeIntervalSince(previousReading.timeStamp) / 60
+            slope = minutes > 0 && minutes <= 10 ? (mgDl - previousReading.mgDl) / minutes : 0
         } else {
             slope = 0
         }
-        let trend = Self.trend(for: slope)
-        let payload = Payload(sampleID: reading.id, date: reading.measuredAt,
-                              value: Int(reading.mgDl.rounded()), trend: trend.ordinal, direction: trend.direction)
-        store.deliveries[reading.id] = Delivery(payload: payload, baseURL: baseURL, username: credentials.username,
+        let trend = DirectWatchGlucoseTrend.classify(slopeMgDlPerMinute: slope)
+        let payload = Payload(sampleID: id, date: timeStamp, value: value, trend: trend.ordinal, direction: trend.direction)
+        store.deliveries[id] = Delivery(payload: payload, baseURL: baseURL, username: credentials.username,
             serialNumber: serialNumber, awaitingReadingCommit: true)
         guard save() else {
-            store.deliveries.removeValue(forKey: reading.id)
+            store.deliveries.removeValue(forKey: id)
             publish()
             return false
         }
@@ -233,8 +229,8 @@ import Security
         publish()
     }
 
-    func readingStatus(for reading: DirectWatchReading) -> DirectWatchServiceReadingStatus {
-        guard let delivery = store.deliveries[reading.id] else { return isReady ? .notTracked : .disabled }
+    func readingStatus(forId id: String) -> DirectWatchServiceReadingStatus {
+        guard let delivery = store.deliveries[id] else { return isReady ? .notTracked : .disabled }
         if delivery.uploadedAt != nil { return .uploaded }
         if delivery.authenticationBlocked || delivery.error != nil { return .error }
         return .pending
@@ -466,8 +462,7 @@ import Security
 
     @discardableResult private func save() -> Bool {
         do {
-            try FileManager.default.createDirectory(at: storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try JSONEncoder().encode(store).write(to: storeURL, options: .atomic)
+            try DirectWatchSettings.writeJSONAtomically(store, to: storeURL)
             return true
         } catch {
             store.lastError = "Dexcom Share upload state could not be saved"
@@ -519,19 +514,7 @@ import Security
         return url.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     }
 
-    // MARK: - Payload and diagnostics
-
-    private static func trend(for slope: Double) -> (ordinal: Int, direction: String) {
-        switch slope {
-        case ...(-3.5): return (7, "DoubleDown")
-        case ...(-2): return (6, "SingleDown")
-        case ...(-1): return (5, "FortyFiveDown")
-        case ...1: return (4, "Flat")
-        case ...2: return (3, "FortyFiveUp")
-        case ...3.5: return (2, "SingleUp")
-        default: return (1, "DoubleUp")
-        }
-    }
+    // MARK: - Diagnostics
 
     private static func diagnosticCode(_ error: Error) -> String {
         if let error = error as? ShareError {

@@ -10,6 +10,19 @@ import SwiftUI
 import WatchKit
 
 struct DirectWatchCollectionView: View {
+    struct ConnectionStatus {
+        let cgm: (text: String, color: Color)
+        let phone: (text: String, color: Color)
+        let pendingCount: Int
+        let uploadRows: [DirectWatchUploadRow]
+        var sensorDetails: [DirectWatchConnectionDetail] = []
+    }
+
+    private enum ResetTarget: Equatable {
+        case dualLink
+        case singleLink(DirectWatchPolicyControls.Grant.ID)
+    }
+
     @EnvironmentObject private var watchState: WatchStateModel
     @ObservedObject var collector: DirectWatchCollector
     @ObservedObject private var uploadCoordinator: DirectWatchUploadCoordinator
@@ -18,6 +31,9 @@ struct DirectWatchCollectionView: View {
     let onCollectedReadings: () -> Void
     let onAlerts: () -> Void
     @State private var showsResetConfirmation = false
+    @State private var resetTarget = ResetTarget.dualLink
+    @State private var waitingForReset = false
+    @State private var waitingForHandoff = false
     @State private var logFeedback: Bool?
     @State private var resetFeedback: Bool?
 
@@ -26,6 +42,25 @@ struct DirectWatchCollectionView: View {
         uploadCoordinator = collector.uploadCoordinator
         self.onCollectedReadings = onCollectedReadings
         self.onAlerts = onAlerts
+    }
+
+    private var availableReset: (target: ResetTarget, enabled: Bool)? {
+        let status = watchState.singleLinkHandoffStatus
+        if status.showsSingleLinkControls {
+            guard let id = collector.singleLinkResetGrantID else { return nil }
+            return (.singleLink(id), status.canReset && !waitingForHandoff)
+        }
+        guard collector.hasConfiguredRadio else { return nil }
+        return (.dualLink, collector.watchActions.actions.contains(.reset))
+    }
+
+    private var collectionControlButton: some View {
+        let availability = collector.watchActions
+        return DirectWatchCollectionControlButton(isPaused: availability.paused) {
+            collector.setPaused(!collector.isPaused)
+        }
+        .disabled(!availability.actions.contains(availability.paused ? .resume : .pause))
+        .padding(.top, 8)
     }
 
     var body: some View {
@@ -37,7 +72,28 @@ struct DirectWatchCollectionView: View {
                         Spacer(minLength: 4)
                     }
 
-                    if let configuration = collector.configuration {
+                    let status = watchState.singleLinkHandoffStatus
+                    if status.showsSingleLinkControls {
+                        let connection = status.canCollect && !status.needsRecovery && !status.isInStandby
+                            ? collector.singleLinkConnectionStatus(at: timeline.date) : nil
+                        DirectWatchLinkStateBanner(title: singleLinkStatusTitle(status), connection: connection?.link, now: timeline.date)
+                            .padding(.top, 10)
+                        if let phase = singleLinkCollectionPhase(status) {
+                            Text(phase).font(.footnote).foregroundStyle(.secondary).padding(.top, 6)
+                        }
+                        DirectWatchHandoffButton(availability: status.handoff, waiting: $waitingForHandoff) {
+                            guard let request = status.handoffRequest else { throw DirectWatchSingleLinkPolicy.HandoffError.unavailable }
+                            try await watchState.requestSingleLinkHandoff(request)
+                        }
+                        .disabled(status.handoffRequest == nil || !watchState.canRequestSingleLinkHandoff)
+                        .padding(.top, 8)
+                        if status.needsRecovery {
+                            Text(TextsDirectWatch.handoffNeedsRecovery).font(.footnote).foregroundStyle(.secondary)
+                        }
+                        if let connection {
+                            connectionRows(singleLinkRows(connection, at: timeline.date), showsReadingStatus: true)
+                        }
+                    } else if collector.hasConfiguredRadio {
                         let latest = collector.latestReadingAt
                         let collectionStatus = DirectWatchReadingStatus(isConfigured: true, isSuspended: false,
                                                                         latestReadingAt: latest, now: timeline.date,
@@ -52,10 +108,7 @@ struct DirectWatchCollectionView: View {
                                                 resumedAt: collector.collectionResumedAt,
                                                 pausedAt: collector.isPaused ? collector.collectionControl?.changedAt : nil, now: timeline.date)
                             .padding(.top, 10)
-                        DirectWatchCollectionControlButton(isPaused: collector.isPaused) {
-                            collector.setPaused(!collector.isPaused)
-                        }
-                        .padding(.top, 8)
+                        collectionControlButton
 
                         if !collector.isPaused && !isCollecting && !isStarting {
                             Text(collector.status)
@@ -64,25 +117,17 @@ struct DirectWatchCollectionView: View {
                                 .padding(.top, 7)
                         }
 
-                        Divider().padding(.vertical, 9)
-                        sectionHeader(TextsDirectWatch.connectionDetails)
-                        statusRow("antenna.radiowaves.left.and.right", TextsDirectWatch.cgm,
-                                  collectionStatus.title,
-                                  color: ConstantsDirectWatch.statusColor(for: collectionStatus))
-                        let phone = phoneStatus(at: timeline.date)
-                        statusRow("iphone", "iPhone", phone.text, color: phone.color)
-                        statusRow("arrow.up.circle", TextsDirectWatch.toSync, String(format: collector.pendingCount == 1 ? TextsDirectWatch.oneReadingFormat : TextsDirectWatch.readingsFormat, collector.pendingCount))
-
-                        if uploadCoordinator.cloudUploadEnabled {
-                            Divider().padding(.vertical, 9)
-                            uploadStatusRow(TextsDirectWatch.nightscoutUpload, ready: uploadCoordinator.isReady(.nightscout),
-                                            scheduleActive: uploadCoordinator.nightscoutUploader.scheduleIsActive)
-                            uploadStatusRow("Dexcom", ready: uploadCoordinator.isReady(.dexcomShare),
-                                            scheduleActive: uploadCoordinator.dexcomShareUploader.scheduleIsActive)
-                        }
-                        Divider().padding(.vertical, 9)
-                        connectionDetailRow(TextsDirectWatch.cgmType, deviceName(configuration))
-                        connectionDetailRow(TextsDirectWatch.bluetoothSlot, "\(configuration.slot)")
+                        connectionRows(ConnectionStatus(
+                            cgm: (collectionStatus.title, ConstantsDirectWatch.statusColor(for: collectionStatus)),
+                            phone: phoneStatus(at: timeline.date), pendingCount: collector.pendingCount,
+                            uploadRows: uploadCoordinator.setupRows(for: collector.supportedUploadServices,
+                                                                    collectionAllowsUpload: collector.collectionAllowsCloudUpload,
+                                                                    isPaused: collector.isPaused),
+                            sensorDetails: collector.connectionDetails
+                        ))
+                    } else if collector.showsStandby {
+                        DirectWatchLinkStateBanner(title: TextsDirectWatch.standby)
+                            .padding(.top, 10)
                     } else {
                         DirectWatchStatusBanner(isConfigured: collector.isConfigured,
                                                 isSuspended: collector.isConfigured, isPaused: collector.isPaused,
@@ -91,10 +136,7 @@ struct DirectWatchCollectionView: View {
                                                 pausedAt: collector.isPaused ? collector.collectionControl?.changedAt : nil, now: timeline.date)
                             .padding(.top, 10)
                         if collector.isConfigured {
-                            DirectWatchCollectionControlButton(isPaused: collector.isPaused) {
-                                collector.setPaused(!collector.isPaused)
-                            }
-                            .padding(.top, 8)
+                            collectionControlButton
                         }
                         Text(collector.isConfigured
                              ? TextsDirectWatch.checkSensor
@@ -115,12 +157,15 @@ struct DirectWatchCollectionView: View {
                     }
                     .buttonStyle(DirectWatchButtonStyle())
                     .padding(.bottom, 6)
-                    if collector.configuration != nil {
-                        Button { showsResetConfirmation = true } label: {
+                    if let reset = availableReset {
+                        Button {
+                            resetTarget = reset.target
+                            showsResetConfirmation = true
+                        } label: {
                             actionLabel(TextsDirectWatch.resetConnection, feedback: resetFeedback, confirmation: TextsDirectWatch.resetStarted)
                         }
                         .buttonStyle(DirectWatchButtonStyle())
-                        .disabled(collector.isPaused || resetFeedback != nil)
+                        .disabled(!reset.enabled || waitingForReset || resetFeedback != nil)
                         .padding(.bottom, 6)
                     }
                     Button {
@@ -140,13 +185,23 @@ struct DirectWatchCollectionView: View {
         }
         .alert(TextsDirectWatch.resetConnection, isPresented: $showsResetConfirmation) {
             Button(TextsDirectWatch.resetConnection, role: .destructive) {
-                let started = collector.resetBluetoothConnection()
-                resetFeedback = started
-                WKInterfaceDevice.current().play(started ? .success : .failure)
+                switch resetTarget {
+                case .dualLink:
+                    showResetFeedback(collector.resetBluetoothConnection())
+                case .singleLink(let id):
+                    let current = availableReset
+                    guard !waitingForReset, current?.target == resetTarget, current?.enabled == true else { return }
+                    waitingForReset = true
+                    Task { @MainActor in
+                        let started = await collector.resetSingleLinkBluetoothConnection(for: id)
+                        waitingForReset = false
+                        showResetFeedback(started)
+                    }
+                }
             }
             Button(TextsDirectWatch.cancel, role: .cancel) { }
         } message: {
-            Text(TextsDirectWatch.resetConnectionExplanation)
+            Text(resetTarget == .dualLink ? TextsDirectWatch.resetConnectionExplanation : TextsDirectWatch.resetSingleLinkConnectionExplanation)
         }
         // Keep feedback outside the updating carousel content, and cancel it on navigation.
         .task(id: logFeedback) {
@@ -162,6 +217,62 @@ struct DirectWatchCollectionView: View {
                 try await Task.sleep(nanoseconds: 2_000_000_000)
                 resetFeedback = nil
             } catch { }
+        }
+    }
+
+    private func showResetFeedback(_ started: Bool) {
+        resetFeedback = started
+        WKInterfaceDevice.current().play(started ? .success : .failure)
+    }
+
+    private func singleLinkStatusTitle(_ status: DirectWatchSingleLinkPolicy.WatchStatus) -> String {
+        if status.needsRecovery { return TextsDirectWatch.suspended }
+        if status.isInStandby { return TextsDirectWatch.standby }
+        if status.canCollect { return TextsDirectWatch.checking }
+        return TextsDirectWatch.collectionInactive
+    }
+
+    private func singleLinkCollectionPhase(_ status: DirectWatchSingleLinkPolicy.WatchStatus) -> String? {
+        if status.needsRecovery { return nil }
+        if status.isInStandby { return TextsDirectWatch.phoneOwnsCollection }
+        return status.canCollect ? TextsDirectWatch.collectingOnWatch : nil
+    }
+
+    private func singleLinkRows(_ status: DirectWatchCollector.SingleLinkConnectionStatus, at now: Date) -> ConnectionStatus {
+        let freshness = status.latestReadingAt.map { DirectWatchReadingStatus(age: now.timeIntervalSince($0)) } ?? .waiting
+        let text = switch freshness {
+        case .current: TextsDirectWatch.readingCurrent
+        case .delayed: TextsDirectWatch.readingDelayed
+        case .waiting: TextsDirectWatch.readingWaiting
+        default: freshness.title
+        }
+        let color = freshness == .waiting ? Color.secondary : ConstantsDirectWatch.statusColor(for: freshness)
+        return ConnectionStatus(cgm: (text, color), phone: phoneStatus(at: now), pendingCount: collector.pendingCount,
+            uploadRows: uploadCoordinator.setupRows(for: status.uploadServices,
+                                                    collectionAllowsUpload: status.collectionAllowsUpload, isPaused: false))
+    }
+
+    @ViewBuilder private func connectionRows(_ status: ConnectionStatus, showsReadingStatus: Bool = false) -> some View {
+        Divider().padding(.vertical, 9)
+        sectionHeader(TextsDirectWatch.connectionDetails)
+        if showsReadingStatus {
+            statusRow("waveform.path", TextsDirectWatch.readingStatus, status.cgm.text, color: status.cgm.color)
+        } else {
+            statusRow("antenna.radiowaves.left.and.right", TextsDirectWatch.cgm, status.cgm.text, color: status.cgm.color)
+        }
+        statusRow("iphone", "iPhone", status.phone.text, color: status.phone.color)
+        statusRow("arrow.up.circle", TextsDirectWatch.toSync, String(format: status.pendingCount == 1
+                  ? TextsDirectWatch.oneReadingFormat : TextsDirectWatch.readingsFormat, status.pendingCount))
+        if !status.uploadRows.isEmpty {
+            Divider().padding(.vertical, 9)
+            ForEach(status.uploadRows) { row in uploadStatusRow(row) }
+        }
+        if !status.sensorDetails.isEmpty {
+            Divider().padding(.vertical, 9)
+            ForEach(status.sensorDetails.indices, id: \.self) { index in
+                let detail = status.sensorDetails[index]
+                connectionDetailRow(detail.title, detail.value)
+            }
         }
     }
 
@@ -208,11 +319,10 @@ struct DirectWatchCollectionView: View {
         return watchState.phoneLinkIsChecking(at: date) ? (TextsDirectWatch.checking, .orange) : (TextsDirectWatch.away, .red)
     }
 
-    private func uploadStatusRow(_ title: String, ready: Bool, scheduleActive: Bool) -> some View {
-        let active = ready && collector.collectionAllowsCloudUpload && scheduleActive
-        let paused = ready && (collector.isPaused || (collector.collectionAllowsCloudUpload && !scheduleActive))
-        let detail = active ? TextsDirectWatch.enabled : paused ? TextsDirectWatch.pausedShort : TextsDirectWatch.disabled
-        return statusRow("icloud.and.arrow.up", title, detail, color: active ? .green : .gray)
+    private func uploadStatusRow(_ row: DirectWatchUploadRow) -> some View {
+        let active = row.status == .enabled
+        let detail = active ? TextsDirectWatch.enabled : row.status == .paused ? TextsDirectWatch.pausedShort : TextsDirectWatch.disabled
+        return statusRow("icloud.and.arrow.up", row.title, detail, color: active ? .green : .gray)
     }
 
     private func statusRow(_ symbol: String, _ title: String, _ value: String, color: Color = Color("colorSecondary")) -> some View {
@@ -229,10 +339,6 @@ struct DirectWatchCollectionView: View {
         .lineLimit(1)
         .minimumScaleFactor(0.8)
         .frame(minHeight: 34)
-    }
-
-    private func deviceName(_ configuration: DirectWatchConfiguration) -> String {
-        configuration.deviceName ?? (configuration.transmitterFamily == .g7 ? TextsDirectWatch.g7Family : configuration.isAnubis ? "Anubis G6" : "G6")
     }
 
 }
