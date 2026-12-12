@@ -84,7 +84,6 @@ private struct WatchAGPProfilePoint {
     // set timer to automatically refresh the view
     // https://www.hackingwithswift.com/quick-start/swiftui/how-to-use-a-timer-with-swiftui
     let timer = Timer.publish(every: 2, tolerance: 0.5, on: .main, in: .common).autoconnect()
-    @Published var timerControlDate = Date()
 
     var bgReadingValues: [Double] = []
     var bgReadingDates: [Date] = []
@@ -98,6 +97,8 @@ private struct WatchAGPProfilePoint {
     // store the compact minute-of-day AGP profile from the iOS app
     // this lets the Watch remap AGP instantly when the chart hours change
     private var agpProfilePoints: [WatchAGPProfilePoint] = []
+    private var lastAGPProfileDate: Date?
+    private var mappedAGPRange: (start: Date, end: Date, calendar: Calendar, points: [GlucoseChartAGPPoint])?
 
     // make sure late AGP replies from older requests don't replace newer chart data
     private var latestAGPRequestID: Double = 0
@@ -662,6 +663,9 @@ private struct WatchAGPProfilePoint {
 
     /// request the compact AGP profile used by the Watch main chart background
     func requestAGPBackground(startDate: Date, endDate: Date) {
+        // The minute-of-day profile is reusable across tab switches and chart ranges.
+        if let lastAGPProfileDate, Date().timeIntervalSince(lastAGPProfileDate) < 15 * 60 { return }
+
         // always save the latest requested range first
         // if the session isn't ready, we'll retry when activation/reachability changes
         pendingAGPRequestRange = (startDate: startDate, endDate: endDate)
@@ -697,8 +701,14 @@ private struct WatchAGPProfilePoint {
 
     /// Maps the stored daily AGP profile onto the dates currently visible on the Watch chart.
     func agpBackgroundPointsMatching(startDate: Date, endDate: Date) -> [GlucoseChartAGPPoint] {
-        // convert the stored minute-of-day profile into real chart dates for this render pass
-        mapAGPProfileToVisibleRange(startDate: startDate, endDate: endDate)
+        let calendar = Calendar.current
+        if let mappedAGPRange, mappedAGPRange.start == startDate, mappedAGPRange.end == endDate,
+           mappedAGPRange.calendar == calendar {
+            return mappedAGPRange.points
+        }
+        let points = mapAGPProfileToVisibleRange(startDate: startDate, endDate: endDate)
+        mappedAGPRange = (startDate, endDate, calendar, points)
+        return points
     }
 
     private func mapAGPProfileToVisibleRange(startDate: Date, endDate: Date) -> [GlucoseChartAGPPoint] {
@@ -971,6 +981,8 @@ private struct WatchAGPProfilePoint {
 
         // this request has now been answered, even if the profile itself is empty
         pendingAGPRequestRange = nil
+        mappedAGPRange = nil
+        lastAGPProfileDate = nil
 
         guard pointCount > 0 else {
             agpProfilePoints = []
@@ -1001,6 +1013,8 @@ private struct WatchAGPProfilePoint {
                 p95MgDl: p95
             )
         }
+
+        if !agpProfilePoints.isEmpty { lastAGPProfileDate = Date() }
 
         let fallbackEndDate = Date()
         let fallbackStartDate = fallbackEndDate.addingTimeInterval(-12 * 60 * 60)

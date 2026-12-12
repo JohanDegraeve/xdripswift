@@ -21,11 +21,8 @@ struct MainView: View {
 
     @Binding var hoursToShowIndex: Int
 
-    // store a boolean flag. We'll toggle this to refresh as needed
-    @State private var refreshView = false
-
-    // keep the chart range stable during each render pass so glucose and AGP use the same x-axis
-    @State private var chartRangeEndDate = Date()
+    // Both chart pages use the same end date so changing tabs cannot shift the plot.
+    @Binding var chartRangeEndDate: Date
 
     // store the height of the non-chart rows so we can give all remaining vertical space to the chart
     @State private var fixedRowHeights: [MainViewFixedRow: CGFloat] = [:]
@@ -48,11 +45,14 @@ struct MainView: View {
 
     // GlucoseChartView adds a small trailing x-axis span so the latest point is not clipped
     // map AGP across the same span so the background reaches the chart edge too
-    private let chartTrailingAGPExtension: TimeInterval = 5 * 60
+    static let chartTrailingAGPExtension: TimeInterval = 5 * 60
 
-    init(showsAGPBackground: Bool = false, hoursToShowIndex: Binding<Int> = .constant(ConstantsAppleWatch.hoursToShowDefaultIndex)) {
+    init(showsAGPBackground: Bool = false,
+         hoursToShowIndex: Binding<Int> = .constant(ConstantsAppleWatch.hoursToShowDefaultIndex),
+         chartRangeEndDate: Binding<Date> = .constant(Date())) {
         self.showsAGPBackground = showsAGPBackground
         _hoursToShowIndex = hoursToShowIndex
+        _chartRangeEndDate = chartRangeEndDate
     }
 
     // MARK: -  Body
@@ -62,7 +62,7 @@ struct MainView: View {
             let contentHeight = max(container.size.height, ConstantsAppleWatch.screenHeight() - systemReservedHeight)
             let chartHeight = chartHeight(containerHeight: contentHeight)
             let chartStartDate = chartRangeEndDate.addingTimeInterval(-hoursToShow[hoursToShowIndex] * 60 * 60)
-            let agpEndDate = chartRangeEndDate.addingTimeInterval(chartTrailingAGPExtension)
+            let agpEndDate = chartRangeEndDate.addingTimeInterval(Self.chartTrailingAGPExtension)
 
             // only the AGP page asks for AGP points. The normal page passes nil so the chart is
             // rendered exactly as a normal glucose chart.
@@ -75,7 +75,6 @@ struct MainView: View {
                     // keep the header at its natural height and let the chart take any extra space
                     .fixedSize(horizontal: false, vertical: true)
                     .measureFixedRow(.header)
-                    .id(refreshView)
                     .onTapGesture(count: 2) {
                         watchState.updateMainViewDate = Date()
                         watchState.requestWatchStateUpdate()
@@ -94,9 +93,11 @@ struct MainView: View {
                 GlucoseChartView(glucoseChartType: showsTherapyRow ? .watchAppWithAIDStatus : .watchApp, bgReadingValues: watchState.bgReadingValues, bgReadingDates: watchState.bgReadingDates, agpBackgroundPoints: agpBackgroundPoints, agpBackgroundOpacityMultiplier: showsAGPBackground ? ConstantsGlucoseChartSwiftUI.agpOpacityMultiplierWatchApp : nil, explicitVisibleEndDate: chartRangeEndDate, isMgDl: watchState.isMgDl, urgentLowLimitInMgDl: watchState.urgentLowLimitInMgDl, lowLimitInMgDl: watchState.lowLimitInMgDl, highLimitInMgDl: watchState.highLimitInMgDl, urgentHighLimitInMgDl: watchState.urgentHighLimitInMgDl, liveActivityType: nil, hoursToShowScalingHours: hoursToShow[hoursToShowIndex], glucoseCircleDiameterScalingHours: 4, overrideChartHeight: chartHeight, overrideChartWidth: container.size.width, highContrast: nil)
                     // make the full chart rectangle respond to swipes, not only the visible chart marks
                     .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 80, coordinateSpace: .local)
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 40, coordinateSpace: .local)
                             .onEnded({ value in
+                                // Let the carousel handle vertical and mostly vertical swipes.
+                                guard abs(value.translation.width) > abs(value.translation.height) else { return }
                                 if value.startLocation.x > value.location.x {
                                     if hoursToShow[hoursToShowIndex] != hoursToShow.first {
                                         hoursToShowIndex -= 1
@@ -122,21 +123,6 @@ struct MainView: View {
             .frame(width: container.size.width, height: contentHeight, alignment: .top)
             // update the chart height as soon as SwiftUI has measured the fixed rows
             .onPreferenceChange(MainViewFixedRowHeightPreferenceKey.self) { fixedRowHeights = $0 }
-            .onReceive(watchState.timer) { date in
-                if watchState.updatedDate.timeIntervalSinceNow < -5 {
-                    chartRangeEndDate = date
-                    watchState.timerControlDate = date
-                    watchState.requestWatchStateUpdate()
-                    refreshView.toggle()
-                }
-            }
-            .onAppear {
-                chartRangeEndDate = Date()
-                // if the Watch session is not reachable yet, the model will keep this request and retry it
-                requestAGPBackgroundIfNeeded(endDate: chartRangeEndDate)
-                watchState.requestWatchStateUpdate()
-                refreshView.toggle()
-            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -151,15 +137,6 @@ struct MainView: View {
         return max(containerHeight - fixedHeight - spacingHeight, minimumChartHeight)
     }
 
-    private func requestAGPBackgroundIfNeeded(endDate: Date) {
-        guard showsAGPBackground else { return }
-
-        let startDate = endDate.addingTimeInterval(-hoursToShow[hoursToShowIndex] * 60 * 60)
-        let agpEndDate = endDate.addingTimeInterval(chartTrailingAGPExtension)
-
-        // request the compact AGP profile from the iOS app. The Watch maps it onto this date range locally.
-        watchState.requestAGPBackground(startDate: startDate, endDate: agpEndDate)
-    }
 }
 
 private enum MainViewFixedRow: Hashable {
