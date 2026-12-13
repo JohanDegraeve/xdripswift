@@ -126,6 +126,7 @@
 "novopen_importBolus" = "导入餐时剂量";
 "novopen_importBasal" = "导入基础剂量";
 "novopen_importAction" = "导入";
+"novopen_possibleDuplicate" = "可能重复";
 "novopen_purgeShot" = "排气剂量";
 "novopen_manualReview" = "手动检查";
 "novopen_proposedBoluses" = "待导入的新餐时剂量：%d";

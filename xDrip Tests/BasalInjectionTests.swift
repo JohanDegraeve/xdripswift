@@ -729,6 +729,42 @@ final class BasalInjectionTests: XCTestCase {
         XCTAssertNotNil(TreatmentEntryAccessor(coreDataManager: coreDataManager).getTreatment(objectID: snapshot.objectID))
     }
 
+    @MainActor func testDownloadedNovoPenDosesAcknowledgeLostUploadsBeforeInserting() async throws {
+        try await withRestoredDefaults {
+            UserDefaults.standard.nightscoutEnabled = true
+            UserDefaults.standard.therapyDataSourceType = .nightscout
+            let store = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+            let manager = NightscoutSyncManager(coreDataManager: store, messageHandler: nil)
+            let context = store.mainManagedObjectContext
+            let date = Date()
+            let doses = [TreatmentType.Insulin, .Insulin, .BasalInjection].enumerated().map { index, type in
+                let dose = TreatmentEntry(date: date, value: 3, treatmentType: type, nightscoutEventType: nil,
+                                          enteredBy: NovoPenDoseImporter.enteredBy, notes: "Test", nsManagedObjectContext: context)
+                dose.penDoseIdentifier = "pen-\(index)"
+                return dose
+            }
+            doses[2].treatmentdeleted = true
+            XCTAssertTrue(store.saveChangesSynchronously())
+            let responses = doses.enumerated().map { index, dose in
+                TreatmentNSResponse(id: "remote-\(index)", createdAt: date, eventType: dose.treatmentType,
+                                    nightscoutEventType: nil, value: 3, valueSecondary: nil,
+                                    enteredBy: NovoPenDoseImporter.enteredBy, notes: "Test")
+            }
+            let other = TreatmentNSResponse(id: "other", createdAt: date, eventType: .Insulin, nightscoutEventType: nil,
+                                            value: 3, valueSecondary: nil, enteredBy: "Other", notes: "Test")
+            for attempt in 0...1 {
+                let inserted = try await manager.newTreatmentsIfRequired(
+                    treatmentNSResponses: [other, responses[0]] + responses, pendingDeviceUploads: doses)
+                XCTAssertEqual(inserted, attempt == 0 ? 1 : 0)
+                XCTAssertEqual(doses.map(\.id), responses.map(\.id))
+                XCTAssertEqual(doses.map(\.uploaded), [true, true, false])
+                XCTAssertTrue(doses[2].treatmentdeleted)
+                XCTAssertTrue(store.saveChangesSynchronously())
+                XCTAssertEqual(try context.count(for: TreatmentEntry.fetchRequest()), 4)
+            }
+        }
+    }
+
     @MainActor func testMatchingMeterReadingsKeepSeparateNightscoutIDsAcrossUploadAndDownload() async throws {
         try await withRestoredDefaults {
             UserDefaults.standard.nightscoutEnabled = true
@@ -752,7 +788,7 @@ final class BasalInjectionTests: XCTestCase {
             XCTAssertFalse(readings[1].uploaded)
             XCTAssertTrue(coreDataManager.saveChangesSynchronously())
 
-            let inserted = try await manager.newTreatmentsIfRequired(treatmentNSResponses: responses, pendingMeterUploads: [readings[1]])
+            let inserted = try await manager.newTreatmentsIfRequired(treatmentNSResponses: responses, pendingDeviceUploads: [readings[1]])
             XCTAssertEqual(inserted, 0)
             XCTAssertEqual(readings.map(\.id), responses.map(\.id))
             XCTAssertTrue(readings[1].uploaded)
@@ -780,7 +816,7 @@ final class BasalInjectionTests: XCTestCase {
             let meterResponse = TreatmentNSResponse(id: "meter-bg", createdAt: date, eventType: .BgCheck,
                                                     nightscoutEventType: nil, value: 120, valueSecondary: nil, enteredBy: CareSensDual.name, notes: nil)
             let inserted = try await manager.newTreatmentsIfRequired(treatmentNSResponses: [manualResponse, meterResponse],
-                                                                     pendingMeterUploads: [purged, meter])
+                                                                     pendingDeviceUploads: [purged, meter])
             XCTAssertEqual(inserted, 1)
             XCTAssertEqual(meter.id, meterResponse.id)
             XCTAssertTrue(meter.treatmentdeleted)

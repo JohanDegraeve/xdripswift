@@ -212,12 +212,7 @@ public final class CoreDataManager {
         mainManagedObjectContext.performAndWait {
             do {
                 if self.mainManagedObjectContext.hasChanges {
-                    // A child-context save can leave new peripherals with temporary IDs even after
-                    // the parent commits. History callbacks retain these objects and require stable IDs.
-                    let peripherals = self.mainManagedObjectContext.insertedObjects.filter { $0 is BLEPeripheral && $0.objectID.isTemporaryID }
-                    if !peripherals.isEmpty {
-                        try self.mainManagedObjectContext.obtainPermanentIDs(for: Array(peripherals))
-                    }
+                    try self.obtainPermanentIDsForRetainedObjects()
                     try self.mainManagedObjectContext.save()
                 }
             } catch {
@@ -271,12 +266,7 @@ public final class CoreDataManager {
         mainManagedObjectContext.performAndWait {
             do {
                 if self.mainManagedObjectContext.hasChanges {
-                    // A child-context save can leave new peripherals with temporary IDs even after
-                    // the parent commits. History callbacks retain these objects and require stable IDs.
-                    let peripherals = self.mainManagedObjectContext.insertedObjects.filter { $0 is BLEPeripheral && $0.objectID.isTemporaryID }
-                    if !peripherals.isEmpty {
-                        try self.mainManagedObjectContext.obtainPermanentIDs(for: Array(peripherals))
-                    }
+                    try self.obtainPermanentIDsForRetainedObjects()
                     try self.mainManagedObjectContext.save()
                 }
             } catch {
@@ -327,6 +317,18 @@ public final class CoreDataManager {
             mainManagedObjectContext.mergeChanges(fromContextDidSave: save)
         }
         return result
+    }
+
+    /// Child saves can leave retained objects with temporary IDs after the parent commits.
+    /// Peripheral history and treatment import merges use the permanent IDs.
+    private func obtainPermanentIDsForRetainedObjects() throws {
+        let context = mainManagedObjectContext
+        let objects = context.insertedObjects.filter {
+            $0.objectID.isTemporaryID && ($0 is BLEPeripheral || $0 is TreatmentEntry)
+        }
+        if !objects.isEmpty {
+            try context.obtainPermanentIDs(for: Array(objects))
+        }
     }
 
     /// creates an NSManagedObjectContext with concurrencyType = privateQueueConcurrencyType and parent = mainManagedObjectContext

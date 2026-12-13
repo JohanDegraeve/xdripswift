@@ -126,6 +126,7 @@
 "novopen_importBolus" = "استيراد جرعات البلعة";
 "novopen_importBasal" = "استيراد الجرعات القاعدية";
 "novopen_importAction" = "استيراد";
+"novopen_possibleDuplicate" = "تكرار محتمل";
 "novopen_purgeShot" = "جرعة تفريغ";
 "novopen_manualReview" = "مراجعة يدوية";
 "novopen_proposedBoluses" = "جرعات البلعة الجديدة للاستيراد: %d";

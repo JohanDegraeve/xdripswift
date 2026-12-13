@@ -37,10 +37,15 @@ final class NovoPenScanModel: ObservableObject {
         return message
     }
 
-    /// Drives the result alert. Dismissing it returns to `idle`.
+    /// Dismissal discards the proposal. Only the explicit confirmation action can save it.
     var isShowingResult: Bool {
         get { if case .done = state { return true } else { return false } }
-        set { if !newValue { state = .idle } }
+        set {
+            if !newValue {
+                proposal = nil
+                state = .idle
+            }
+        }
     }
 
     private let importer: NovoPenDoseImporter
@@ -141,7 +146,7 @@ final class NovoPenScanModel: ObservableObject {
                 return
             }
             let pending = Review(read: result, pen: pen, scannedAt: scannedAt, entries: entries)
-            if pen.importMode == .review {
+            if pen.importMode == .review || entries.contains(where: \.possibleDuplicate) {
                 review = pending
             } else {
                 proposal = pending
@@ -171,9 +176,8 @@ final class NovoPenScanModel: ObservableObject {
     func confirmProposal() {
         guard let proposal else { return }
         self.proposal = nil
-        state = .idle
         let suggested = Set(proposal.entries.filter(\.suggestedImport).map(\.id))
-        confirm(proposal, importing: suggested)
+        state = confirm(proposal, importing: suggested) ? .idle : .done(message: Texts_NovoPen.importFailed)
     }
 
     func confirmReview(importing selectedIDs: Set<String>) -> Bool {
@@ -190,7 +194,13 @@ final class NovoPenScanModel: ObservableObject {
             // while the proposal was open. Match all eligible doses so a known row can't claim a different dose.
             let displayed = Set(pending.entries.map(\.id))
             let remaining = try importer.reviewEntries(for: pending.read, pen: pending.pen)
-            let reviewed = Dictionary(uniqueKeysWithValues: remaining.filter { displayed.contains($0.id) }.map {
+            let uncertain = Set(pending.entries.filter(\.possibleDuplicate).map(\.id))
+            // A new ambiguous match must be reviewed before the scan boundary can advance.
+            guard !remaining.contains(where: { $0.possibleDuplicate && !uncertain.contains($0.id) }) else { return false }
+            let reviewed = Dictionary(uniqueKeysWithValues: remaining.filter {
+                // Skipping a possible duplicate isn't a purge decision.
+                displayed.contains($0.id) && (!uncertain.contains($0.id) || selectedIDs.contains($0.id))
+            }.map {
                 ($0.id, selectedIDs.contains($0.id))
             })
             let outcome = try importer.importDoses(pending.read, kind: pending.pen.kind, insulinName: pending.pen.insulinName,

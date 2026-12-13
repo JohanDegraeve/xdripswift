@@ -126,6 +126,7 @@
 "novopen_importBolus" = "Importera bolus";
 "novopen_importBasal" = "Importera basal";
 "novopen_importAction" = "Importera";
+"novopen_possibleDuplicate" = "Möjlig dubblett";
 "novopen_purgeShot" = "Dos för flödestest";
 "novopen_manualReview" = "Granska manuellt";
 "novopen_proposedBoluses" = "Nya bolusdoser att importera: %d";

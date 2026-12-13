@@ -126,6 +126,7 @@
 "novopen_importBolus" = "Bolus importeren";
 "novopen_importBasal" = "Basaal importeren";
 "novopen_importAction" = "Importeren";
+"novopen_possibleDuplicate" = "Mogelijk duplicaat";
 "novopen_purgeShot" = "Ontluchtingsdosis";
 "novopen_manualReview" = "Handmatig controleren";
 "novopen_proposedBoluses" = "Nieuwe bolussen om te importeren: %d";

@@ -171,20 +171,25 @@ struct NovoPenImportScanView: View {
 
     private func doseRow(_ entry: NovoPenDoseImporter.ReviewEntry) -> some View {
         let isDose = selectedIDs.contains(entry.id)
-        return TreatmentImportRow(
-            date: entry.dose.date,
-            timestampSamples: timestampSamples,
-            treatmentType: review.pen.kind.treatmentType,
-            value: entry.dose.units.formatted(),
-            unit: Texts_TreatmentsView.insulinUnit,
-            isSelected: isDose,
-            selectionLabel: review.pen.kind.title,
-            selectionValue: isDose ? Texts_Common.yes : Texts_NovoPen.purgeShot
-        ) {
-            if isDose {
-                selectedIDs.remove(entry.id)
-            } else {
-                selectedIDs.insert(entry.id)
+        return VStack(alignment: .leading, spacing: 2) {
+            TreatmentImportRow(
+                date: entry.dose.date,
+                timestampSamples: timestampSamples,
+                treatmentType: review.pen.kind.treatmentType,
+                value: entry.dose.units.formatted(),
+                unit: Texts_TreatmentsView.insulinUnit,
+                isSelected: isDose,
+                selectionLabel: review.pen.kind.title,
+                selectionValue: isDose ? Texts_Common.yes : (entry.possibleDuplicate ? Texts_NovoPen.possibleDuplicate : Texts_NovoPen.purgeShot)
+            ) {
+                if isDose {
+                    selectedIDs.remove(entry.id)
+                } else {
+                    selectedIDs.insert(entry.id)
+                }
+            }
+            if entry.possibleDuplicate {
+                Text(Texts_NovoPen.possibleDuplicate).font(.caption).foregroundStyle(.secondary)
             }
         }
     }

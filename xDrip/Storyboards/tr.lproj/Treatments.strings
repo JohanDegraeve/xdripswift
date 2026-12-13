@@ -114,6 +114,7 @@
 "novopen_importBolus" = "Bolusu içe aktar";
 "novopen_importBasal" = "Bazal dozu içe aktar";
 "novopen_importAction" = "İçe aktar";
+"novopen_possibleDuplicate" = "Olası yinelenen kayıt";
 "novopen_purgeShot" = "Hava alma dozu";
 "novopen_manualReview" = "Elle gözden geçir";
 "novopen_proposedBoluses" = "İçe aktarılacak yeni boluslar: %d";

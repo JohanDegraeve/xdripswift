@@ -223,6 +223,7 @@
 "novopen_importBolus" = "Import Bolus";
 "novopen_importBasal" = "Import Basal";
 "novopen_importAction" = "Import";
+"novopen_possibleDuplicate" = "Possible duplicate";
 "novopen_purgeShot" = "Purge shot";
 "novopen_manualReview" = "Manual review";
 "novopen_purgeLimit" = "Purge limit";

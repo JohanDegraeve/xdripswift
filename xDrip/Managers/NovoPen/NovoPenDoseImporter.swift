@@ -15,9 +15,7 @@ import OSLog
 
 /// Imported rows keep an empty Nightscout id and `uploaded == false`, so the normal Nightscout sync exports them.
 final class NovoPenDoseImporter {
-    static let enteredBy = "xDrip4iOS NovoPen"
-
-    struct SaveFailed: Error {}
+    static let enteredBy = "NovoPen"
 
     private let coreDataManager: CoreDataManager
     private let defaults: UserDefaults
@@ -49,6 +47,7 @@ final class NovoPenDoseImporter {
         let id: String
         let dose: NovoPenDoseRecord
         let suggestedImport: Bool
+        var possibleDuplicate = false
     }
 
     private struct ReviewBoundary: Codable {
@@ -56,12 +55,12 @@ final class NovoPenDoseImporter {
         let identifiers: Set<String>
     }
 
-    private static let reviewBoundariesKey = "novoPenReviewBoundaries"
+    static let reviewBoundariesKey = "novoPenReviewBoundaries"
     private static let reviewedPurgesKey = "novoPenReviewedPurgeEntries"
 
     private static let purgeShotWindow: UInt32 = 10
 
-    /// A row without an identifier (from Nightscout, after a reinstall or on another phone) is this dose if it is this close.
+    /// Allow for a difference between the pen clock and the downloaded treatment time.
     static let matchTolerance: TimeInterval = 60
 
     /// Prepare the rows without attaching identifiers, saving treatments or recording purge decisions.
@@ -92,14 +91,20 @@ final class NovoPenDoseImporter {
             return pen.importMode == .automatic || entry.dose.date >= firstDay
         }
         guard !candidates.isEmpty else { return [] }
+        let otherPens = defaults.registeredNovoPens.filter { $0.key != result.serial && $0.value.kind == pen.kind }.values
         let context = coreDataManager.privateChildManagedObjectContext()
         return try context.performAndWait {
             // Older entries can match a downloaded row too, even when they are outside the review boundary.
             var known = try Self.recordedIdentifiers(eligible.map(\.id), in: context)
-            _ = try Self.matchRowsWithoutIdentifier(eligible.filter { !known.contains($0.id) }.map(\.dose),
-                                                    result: result, kind: pen.kind, insulinName: pen.insulinName,
-                                                    since: oldest, known: &known, context: context, attach: false)
-            return candidates.filter { !known.contains($0.id) }
+            let matches = try Self.matchRowsWithoutIdentifier(
+                eligible.filter { !known.contains($0.id) }.map(\.dose), result: result, kind: pen.kind,
+                insulinName: pen.insulinName, since: oldest, known: &known, context: context,
+                otherPens: Array(otherPens), attach: false)
+            return candidates.compactMap { entry in
+                guard !known.contains(entry.id) else { return nil }
+                guard matches.ambiguous.contains(entry.id) else { return entry }
+                return ReviewEntry(id: entry.id, dose: entry.dose, suggestedImport: false, possibleDuplicate: true)
+            }
         }
     }
 
@@ -183,14 +188,13 @@ final class NovoPenDoseImporter {
             return Outcome(created: 0, purgeShotsIgnored: 0, outsideImportWindow: outsideImportWindow)
         }
 
-        let context = coreDataManager.privateChildManagedObjectContext()
-        let (created, matched, purgeShotsIgnored, exclusions) = try context.performAndWait {
+        let (created, matched, purgeShotsIgnored, exclusions) = try coreDataManager.saveTreatmentImport { context in
             var known = try Self.recordedIdentifiers((doses + excluded).map(identifier), in: context)
             // Confirmed selections were matched against the whole scan before entering this transaction.
             let matched = reviewed == nil ? try Self.matchRowsWithoutIdentifier(
                 doses.filter { !known.contains(identifier($0)) }, result: result, kind: kind, insulinName: insulinName,
                 since: oldest, known: &known, context: context
-            ) : 0
+            ).count : 0
             var created = 0
             var purgeShotsIgnored = 0
             for (dose, purgeShots) in sequences {
@@ -204,13 +208,11 @@ final class NovoPenDoseImporter {
                 created += 1
                 purgeShotsIgnored += purgeShots
             }
-            if context.hasChanges { try context.save() }
             return (created, matched, purgeShotsIgnored, excluded.filter { !known.contains(identifier($0)) })
         }
 
-        trace("NovoPen: %{public}@ staged %{public}d new treatments, matched %{public}d without identifier", log: log,
+        trace("NovoPen: %{public}@ saved %{public}d new treatments, matched %{public}d without identifier", log: log,
               category: ConstantsLog.categoryNovoPen, type: .debug, result.serial, created, matched)
-        if created + matched > 0, !coreDataManager.saveChangesSynchronously() { throw SaveFailed() }
         var excludedIDs = Set<String>()
         for dose in exclusions where excludedIDs.insert(identifier(dose)).inserted {
             purges[identifier(dose)] = dose.date
@@ -226,37 +228,57 @@ final class NovoPenDoseImporter {
         return outcome
     }
 
-    /// Rows downloaded from Nightscout carry no `penDoseIdentifier`. A pen row without one, of the same type and value
-    /// and within `matchTolerance`, is taken to be the dose, and gets its identifier. One row per dose, closest first,
-    /// so two equal doses close together are not merged. Returns the number of rows matched.
+    /// Nightscout rows have no local dose ID. Prefer a recorded pen serial, then a matching
+    /// insulin name, before using the nearest time. Each downloaded row can cover only one dose.
     private static func matchRowsWithoutIdentifier(_ doses: [NovoPenDoseRecord], result: NovoPenReadResult, kind: NovoPenPenKind,
                                                    insulinName: String?, since oldest: Date, known: inout Set<String>, context: NSManagedObjectContext,
-                                                   attach: Bool = true) throws -> Int {
-        guard !doses.isEmpty else { return 0 }
+                                                   otherPens: [NovoPenRegistration] = [], attach: Bool = true) throws -> (count: Int, ambiguous: Set<String>) {
+        guard !doses.isEmpty else { return (0, []) }
         let request: NSFetchRequest<TreatmentEntry> = TreatmentEntry.fetchRequest()
         // Deleted rows included, as above.
         request.predicate = NSPredicate(format: "penDoseIdentifier == nil AND enteredBy == %@ AND date >= %@",
                                         enteredBy, oldest.addingTimeInterval(-matchTolerance) as NSDate)
         let rows = try context.fetch(request)
-        let pairs = doses.flatMap { dose -> [(dose: NovoPenDoseRecord, row: TreatmentEntry, distance: TimeInterval)] in
+        enum Match: Int { case serial, name, legacy, ambiguous }
+        typealias Pair = (dose: NovoPenDoseRecord, row: TreatmentEntry, match: Match, distance: TimeInterval)
+        let pairs = doses.flatMap { dose -> [Pair] in
             let content = content(for: dose, result: result, kind: kind, insulinName: insulinName)
             return rows.compactMap { row in
                 let distance = abs(row.date.timeIntervalSince(dose.date))
                 guard distance <= matchTolerance, row.treatmentType == content.type, abs(row.value - content.value) < 0.001,
                       content.type != .Note || row.notes == content.notes else { return nil }
-                return (dose, row, distance)
+                let notes = NovoPenRegistration.normalizedInsulinName(row.notes)
+                if let notes, notes.hasPrefix("PEN ") || notes.hasPrefix("NovoPen ") {
+                    let serial = notes.split(separator: " ").dropFirst().first
+                    guard serial == Substring(result.serial) else { return nil }
+                    return (dose, row, .serial, distance)
+                }
+                if let notes, let insulinName, content.type != .Note, notes != insulinName { return nil }
+                let ambiguous = otherPens.contains { other in
+                    notes == nil || other.insulinName == nil || other.insulinName == notes
+                }
+                let match: Match = ambiguous ? .ambiguous : notes == nil ? .legacy : .name
+                return (dose, row, match, distance)
             }
-        }.sorted { $0.distance < $1.distance }
+        }.sorted {
+            if $0.match != $1.match { return $0.match.rawValue < $1.match.rawValue }
+            return $0.distance < $1.distance
+        }
+        var ambiguous = Set<String>()
         var matched = 0
         var matchedRows = Set<NSManagedObjectID>()
         for pair in pairs where !matchedRows.contains(pair.row.objectID) {
             let identifier = pair.dose.identifier(serial: result.serial)
+            if pair.match == .ambiguous {
+                ambiguous.insert(identifier)
+                continue
+            }
             guard known.insert(identifier).inserted else { continue }
             matchedRows.insert(pair.row.objectID)
             if attach { pair.row.penDoseIdentifier = identifier }
             matched += 1
         }
-        return matched
+        return (matched, ambiguous)
     }
 
     /// The type, value and notes of the row a dose becomes.

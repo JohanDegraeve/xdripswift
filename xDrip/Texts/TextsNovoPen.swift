@@ -45,6 +45,7 @@ enum Texts_NovoPen {
     static let importBolus = NSLocalizedString("novopen_importBolus", tableName: filename, bundle: .main, value: "Import Bolus", comment: "Title of the NovoPen review screen for a bolus pen.")
     static let importBasal = NSLocalizedString("novopen_importBasal", tableName: filename, bundle: .main, value: "Import Basal", comment: "Title of the NovoPen review screen for a basal pen.")
     static let importAction = NSLocalizedString("novopen_importAction", tableName: filename, bundle: .main, value: "Import", comment: "Confirm the NovoPen import.")
+    static let possibleDuplicate = NSLocalizedString("novopen_possibleDuplicate", tableName: filename, bundle: .main, value: "Possible duplicate", comment: "A downloaded dose could belong to more than one pen.")
     static let purgeShot = NSLocalizedString("novopen_purgeShot", tableName: filename, bundle: .main, value: "Purge shot", comment: "Accessibility label for excluding a purge shot from Treatments.")
 
     static let proposedBoluses = NSLocalizedString("novopen_proposedBoluses", tableName: filename, bundle: .main, value: "%d new boluses to import", comment: "Bolus count in an import proposal.")

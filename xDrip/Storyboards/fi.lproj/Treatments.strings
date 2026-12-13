@@ -122,6 +122,7 @@
 "novopen_importBolus" = "Tuo bolukset";
 "novopen_importBasal" = "Tuo basaaliannokset";
 "novopen_importAction" = "Tuo";
+"novopen_possibleDuplicate" = "Mahdollinen kaksoiskappale";
 "novopen_purgeShot" = "Ilmausannos";
 "novopen_manualReview" = "Tarkista itse";
 "novopen_proposedBoluses" = "Uusia tuotavia boluksia: %d";

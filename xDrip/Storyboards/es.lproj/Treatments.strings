@@ -124,6 +124,7 @@
 "novopen_importBolus" = "Importar bolos";
 "novopen_importBasal" = "Importar dosis basales";
 "novopen_importAction" = "Importar";
+"novopen_possibleDuplicate" = "Posible duplicado";
 "novopen_purgeShot" = "Dosis de purga";
 "novopen_manualReview" = "Revisión manual";
 "novopen_proposedBoluses" = "Bolos nuevos para importar: %d";

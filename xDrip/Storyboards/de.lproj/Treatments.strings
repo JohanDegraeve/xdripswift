@@ -126,6 +126,7 @@
 "novopen_importBolus" = "Bolus importieren";
 "novopen_importBasal" = "Basal importieren";
 "novopen_importAction" = "Importieren";
+"novopen_possibleDuplicate" = "Mögliches Duplikat";
 "novopen_purgeShot" = "Entlüftungsdosis";
 "novopen_manualReview" = "Manuell prüfen";
 "novopen_proposedBoluses" = "Neue Bolusdosen zum Import: %d";

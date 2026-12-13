@@ -114,6 +114,7 @@
 "novopen_importBolus" = "Импорт болюсов";
 "novopen_importBasal" = "Импорт базальных доз";
 "novopen_importAction" = "Импортировать";
+"novopen_possibleDuplicate" = "Возможный дубликат";
 "novopen_purgeShot" = "Доза для прокачки";
 "novopen_manualReview" = "Проверить вручную";
 "novopen_proposedBoluses" = "Новые болюсы для импорта: %d";

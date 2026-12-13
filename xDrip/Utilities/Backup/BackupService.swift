@@ -410,7 +410,11 @@ final class BackupService: @unchecked Sendable {
         }
 
         let restoredValueCounts = try await MainActor.run {
-            let settings = (payload.settings ?? [:]).filter { Self.isPortableSetting($0.key) }
+            let restoresPenTreatments = mode != .ignore && payload.treatments.contains { $0.penDoseIdentifier != nil }
+            let settings = (payload.settings ?? [:]).filter { entry in
+                // A scan boundary can hide doses whose treatments were left out of the restore.
+                Self.isPortableSetting(entry.key) && (entry.key != NovoPenDoseImporter.reviewBoundariesKey || restoresPenTreatments)
+            }
             let settingsCount = restoresSettings ? try restoreStoredValues(settings) : 0
             if mode != .ignore {
                 let defaults = UserDefaults.standard
@@ -790,6 +794,19 @@ final class BackupService: @unchecked Sendable {
         var penDoseIdentifiers = Set(existing.compactMap(\.penDoseIdentifier))
         var meterReadingIdentifiers = Set(existing.compactMap(\.meterReadingIdentifier))
         var fingerprints = Set(existing.map(treatmentFingerprint))
+        let unlinkedPenRows = existing.filter { $0.penDoseIdentifier == nil && $0.enteredBy == NovoPenDoseImporter.enteredBy }
+        let unlinkedPenRowsByID = Dictionary(unlinkedPenRows.filter { !$0.id.isEmpty }.map { ($0.id, $0) },
+                                             uniquingKeysWith: { first, _ in first })
+        // Claim exact Nightscout matches before considering rows with the same fingerprint.
+        for record in treatments {
+            guard let identifier = record.penDoseIdentifier, let row = unlinkedPenRowsByID[record.id],
+                  row.penDoseIdentifier == nil, penDoseIdentifiers.insert(identifier).inserted else { continue }
+            row.penDoseIdentifier = identifier
+        }
+        var unlinkedPenRowsByFingerprint: [String: [TreatmentEntry]] = [:]
+        for row in unlinkedPenRows where row.penDoseIdentifier == nil {
+            unlinkedPenRowsByFingerprint[treatmentFingerprint(row), default: []].append(row)
+        }
         var added = 0
         var skipped = 0
         for record in treatments {
@@ -797,9 +814,16 @@ final class BackupService: @unchecked Sendable {
             let penDoseAlreadyExists = record.penDoseIdentifier.map(penDoseIdentifiers.contains) ?? false
             let meterReadingAlreadyExists = record.meterReadingIdentifier.map(meterReadingIdentifiers.contains) ?? false
             guard record.id.isEmpty || !ids.contains(record.id), !penDoseAlreadyExists, !meterReadingAlreadyExists,
-                  record.meterReadingIdentifier != nil || !fingerprints.contains(fingerprint),
+                  record.penDoseIdentifier != nil || record.meterReadingIdentifier != nil || !fingerprints.contains(fingerprint),
                   let type = TreatmentType(rawValue: record.treatmentType)
             else {
+                skipped += 1
+                continue
+            }
+            // A row can represent one archived pen dose. Distinct pen IDs can share a fingerprint.
+            if let identifier = record.penDoseIdentifier, let row = unlinkedPenRowsByFingerprint[fingerprint]?.popLast() {
+                row.penDoseIdentifier = identifier
+                penDoseIdentifiers.insert(identifier)
                 skipped += 1
                 continue
             }

@@ -122,6 +122,7 @@
 "novopen_importBolus" = "Importér bolus";
 "novopen_importBasal" = "Importér basal";
 "novopen_importAction" = "Importér";
+"novopen_possibleDuplicate" = "Mulig dublet";
 "novopen_purgeShot" = "Klargøringsdosis";
 "novopen_manualReview" = "Manuel gennemgang";
 "novopen_proposedBoluses" = "Nye bolusdoser til import: %d";

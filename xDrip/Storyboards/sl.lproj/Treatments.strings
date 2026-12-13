@@ -126,6 +126,7 @@
 "novopen_importBolus" = "Uvozi boluse";
 "novopen_importBasal" = "Uvozi bazalne odmerke";
 "novopen_importAction" = "Uvozi";
+"novopen_possibleDuplicate" = "Možen dvojnik";
 "novopen_purgeShot" = "Odmerek za odzračevanje";
 "novopen_manualReview" = "Ročni pregled";
 "novopen_proposedBoluses" = "Novi bolusi za uvoz: %d";

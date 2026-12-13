@@ -1250,13 +1250,13 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
                             if treatmentNSResponses.count > 0 {
                                 trace("in getLatestTreatmentsNSResponses, %{public}@ treatments downloaded", log: self.oslog, category: ConstantsLog.categoryNightscoutSyncManager, type: .debug, treatmentNSResponses.count.description)
                             }
-                            let meterTreatments = treatmentsToSync.filter {
-                                $0.managedObjectContext != nil && !$0.isDeleted && $0.meterReadingIdentifier != nil
+                            let deviceTreatments = treatmentsToSync.filter {
+                                $0.managedObjectContext != nil && !$0.isDeleted && ($0.meterReadingIdentifier != nil || $0.penDoseIdentifier != nil)
                             }
                             let amountOfNewTreatments = try await self.newTreatmentsIfRequired(
                                 treatmentNSResponses: treatmentNSResponses,
                                 sourceURL: sourceURL, sourcePort: sourcePort,
-                                pendingMeterUploads: meterTreatments
+                                pendingDeviceUploads: deviceTreatments
                             )
 
                             if amountOfNewTreatments > 0 {
@@ -1265,9 +1265,9 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
                         
                             let liveTreatments = treatmentsToSync.filter { $0.managedObjectContext != nil && !$0.isDeleted }
                             let amountMarkedAsUploaded = self.acknowledgeUploadedTreatments(
-                                liveTreatments.filter { $0.meterReadingIdentifier == nil },
+                                liveTreatments.filter { $0.meterReadingIdentifier == nil && $0.penDoseIdentifier == nil },
                                 responses: treatmentNSResponses,
-                                excluding: Set(liveTreatments.filter { $0.meterReadingIdentifier != nil }.map(\.id))
+                                excluding: Set(deviceTreatments.filter { $0.managedObjectContext != nil && !$0.isDeleted }.map(\.id))
                             ).count
                         
                             if amountMarkedAsUploaded > 0 {
@@ -2230,7 +2230,13 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
         var claimedIDs = knownIDs.union(liveTreatments.map(\.id))
         var acknowledgedIDs = Set<String>()
         for treatment in liveTreatments where !treatment.uploaded && treatment.id == TreatmentEntry.EmptyId {
-            guard let response = responses.first(where: { !claimedIDs.contains($0.id) && $0.matchesTreatmentEntry(treatment) }) else {
+            guard let response = responses.first(where: { response in
+                guard !claimedIDs.contains(response.id) else { return false }
+                if treatment.penDoseIdentifier != nil || treatment.meterReadingIdentifier != nil {
+                    guard response.enteredBy == treatment.enteredBy else { return false }
+                }
+                return response.matchesTreatmentEntry(treatment)
+            }) else {
                 continue
             }
 
@@ -2249,7 +2255,7 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
         treatmentNSResponses: [TreatmentNSResponse],
         sourceURL: String? = UserDefaults.standard.nightscoutUrl,
         sourcePort: Int = UserDefaults.standard.nightscoutPort,
-        pendingMeterUploads: [TreatmentEntry] = []
+        pendingDeviceUploads: [TreatmentEntry] = []
     ) async throws -> Int {
         let mainContext = coreDataManager.mainManagedObjectContext
         let context = coreDataManager.privateManagedObjectContext
@@ -2300,8 +2306,7 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
         }
         var knownIDs = Set(existingIDs.values)
         // A retry can find the upload in the download before the original reply arrived.
-        let meterResponses = treatmentNSResponses.filter { $0.eventType == .BgCheck && $0.enteredBy == CareSensDual.name }
-        let acknowledgedIDs = acknowledgeUploadedTreatments(pendingMeterUploads, responses: meterResponses, excluding: knownIDs)
+        let acknowledgedIDs = acknowledgeUploadedTreatments(pendingDeviceUploads, responses: treatmentNSResponses, excluding: knownIDs)
         knownIDs.formUnion(acknowledgedIDs)
         var numberOfNewTreatments = 0
         for treatmentNSResponse in treatmentNSResponses {
