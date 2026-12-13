@@ -110,6 +110,136 @@ final class BgReadingTrendTests: XCTestCase {
         XCTAssertFalse(current.latestSmoothingChangesDisplayedValue(unitIsMgDl: false))
     }
 
+    @MainActor
+    func testEncryptedGlucoseBackupRestoresWatchAndSensorHistoryWithoutActivatingSensor() async throws {
+        let current = reading(value: 130, secondsAgo: 0)
+        let context = coreDataManager.mainManagedObjectContext
+        let sensor = Sensor(startDate: now.addingTimeInterval(-3600), nsManagedObjectContext: context)
+        sensor.sensorSerialNumber = "historic sensor"
+        let calibration = Calibration(
+            timeStamp: now, sensor: sensor, bg: 130, rawValue: 130, adjustedRawValue: 130,
+            sensorConfidence: 1, rawTimeStamp: now, slope: 1, intercept: 0, distanceFromEstimate: 0,
+            estimateRawAtTimeOfCalibration: 130, slopeConfidence: 1, deviceName: nil, nsManagedObjectContext: context
+        )
+        current.sensor = sensor
+        current.calibration = calibration
+        _ = SensorNoiseSample(
+            timeStamp: now,
+            measurement: SensorNoiseMeasurement(shortTermNoise: 2, longTermNoise: 3, shortTermCoverage: 1,
+                                                longTermCoverage: 1, state: .low, latestReadingAt: now),
+            sensor: sensor, nsManagedObjectContext: context
+        )
+        current.smoothedValue = 120
+        current.watchAdjustedValue = 128
+        current.usesWatchCollectedAdjustment = true
+        current.valueIsFromWatch = true
+        current.watchReceivedAt = now.addingTimeInterval(30)
+        current.watchCollectedAt = now
+        current.watchCollectedLive = true
+        current.phoneCollectedLive = false
+        current.watchNightscoutOwned = true
+        current.watchDexcomShareOwned = true
+
+        let oldState = LatestReadingSmoothing.liveState
+        defer { LatestReadingSmoothing.liveState = oldState }
+        LatestReadingSmoothing.liveState = .init(readingID: current.id, smoothedValue: 122)
+        XCTAssertTrue(coreDataManager.saveChangesSynchronously())
+
+        let service = BackupService(coreDataManager: coreDataManager)
+        let archive = try await service.createBackup(options: BackupOptions(
+            includesSettings: false, includesAccounts: false, includesBgReadings: true, includesTreatments: false,
+            passphrase: "backup-test"
+        ))
+        defer { try? FileManager.default.removeItem(at: archive.url.deletingLastPathComponent()) }
+        XCTAssertTrue(try service.backupRequiresPassphrase(at: archive.url))
+        XCTAssertThrowsError(try service.inspectBackup(at: archive.url, passphrase: "wrong"))
+        let inspection = try service.inspectBackup(at: archive.url, passphrase: "backup-test")
+        XCTAssertEqual(inspection.payload.bgReadings.first?.finalValue, 120)
+
+        let destination = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+        let destinationContext = destination.mainManagedObjectContext
+        let active = Sensor(startDate: now, nsManagedObjectContext: destinationContext)
+        XCTAssertTrue(destination.saveChangesSynchronously())
+        let importer = BackupService(coreDataManager: destination)
+        for mode in [BackupMergeMode.ignore, .keepCurrent, .fillGaps, .replaceRange] {
+            _ = try await importer.restore(inspection: inspection, mode: mode,
+                                           restoresSettings: false, restoredAccountCategories: [])
+            XCTAssertEqual(SensorsAccessor(coreDataManager: destination).fetchActiveSensor()?.id, active.id)
+            XCTAssertEqual(try destinationContext.count(for: Sensor.fetchRequest()), mode == .ignore ? 1 : 2)
+            XCTAssertEqual(try destinationContext.count(for: Calibration.fetchRequest()), mode == .ignore ? 0 : 1)
+            XCTAssertEqual(try destinationContext.count(for: SensorNoiseSample.fetchRequest()), mode == .ignore ? 0 : 1)
+        }
+        let restored = try XCTUnwrap(destinationContext.fetch(BgReading.fetchRequest()).first)
+        XCTAssertEqual(restored.sensor?.sensorSerialNumber, "historic sensor")
+        XCTAssertNotNil(restored.sensor?.endDate)
+        XCTAssertEqual(restored.calibration?.id, calibration.id)
+        XCTAssertEqual(restored.sensor?.noiseSamples?.count, 1)
+        XCTAssertEqual(restored.historicalValue, 120)
+        XCTAssertEqual(restored.watchAdjustedValue?.doubleValue, 128)
+        XCTAssertEqual(restored.usesWatchCollectedAdjustment?.boolValue, true)
+        XCTAssertTrue(restored.valueIsFromWatch)
+        XCTAssertTrue(restored.watchNightscoutOwned)
+        XCTAssertTrue(restored.watchDexcomShareOwned)
+        XCTAssertEqual(restored.watchCollectedLive?.boolValue, true)
+        XCTAssertEqual(restored.phoneCollectedLive?.boolValue, false)
+        XCTAssertEqual(restored.watchReceivedAt, current.watchReceivedAt)
+        XCTAssertEqual(restored.watchCollectedAt, current.watchCollectedAt)
+    }
+
+    @MainActor
+    func testVersionOneBackupRestoresWithMissingFieldsAndLiveOnlyDisplayValue() async throws {
+        _ = reading(value: 130, secondsAgo: 0)
+        XCTAssertTrue(coreDataManager.saveChangesSynchronously())
+        let service = BackupService(coreDataManager: coreDataManager)
+        let archive = try await service.createBackup(options: BackupOptions(includesTreatments: false))
+        defer { try? FileManager.default.removeItem(at: archive.url.deletingLastPathComponent()) }
+
+        var archiveData = try Data(contentsOf: archive.url)
+        let header = archiveData.prefix(10)
+        let json = try (Data(archiveData.dropFirst(10)) as NSData).decompressed(using: .lzfse)
+        var payload = try XCTUnwrap(try JSONSerialization.jsonObject(with: json as Data) as? [String: Any])
+        payload.removeValue(forKey: "sensorHistory")
+        payload.removeValue(forKey: "batteryHistory")
+        payload.removeValue(forKey: "alertTypes")
+        payload["settings"] = [:]
+        var manifest = try XCTUnwrap(payload["manifest"] as? [String: Any])
+        manifest["formatVersion"] = 1
+        payload["manifest"] = manifest
+        var readings = try XCTUnwrap(payload["bgReadings"] as? [[String: Any]])
+        readings[0]["finalValue"] = 122
+        payload["bgReadings"] = readings
+        let legacyJSON = try JSONSerialization.data(withJSONObject: payload)
+        archiveData = Data(header)
+        archiveData.append(try (legacyJSON as NSData).compressed(using: .lzfse) as Data)
+        try archiveData.write(to: archive.url, options: .atomic)
+
+        let inspection = try service.inspectBackup(at: archive.url)
+        let destination = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+        _ = AlertType(enabled: true, name: "Keep alarm", overrideMute: false, snooze: true, snoozePeriod: 30,
+                      vibrate: true, soundName: nil, alertEntries: nil, nsManagedObjectContext: destination.mainManagedObjectContext)
+        XCTAssertTrue(destination.saveChangesSynchronously())
+        _ = try await BackupService(coreDataManager: destination).restore(
+            inspection: inspection, mode: .replaceRange, restoresSettings: true, restoredAccountCategories: []
+        )
+        let restored = try XCTUnwrap(destination.mainManagedObjectContext.fetch(BgReading.fetchRequest()).first)
+        XCTAssertEqual(restored.historicalValue, 130)
+        XCTAssertFalse(restored.valueIsFromWatch)
+        XCTAssertNil(restored.watchCollectedLive)
+
+        restored.valueIsFromWatch = true
+        restored.watchCollectedLive = true
+        let active = Sensor(startDate: now, nsManagedObjectContext: destination.mainManagedObjectContext)
+        restored.sensor = active
+        XCTAssertTrue(destination.saveChangesSynchronously())
+        _ = try await BackupService(coreDataManager: destination).restore(
+            inspection: inspection, mode: .replaceRange, restoresSettings: true, restoredAccountCategories: []
+        )
+        XCTAssertTrue(restored.valueIsFromWatch)
+        XCTAssertEqual(restored.watchCollectedLive?.boolValue, true)
+        XCTAssertEqual(restored.sensor?.id, active.id)
+        XCTAssertEqual(try destination.mainManagedObjectContext.fetch(AlertType.fetchRequest()).map(\.name), ["Keep alarm"])
+    }
+
     func testGlucoseAlertsEvaluateTheDisplayedReading() {
         let current = reading(value: 70, secondsAgo: 0)
         let previous = reading(value: 100, secondsAgo: 300)

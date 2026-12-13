@@ -546,6 +546,7 @@
 "settingsviews_backupEarliestData" = "最早数据";
 "settingsviews_backupSettingsAndAlerts" = "设置和警报";
 "settingsviews_backupAccountDetails" = "账户详情";
+"settingsviews_backupLibreCredentialURLs" = "Libre 凭据下载 URL";
 "settingsviews_backupIncluded" = "包含";
 "settingsviews_backupNotIncluded" = "不包括在内";
 "settingsviews_backupNotEnabled" = "未启用";

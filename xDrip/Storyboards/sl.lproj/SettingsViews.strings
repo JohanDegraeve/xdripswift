@@ -621,6 +621,7 @@
 "settingsviews_backupEarliestData" = "Najzgodnejši podatki";
 "settingsviews_backupSettingsAndAlerts" = "Nastavitve in opozorila";
 "settingsviews_backupAccountDetails" = "Podrobnosti računa";
+"settingsviews_backupLibreCredentialURLs" = "URL-ji za prenos poverilnic Libre";
 "settingsviews_backupIncluded" = "Vključeno";
 "settingsviews_backupNotIncluded" = "Ni vključeno";
 "settingsviews_backupNotEnabled" = "Ni omogočeno";

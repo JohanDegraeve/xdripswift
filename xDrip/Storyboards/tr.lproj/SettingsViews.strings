@@ -370,6 +370,7 @@
 "settingsviews_backupEarliestData" = "En Eski Veriler";
 "settingsviews_backupSettingsAndAlerts" = "Ayarlar ve Uyarılar";
 "settingsviews_backupAccountDetails" = "Hesap Detayları";
+"settingsviews_backupLibreCredentialURLs" = "Libre kimlik bilgileri indirme URL’leri";
 "settingsviews_backupIncluded" = "Dahil";
 "settingsviews_backupNotIncluded" = "Dahil değil";
 "settingsviews_backupNotEnabled" = "Etkin değil";

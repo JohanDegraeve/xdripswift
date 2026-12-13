@@ -77,6 +77,99 @@ final class Libre2Gen2Tests: XCTestCase {
         XCTAssertEqual(LibreCredentialDownload.storedSource("gateway 1", gateways: [gateway]), "gateway 1 https://example.org/public")
     }
 
+    @MainActor
+    func testBackupRestoresLibreGatewayURLsOnlyFromEncryptedArchivesWithConsent() async throws {
+        let defaults = UserDefaults.standard
+        let gen2Key = LibreCredentialFamily.libre2Gen2.fallbackURLKey
+        let libre3Key = LibreCredentialFamily.libre3.fallbackURLKey
+        let minuteKey = "libre2gen2.lastMinute.BACKUP-TEST"
+        let markerKey = "libre3.identityInstallation"
+        let keys = [gen2Key, libre3Key, minuteKey, markerKey]
+        let previous = keys.map { defaults.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, previous) { defaults.set(value, forKey: key) } }
+
+        let sourceURL = "https://example.invalid/gen2?token=backup-test"
+        let destinationURL = "https://example.invalid/current"
+        defaults.set(sourceURL, forKey: gen2Key)
+        defaults.set("https://example.invalid/libre3", forKey: libre3Key)
+        defaults.set(150, forKey: minuteKey)
+        defaults.set(true, forKey: markerKey)
+
+        let core = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+        let service = BackupService(coreDataManager: core)
+        var options = BackupOptions(includesBgReadings: false, includesTreatments: false)
+        let plain = try await service.createBackup(options: options)
+        defer { try? FileManager.default.removeItem(at: plain.url.deletingLastPathComponent()) }
+        let plainInspection = try service.inspectBackup(at: plain.url)
+        for key in keys { XCTAssertNil(plainInspection.payload.settings?[key], key) }
+        XCTAssertTrue(plainInspection.availableAccountCategories.isEmpty)
+
+        options.includesAccounts = true
+        options.passphrase = "archive-password"
+        let encrypted = try await service.createBackup(options: options)
+        defer { try? FileManager.default.removeItem(at: encrypted.url.deletingLastPathComponent()) }
+        let inspected = try service.inspectBackup(at: encrypted.url, passphrase: options.passphrase)
+        XCTAssertEqual(try inspected.payload.accounts?[gen2Key]?.decoded() as? String, sourceURL)
+        XCTAssertEqual(try inspected.payload.accounts?[libre3Key]?.decoded() as? String, "https://example.invalid/libre3")
+        for key in keys { XCTAssertNil(inspected.payload.settings?[key], key) }
+
+        options.includesAccounts = false
+        let protectedSettings = try await service.createBackup(options: options)
+        defer { try? FileManager.default.removeItem(at: protectedSettings.url.deletingLastPathComponent()) }
+        let legacySettings = try [gen2Key: BackupPropertyListValue(sourceURL)]
+        for manifest in [plainInspection.payload.manifest, protectedSettings.manifest] {
+            let payload = BackupPayload(manifest: manifest, settings: legacySettings, accounts: nil, alertTypes: nil,
+                                        bgReadings: [], treatments: [], deviceStatuses: nil, profiles: nil)
+            defaults.set(destinationURL, forKey: gen2Key)
+            defaults.set(destinationURL, forKey: libre3Key)
+            let legacyInspection = BackupInspection(payload: payload)
+            XCTAssertEqual(legacyInspection.availableAccountCategories, manifest.isPasswordProtected ? [.libreCredentialGateways] : [])
+            _ = try await service.restore(inspection: legacyInspection, mode: .ignore,
+                                          restoresSettings: true, restoredAccountCategories: [.libreCredentialGateways])
+            XCTAssertEqual(defaults.string(forKey: gen2Key), manifest.isPasswordProtected ? sourceURL : destinationURL)
+            XCTAssertEqual(defaults.string(forKey: libre3Key), destinationURL, "A missing older setting leaves the current URL in place")
+        }
+
+        defaults.set(destinationURL, forKey: gen2Key)
+        _ = try await service.restore(inspection: inspected, mode: .ignore, restoresSettings: false, restoredAccountCategories: [])
+        XCTAssertEqual(defaults.string(forKey: gen2Key), destinationURL)
+        let restored = try await service.restore(inspection: inspected, mode: .ignore, restoresSettings: false,
+                                                 restoredAccountCategories: [.libreCredentialGateways])
+        XCTAssertEqual(restored.accountStatuses[.libreCredentialGateways], .restored)
+        XCTAssertEqual(defaults.string(forKey: gen2Key), sourceURL)
+        XCTAssertEqual(defaults.string(forKey: libre3Key), "https://example.invalid/libre3")
+    }
+
+    @MainActor
+    func testGen2BackupPreservesHistoricalSourceWithoutRestoringPeripheral() async throws {
+        let source = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+        let context = source.mainManagedObjectContext
+        let now = Date()
+        let sensor = Sensor(startDate: now.addingTimeInterval(-3600), nsManagedObjectContext: context)
+        sensor.sensorSerialNumber = "BACKUP-TEST"
+        let device = Libre2(address: UUID().uuidString, name: "Gen 2 sensor", alias: nil,
+                            nsManagedObjectContext: context, type: .Libre2Gen2Type)
+        device.patchInfo = Self.patchInfo
+        let reading = BgReading(timeStamp: now, sensor: sensor, calibration: nil, rawData: 130,
+                                deviceName: CGMTransmitterType.Libre2Gen2.rawValue, nsManagedObjectContext: context)
+        reading.calculatedValue = 130
+        XCTAssertTrue(source.saveChangesSynchronously())
+
+        let exporter = BackupService(coreDataManager: source)
+        let archive = try await exporter.createBackup(options: BackupOptions(includesSettings: false, includesTreatments: false))
+        defer { try? FileManager.default.removeItem(at: archive.url.deletingLastPathComponent()) }
+        let inspection = try exporter.inspectBackup(at: archive.url)
+        let destination = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+        _ = try await BackupService(coreDataManager: destination).restore(
+            inspection: inspection, mode: .keepCurrent, restoresSettings: false, restoredAccountCategories: []
+        )
+        let restored = try XCTUnwrap(destination.mainManagedObjectContext.fetch(BgReading.fetchRequest()).first)
+        XCTAssertTrue(restored.isLibre2Gen2)
+        XCTAssertEqual(restored.sensor?.sensorSerialNumber, sensor.sensorSerialNumber)
+        XCTAssertNotNil(restored.sensor?.endDate)
+        XCTAssertEqual(try destination.mainManagedObjectContext.count(for: BLEPeripheral.fetchRequest()), 0)
+    }
+
     func testUsesUserEnteredFallbackCredentialURL() async throws {
         let suite = "test.libre2gen2.fallback." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

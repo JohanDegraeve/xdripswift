@@ -595,6 +595,7 @@
 "settingsviews_backupEarliestData" = "Früheste Daten";
 "settingsviews_backupSettingsAndAlerts" = "Einstellungen und Warnungen";
 "settingsviews_backupAccountDetails" = "Kontodetails";
+"settingsviews_backupLibreCredentialURLs" = "Download-URLs für Libre-Zugangsdaten";
 "settingsviews_backupIncluded" = "Im Lieferumfang enthalten";
 "settingsviews_backupNotIncluded" = "Nicht im Lieferumfang enthalten";
 "settingsviews_backupNotEnabled" = "Nicht aktiviert";

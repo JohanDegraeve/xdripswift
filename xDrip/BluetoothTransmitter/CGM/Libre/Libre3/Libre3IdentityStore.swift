@@ -36,7 +36,7 @@ actor Libre3IdentityStore {
     private let storage: Libre3CredentialStore
     private let defaults: UserDefaults
     private var download: Task<Libre3IdentityVersion, Error>?
-    private static let installationMarker = "libre3.identityInstallation"
+    static let installationMarker = "libre3.identityInstallation"
     private static let defaultService = (Bundle.main.bundleIdentifier ?? "xdrip") + ".libre3.identities"
 
     init(

@@ -558,7 +558,7 @@ final class RepeatingAlarmTests: XCTestCase {
         let created = try await service.createBackup(options: BackupOptions(includesSettings: true, includesAccounts: false, includesBgReadings: false, includesTreatments: false, passphrase: nil))
         defer { try? FileManager.default.removeItem(at: created.url) }
         let inspection = try service.inspectBackup(at: created.url)
-        var record = try XCTUnwrap(inspection.payload.alertTypes.first { $0.name == "Backup loop" })
+        var record = try XCTUnwrap(inspection.payload.alertTypes?.first { $0.name == "Backup loop" })
         XCTAssertEqual(record.repeatSound, true)
         let destination = CoreDataManager(inMemoryModelName: "xdrip")
         let restoreService = BackupService(coreDataManager: destination)

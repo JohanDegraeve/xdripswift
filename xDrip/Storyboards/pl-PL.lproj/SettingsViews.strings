@@ -621,6 +621,7 @@
 "settingsviews_backupEarliestData" = "Najwcześniejsze dane";
 "settingsviews_backupSettingsAndAlerts" = "Ustawienia i alerty";
 "settingsviews_backupAccountDetails" = "Szczegóły konta";
+"settingsviews_backupLibreCredentialURLs" = "Adresy URL pobierania danych uwierzytelniających Libre";
 "settingsviews_backupIncluded" = "Uwzględnione";
 "settingsviews_backupNotIncluded" = "Nieuwzględnione";
 "settingsviews_backupNotEnabled" = "Nie włączone";

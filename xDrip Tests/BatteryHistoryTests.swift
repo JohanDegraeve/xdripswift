@@ -28,12 +28,58 @@ final class BatteryHistoryTests: XCTestCase {
                     "nightscoutFollowerGapFillLastAuditEndDate", "careLinkTimestampRepairCompleted",
                     "careLinkPatientAliases", "pendingHealthKitReplacements", "healthKitSyncVersion",
                     "dexcomG7PairingCode-ABC", "dexcomG7BluetoothSlot-ABC", "m5StackWiFiPassword1",
-                    "m5StackWiFiPassword2", "m5StackWiFiPassword3", "careLinkPassword"] {
+                    "m5StackWiFiPassword2", "m5StackWiFiPassword3", "careLinkPassword",
+                    "directWatch.configuration.v1", "g6Watch.configuration.v1", "directWatch.blockPhoneImport",
+                    "directWatchLogData", "dexcomShareDirectWatchBackfillReceipts",
+                    "sensorExpiryReminderState", "enableGlucoseAdjustment", "enableCurveAdjustment"] {
             XCTAssertFalse(BackupService.isPortableSetting(key), key)
         }
-        for key in ["speakReadingsScheduleEnabled", "localInsulinPeak", "showIOBCOB", "carPlayLiveActivityType"] {
+        for key in ["speakReadingsScheduleEnabled", "localInsulinPeak", "showIOBCOB", "carPlayLiveActivityType",
+                    "liveActivitiesEnabled", "useSmallDoseTreatmentScale", "statisticsUseHbA1c", "novoPenRegistrations",
+                    "calendarFollowCalendarId"] {
             XCTAssertTrue(BackupService.isPortableSetting(key), key)
         }
+    }
+
+    @MainActor
+    func testAccountsOnlyBackupRequiresPasswordAndExplicitRestoreSelection() async throws {
+        let core = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+        let service = BackupService(coreDataManager: core)
+        let key = UserDefaults.Key.m5StackBlePassword.rawValue
+        let defaults = UserDefaults.standard
+        let previous = defaults.object(forKey: key)
+        defer { defaults.set(previous, forKey: key) }
+        defaults.set("backup-password", forKey: key)
+
+        var options = BackupOptions(includesSettings: false, includesAccounts: true,
+                                    includesBgReadings: false, includesTreatments: false)
+        do {
+            _ = try await service.createBackup(options: options)
+            XCTFail("An accounts backup must require a password")
+        } catch BackupError.missingPassphrase {
+        }
+        options.passphrase = "archive-password"
+        let created = try await service.createBackup(options: options)
+        defer { try? FileManager.default.removeItem(at: created.url.deletingLastPathComponent()) }
+        let inspection = try service.inspectBackup(at: created.url, passphrase: options.passphrase)
+        XCTAssertNil(inspection.payload.settings)
+        XCTAssertNil(inspection.payload.alertTypes)
+        XCTAssertNil(inspection.payload.sensorHistory)
+        XCTAssertEqual(try inspection.payload.accounts?[key]?.decoded() as? String, "backup-password")
+
+        defaults.set("destination-password", forKey: key)
+        let context = core.mainManagedObjectContext
+        let pendingReading = BgReading(timeStamp: now, sensor: nil, calibration: nil, rawData: 120,
+                                       deviceName: nil, nsManagedObjectContext: context)
+        let ignored = try await service.restore(inspection: inspection, mode: .ignore,
+                                                restoresSettings: false, restoredAccountCategories: [])
+        XCTAssertEqual(ignored.accountsRestored, 0)
+        XCTAssertEqual(defaults.string(forKey: key), "destination-password")
+        let restored = try await service.restore(inspection: inspection, mode: .keepCurrent,
+                                                 restoresSettings: false, restoredAccountCategories: [.m5Stack])
+        XCTAssertEqual(restored.accountsRestored, 1)
+        XCTAssertEqual(defaults.string(forKey: key), "backup-password")
+        XCTAssertTrue(pendingReading.isInserted, "An accounts-only restore must leave unrelated edits pending")
     }
 
     @MainActor
@@ -87,7 +133,8 @@ final class BatteryHistoryTests: XCTestCase {
         ))
         defer { try? FileManager.default.removeItem(at: archive.url) }
         let manifest = try service.inspectBackup(at: archive.url).payload.manifest
-        let keys = ["healthKitSyncVersion", "m5StackWiFiPassword1", "dexcomG7PairingCode-TEST"]
+        let keys = ["healthKitSyncVersion", "m5StackWiFiPassword1", "dexcomG7PairingCode-TEST",
+                    "libre2gen2.lastMinute.TEST", "libre3.identityInstallation"]
         let defaults = UserDefaults.standard
         let previous = keys.map { defaults.object(forKey: $0) }
         defer {
@@ -170,6 +217,24 @@ final class BatteryHistoryTests: XCTestCase {
         XCTAssertNil(decoded.careLinkPatientAliases)
         XCTAssertNil(decoded.deviceStatuses)
         XCTAssertNil(decoded.profiles)
+    }
+
+    @MainActor
+    func testInspectionRejectsTreatmentDateThatCannotBeUsedForDeduplication() async throws {
+        let core = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+        _ = TreatmentEntry(date: Date(timeIntervalSince1970: Double(Int64.max) * 60), value: 1,
+                           treatmentType: .Insulin, nightscoutEventType: nil, enteredBy: nil,
+                           nsManagedObjectContext: core.mainManagedObjectContext)
+        XCTAssertTrue(core.saveChangesSynchronously())
+        let service = BackupService(coreDataManager: core)
+        let archive = try await service.createBackup(options: BackupOptions(includesSettings: false, includesBgReadings: false))
+        defer { try? FileManager.default.removeItem(at: archive.url.deletingLastPathComponent()) }
+
+        XCTAssertThrowsError(try service.inspectBackup(at: archive.url)) { error in
+            guard case .invalidFile? = error as? BackupError else {
+                return XCTFail("Expected an invalid file error, got \(error)")
+            }
+        }
     }
 
     func testInactiveHistoryEndsAtLastReadingAndPreservesGaps() throws {

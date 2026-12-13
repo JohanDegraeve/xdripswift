@@ -1359,6 +1359,7 @@ class Texts_SettingsView {
     static let backupEarliestData = NSLocalizedString("settingsviews_backupEarliestData", tableName: filename, bundle: Bundle.main, value: "Earliest Data", comment: "backup, earliest stored data row")
     static let backupSettingsAndAlerts = NSLocalizedString("settingsviews_backupSettingsAndAlerts", tableName: filename, bundle: Bundle.main, value: "Settings and Alerts", comment: "backup, settings and alerts summary row")
     static let backupAccountDetails = NSLocalizedString("settingsviews_backupAccountDetails", tableName: filename, bundle: Bundle.main, value: "Account Details", comment: "backup, account details summary row")
+    static let backupLibreCredentialURLs = NSLocalizedString("settingsviews_backupLibreCredentialURLs", tableName: filename, bundle: Bundle.main, value: "Libre Credential Download URLs", comment: "backup, account category for Libre credential download URLs")
     static let backupIncluded = NSLocalizedString("settingsviews_backupIncluded", tableName: filename, bundle: Bundle.main, value: "Included", comment: "backup, item is included")
     static let backupNotIncluded = NSLocalizedString("settingsviews_backupNotIncluded", tableName: filename, bundle: Bundle.main, value: "Not included", comment: "backup, item is not included")
     static let backupNotEnabled = NSLocalizedString("settingsviews_backupNotEnabled", tableName: filename, bundle: Bundle.main, value: "Not enabled", comment: "backup, option is not enabled")

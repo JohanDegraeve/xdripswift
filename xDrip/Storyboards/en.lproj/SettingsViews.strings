@@ -309,6 +309,7 @@
 "settingsviews_backupEarliestData" = "Earliest Data";
 "settingsviews_backupSettingsAndAlerts" = "Settings and Alerts";
 "settingsviews_backupAccountDetails" = "Account Details";
+"settingsviews_backupLibreCredentialURLs" = "Libre Credential Download URLs";
 "settingsviews_backupIncluded" = "Included";
 "settingsviews_backupNotIncluded" = "Not included";
 "settingsviews_backupNotEnabled" = "Not enabled";

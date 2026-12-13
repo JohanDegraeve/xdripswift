@@ -577,7 +577,9 @@ class CGMLibre2Transmitter: BluetoothTransmitter, CGMTransmitter {
         }
     }
 
-    private static func gen2MinuteKey(_ serial: String) -> String { "libre2gen2.lastMinute." + serial }
+    static let gen2MinuteKeyPrefix = "libre2gen2.lastMinute."
+
+    private static func gen2MinuteKey(_ serial: String) -> String { gen2MinuteKeyPrefix + serial }
 
     #endif
     override func prepareForRelease() {

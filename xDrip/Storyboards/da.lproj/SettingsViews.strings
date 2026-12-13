@@ -366,6 +366,7 @@
 "settingsviews_backupEarliestData" = "Tidligste data";
 "settingsviews_backupSettingsAndAlerts" = "Indstillinger og advarsler";
 "settingsviews_backupAccountDetails" = "Kontooplysninger";
+"settingsviews_backupLibreCredentialURLs" = "URL’er til download af Libre-legitimationsoplysninger";
 "settingsviews_backupIncluded" = "Inkluderet";
 "settingsviews_backupNotIncluded" = "Ikke inkluderet";
 "settingsviews_backupNotEnabled" = "Ikke aktiveret";

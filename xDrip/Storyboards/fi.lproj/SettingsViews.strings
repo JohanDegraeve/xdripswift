@@ -408,6 +408,7 @@
 "settingsviews_backupEarliestData" = "Varhaisimmat tiedot";
 "settingsviews_backupSettingsAndAlerts" = "Asetukset ja hälytykset";
 "settingsviews_backupAccountDetails" = "Tilin tiedot";
+"settingsviews_backupLibreCredentialURLs" = "Libre-tunnistetietojen latausosoitteet";
 "settingsviews_backupIncluded" = "Mukana";
 "settingsviews_backupNotIncluded" = "Ei sisälly";
 "settingsviews_backupNotEnabled" = "Ei käytössä";

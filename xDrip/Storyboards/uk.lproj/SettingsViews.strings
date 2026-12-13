@@ -576,6 +576,7 @@
 "settingsviews_backupEarliestData" = "Найдавніші дані";
 "settingsviews_backupSettingsAndAlerts" = "Налаштування та сповіщення";
 "settingsviews_backupAccountDetails" = "Реквізити облікового запису";
+"settingsviews_backupLibreCredentialURLs" = "URL-адреси для завантаження облікових даних Libre";
 "settingsviews_backupIncluded" = "В комплекті";
 "settingsviews_backupNotIncluded" = "Не включено";
 "settingsviews_backupNotEnabled" = "Не включено";
