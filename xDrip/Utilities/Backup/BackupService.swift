@@ -541,6 +541,8 @@ final class BackupService: @unchecked Sendable {
             BackupTreatment(
                 careLinkSourceIdentifier: $0.careLinkSourceIdentifier,
                 penDoseIdentifier: $0.penDoseIdentifier,
+                meterReadingIdentifier: $0.meterReadingIdentifier,
+                meterReadingQualifier: $0.meterReadingQualifier,
                 date: $0.date,
                 enteredBy: $0.enteredBy,
                 id: $0.id,
@@ -786,13 +788,16 @@ final class BackupService: @unchecked Sendable {
         let existing = try context.fetch(request)
         var ids = Set(existing.map(\.id).filter { !$0.isEmpty })
         var penDoseIdentifiers = Set(existing.compactMap(\.penDoseIdentifier))
+        var meterReadingIdentifiers = Set(existing.compactMap(\.meterReadingIdentifier))
         var fingerprints = Set(existing.map(treatmentFingerprint))
         var added = 0
         var skipped = 0
         for record in treatments {
             let fingerprint = treatmentFingerprint(record)
             let penDoseAlreadyExists = record.penDoseIdentifier.map(penDoseIdentifiers.contains) ?? false
-            guard record.id.isEmpty || !ids.contains(record.id), !penDoseAlreadyExists, !fingerprints.contains(fingerprint),
+            let meterReadingAlreadyExists = record.meterReadingIdentifier.map(meterReadingIdentifiers.contains) ?? false
+            guard record.id.isEmpty || !ids.contains(record.id), !penDoseAlreadyExists, !meterReadingAlreadyExists,
+                  record.meterReadingIdentifier != nil || !fingerprints.contains(fingerprint),
                   let type = TreatmentType(rawValue: record.treatmentType)
             else {
                 skipped += 1
@@ -813,6 +818,9 @@ final class BackupService: @unchecked Sendable {
             treatment.treatmentdeleted = record.treatmentDeleted
             treatment.careLinkSourceIdentifier = record.careLinkSourceIdentifier
             treatment.penDoseIdentifier = record.penDoseIdentifier
+            treatment.meterReadingIdentifier = record.meterReadingIdentifier
+            treatment.meterReadingQualifier = record.meterReadingQualifier
+            if let identifier = record.meterReadingIdentifier { meterReadingIdentifiers.insert(identifier) }
             if let identifier = record.penDoseIdentifier { penDoseIdentifiers.insert(identifier) }
             if !record.id.isEmpty {
                 ids.insert(record.id)
@@ -1056,6 +1064,8 @@ final class BackupService: @unchecked Sendable {
         treatmentFingerprint(BackupTreatment(
             careLinkSourceIdentifier: treatment.careLinkSourceIdentifier,
             penDoseIdentifier: treatment.penDoseIdentifier,
+            meterReadingIdentifier: treatment.meterReadingIdentifier,
+            meterReadingQualifier: treatment.meterReadingQualifier,
             date: treatment.date,
             enteredBy: treatment.enteredBy,
             id: treatment.id,
@@ -1070,6 +1080,7 @@ final class BackupService: @unchecked Sendable {
     }
 
     private func treatmentFingerprint(_ treatment: BackupTreatment) -> String {
+        if let identifier = treatment.meterReadingIdentifier { return identifier }
         let timestampBucket = Int64(treatment.date.timeIntervalSince1970 / 30)
         let notes = treatment.notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return "\(timestampBucket)|\(treatment.treatmentType)|\(treatment.value)|\(treatment.valueSecondary)|\(notes)"

@@ -131,3 +131,5 @@
 "novopen_proposedPurgeShots" = "Purgas que se omitirán: %d";
 "novopen_purgeLimit" = "Límite de purga";
 "novopen_purgeLimitExplanation" = "Una dosis igual o inferior a este límite se considera una purga si se registra otra dosis en los 10 segundos siguientes.";
+
+"treatments_ketones" = "Cetonas";

@@ -36,6 +36,8 @@ enum Texts_TreatmentsView {
 		return NSLocalizedString("treatments_exercise", tableName: filename, bundle: Bundle.main, value: "Exercise", comment: "Exercise.")
 	}()
 
+    static let ketones = NSLocalizedString("treatments_ketones", tableName: filename, value: "Ketones", comment: "Ketone treatment type and filter.")
+
     static let bgCheck:String = {
         return NSLocalizedString("treatments_bgcheck", tableName: filename, bundle: Bundle.main, value: "BG Check", comment: "Blood Glucose Check")
     }()

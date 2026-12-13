@@ -133,3 +133,4 @@
 "novopen_proposedPurgeShots" = "Doses de purge à ignorer : %d";
 "novopen_purgeLimit" = "Limite de purge";
 "novopen_purgeLimitExplanation" = "Une dose inférieure ou égale à cette limite est traitée comme une purge si une autre dose suit dans les 10 secondes.";
+"treatments_ketones" = "Cétones";

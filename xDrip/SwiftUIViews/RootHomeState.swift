@@ -29,6 +29,7 @@ struct RootHomeState {
     var usesScreenLockNightLayout = false
     var chartRevision = 0
     var chartResetToNowRevision = 0
+    var meterImportRevision = 0
 
 }
 
@@ -486,6 +487,12 @@ final class RootHomeStateModel: ObservableObject {
     func resetChartsToNow() {
         updateState { state in
             state.chartResetToNowRevision &+= 1
+        }
+    }
+
+    func refreshChartAfterMeterImport() {
+        updateState { state in
+            state.meterImportRevision &+= 1
         }
     }
 

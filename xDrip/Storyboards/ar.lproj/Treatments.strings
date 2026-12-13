@@ -133,3 +133,4 @@
 "novopen_proposedPurgeShots" = "جرعات التفريغ التي سيتم تجاهلها: %d";
 "novopen_purgeLimit" = "حد التفريغ";
 "novopen_purgeLimitExplanation" = "تُعامل الجرعة التي تساوي هذا الحد أو تقل عنه كجرعة تفريغ إذا تلتها جرعة أخرى خلال 10 ثوانٍ.";
+"treatments_ketones" = "الكيتونات";

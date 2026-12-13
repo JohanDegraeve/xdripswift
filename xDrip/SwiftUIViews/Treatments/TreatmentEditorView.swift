@@ -161,12 +161,14 @@ struct TreatmentEditorView: View {
                         .foregroundStyle(Color(.colorPrimary))
                 }
                 .foregroundStyle(Color(.colorSecondary))
+                .disabled(viewModel.isMeterReading)
 
                 if viewModel.showsNumericValueEditor {
                     LabeledContent(Texts_TreatmentsView.value) {
                         HStack(spacing: 6) {
                             TextField(viewModel.valuePlaceholder, text: $viewModel.enteredValue)
                                 .keyboardType(.decimalPad)
+                                .disabled(viewModel.isMeterReading)
                                 .multilineTextAlignment(.trailing)
                                 .textFieldStyle(.plain)
                                 .foregroundStyle(Color(.colorSecondary))
@@ -213,6 +215,7 @@ struct TreatmentEditorView: View {
             Section {
                 LabeledContent(Texts_TreatmentsView.enteredBy) {
                     TextField(Texts_Common.unknown, text: $viewModel.enteredByValue)
+                        .disabled(viewModel.isMeterReading)
                         .multilineTextAlignment(.trailing)
                         .textFieldStyle(.plain)
                         .foregroundStyle(Color(.colorSecondary))

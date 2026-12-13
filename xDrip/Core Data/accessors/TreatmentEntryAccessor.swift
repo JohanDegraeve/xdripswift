@@ -44,8 +44,8 @@ class TreatmentEntryAccessor {
     ///     - limit : maximum amount of treatments to return, if nil then no limit in amount
     /// - returns: an array with treatments, can be empty array.
     ///     Order by timestamp, descending meaning the treatment at index 0 is the youngest
-    func getLatestTreatments(limit:Int) -> [TreatmentEntry] {
-        return getLatestTreatments(limit:limit, howOld:nil)
+    func getLatestTreatments(limit: Int, nightscoutOnly: Bool = false) -> [TreatmentEntry] {
+        fetchTreatments(limit: limit, fromDate: nil, nightscoutOnly: nightscoutOnly)
     }
 
     /// Gives treatments with maximumDays old
@@ -306,7 +306,7 @@ class TreatmentEntryAccessor {
     ///     - fromDate : if specified, only return readings with timestamp > fromDate
     /// - returns:
     ///     List of treatments, descending, ie first is youngest
-    private func fetchTreatments(limit:Int?, fromDate:Date?) -> [TreatmentEntry] {
+    private func fetchTreatments(limit:Int?, fromDate:Date?, nightscoutOnly: Bool = false) -> [TreatmentEntry] {
         let fetchRequest: NSFetchRequest<TreatmentEntry> = TreatmentEntry.fetchRequest()
         fetchRequest.sortDescriptors = [NSSortDescriptor(key: #keyPath(TreatmentEntry.date), ascending: false)]
         fetchRequest.returnsObjectsAsFaults = false
@@ -316,6 +316,11 @@ class TreatmentEntryAccessor {
         if let fromDate = fromDate {
             let predicate = NSPredicate(format: "date > %@", fromDate as NSDate)
             fetchRequest.predicate = predicate
+        }
+
+        if nightscoutOnly {
+            let syncable = NSPredicate(format: "treatmentType != %d AND meterReadingQualifier == nil", Int(TreatmentType.Ketones.rawValue))
+            fetchRequest.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [fetchRequest.predicate, syncable].compactMap { $0 })
         }
 
         // set fetchLimit

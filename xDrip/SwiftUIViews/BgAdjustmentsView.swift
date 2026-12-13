@@ -1000,7 +1000,7 @@ struct BgAdjustmentsView: View {
     private func loadBgCheckTreatmentChartPoints(fromDate: Date) {
         let now = Date()
         let bgCheckTreatments = treatmentEntryAccessor.getLatestTreatments(limit: nil, fromDate: fromDate)
-            .filter { !$0.treatmentdeleted && $0.treatmentType == .BgCheck && $0.date <= now }
+            .filter { !$0.treatmentdeleted && $0.treatmentType == .BgCheck && $0.meterReadingQualifier == nil && $0.date <= now }
             .sorted { $0.date < $1.date }
 
         bgCheckTreatmentChartPointsValues = bgCheckTreatments.map { $0.value }

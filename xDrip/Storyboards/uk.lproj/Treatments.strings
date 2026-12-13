@@ -165,3 +165,4 @@
 "novopen_proposedPurgeShots" = "Дози для прокачування, які буде пропущено: %d";
 "novopen_purgeLimit" = "Межа прокачування";
 "novopen_purgeLimitExplanation" = "Доза, що не перевищує цю межу, вважається прокачуванням, якщо протягом 10 секунд за нею йде інша доза.";
+"treatments_ketones" = "Кетони";

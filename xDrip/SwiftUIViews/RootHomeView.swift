@@ -251,6 +251,11 @@ struct RootHomeView: View {
         .onChange(of: state.chartRevision) { _ in
             refreshChartsForDataChange()
         }
+        .onChange(of: state.meterImportRevision) { _ in
+            // Meter history can contain readings older than the chart's recent refresh window.
+            _ = scrollCoordinator.refreshCurrentTimeRangeIfNeeded()
+            requestChartState(forceReset: true, showsLoading: false, refreshCachedData: true)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .historicalGlucoseDataDeleted)) { _ in
             // A deletion can be anywhere in the cache, outside the live refresh window.
             requestChartState(forceReset: true, showsLoading: false)

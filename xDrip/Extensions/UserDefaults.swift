@@ -236,6 +236,8 @@ extension UserDefaults {
         /// should the BG Checks be listed in the treatment list/table?
         case showBgCheckTreatmentsInList = "showBgCheckTreatmentsInList"
         /// should the notes be listed in the treatment list/table?
+        case showKetoneTreatmentsInList
+        case hideInactiveBluetoothDevices
         case showNoteTreatmentsInList = "showNoteTreatmentsInList"
         /// should basal injections be listed independently of notes and pump basal?
         case showBasalInjectionTreatmentsInList = "showBasalInjectionTreatmentsInList"
@@ -1772,6 +1774,16 @@ extension UserDefaults {
     }
 
     /// should the app show the Note treatments in the treatments list/table?
+    var showKetoneTreatmentsInList: Bool {
+        get { object(forKey: Key.showKetoneTreatmentsInList.rawValue) as? Bool ?? true }
+        set { set(newValue, forKey: Key.showKetoneTreatmentsInList.rawValue) }
+    }
+
+    var hideInactiveBluetoothDevices: Bool {
+        get { object(forKey: Key.hideInactiveBluetoothDevices.rawValue) as? Bool ?? false }
+        set { set(newValue, forKey: Key.hideInactiveBluetoothDevices.rawValue) }
+    }
+
     @objc dynamic var showNoteTreatmentsInList: Bool {
         // default value for bool in userdefaults is false, by default we want the app to *show* the Note treatments in the treatments table
         get {

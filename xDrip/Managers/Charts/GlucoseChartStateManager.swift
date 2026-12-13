@@ -140,7 +140,8 @@ final class GlucoseChartStateManager: ObservableObject, @unchecked Sendable {
         operationQueue.addOperation { [weak self] in
             guard let self = self else { return }
 
-            guard self.operationQueue.operations.count <= 1 else {
+            // A later range request can reuse the cache but cannot replace a pending reset.
+            guard forceReset || self.operationQueue.operations.count <= 1 else {
                 DispatchQueue.main.async {
                     // Coalesced requests belong to the same lifecycle as fully processed requests.
                     guard self.cacheRevision == revision else { return }
@@ -663,6 +664,8 @@ final class GlucoseChartStateManager: ObservableObject, @unchecked Sendable {
         }
 
         for treatment in bgCheckTreatments {
+            let fitsManualRange = (ConstantsGlucoseChart.absoluteMinimumChartValueInMgdl...ConstantsCalibrationAlgorithms.maximumBgReadingCalculatedValue)
+                .contains(treatment.value)
             treatmentPoints.bgChecks.append(
                 GlucoseChartTreatmentPoint(
                     date: treatment.date,
@@ -670,7 +673,8 @@ final class GlucoseChartStateManager: ObservableObject, @unchecked Sendable {
                     treatmentValue: treatment.value,
                     label: nil,
                     notes: treatment.notes,
-                    idPrefix: "bg-check"
+                    idPrefix: treatment.meterReadingIdentifier.map { "meter-bg-check-\($0)" } ?? "bg-check",
+                    includesInYAxis: fitsManualRange || treatment.meterReadingIdentifier == nil
                 )
             )
         }
@@ -1019,7 +1023,8 @@ final class GlucoseChartStateManager: ObservableObject, @unchecked Sendable {
                 valueSecondary: treatment.valueSecondary,
                 type: .Basal,
                 isDeleted: false,
-                notes: treatment.notes
+                notes: treatment.notes,
+                meterReadingIdentifier: nil
             )
         }.sorted { $0.date < $1.date }
     }
@@ -1147,8 +1152,8 @@ final class GlucoseChartStateManager: ObservableObject, @unchecked Sendable {
         var mapped = [CachedTreatment]()
 
         context.performAndWait {
-            mapped = treatments.map {
-                CachedTreatment(date: $0.date, value: $0.value, valueSecondary: $0.valueSecondary, type: $0.treatmentType, isDeleted: $0.treatmentdeleted, notes: $0.notes)
+            mapped = treatments.filter { $0.treatmentType != .Ketones && $0.meterReadingQualifier == nil }.map {
+                CachedTreatment(date: $0.date, value: $0.value, valueSecondary: $0.valueSecondary, type: $0.treatmentType, isDeleted: $0.treatmentdeleted, notes: $0.notes, meterReadingIdentifier: $0.meterReadingIdentifier)
             }.sorted { $0.date < $1.date }
         }
 
@@ -1208,6 +1213,7 @@ private struct CachedTreatment: Hashable {
     let type: TreatmentType
     let isDeleted: Bool
     let notes: String?
+    let meterReadingIdentifier: String?
 }
 
 private struct CachedSensorNoiseSample: Hashable {

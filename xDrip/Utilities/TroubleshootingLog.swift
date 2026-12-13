@@ -637,6 +637,7 @@ enum TroubleshootingTreatmentKind: String, Codable {
     case carbohydrates
     case exercise
     case bgCheck
+    case ketones
     case basal
     case automaticBasal
     case basalInjection
@@ -652,6 +653,7 @@ enum TroubleshootingTreatmentKind: String, Codable {
         case .Carbs: self = .carbohydrates
         case .Exercise: self = .exercise
         case .BgCheck: self = .bgCheck
+        case .Ketones: self = .ketones
         case .Basal: self = .basal
         case .AutomaticBasal: self = .automaticBasal
         case .BasalInjection: self = .basalInjection
@@ -669,6 +671,7 @@ enum TroubleshootingTreatmentKind: String, Codable {
         case .carbohydrates: return "Carbohydrate"
         case .exercise: return "Exercise"
         case .bgCheck: return "BG check"
+        case .ketones: return "Blood ketones"
         case .basal: return "Basal"
         case .automaticBasal: return "Automatic basal"
         case .basalInjection: return "Basal injection"

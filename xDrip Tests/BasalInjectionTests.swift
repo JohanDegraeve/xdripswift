@@ -483,14 +483,14 @@ final class BasalInjectionTests: XCTestCase {
                 editor.enteredValue = type == .BgCheck ? "120" : "20"
                 editor.enteredInsulinDescription = "Tresiba"
                 editor.enteredNotesValue = "Note"
-                let expectedLimit: TimeInterval = type == .BgCheck ? 0 : 3600
+                let expectedLimit: TimeInterval = type == .BgCheck || type == .Ketones ? 0 : 3600
                 XCTAssertEqual(editor.latestSelectableDate.timeIntervalSinceNow, expectedLimit, accuracy: 1)
                 editor.selectedDate = Date().addingTimeInterval(7200)
                 XCTAssertFalse(editor.canSaveTreatment)
                 editor.validateSelectedDateIfNeeded()
                 XCTAssertLessThanOrEqual(editor.selectedDate.timeIntervalSinceNow, expectedLimit)
                 XCTAssertTrue(editor.canSaveTreatment)
-                if type != .BgCheck {
+                if expectedLimit > 0 {
                     editor.selectedDate = Date().addingTimeInterval(3599)
                     XCTAssertTrue(editor.canSaveTreatment)
                 }
@@ -727,6 +727,65 @@ final class BasalInjectionTests: XCTestCase {
         let snapshot = try XCTUnwrap(model.filteredTreatments.first)
         XCTAssertFalse(snapshot.objectID.isTemporaryID)
         XCTAssertNotNil(TreatmentEntryAccessor(coreDataManager: coreDataManager).getTreatment(objectID: snapshot.objectID))
+    }
+
+    @MainActor func testMatchingMeterReadingsKeepSeparateNightscoutIDsAcrossUploadAndDownload() async throws {
+        try await withRestoredDefaults {
+            UserDefaults.standard.nightscoutEnabled = true
+            UserDefaults.standard.therapyDataSourceType = .nightscout
+            let coreDataManager = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+            let manager = NightscoutSyncManager(coreDataManager: coreDataManager, messageHandler: nil)
+            let date = Date()
+            let readings = [1, 2].map { sequence in
+                let reading = TreatmentEntry(date: date, value: 120, treatmentType: .BgCheck, nightscoutEventType: nil,
+                                             enteredBy: CareSensDual.name, nsManagedObjectContext: coreDataManager.mainManagedObjectContext)
+                reading.meterReadingIdentifier = "meter|\(sequence)"
+                return reading
+            }
+            let responses = ["first", "second"].map {
+                TreatmentNSResponse(id: $0 + TreatmentType.BgCheck.idExtension(), createdAt: date, eventType: .BgCheck,
+                                    nightscoutEventType: nil, value: 120, valueSecondary: nil, enteredBy: CareSensDual.name, notes: nil)
+            }
+
+            XCTAssertEqual(manager.acknowledgeUploadedTreatments(readings, responses: [responses[0], responses[0]]), [responses[0].id])
+            XCTAssertEqual(readings[0].id, responses[0].id)
+            XCTAssertFalse(readings[1].uploaded)
+            XCTAssertTrue(coreDataManager.saveChangesSynchronously())
+
+            let inserted = try await manager.newTreatmentsIfRequired(treatmentNSResponses: responses, pendingMeterUploads: [readings[1]])
+            XCTAssertEqual(inserted, 0)
+            XCTAssertEqual(readings.map(\.id), responses.map(\.id))
+            XCTAssertTrue(readings[1].uploaded)
+        }
+    }
+
+    @MainActor func testLateNightscoutAcknowledgementPreservesMeterDeletion() async throws {
+        try await withRestoredDefaults {
+            UserDefaults.standard.nightscoutEnabled = true
+            UserDefaults.standard.therapyDataSourceType = .nightscout
+            let coreDataManager = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+            let manager = NightscoutSyncManager(coreDataManager: coreDataManager, messageHandler: nil)
+            let context = coreDataManager.mainManagedObjectContext
+            let date = Date()
+            let meter = TreatmentEntry(date: date, value: 120, treatmentType: .BgCheck, nightscoutEventType: nil,
+                                       enteredBy: CareSensDual.name, nsManagedObjectContext: context)
+            meter.meterReadingIdentifier = "meter|1"
+            meter.treatmentdeleted = true
+            let purged = TreatmentEntry(date: date, value: 120, treatmentType: .BgCheck, nightscoutEventType: nil,
+                                        enteredBy: CareSensDual.name, nsManagedObjectContext: context)
+            context.delete(purged)
+
+            let manualResponse = TreatmentNSResponse(id: "manual-bg", createdAt: date, eventType: .BgCheck,
+                                                     nightscoutEventType: nil, value: 120, valueSecondary: nil, enteredBy: "Manual", notes: nil)
+            let meterResponse = TreatmentNSResponse(id: "meter-bg", createdAt: date, eventType: .BgCheck,
+                                                    nightscoutEventType: nil, value: 120, valueSecondary: nil, enteredBy: CareSensDual.name, notes: nil)
+            let inserted = try await manager.newTreatmentsIfRequired(treatmentNSResponses: [manualResponse, meterResponse],
+                                                                     pendingMeterUploads: [purged, meter])
+            XCTAssertEqual(inserted, 1)
+            XCTAssertEqual(meter.id, meterResponse.id)
+            XCTAssertTrue(meter.treatmentdeleted)
+            XCTAssertFalse(meter.uploaded)
+        }
     }
 
     /// A second response can finish its lookup before the first response has saved its inserts.

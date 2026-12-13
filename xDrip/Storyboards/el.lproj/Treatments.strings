@@ -125,3 +125,4 @@
 "novopen_proposedPurgeShots" = "Δόσεις εξαέρωσης που θα παραλειφθούν: %d";
 "novopen_purgeLimit" = "Όριο εξαέρωσης";
 "novopen_purgeLimitExplanation" = "Μια δόση έως αυτό το όριο θεωρείται δόση εξαέρωσης αν ακολουθήσει άλλη δόση μέσα σε 10 δευτερόλεπτα.";
+"treatments_ketones" = "Κετόνες";

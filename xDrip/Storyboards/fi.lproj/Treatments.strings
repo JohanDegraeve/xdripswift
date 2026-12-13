@@ -129,3 +129,4 @@
 "novopen_proposedPurgeShots" = "Ohitettavia ilmausannoksia: %d";
 "novopen_purgeLimit" = "Ilmausraja";
 "novopen_purgeLimitExplanation" = "Enintään tämän suuruinen annos tulkitaan ilmausannokseksi, jos seuraava annos tulee 10 sekunnin kuluessa.";
+"treatments_ketones" = "Ketonit";

@@ -133,3 +133,4 @@
 "novopen_proposedPurgeShots" = "Dosi di spurgo da ignorare: %d";
 "novopen_purgeLimit" = "Limite di spurgo";
 "novopen_purgeLimitExplanation" = "Una dose pari o inferiore a questo limite viene considerata uno spurgo se ne segue un’altra entro 10 secondi.";
+"treatments_ketones" = "Chetoni";

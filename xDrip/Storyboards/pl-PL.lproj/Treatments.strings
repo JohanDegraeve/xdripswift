@@ -133,3 +133,4 @@
 "novopen_proposedPurgeShots" = "Dawki odpowietrzające do pominięcia: %d";
 "novopen_purgeLimit" = "Limit odpowietrzania";
 "novopen_purgeLimitExplanation" = "Dawka nieprzekraczająca tego limitu jest traktowana jako odpowietrzanie, jeśli w ciągu 10 sekund nastąpi kolejna dawka.";
+"treatments_ketones" = "Ketony";

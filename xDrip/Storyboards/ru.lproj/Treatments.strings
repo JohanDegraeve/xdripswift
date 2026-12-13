@@ -121,3 +121,4 @@
 "novopen_proposedPurgeShots" = "Дозы для прокачки, которые будут пропущены: %d";
 "novopen_purgeLimit" = "Порог прокачки";
 "novopen_purgeLimitExplanation" = "Доза не выше этого порога считается прокачкой, если в течение 10 секунд за ней следует другая доза.";
+"treatments_ketones" = "Кетоны";

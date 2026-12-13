@@ -195,26 +195,7 @@ struct NearbyBluetoothDevicesSection: View {
                     searchFocused = false
                     onPick(device)
                 } label: {
-                    HStack {
-                        Text(device.name)
-                            .foregroundStyle(Color(.colorPrimary))
-
-                        Spacer()
-
-                        if let band = BluetoothSignalStrength(rssi: device.rssi)?.band {
-                            SettingsIndicatorView(indicator: SettingsIndicator(color: band.color))
-                        }
-
-                        Text(verbatim: "\(device.rssi.formatted()) dBm")
-                            .monospacedDigit()
-                            .foregroundStyle(Color(.colorSecondary))
-
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Color(.colorSecondary))
-                            .accessibilityHidden(true)
-                    }
-                    .contentShape(Rectangle())
+                    NearbyBluetoothDeviceRow(name: device.name, rssi: device.rssi)
                 }
                 .buttonStyle(.plain)
             }
@@ -222,5 +203,40 @@ struct NearbyBluetoothDevicesSection: View {
             Text(title)
                 .textCase(nil)
         }
+    }
+}
+
+
+struct NearbyBluetoothDeviceRow: View {
+    let name: String
+    let rssi: Int
+    var matchDescription: String?
+
+    var body: some View {
+        HStack {
+            Text(name)
+                .foregroundStyle(Color(.colorPrimary))
+
+            Spacer()
+
+            if let band = BluetoothSignalStrength(rssi: rssi)?.band {
+                SettingsIndicatorView(indicator: SettingsIndicator(color: band.color))
+
+                Text(verbatim: "\(rssi.formatted()) dBm")
+                    .monospacedDigit()
+                    .foregroundStyle(Color(.colorSecondary))
+            }
+
+            if let matchDescription {
+                Image(systemName: "checkmark")
+                    .accessibilityLabel(matchDescription)
+            }
+
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color(.colorSecondary))
+                .accessibilityHidden(true)
+        }
+        .contentShape(Rectangle())
     }
 }

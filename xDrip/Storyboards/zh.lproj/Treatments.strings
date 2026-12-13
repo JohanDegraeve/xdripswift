@@ -133,3 +133,4 @@
 "novopen_proposedPurgeShots" = "将忽略的排气剂量：%d";
 "novopen_purgeLimit" = "排气上限";
 "novopen_purgeLimitExplanation" = "若在某次剂量后 10 秒内又有一条剂量记录，且前一次剂量不超过此上限，则将前一次视为排气剂量。";
+"treatments_ketones" = "血酮";

@@ -124,17 +124,11 @@ struct NovoPenImportScanView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selectedIDs: Set<String>
     @State private var importFailed = false
-    @ScaledMetric(relativeTo: .caption) private var columnWidth: CGFloat = 56
 
     init(review: NovoPenScanModel.Review, onImport: @escaping (Set<String>) -> Bool) {
         self.review = review
         self.onImport = onImport
-        // Reserve room for two-digit hours and either localized day period.
-        let calendar = Calendar.current
-        timestampSamples = [11, 23].compactMap { hour in
-            calendar.date(bySettingHour: hour, minute: 59, second: 59, of: review.scannedAt)?
-                .formatted(.dateTime.hour().minute().second())
-        }
+        timestampSamples = TreatmentImportRow.timestampSamples(for: review.scannedAt)
         _selectedIDs = State(initialValue: Set(review.entries.filter(\.suggestedImport).map(\.id)))
     }
 
@@ -152,7 +146,6 @@ struct NovoPenImportScanView: View {
                         ForEach(days[day] ?? []) { entry in
                             doseRow(entry)
                         }
-                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 12))
                     } header: {
                         Text(day.formatted(.dateTime.weekday(.wide).year().month(.twoDigits).day(.twoDigits)))
                             .textCase(nil)
@@ -178,50 +171,96 @@ struct NovoPenImportScanView: View {
 
     private func doseRow(_ entry: NovoPenDoseImporter.ReviewEntry) -> some View {
         let isDose = selectedIDs.contains(entry.id)
-        return HStack(spacing: 0) {
-            HStack(spacing: 24) {
-                ZStack(alignment: .leading) {
-                    ForEach(timestampSamples, id: \.self) { sample in
-                        Text(sample)
-                            .hidden()
-                            .accessibilityHidden(true)
-                    }
-                    Text(entry.dose.date.formatted(.dateTime.hour().minute().second()))
-                        .foregroundStyle(isDose ? ConstantsAppColors.secondaryText : ConstantsAppColors.tertiaryText)
-                }
-                .monospacedDigit()
-
-                HStack(spacing: 8) {
-                    review.pen.kind.treatmentType.iconView()
-                        .opacity(isDose ? 1 : 0)
-                        .accessibilityHidden(true)
-                    HStack(spacing: 4) {
-                        Text(entry.dose.units.formatted())
-                            .foregroundStyle(isDose ? ConstantsAppColors.primaryText : ConstantsAppColors.tertiaryText)
-                        Text(Texts_TreatmentsView.insulinUnit)
-                            .foregroundStyle(isDose ? ConstantsAppColors.secondaryText : ConstantsAppColors.tertiaryText)
-                    }
-                }
+        return TreatmentImportRow(
+            date: entry.dose.date,
+            timestampSamples: timestampSamples,
+            treatmentType: review.pen.kind.treatmentType,
+            value: entry.dose.units.formatted(),
+            unit: Texts_TreatmentsView.insulinUnit,
+            isSelected: isDose,
+            selectionLabel: review.pen.kind.title,
+            selectionValue: isDose ? Texts_Common.yes : Texts_NovoPen.purgeShot
+        ) {
+            if isDose {
+                selectedIDs.remove(entry.id)
+            } else {
+                selectedIDs.insert(entry.id)
             }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 8)
-            Button {
-                if isDose {
-                    selectedIDs.remove(entry.id)
-                } else {
-                    selectedIDs.insert(entry.id)
-                }
-            } label: {
-                Image(systemName: isDose ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(isDose ? Color.green : Color.secondary)
-                    .frame(width: columnWidth, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(review.pen.kind.title)
-            .accessibilityValue(isDose ? Texts_Common.yes : Texts_NovoPen.purgeShot)
-            .accessibilityAddTraits(isDose ? .isSelected : [])
         }
+    }
+}
+
+struct TreatmentImportRow: View {
+    let date: Date
+    let timestampSamples: [String]
+    let treatmentType: TreatmentType
+    let value: String
+    let unit: String?
+    let isSelected: Bool
+    let selectionLabel: String
+    let selectionValue: String
+    let onToggle: () -> Void
+
+    @ScaledMetric(relativeTo: .caption) private var columnWidth: CGFloat = 56
+
+    static func timestampSamples(for date: Date) -> [String] {
+        // Reserve room for two-digit hours and either localized day period.
+        let calendar = Calendar.current
+        return [11, 23].compactMap { hour in
+            calendar.date(bySettingHour: hour, minute: 59, second: 59, of: date)?
+                .formatted(.dateTime.hour().minute().second())
+        }
+    }
+
+    var body: some View {
+        let time = date.formatted(.dateTime.hour().minute().second())
+        let reading = [value, unit].compactMap { $0 }.joined(separator: " ")
+
+        Button(action: onToggle) {
+            HStack(spacing: 0) {
+                HStack(spacing: 24) {
+                    ZStack(alignment: .leading) {
+                        ForEach(timestampSamples, id: \.self) { sample in
+                            Text(sample)
+                                .hidden()
+                                .accessibilityHidden(true)
+                        }
+                        Text(time)
+                            .foregroundStyle(isSelected ? ConstantsAppColors.secondaryText : ConstantsAppColors.tertiaryText)
+                    }
+                    .monospacedDigit()
+
+                    HStack(spacing: 8) {
+                        treatmentType.iconView()
+                            .opacity(isSelected ? 1 : 0)
+                            .accessibilityHidden(true)
+                        HStack(spacing: 4) {
+                            Text(value)
+                                .foregroundStyle(isSelected ? ConstantsAppColors.primaryText : ConstantsAppColors.tertiaryText)
+                            if let unit {
+                                Text(unit)
+                                    .foregroundStyle(isSelected ? ConstantsAppColors.secondaryText : ConstantsAppColors.tertiaryText)
+                            }
+                        }
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(isSelected ? Color.green : Color.secondary)
+                    .frame(width: columnWidth, height: 44)
+                    .accessibilityHidden(true)
+            }
+            .padding(.leading, 16)
+            .padding(.trailing, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets())
+        .accessibilityLabel(Text("\(selectionLabel), \(time), \(reading)"))
+        .accessibilityValue(selectionValue)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

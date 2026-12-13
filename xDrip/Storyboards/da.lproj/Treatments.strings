@@ -129,3 +129,4 @@
 "novopen_proposedPurgeShots" = "Klargøringsdoser, der ignoreres: %d";
 "novopen_purgeLimit" = "Grænse for klargøring";
 "novopen_purgeLimitExplanation" = "En dosis på eller under grænsen regnes som en klargøringsdosis, hvis en anden dosis følger inden for 10 sekunder.";
+"treatments_ketones" = "Ketoner";

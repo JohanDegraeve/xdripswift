@@ -235,6 +235,8 @@ struct BackupBgReading: Codable, Sendable {
 struct BackupTreatment: Codable, Sendable {
     let careLinkSourceIdentifier: String?
     let penDoseIdentifier: String?
+    var meterReadingIdentifier: String? = nil
+    var meterReadingQualifier: String? = nil
     let date: Date
     let enteredBy: String?
     let id: String

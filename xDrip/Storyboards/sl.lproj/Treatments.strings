@@ -133,3 +133,4 @@
 "novopen_proposedPurgeShots" = "Odmerki za odzračevanje, ki bodo preskočeni: %d";
 "novopen_purgeLimit" = "Meja odzračevanja";
 "novopen_purgeLimitExplanation" = "Odmerek do vključno te meje se šteje za odzračevanje, če mu v 10 sekundah sledi drug odmerek.";
+"treatments_ketones" = "Ketoni";

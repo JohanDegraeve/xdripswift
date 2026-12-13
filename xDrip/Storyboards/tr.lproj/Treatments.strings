@@ -121,3 +121,4 @@
 "novopen_proposedPurgeShots" = "Atlanacak hava alma dozları: %d";
 "novopen_purgeLimit" = "Hava alma sınırı";
 "novopen_purgeLimitExplanation" = "Bu sınırdaki veya daha düşük bir dozun ardından 10 saniye içinde başka bir doz gelirse ilk doz hava alma olarak değerlendirilir.";
+"treatments_ketones" = "Ketonlar";

@@ -133,3 +133,4 @@
 "novopen_proposedPurgeShots" = "Entlüftungsdosen, die übersprungen werden: %d";
 "novopen_purgeLimit" = "Entlüftungsgrenze";
 "novopen_purgeLimitExplanation" = "Eine Dosis bis zu diesem Grenzwert gilt als Entlüftungsdosis, wenn innerhalb von 10 Sekunden eine weitere Dosis folgt.";
+"treatments_ketones" = "Ketone";

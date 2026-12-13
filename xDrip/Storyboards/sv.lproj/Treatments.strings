@@ -133,3 +133,4 @@
 "novopen_proposedPurgeShots" = "Flödestest som hoppas över: %d";
 "novopen_purgeLimit" = "Gräns för flödestest";
 "novopen_purgeLimitExplanation" = "En dos på högst det här värdet räknas som ett flödestest om en annan dos följer inom 10 sekunder.";
+"treatments_ketones" = "Ketoner";

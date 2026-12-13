@@ -339,6 +339,7 @@ struct RootTabView: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var stateModel: RootTabStateModel
     @StateObject private var novoPenDevices = NovoPenDevicesModel()
+    @StateObject private var careSens = CareSensDual()
     @State private var selectedTab = Tab.home
     @State private var bluetoothDetailNavigationRequest = 0
 
@@ -406,8 +407,18 @@ struct RootTabView: View {
 
             updateSupportedOrientations(for: selectedTab)
         }
+        .task(id: stateModel.dependencies.map { ObjectIdentifier($0.coreDataManager) }) {
+            if let dependencies = stateModel.dependencies {
+                careSens.configure(coreDataManager: dependencies.coreDataManager, foreground: scenePhase != .background)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .careSensReadingsImported)) { _ in
+            stateModel.dependencies?.rootHomeStateModel.refreshChartAfterMeterImport()
+        }
         .onChange(of: scenePhase) { scenePhase in
+            if scenePhase == .background { careSens.setForeground(false) }
             if scenePhase == .active {
+                careSens.setForeground(true)
                 updateSupportedOrientations(for: selectedTab)
             }
         }
@@ -544,6 +555,7 @@ struct RootTabView: View {
                             watchManager: dependencies.watchManager,
                             sensorProvider: stateModel.sensorProvider,
                             novoPenDevices: novoPenDevices,
+                            careSens: careSens,
                             sensorHealthDetailRequest: bluetoothDetailNavigationRequest
                         )
                     }

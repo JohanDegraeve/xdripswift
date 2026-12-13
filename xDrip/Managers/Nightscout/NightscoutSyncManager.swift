@@ -698,7 +698,7 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
         
         // get the latest treatments from the last maxTreatmentsDaysToUpload days
         // this includes treatments in with treatmentDeleted = true
-        let treatmentsToSync = treatmentEntryAccessor.getLatestTreatments(limit: ConstantsNightscout.maxTreatmentsToUpload)
+        let treatmentsToSync = treatmentEntryAccessor.getLatestTreatments(limit: ConstantsNightscout.maxTreatmentsToUpload, nightscoutOnly: true)
         
         // **************************************************************************************************
         // start with uploading treatments that are in status not uploaded and have no id yet (ie never uploaded to NS before) - and off course not deleted
@@ -1250,20 +1250,31 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
                             if treatmentNSResponses.count > 0 {
                                 trace("in getLatestTreatmentsNSResponses, %{public}@ treatments downloaded", log: self.oslog, category: ConstantsLog.categoryNightscoutSyncManager, type: .debug, treatmentNSResponses.count.description)
                             }
-                            let amountOfNewTreatments = try await self.newTreatmentsIfRequired(treatmentNSResponses: treatmentNSResponses, sourceURL: sourceURL, sourcePort: sourcePort)
+                            let meterTreatments = treatmentsToSync.filter {
+                                $0.managedObjectContext != nil && !$0.isDeleted && $0.meterReadingIdentifier != nil
+                            }
+                            let amountOfNewTreatments = try await self.newTreatmentsIfRequired(
+                                treatmentNSResponses: treatmentNSResponses,
+                                sourceURL: sourceURL, sourcePort: sourcePort,
+                                pendingMeterUploads: meterTreatments
+                            )
 
                             if amountOfNewTreatments > 0 {
                                 trace("in getLatestTreatmentsNSResponses, %{public}@ new treatmentEntries created", log: self.oslog, category: ConstantsLog.categoryNightscoutSyncManager, type: .info, amountOfNewTreatments.description)
                             }
                         
-                            // main goal of the function is not to upload, but to download. However the response from NS will be used to verify if it has any of the treatments that has no id yet in coredata
-                            let amountMarkedAsUploaded = self.checkIfUploaded(forTreatmentEntries: treatmentsToSync, inTreatmentNSResponses: treatmentNSResponses)
+                            let liveTreatments = treatmentsToSync.filter { $0.managedObjectContext != nil && !$0.isDeleted }
+                            let amountMarkedAsUploaded = self.acknowledgeUploadedTreatments(
+                                liveTreatments.filter { $0.meterReadingIdentifier == nil },
+                                responses: treatmentNSResponses,
+                                excluding: Set(liveTreatments.filter { $0.meterReadingIdentifier != nil }.map(\.id))
+                            ).count
                         
                             if amountMarkedAsUploaded > 0 {
                                 trace("in getLatestTreatmentsNSResponses, %{public}@ treatmentEntries found in response which were not yet marked as uploaded", log: self.oslog, category: ConstantsLog.categoryNightscoutSyncManager, type: .info, amountMarkedAsUploaded.description)
                             }
                         
-                            let amountOfUpdatedTreatments = self.checkIfChangedAtNightscout(forTreatmentEntries: treatmentsToSync, inTreatmentNSResponses: treatmentNSResponses)
+                            let amountOfUpdatedTreatments = self.checkIfChangedAtNightscout(forTreatmentEntries: liveTreatments, inTreatmentNSResponses: treatmentNSResponses)
                         
                             if amountOfUpdatedTreatments > 0 {
                                 trace("in getLatestTreatmentsNSResponses, %{public}@ treatmentEntries found that were updated at NS and updated locally", log: self.oslog, category: ConstantsLog.categoryNightscoutSyncManager, type: .info, amountOfUpdatedTreatments.description)
@@ -1280,7 +1291,7 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
                         
                             let siteURL = UserDefaults.standard.nightscoutUrl
                             let sitePort = UserDefaults.standard.nightscoutPort
-                            self.reconcileRemoteTreatmentDeletions(treatments: treatmentsToSync, downloaded: treatmentNSResponses, lookup: { remoteID, finished in
+                            self.reconcileRemoteTreatmentDeletions(treatments: liveTreatments, downloaded: treatmentNSResponses, lookup: { remoteID, finished in
                                 let queries = [URLQueryItem(name: "find[_id]", value: remoteID), URLQueryItem(name: "count", value: "1")]
                                 self.performHTTPRequest(path: self.nightscoutTreatmentPath, queries: queries, httpMethod: "GET") { data, result in
                                     // A response from a previous source must not remove current local data.
@@ -1888,6 +1899,8 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
         // map treatments to dictionaryRepresentation
         let dateFormatter = Date.ISODateFormatter()
         let treatmentsDictionaryRepresentation = treatmentsToUpload.map { $0.dictionaryRepresentationForNightscoutUpload(reuseDateFormatter: dateFormatter) }
+        let sourceURL = UserDefaults.standard.nightscoutUrl
+        let sourcePort = UserDefaults.standard.nightscoutPort
         
         // The responsedata will contain, in serialized json, the treatments ids assigned by the server.
         uploadDataAndGetResponse(dataToUpload: treatmentsDictionaryRepresentation, httpMethod: nil, path: nightscoutTreatmentPath) { (responseData: Data?, result: NightscoutResult) in
@@ -1911,7 +1924,11 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
                 if let treatmentNSresponses = try TreatmentNSResponse.arrayFromData(responseData) {
                     // run in main thread because TreatmenEntry instances are craeted or updated
                     self.coreDataManager.mainManagedObjectContext.performAndWait {
-                        let amount = self.checkIfUploaded(forTreatmentEntries: treatmentsToUpload, inTreatmentNSResponses: treatmentNSresponses)
+                        guard UserDefaults.standard.nightscoutUrl == sourceURL, UserDefaults.standard.nightscoutPort == sourcePort else {
+                            completionHandler(.failed)
+                            return
+                        }
+                        let amount = self.acknowledgeUploadedTreatments(treatmentsToUpload, responses: treatmentNSresponses).count
                         
                         trace("in uploadTreatmentsToNightscout, %{public}@ treatmentEntries uploaded", log: self.oslog, category: ConstantsLog.categoryNightscoutSyncManager, type: .debug, amount.description)
                         
@@ -1995,7 +2012,7 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
         var otherTreatmentEntries: [TreatmentEntry] = []
         let treatmentToUpdateIdSplitted = treatmentToUpdate.id.split(separator: "-")
         if treatmentToUpdateIdSplitted.count > 0 {
-            otherTreatmentEntries = treatmentEntryAccessor.getTreatments(thatContainId: String(treatmentToUpdateIdSplitted[0])).filter { treatment in !treatment.treatmentdeleted }
+            otherTreatmentEntries = treatmentEntryAccessor.getTreatments(thatContainId: String(treatmentToUpdateIdSplitted[0])).filter { treatment in !treatment.treatmentdeleted && treatment.canSyncWithNightscout }
         }
         
         // iterate through otherTreatmentEntries with the same starting id (ie id that starts with same string ad treatment to delete)
@@ -2049,7 +2066,7 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
         var otherTreatmentEntries: [TreatmentEntry] = []
         let treatmentToDeleteIdSplitted = treatmentToDelete.id.split(separator: "-")
         if treatmentToDeleteIdSplitted.count > 0 {
-            otherTreatmentEntries = treatmentEntryAccessor.getTreatments(thatContainId: String(treatmentToDeleteIdSplitted[0])).filter { treatment in !treatment.treatmentdeleted || (treatment.treatmentdeleted && treatment.id == treatmentToDelete.id) }
+            otherTreatmentEntries = treatmentEntryAccessor.getTreatments(thatContainId: String(treatmentToDeleteIdSplitted[0])).filter { treatment in treatment.canSyncWithNightscout && (!treatment.treatmentdeleted || treatment.id == treatmentToDelete.id) }
         }
         
         // if otherTreatmentEntries size > 1, then the treatmentToDelete will not be deleted, but an update will be sent to Nightscout, with the other treatments with same starting id, in this update, and wihtout the treatment to be deleted
@@ -2207,38 +2224,23 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
         return amountOfUpdatedTreatmentEntries
     }
     
-    /// Verifies for each treatmentEntriy, if not yet uploaded and if empty id, then  if there is a matching  treatmentNSResponses and if yes reads the id (for new treatmentEntries) from the treatmentNSResponse and stores in the treatmentEntry
-    /// - parameters:
-    ///     - forTreatmentEntries : treatmentEntries to check if they are uploaded
-    ///     - inTreatmentNSResponses : responses downloaded from NS, in which to search for the treatmentEntries
-    /// - returns:amount of new  treatmentEntries found
-    ///
-    /// - !! does not save to coredata
-    private func checkIfUploaded(forTreatmentEntries treatmentEntries: [TreatmentEntry], inTreatmentNSResponses treatmentNSResponses: [TreatmentNSResponse]) -> Int {
-        // used to trace how many new treatmenEntries are created
-        var amountOfNewTreatmentEntries = 0
-        
-        for treatmentEntry in treatmentEntries {
-            if !treatmentEntry.uploaded && treatmentEntry.id == TreatmentEntry.EmptyId {
-                for treatmentNSResponse in treatmentNSResponses {
-                    if treatmentNSResponse.matchesTreatmentEntry(treatmentEntry) {
-                        // Found the treatment
-                        treatmentEntry.uploaded = true
-                        
-                        // Sets the id
-                        treatmentEntry.id = treatmentNSResponse.id
-                        
-                        amountOfNewTreatmentEntries = amountOfNewTreatmentEntries + 1
-                        
-                        trace("in checkIfUploaded, set uploaded to true for TreatmentEntry with date %{public}@", log: oslog, category: ConstantsLog.categoryNightscoutSyncManager, type: .debug, treatmentNSResponse.createdAt.toStringForTrace(timeStyle: .full, dateStyle: .long))
-                        
-                        break
-                    }
-                }
+    /// Assigns each Nightscout response ID to at most one local treatment, without saving.
+    func acknowledgeUploadedTreatments(_ treatments: [TreatmentEntry], responses: [TreatmentNSResponse], excluding knownIDs: Set<String> = []) -> Set<String> {
+        let liveTreatments = treatments.filter { $0.managedObjectContext != nil && !$0.isDeleted }
+        var claimedIDs = knownIDs.union(liveTreatments.map(\.id))
+        var acknowledgedIDs = Set<String>()
+        for treatment in liveTreatments where !treatment.uploaded && treatment.id == TreatmentEntry.EmptyId {
+            guard let response = responses.first(where: { !claimedIDs.contains($0.id) && $0.matchesTreatmentEntry(treatment) }) else {
+                continue
             }
+
+            // A deletion made during the upload still needs the server ID for its DELETE request.
+            treatment.uploaded = !treatment.treatmentdeleted
+            treatment.id = response.id
+            claimedIDs.insert(response.id)
+            acknowledgedIDs.insert(response.id)
         }
-        
-        return amountOfNewTreatmentEntries
+        return acknowledgedIDs
     }
     
     /// Resolves existing IDs off-main, then creates missing treatments on main without saving.
@@ -2246,7 +2248,8 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
     @MainActor func newTreatmentsIfRequired(
         treatmentNSResponses: [TreatmentNSResponse],
         sourceURL: String? = UserDefaults.standard.nightscoutUrl,
-        sourcePort: Int = UserDefaults.standard.nightscoutPort
+        sourcePort: Int = UserDefaults.standard.nightscoutPort,
+        pendingMeterUploads: [TreatmentEntry] = []
     ) async throws -> Int {
         let mainContext = coreDataManager.mainManagedObjectContext
         let context = coreDataManager.privateManagedObjectContext
@@ -2296,6 +2299,10 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
             }
         }
         var knownIDs = Set(existingIDs.values)
+        // A retry can find the upload in the download before the original reply arrived.
+        let meterResponses = treatmentNSResponses.filter { $0.eventType == .BgCheck && $0.enteredBy == CareSensDual.name }
+        let acknowledgedIDs = acknowledgeUploadedTreatments(pendingMeterUploads, responses: meterResponses, excluding: knownIDs)
+        knownIDs.formUnion(acknowledgedIDs)
         var numberOfNewTreatments = 0
         for treatmentNSResponse in treatmentNSResponses {
             if !knownIDs.contains(treatmentNSResponse.id) {
@@ -2308,7 +2315,7 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
                 }
             }
         }
-        if numberOfNewTreatments > 0 {
+        if numberOfNewTreatments > 0 || !acknowledgedIDs.isEmpty {
             treatmentImportRevision += 1
         }
         return numberOfNewTreatments

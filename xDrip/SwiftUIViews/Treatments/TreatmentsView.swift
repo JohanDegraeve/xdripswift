@@ -343,6 +343,15 @@ private struct TreatmentsControlsCard: View {
                     }
 
                     TreatmentFilterChip(
+                        systemImage: TreatmentType.Ketones.iconSystemName,
+                        tintColor: TreatmentType.Ketones.iconColor,
+                        isSelected: viewModel.showKetoneTreatments
+                    ) {
+                        viewModel.toggleKetoneFilter()
+                    }
+                    .accessibilityLabel(Texts_TreatmentsView.ketones)
+
+                    TreatmentFilterChip(
                         systemImage: GlucoseChartTreatmentStyle.noteSymbol,
                         tintColor: ConstantsGlucoseChart.noteTreatmentColor,
                         isSelected: viewModel.showNoteTreatments
@@ -440,6 +449,11 @@ private struct TreatmentRowView: View {
                 .font(.footnote)
                 .foregroundColor(Color(.colorSecondary))
             title = Text("\(title) \(syringe)")
+        } else if treatment.isMeterReading {
+            let meter = Text(Image("glucose-meter", label: Text(CareSensDual.name)))
+                .font(.footnote)
+                .foregroundColor(Color(.colorSecondary))
+            title = Text("\(title) \(meter)")
         }
 
         if let secondaryText = treatment.secondaryText {

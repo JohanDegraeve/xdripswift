@@ -108,6 +108,9 @@ final class BluetoothPeripheralsRouter: ObservableObject {
 struct BluetoothPeripheralsRoute: Hashable {
     enum Destination {
         case categories
+        case glucoseMeterTypes
+        case addCareSens
+        case careSens
         case novoPenTypes
         case addNovoPen(NovoPenModel)
         case novoPen(String)
@@ -195,7 +198,7 @@ struct DexcomManualSensorCodeEntry {
             return
         }
 
-        sections = BluetoothPeripheralCategory.allCases.flatMap { category -> [BluetoothPeripheralsSection] in
+        sections = BluetoothPeripheralCategory.allCases.compactMap { category in
             let rows = bluetoothPeripheralManager.getBluetoothPeripherals()
                 .filter { $0.bluetoothPeripheralType().category() == category }
                 .enumerated()
@@ -237,47 +240,10 @@ struct DexcomManualSensorCodeEntry {
                 }
                 .map(\.row)
 
-            guard !rows.isEmpty else { return [] }
+            guard !rows.isEmpty else { return nil }
 
-            return makeSections(for: category, rows: rows)
+            return BluetoothPeripheralsSection(category: category, rows: rows)
         }
-    }
-
-    private func makeSections(for category: BluetoothPeripheralCategory, rows: [BluetoothPeripheralListRow]) -> [BluetoothPeripheralsSection] {
-        let activeRows = rows.filter(\.isActive)
-        guard !activeRows.isEmpty else {
-            return [
-                BluetoothPeripheralsSection(
-                    id: category.rawValue,
-                    title: category.rawValue,
-                    category: category,
-                    rows: rows
-                )
-            ]
-        }
-
-        let inactiveRows = rows.filter { !$0.isActive }
-        var categorySections = [
-            BluetoothPeripheralsSection(
-                id: category.rawValue + "-active",
-                title: category.rawValue,
-                category: category,
-                rows: activeRows
-            )
-        ]
-
-        if !inactiveRows.isEmpty {
-            categorySections.append(
-                BluetoothPeripheralsSection(
-                    id: category.rawValue + "-inactive",
-                    title: nil,
-                    category: category,
-                    rows: inactiveRows
-                )
-            )
-        }
-
-        return categorySections
     }
 
     /// Starts the lightweight status refresh used while the Bluetooth list is visible.
@@ -400,10 +366,20 @@ extension BluetoothPeripheralsViewModel: @preconcurrency BluetoothTransmitterDel
 
 /// One Bluetooth category and its currently configured peripherals.
 struct BluetoothPeripheralsSection: Identifiable {
-    let id: String
-    let title: String?
     let category: BluetoothPeripheralCategory
     let rows: [BluetoothPeripheralListRow]
+
+    var id: BluetoothPeripheralCategory { category }
+
+    var canHideInactiveRows: Bool { category == .CGM || category == .HeartBeat }
+
+    var hasInactiveRows: Bool {
+        canHideInactiveRows && rows.contains { !$0.isEnabled }
+    }
+
+    func visibleRows(hidingInactive: Bool) -> [BluetoothPeripheralListRow] {
+        hidingInactive && canHideInactiveRows ? rows.filter(\.isEnabled) : rows
+    }
 
     var systemImage: String {
         category.systemImage()
@@ -434,31 +410,12 @@ struct BluetoothPeripheralListRow: Identifiable {
         bluetoothPeripheral.blePeripheral.address
     }
 
-    // Selected peripherals are promoted into the first category section.
-    // This keeps the active device visually separate from saved inactive devices.
-    var isActive: Bool {
-        if shouldConnect || watchConnectionStatus != nil {
-            return true
-        }
-
-        switch connectionStatus {
-        case .connected:
-            return true
-        case .discovering, .connecting, .reconnecting, .waitingForNextReading:
-            return shouldConnect
-        case .notScanning:
-            return false
-        }
-    }
+    var isEnabled: Bool { shouldConnect || directWatchStatus != nil }
 
     // The selected transmitter belongs at the top even when Bluetooth is between
     // scanning and connected phases. The remaining rows keep the manager order.
     var sortPriority: Int {
-        if shouldConnect || watchConnectionStatus != nil {
-            return 0
-        }
-
-        return connectionStatus.sortPriority
+        isEnabled ? 0 : connectionStatus.sortPriority
     }
 
     var typeTitle: String {

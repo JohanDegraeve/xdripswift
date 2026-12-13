@@ -214,13 +214,15 @@ struct GlucoseChartTreatmentPoint: Identifiable, Hashable {
     let date: Date
     let yValue: Double
     let treatmentValue: Double
+    let includesInYAxis: Bool
     let label: String?
     let notes: String?
 
-    init(date: Date, yValue: Double, treatmentValue: Double, label: String?, notes: String?, idPrefix: String) {
+    init(date: Date, yValue: Double, treatmentValue: Double, label: String?, notes: String?, idPrefix: String, includesInYAxis: Bool = true) {
         self.date = date
         self.yValue = yValue
         self.treatmentValue = treatmentValue
+        self.includesInYAxis = includesInYAxis
         self.label = label
         self.notes = notes
         self.id = "\(idPrefix)-\(date.timeIntervalSince1970)-\(treatmentValue)-\(yValue)"

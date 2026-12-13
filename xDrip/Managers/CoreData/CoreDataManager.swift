@@ -1,3 +1,4 @@
+import Combine
 import CoreData
 import os
 
@@ -300,6 +301,34 @@ public final class CoreDataManager {
         return saveSucceeded
     }
     
+    /// Saves an import directly to the store before updating the app contexts.
+    @MainActor
+    func saveTreatmentImport<Result>(_ changes: (NSManagedObjectContext) throws -> Result) throws -> Result {
+        let context = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
+        context.persistentStoreCoordinator = persistentStoreCoordinator
+
+        let (result, save): (Result, Notification?) = try context.performAndWait {
+            let result = try changes(context)
+            guard context.hasChanges else { return (result, nil) }
+
+            var save: Notification?
+            let observation = NotificationCenter.default.publisher(for: .NSManagedObjectContextDidSave, object: context)
+                .sink { save = $0 }
+            try withExtendedLifetime(observation) { try context.save() }
+            return (result, save)
+        }
+
+        if let save {
+            // Merge into the parent first so the main context refreshes from the saved values.
+            // Core Data accepts this notification across queues. Only the merge API reads it.
+            nonisolated(unsafe) let notification = save
+            let writer = privateManagedObjectContext
+            writer.performAndWait { writer.mergeChanges(fromContextDidSave: notification) }
+            mainManagedObjectContext.mergeChanges(fromContextDidSave: save)
+        }
+        return result
+    }
+
     /// creates an NSManagedObjectContext with concurrencyType = privateQueueConcurrencyType and parent = mainManagedObjectContext
     public func privateChildManagedObjectContext() -> NSManagedObjectContext {
         // Initialize Managed Object Context

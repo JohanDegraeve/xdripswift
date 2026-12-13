@@ -877,7 +877,7 @@ struct GlucoseChartView: View {
             if chartState != nil {
                 borderedCircleMarks(points: visibleCalibrationPoints, outerColor: GlucoseChartTreatmentStyle.calibrationOuterColor, innerColor: GlucoseChartTreatmentStyle.calibrationInnerColor, outerScale: GlucoseChartTreatmentStyle.calibrationOuterScale, innerScale: GlucoseChartTreatmentStyle.calibrationInnerScale)
 
-                treatmentSymbolMarks(points: visibleTreatmentPoints.bgChecks, systemImage: GlucoseChartTreatmentStyle.bgCheckSymbol, size: { _ in treatmentSymbolSize() }, color: GlucoseChartTreatmentStyle.bgCheckInnerColor, labelPosition: nil)
+                treatmentSymbolMarks(points: visibleTreatmentPoints.bgChecks.filter { domain.contains($0.yValue) }, systemImage: GlucoseChartTreatmentStyle.bgCheckSymbol, size: { _ in treatmentSymbolSize() }, color: GlucoseChartTreatmentStyle.bgCheckInnerColor, labelPosition: nil)
             }
 
             ForEach(additionalBgReadingDataSets.indices, id: \.self) { dataSetIndex in
@@ -1350,7 +1350,7 @@ private extension GlucoseChartTreatmentPoints {
         var values = boluses.map { $0.yValue }
         values.append(contentsOf: basalInjections.map { $0.yValue })
         values.append(contentsOf: carbs.map { $0.yValue })
-        values.append(contentsOf: bgChecks.map { $0.yValue })
+        values.append(contentsOf: bgChecks.filter(\.includesInYAxis).map { $0.yValue })
         values.append(contentsOf: notes.map { $0.yValue })
         return values
     }

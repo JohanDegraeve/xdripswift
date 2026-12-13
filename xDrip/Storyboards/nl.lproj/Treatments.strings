@@ -133,3 +133,4 @@
 "novopen_proposedPurgeShots" = "Over te slaan ontluchtingsdoses: %d";
 "novopen_purgeLimit" = "Ontluchtingslimiet";
 "novopen_purgeLimitExplanation" = "Een dosis van maximaal deze waarde geldt als ontluchtingsdosis als er binnen 10 seconden een volgende dosis volgt.";
+"treatments_ketones" = "Ketonen";

@@ -227,3 +227,5 @@
 "novopen_manualReview" = "Manual review";
 "novopen_purgeLimit" = "Purge limit";
 "novopen_purgeLimitExplanation" = "A shot at or below this limit is treated as a purge if another shot follows within 10 seconds.";
+
+"treatments_ketones" = "Ketones";
