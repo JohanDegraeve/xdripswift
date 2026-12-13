@@ -12,7 +12,7 @@ struct DexcomBackfillTxMessage: TransmitterTxMessage {
     
     let data: Data
     
-    init(startTime: Date, endTime: Date, transmitterStartDate: Date) {
+    init(startTime: Date, endTime: Date, transmitterStartDate: Date, padding: TimeInterval = 5 * 60) {
         
         let earliestTimestamp = startTime.timeIntervalSince1970
         
@@ -20,9 +20,9 @@ struct DexcomBackfillTxMessage: TransmitterTxMessage {
         
         let transmitterTimestamp = transmitterStartDate.timeIntervalSince1970
         
-        let startTimeAsInt = Int(earliestTimestamp - TimeInterval(minutes: 5) - transmitterTimestamp)
+        let startTimeAsInt = Int(earliestTimestamp - padding - transmitterTimestamp)
         
-        let endTimeAsInt = Int(latestTimestamp + TimeInterval(minutes: 5) - transmitterTimestamp)
+        let endTimeAsInt = Int(latestTimestamp + padding - transmitterTimestamp)
         
         var array = [Int8]()
         

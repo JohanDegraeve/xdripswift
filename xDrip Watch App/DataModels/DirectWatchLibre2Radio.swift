@@ -237,19 +237,24 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
         bluetoothIsPoweredOn && (transmitter != nil || (retiringTransmitter != nil && releasedPeripheral != nil))
     }
 
+    func retryStalledReconnect(peripheralID: UUID) async -> Bool {
+        guard bluetoothIsPoweredOn, let transmitter, !UserDefaults.standard.suppressUnLockPayLoad,
+              Self.provisionedCounter(for: profile) != nil else { return false }
+        return await transmitter.retryKnownPeripheralConnection(peripheralID)
+    }
+
     /// Keep the grant and unlock counter. Confirm the old link is down before replacing the radio.
-    func prepareForReset(reconnectingPeripheralID: UUID?) async -> Bool {
+    func prepareForReset() async -> Bool {
         guard canReset else { return false }
         if transmitter != nil {
-            guard await captureStoppedPeripheral(requiresAddress: releasedPeripheral == nil, forReset: true,
-                                                 reconnectingPeripheralID: reconnectingPeripheralID) else { return false }
+            guard await captureStoppedPeripheral(requiresAddress: releasedPeripheral == nil, forReset: true) else { return false }
             if transmitter != nil { return true }
         }
         guard let releasedPeripheral else { return false }
         return await Self.verifyDisconnected((releasedPeripheral.id, releasedPeripheral.service))
     }
 
-    func startAfterReset(reconnectingPeripheralID: UUID?) -> Bool {
+    func startAfterReset() -> Bool {
         if let transmitter {
             guard bluetoothIsPoweredOn else { return false }
             let revision = connectionRevision
@@ -270,15 +275,13 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
         retiringTransmitter = nil
         bluetoothIsPoweredOn = false
         updateConnectionState(.reconnecting, restartsTimer: true)
-        if let reconnectingPeripheralID { return resume(peripheralID: reconnectingPeripheralID) }
         restoresKnownPeripheral = false
         startTransmitter(peripheralID: nil)
         return true
     }
 
-    private func captureStoppedPeripheral(requiresAddress: Bool, forReset: Bool = false, reconnectingPeripheralID: UUID? = nil) async -> Bool {
-        guard let transmitter, let stopped = await stopTransmitter(requiresAddress: requiresAddress, forReset: forReset,
-                                                                    reconnectingPeripheralID: reconnectingPeripheralID) else { return false }
+    private func captureStoppedPeripheral(requiresAddress: Bool, forReset: Bool = false) async -> Bool {
+        guard let transmitter, let stopped = await stopTransmitter(requiresAddress: requiresAddress, forReset: forReset) else { return false }
         if case let .stopped(id, hadPeripheral) = stopped, let address = id {
             let service = CBUUID(string: transmitter.getCBUUID_Service())
             var evidence: DirectWatchStoppedPeripheralEvidence? = nil
@@ -343,19 +346,11 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
         case stopped(id: UUID?, hadPeripheral: Bool)
     }
 
-    private func stopTransmitter(requiresAddress: Bool, forReset: Bool = false, reconnectingPeripheralID: UUID? = nil) async -> TransmitterStop? {
+    private func stopTransmitter(requiresAddress: Bool, forReset: Bool = false) async -> TransmitterStop? {
         guard let transmitter else { return nil }
         let stopped: TransmitterStop? = await withCheckedContinuation { continuation in
             transmitter.runOnCentralQueue { [profile] in
                 let id = transmitter.deviceAddress.flatMap(UUID.init(uuidString:))
-                if let reconnectingPeripheralID {
-                    let state = BluetoothWakeState(transmitter: transmitter)
-                    // A connection can recover while main waits for the Bluetooth queue.
-                    guard id == reconnectingPeripheralID, state == .connecting || state == .knownIdle else {
-                        continuation.resume(returning: nil)
-                        return
-                    }
-                }
                 // Stock F001 advances the counter on this queue.
                 if forReset, UserDefaults.standard.suppressUnLockPayLoad || Self.provisionedCounter(for: profile) == nil {
                     continuation.resume(returning: nil)
@@ -375,10 +370,7 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
                 continuation.resume(returning: .stopped(id: id, hadPeripheral: hadPeripheral))
             }
         }
-        guard self.transmitter === transmitter, let stopped else {
-            if reconnectingPeripheralID != nil { log("Libre 2 Watch recovery did not stop the radio, reconnect or provisioning changed") }
-            return nil
-        }
+        guard self.transmitter === transmitter, let stopped else { return nil }
         if case .retainedForDiscovery = stopped { return stopped }
 
         self.transmitter = nil

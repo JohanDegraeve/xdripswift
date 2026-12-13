@@ -544,6 +544,134 @@ final class DirectWatchBridgeTests: XCTestCase {
         XCTAssertNil(session.intervalBefore(next, in: [first, next, other]))
     }
 
+    func testCollectedDexcomReadingsShowTheGapForDelayedLiveResponses() throws {
+        let session = DirectWatchCollectionSession(id: UUID(), connection: configuration().connectionIdentity,
+                                                   startedAt: start, isResume: true)
+        var first = try XCTUnwrap(reading(seconds: 4900).asDirectWatchBgReading())
+        first.collectionSessionId = session.id
+        first.watchCollectedAt = start.addingTimeInterval(3600)
+        var latest = try XCTUnwrap(reading(seconds: 5500).asDirectWatchBgReading())
+        latest.collectionSessionId = session.id
+        latest.watchCollectedAt = start.addingTimeInterval(4205)
+        var history = try XCTUnwrap(reading(seconds: 5200).asDirectWatchBgReading())
+        history.collectionSessionId = session.id
+        history.watchCollectedAt = start.addingTimeInterval(4200)
+        history.watchBackfilled = true
+
+        XCTAssertTrue(latest.isWatchBackfill)
+        XCTAssertFalse(latest.isBackfilledInCollectedReadings)
+        XCTAssertTrue(history.isBackfilledInCollectedReadings)
+        XCTAssertEqual(session.intervalBefore(latest, in: [latest, history, first]), 605)
+    }
+
+    func testLibreCollectionIntervalIgnoresHistoryAcquiredBetweenLiveReadings() {
+        let session = DirectWatchCollectionSession(id: UUID(), connection: nil, startedAt: start, isResume: false)
+        func sample(_ minute: Int, collectedAt: TimeInterval, backfilled: Bool = false) -> DirectWatchBgReading {
+            DirectWatchBgReading(id: "libre:\(minute)", physicalSensorSessionId: "libre",
+                                 timeStamp: start.addingTimeInterval(Double(minute) * 60), mgDl: 100, overlapWindow: 30,
+                                 watchCollectedAt: start.addingTimeInterval(collectedAt), watchBackfilled: backfilled,
+                                 collectionSessionId: session.id)
+        }
+        let readings = [sample(5, collectedAt: 310), sample(2, collectedAt: 180, backfilled: true), sample(1, collectedAt: 70)]
+        XCTAssertEqual(session.intervalBefore(readings[0], in: readings), 240)
+    }
+
+    func testG6WatchBackfillDecodesSplitFramesAndKeepsHistoryProvenance() throws {
+        let live = reading(seconds: 4600)
+        let previous = live.measuredAt.addingTimeInterval(-900)
+        let history = try XCTUnwrap(DexcomWatchBackfill(liveReading: live, collectionStartedAt: previous, storedReadingTimes: [previous]))
+        let stream = DexcomBackfillStream()
+        var records = Data(repeating: 0, count: 4)
+        for seconds in [UInt32(4000), 4300, 4600] {
+            records.append(seconds)
+            records.append(UInt16(100))
+            records.append(contentsOf: [6, 0])
+        }
+        stream.push(Data([1, 0]) + records.prefix(11))
+        stream.push(Data([2, 0]) + records.dropFirst(11))
+
+        let recovered = history.readings(fromG6: stream)
+        XCTAssertEqual(recovered.map(\.timeStamp), [previous.addingTimeInterval(300), previous.addingTimeInterval(600)])
+        XCTAssertTrue(recovered.allSatisfy(\.isBackfilledInCollectedReadings))
+        let encoded = try XCTUnwrap(DirectWatchBgReading.encodeSyncBatch(recovered))
+        XCTAssertEqual(try JSONDecoder().decode([DirectWatchBgReading].self, from: encoded), recovered)
+    }
+
+    func testG6BackfillStreamCanResumeDecodingAfterAnIncompleteRecord() {
+        let stream = DexcomBackfillStream()
+        var records = Data(repeating: 0, count: 4)
+        for (seconds, state) in [(UInt32(300), UInt8(6)), (600, 0x12), (900, 6)] {
+            records.append(seconds)
+            records.append(UInt16(100))
+            records.append(contentsOf: [state, 0])
+        }
+
+        stream.push(Data([1, 0]) + records.prefix(9))
+        XCTAssertTrue(stream.decode().isEmpty)
+        stream.push(Data([2, 0]) + records[9..<17])
+        XCTAssertEqual(stream.decode().map(\.dexTime), [300])
+        XCTAssertTrue(stream.decode().isEmpty)
+        let thirdFrame = Data([0, 0, 3, 0]) + records.dropFirst(17)
+        stream.push(thirdFrame.dropFirst(2))
+        XCTAssertEqual(stream.decode().map(\.dexTime), [900])
+        XCTAssertTrue(stream.decode().isEmpty)
+    }
+
+    func testG7WatchBackfillUsesLiveSensorClockAndRejectsOutOfWindowSamples() throws {
+        let live = DirectWatchReading(transmitterID: "DXCM1234", sensorStartCounter: 1, sensorStartDate: start,
+            transmitterSeconds: 1800, measuredAt: start.addingTimeInterval(1800), mgDl: 105, state: 6, family: .g7)
+        let previous = start.addingTimeInterval(1200)
+        let history = try XCTUnwrap(DexcomWatchBackfill(liveReading: live, collectionStartedAt: previous, storedReadingTimes: [previous]))
+        XCTAssertEqual(history.g7Request(), Data([0x59, 0xB0, 0x04, 0, 0, 0x08, 0x07, 0, 0]))
+        var packet = Data()
+        packet.append(UInt32(1500))
+        packet.append(contentsOf: [100, 0, 6, 0, 0])
+
+        let recovered = try XCTUnwrap(history.reading(fromG7: packet))
+        XCTAssertEqual(recovered.timeStamp, start.addingTimeInterval(1500))
+        XCTAssertEqual(recovered.physicalSensorSessionId, live.asDirectWatchBgReading()?.physicalSensorSessionId)
+        XCTAssertTrue(recovered.isBackfilledInCollectedReadings)
+        XCTAssertNil(history.reading(seconds: 1100, glucose: 100, state: 6))
+        XCTAssertNil(history.reading(seconds: 1800, glucose: 100, state: 6))
+        packet[6] = 0x12
+        XCTAssertNil(history.reading(fromG7: packet))
+        XCTAssertNil(DexcomWatchBackfill(liveReading: live, collectionStartedAt: previous,
+                                       storedReadingTimes: [recovered.timeStamp, previous]))
+    }
+
+    func testWatchHistoryStartsAtTheCurrentCollectionSessionAndRetriesAnUnfilledGap() throws {
+        let live = reading(seconds: 4600)
+        let sessionStart = live.measuredAt.addingTimeInterval(-550)
+        let previousRun = live.measuredAt.addingTimeInterval(-28_800)
+        let first = try XCTUnwrap(DexcomWatchBackfill(liveReading: live, collectionStartedAt: sessionStart,
+                                                    storedReadingTimes: [previousRun]))
+        XCTAssertEqual(first.window, sessionStart...live.measuredAt)
+        XCTAssertNil(first.reading(seconds: 4000, glucose: 100, state: 6))
+        let recovered = try XCTUnwrap(first.reading(seconds: 4300, glucose: 100, state: 6))
+        var oldHistory = recovered
+        let lateStart = recovered.timeStamp.addingTimeInterval(1)
+        oldHistory.collectionSessionId = UUID()
+        let session = DirectWatchCollectionSession(id: try XCTUnwrap(oldHistory.collectionSessionId),
+                                                   connection: nil, startedAt: lateStart, isResume: false)
+        XCTAssertTrue(DirectWatchCollectionSession.readingsWithinSessions([oldHistory], sessions: [session]).isEmpty)
+
+        let next = DirectWatchReading(transmitterID: live.transmitterID, sensorStartCounter: live.sensorStartCounter,
+            sensorStartDate: live.sensorStartDate, transmitterSeconds: 5200,
+            measuredAt: live.measuredAt.addingTimeInterval(600), mgDl: 105, state: 6)
+        let newestGap = try XCTUnwrap(DexcomWatchBackfill(liveReading: next, collectionStartedAt: sessionStart,
+                                                        storedReadingTimes: [live.measuredAt, previousRun]))
+        let missing = try XCTUnwrap(newestGap.reading(seconds: 4900, glucose: 100, state: 6))
+        XCTAssertEqual(missing.timeStamp, live.measuredAt.addingTimeInterval(300))
+        let retry = try XCTUnwrap(DexcomWatchBackfill(liveReading: next, collectionStartedAt: sessionStart,
+                                                    storedReadingTimes: [missing.timeStamp, live.measuredAt, previousRun]))
+        XCTAssertEqual(retry.window.upperBound, live.measuredAt)
+        let olderGap = try XCTUnwrap(DexcomWatchBackfill(liveReading: next, collectionStartedAt: sessionStart,
+            storedReadingTimes: [live.measuredAt, previousRun], deferredWindows: [newestGap.window]))
+        XCTAssertEqual(olderGap.window, first.window)
+        XCTAssertNil(DexcomWatchBackfill(liveReading: next, collectionStartedAt: sessionStart,
+            storedReadingTimes: [live.measuredAt, previousRun], deferredWindows: [newestGap.window, first.window]))
+    }
+
     func testSecondaryWatchConfirmationPersistsWithoutChangingReadingProvenance() throws {
         let modelDirectory = try XCTUnwrap(Bundle.main.url(forResource: "xdrip", withExtension: "momd"))
         let model = try XCTUnwrap(NSManagedObjectModel(contentsOf: modelDirectory.appendingPathComponent("xdrip v36.mom")))
@@ -1593,6 +1721,29 @@ extension DirectWatchBridgeTests {
             XCTAssertEqual(DirectWatchSingleLinkPolicy.stalledReconnectDeadline(
                 isReconnecting: true, lastFreshReading: next, attemptedForReadingID: first.id), nextCollection.addingTimeInterval(300))
         }
+    }
+
+    func testLibreSyncPrefersCurrentSensorAndSkipsUnacknowledgedRowsUntilRetry() {
+        let oldSensorReadings = (0..<ConstantsDirectWatch.maximumSyncBatchReadings).map { index in
+            DirectWatchBgReading(id: "old:\(index)", physicalSensorSessionId: "old", timeStamp: start.addingTimeInterval(-Double(index + 1) * 60),
+                                 mgDl: 100, overlapWindow: 30)
+        }
+        let live = DirectWatchBgReading(id: "current:2", physicalSensorSessionId: "current", timeStamp: start,
+                                        mgDl: 100, overlapWindow: 30)
+        let backfill = DirectWatchBgReading(id: "current:1", physicalSensorSessionId: "current", timeStamp: start.addingTimeInterval(-60),
+                                            mgDl: 101, overlapWindow: 30, watchBackfilled: true)
+        let readings = [live, backfill] + oldSensorReadings
+        let pending = Set(readings.map(\.id))
+
+        XCTAssertEqual(DirectWatchSingleLinkPolicy.pendingSyncBatch(
+            readings, pendingIDs: pending, deferredIDs: [], preferredSensorID: "current", now: start
+        ).map(\.id), [live.id, backfill.id])
+        XCTAssertEqual(DirectWatchSingleLinkPolicy.pendingSyncBatch(
+            readings, pendingIDs: pending, deferredIDs: [live.id], preferredSensorID: "current", now: start
+        ).map(\.id), [backfill.id])
+        XCTAssertEqual(DirectWatchSingleLinkPolicy.pendingSyncBatch(
+            readings, pendingIDs: pending, deferredIDs: Set([live.id, backfill.id]), preferredSensorID: "current", now: start
+        ).map(\.id), oldSensorReadings.map(\.id))
     }
 
     @MainActor func testLibreResetRequiresReleaseAndTheSameWatchGrant() async {

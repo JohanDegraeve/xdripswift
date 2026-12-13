@@ -66,6 +66,12 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
     private let cryptoReady: Bool
     private let store: Libre3CredentialStore
     private let watchDiagnostic: (@MainActor @Sendable (String) -> Void)?
+    private let minimumBackfillMinute: UInt16?
+    // Watch link timing lives on the Bluetooth queue, alongside discovery and authentication.
+    private var watchLinkConnectedAt: TimeInterval?
+    private var lastWatchLinkProgressAt: TimeInterval?
+    private var lastWatchLinkStage: String?
+    private var receivedFirstWatchGlucose = false
     private var record: Libre3PairingRecord
     private weak var cgmDelegate: CGMTransmitterDelegate?
     private weak var libreDelegate: CGMLibre3TransmitterDelegate?
@@ -122,10 +128,12 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
         bluetoothTransmitterDelegate: BluetoothTransmitterDelegate,
         libreDelegate: CGMLibre3TransmitterDelegate, cgmDelegate: CGMTransmitterDelegate,
         store: Libre3CredentialStore = Libre3CredentialStore(), restorationIdentifier: String? = nil,
+        minimumBackfillMinute: UInt16? = nil,
         watchDiagnostic: (@MainActor @Sendable (String) -> Void)? = nil
     ) {
         self.store = store
         self.watchDiagnostic = watchDiagnostic
+        self.minimumBackfillMinute = minimumBackfillMinute
         self.sensorSerial = record.serial
         self.warmupMinutes = record.warmupMinutes
         self.wearMinutes = record.wearMinutes
@@ -178,6 +186,10 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
     override func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         guard !isReleased else { return }
         resetConnection()
+        if watchDiagnostic != nil {
+            watchLinkConnectedAt = ProcessInfo.processInfo.systemUptime
+            recordWatchLinkProgress("link connected")
+        }
         setStatus(.authenticating)
         handleDidConnectCommon(peripheral)
         logStage("BLE link connected, discovering Libre 3 services")
@@ -197,6 +209,7 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
 
     override func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         let failure = error as NSError?
+        if error == nil { recordWatchLinkProgress("services discovered") }
         logStage("Services discovered, count=\(peripheral.services?.count ?? 0), domain=\(failure?.domain ?? "none"), code=\(failure?.code ?? 0)")
         super.peripheral(peripheral, didDiscoverServices: error)
     }
@@ -207,6 +220,7 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
             fail(Libre3ConnectionError.disconnected)
             return
         }
+        recordWatchLinkProgress(service.uuid == GATT.securityServiceUUID ? "security characteristics discovered" : "data characteristics discovered")
         logStage("Characteristics discovered, service=\(service.uuid.uuidString), count=\(service.characteristics?.count ?? 0)")
         for characteristic in service.characteristics ?? [] {
             characteristics[characteristic.uuid] = characteristic
@@ -316,6 +330,10 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
 
     override func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         guard !isReleased else { return }
+        if let connectedAt = watchLinkConnectedAt, let lastWatchLinkStage {
+            let elapsed = Int((ProcessInfo.processInfo.systemUptime - connectedAt) * 1_000)
+            logStage("Watch link ended, elapsed=\(elapsed)ms, last stage=\(lastWatchLinkStage), first glucose=\(receivedFirstWatchGlucose)")
+        }
         logStage(
             "Disconnected, authenticated=\(decoder != nil), peripheralState=\(peripheral.state.rawValue), errorDomain=\((error as NSError?)?.domain ?? "none"), errorCode=\((error as NSError?)?.code ?? 0)"
         )
@@ -342,6 +360,26 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
         super.reconnectAfterDisconnect(central)
     }
 
+    func retryStalledWatchConnection(_ peripheralID: UUID) async -> Bool {
+        await retryKnownPeripheralConnection(peripheralID, after: 1) {
+            guard !self.isReleased, !self.needsRecovery else { return false }
+            // Even a link that just dropped can have a normal reconnect queued.
+            if let progress = self.lastWatchLinkProgressAt, ProcessInfo.processInfo.systemUptime - progress < 3 {
+                self.logStage("Watch stalled retry deferred after recent link progress")
+                return false
+            }
+            return true
+        }
+    }
+
+    private func recordWatchLinkProgress(_ stage: String) {
+        guard let connectedAt = watchLinkConnectedAt else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        lastWatchLinkProgressAt = now
+        lastWatchLinkStage = stage
+        logStage("Watch link timing: \(stage), elapsed=\(Int((now - connectedAt) * 1_000))ms")
+    }
+
     override func prepareForRelease() {
         runOnCentralQueue { [weak self] in
             guard let self else { return }
@@ -355,6 +393,9 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
 
     private func resetConnection() {
         logBackfillSummary()
+        watchLinkConnectedAt = nil
+        lastWatchLinkStage = nil
+        receivedFirstWatchGlucose = false
         // Keep the previous sensor minute before status or realtime packets advance it.
         historyAnchor = record.lastLifeCount
         connectionID = UUID()
@@ -418,6 +459,7 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
         let pinnedVersion = record.identityVersion
         let preferredLabel = record.identityLabel
         let attempt = identityAttempt
+        recordWatchLinkProgress("authentication started")
         logStage("Authentication starting, mode=\(savedKey == nil ? "fresh" : "cached"), attempt=\(attempt + 1)")
         // Recovery identifiers are useful during testing, but do not belong in normal traces.
         #if !os(watchOS)
@@ -493,6 +535,7 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
                         self.snapshotLock.lock()
                         self.authenticatedSnapshot = true
                         self.snapshotLock.unlock()
+                        self.recordWatchLinkProgress("authentication completed")
                         logEvent(.authenticationSucceeded)
                         self.setStatus(.waitingForGlucose)
                         for uuid in GATT.Char.dataPlaneNotifying + [GATT.Char.historicData, GATT.Char.clinicalData] {
@@ -629,6 +672,10 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
             let start = record.startedAt
         {
             values.append(GlucoseData(timeStamp: start.addingTimeInterval(Double(age) * 60), glucoseLevelRaw: Double(glucose)))
+            if watchLinkConnectedAt != nil, !receivedFirstWatchGlucose {
+                receivedFirstWatchGlucose = true
+                recordWatchLinkProgress("first fresh glucose decoded")
+            }
         }
         deliver(values, age: age)
         // The first glucose packet can arrive before history notifications are ready.
@@ -721,7 +768,8 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
             outboundSequence < UInt16.max,
             let currentAge = backfillWindow.latestRealtimeAge,
             let minute = backfillWindow.startMinute(historyIsNotifying: characteristics[GATT.Char.historicData]?.isNotifying == true,
-                                                   lastKnownAge: historyAnchor, warmupMinutes: record.warmupMinutes)
+                                                   lastKnownAge: historyAnchor, warmupMinutes: record.warmupMinutes,
+                                                   minimumBackfillMinute: minimumBackfillMinute)
         else { return }
         let command = Libre3PatchControlCommand.historicalBackfillGreaterEqual(lifeCount: minute)
         outboundSequence += 1
@@ -862,9 +910,14 @@ final class CGMLibre3Transmitter: BluetoothTransmitter, CGMTransmitter, @uncheck
 struct Libre3BackfillWindow {
     var latestRealtimeAge: Int?
 
-    func startMinute(historyIsNotifying: Bool, lastKnownAge: UInt16?, warmupMinutes: Int) -> UInt16? {
+    func startMinute(historyIsNotifying: Bool, lastKnownAge: UInt16?, warmupMinutes: Int,
+                     minimumBackfillMinute: UInt16? = nil) -> UInt16? {
         guard historyIsNotifying, let latestRealtimeAge else { return nil }
-        return Self.startMinute(currentAge: latestRealtimeAge, lastKnownAge: lastKnownAge, warmupMinutes: warmupMinutes)
+        guard let start = Self.startMinute(currentAge: latestRealtimeAge, lastKnownAge: lastKnownAge,
+                                          warmupMinutes: warmupMinutes) else { return nil }
+        guard let minimumBackfillMinute else { return start }
+        let boundedStart = max(start, minimumBackfillMinute)
+        return Int(boundedStart) < latestRealtimeAge ? boundedStart : nil
     }
 
     static func startMinute(currentAge: Int, lastKnownAge: UInt16?, warmupMinutes: Int) -> UInt16? {

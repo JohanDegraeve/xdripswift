@@ -526,6 +526,9 @@
 		324DC40E69984D31A2DE6353 /* DirectWatchLibre2Phone.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE8BC8D6CEE24B2B99CE1002 /* DirectWatchLibre2Phone.swift */; };
 		C5948C73519F43A3AB7397DA /* DirectWatchDexcomPhone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 896CBAD0ED1B4C0BAD6F437C /* DirectWatchDexcomPhone.swift */; };
 		F0E56242A3E8EEAE344230AF /* DirectWatchLibre2Radio.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3E26EBBD511EE38E8C52FDC /* DirectWatchLibre2Radio.swift */; };
+		74F2609AC439AFCE61222871 /* DexcomBackfillStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8F1671A272B3E4F001AA3D8 /* DexcomBackfillStream.swift */; };
+		D12A38083BAA64BB08F8D551 /* DexcomBackfillTxMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8CB59C32739D1CD00BA199E /* DexcomBackfillTxMessage.swift */; };
+		2834729E118C11564A8E7B63 /* DexcomG7BackfillMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8DB19D12B89583F00569C37 /* DexcomG7BackfillMessage.swift */; };
 		7C6B818D3B754980AF624846 /* DirectWatchDexcomRadio.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEBE2F2F022348D7B6878D09 /* DirectWatchDexcomRadio.swift */; };
 		EE23D8D58A582814618DE527 /* BluetoothTransmitter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8F9720123A5915900C3F17D /* BluetoothTransmitter.swift */; };
 		D5507881BA334E653C50584A /* BluetoothTransmitterDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8F9720023A5915900C3F17D /* BluetoothTransmitterDelegate.swift */; };
@@ -5041,6 +5044,9 @@
 				C7D46C6E8C7C4EE69303734C /* Libre3SensorLifecycle.swift in Sources */,
 				CCC1B6306D21487DBAFCD53D /* Libre3SessionKey.swift in Sources */,
 				BBEFFA0415EA4BF78F9530F1 /* TextsLibre3.swift in Sources */,
+				74F2609AC439AFCE61222871 /* DexcomBackfillStream.swift in Sources */,
+				D12A38083BAA64BB08F8D551 /* DexcomBackfillTxMessage.swift in Sources */,
+				2834729E118C11564A8E7B63 /* DexcomG7BackfillMessage.swift in Sources */,
 				7C6B818D3B754980AF624846 /* DirectWatchDexcomRadio.swift in Sources */,
 				EE23D8D58A582814618DE527 /* BluetoothTransmitter.swift in Sources */,
 				D5507881BA334E653C50584A /* BluetoothTransmitterDelegate.swift in Sources */,

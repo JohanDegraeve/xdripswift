@@ -227,6 +227,14 @@ extension Libre3IntegrationTests {
         XCTAssertNil(Libre3BackfillWindow.startMinute(currentAge: 100, lastKnownAge: nil, warmupMinutes: -1))
     }
 
+    func testWatchBackfillStartsAtTheFirstMinuteOfItsCollectionSession() {
+        let window = Libre3BackfillWindow(latestRealtimeAge: 7171)
+        XCTAssertEqual(window.startMinute(historyIsNotifying: true, lastKnownAge: 6851, warmupMinutes: 60,
+                                          minimumBackfillMinute: 7160), 7160)
+        XCTAssertNil(window.startMinute(historyIsNotifying: true, lastKnownAge: 6851, warmupMinutes: 60,
+                                        minimumBackfillMinute: 7171))
+    }
+
     func testBackfillSummaryKeepsStreamCountsAndOutOfOrderRange() {
         var summary = Libre3BackfillSummary()
         summary.append(minutes: [7000, 6990], stream: .historical)

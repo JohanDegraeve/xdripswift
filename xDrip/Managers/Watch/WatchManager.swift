@@ -438,9 +438,20 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
                 DirectWatchSettings.recordContact(latestReadingAt: latest)
             }
             if contextFence == nil {
-                let response = DirectWatchCompatibility.outgoing(["directWatchAcknowledged": acknowledged].merging(DirectWatchSettings.collectionControl?.payload ?? [:], uniquingKeysWith: { _, new in new }))
+                var feedback: [String: Any] = ["directWatchAcknowledged": acknowledged]
+                let wantsBatchFeedback = payload["directWatchWantsBatchFeedback"] as? Bool == true
+                if wantsBatchFeedback {
+                    let savedIDs = Set(acknowledged)
+                    feedback["directWatchUnacknowledged"] = readings.map(\.id).filter { !savedIDs.contains($0) }
+                    let blocked = DirectWatchSettings.readingImportBlocked ? readings.count : readings.count - admitted.count
+                    trace("Direct to Watch batch: %{public}@ backfilled, %{public}@ blocked by import controls, %{public}@ unconfirmed after import",
+                          log: self.log, category: ConstantsLog.categoryWatchManager, type: .info,
+                          readings.filter(\.isWatchBackfill).count.description, blocked.description,
+                          max(0, readings.count - blocked - acknowledged.count).description)
+                }
+                let response = DirectWatchCompatibility.outgoing(feedback.merging(DirectWatchSettings.collectionControl?.payload ?? [:], uniquingKeysWith: { _, new in new }))
                 if let reply { reply(response) }
-                else if !acknowledged.isEmpty { self.session.transferUserInfo(response) }
+                else if !acknowledged.isEmpty || wantsBatchFeedback { self.session.transferUserInfo(response) }
                 trace("Direct to Watch batch received: %{public}@ readings, %{public}@ acknowledged", log: self.log, category: ConstantsLog.categoryWatchManager, type: .info, readings.count.description, acknowledged.count.description)
             } else if !confirmed.isEmpty {
                 trace("Direct to Watch latest reading confirmed from context", log: self.log, category: ConstantsLog.categoryWatchManager, type: .info)

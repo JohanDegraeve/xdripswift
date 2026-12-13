@@ -170,10 +170,26 @@ struct DirectWatchCollectionSession: Codable, Equatable, Identifiable {
     // Otherwise the oldest retained reading would incorrectly look like the session's first.
     var firstReadingID: String? = nil
 
+    static func permitsBackfill(_ reading: DirectWatchBgReading, startedAt: Date) -> Bool {
+        !reading.isBackfilledInCollectedReadings || reading.timeStamp >= startedAt
+    }
+
+    static func readingsWithinSessions(
+        _ readings: [DirectWatchBgReading], sessions: [Self]
+    ) -> [DirectWatchBgReading] {
+        let starts = Dictionary(sessions.map { ($0.id, $0.startedAt) }, uniquingKeysWith: { first, _ in first })
+        return readings.filter { reading in
+            guard let id = reading.collectionSessionId, let start = starts[id] else { return true }
+            return permitsBackfill(reading, startedAt: start)
+        }
+    }
+
     /// Acquisition times keep delayed phone sync and backfill timestamps separate from collection sessions.
     func intervalBefore(_ reading: DirectWatchBgReading, in readings: [DirectWatchBgReading]) -> TimeInterval? {
         guard reading.collectionSessionId == id, let collectedAt = reading.watchCollectedAt else { return nil }
-        let previous = readings.lazy.filter { $0.collectionSessionId == id && $0.id != reading.id }
+        let previous = readings.lazy.filter {
+            $0.collectionSessionId == id && $0.id != reading.id && !$0.isBackfilledInCollectedReadings
+        }
             .compactMap(\.watchCollectedAt).filter { $0 < collectedAt }.max()
         guard previous != nil || firstReadingID == nil || firstReadingID == reading.id else { return nil }
         return max(0, collectedAt.timeIntervalSince(previous ?? startedAt))

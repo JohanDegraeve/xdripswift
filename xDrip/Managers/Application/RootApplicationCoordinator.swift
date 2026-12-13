@@ -574,6 +574,7 @@ import AppIntents
             trace("Application will enter foreground", log: self.log, category: ConstantsLog.categoryRootView, type: .info)
             self.loopManager?.shareMetadata()
             self.refreshSelectedFollower(fillNightscoutGaps: true)
+            self.dexcomShareUploadManager?.uploadLatestBgReadings(lastConnectionStatusChangeTimeStamp: self.lastConnectionStatusChangeTimeStamp())
         })
         
         // add tracing when app will terminate - this only works for non-suspended apps, probably (not tested) also works for apps that crash in the background
@@ -874,6 +875,7 @@ import AppIntents
         dexcomShareUploadManager = DexcomShareUploadManager(bgReadingsAccessor: bgReadingsAccessor, state: dexcomShareUploadState, messageHandler: { (title:String, message:String) in
             self.presentAlert(title: title, message: message)
         })
+        dexcomShareUploadManager?.uploadLatestBgReadings(lastConnectionStatusChangeTimeStamp: lastConnectionStatusChangeTimeStamp())
         
         /// will be called by BluetoothPeripheralManager if cgmTransmitterType changed and/or webOOPEnabled value changed
         /// - function to be used in BluetoothPeripheralManager init function, and also immediately after having initiliazed BluetoothPeripheralManager (it will not get called from within BluetoothPeripheralManager because didSet function is not called from init
@@ -1126,7 +1128,13 @@ import AppIntents
     
     /// Imports readings through the normal glucose path and acknowledges only saved samples.
     private func importDirectWatchReadings(_ readings: [DirectWatchBgReading]) -> [String] {
-        guard UserDefaults.standard.isMaster, let sensor = activeSensor, let coreDataManager, let bgReadingsAccessor else { return [] }
+        guard UserDefaults.standard.isMaster, let sensor = activeSensor, let coreDataManager, let bgReadingsAccessor else {
+            if !readings.isEmpty {
+                trace("Direct to Watch import unavailable: phone collection mode, active sensor or glucose store unavailable",
+                      log: log, category: ConstantsLog.categoryRootView, type: .info)
+            }
+            return []
+        }
 
         guard let batch = DirectWatchDexcomPhone.importableReadings(
             readings, calibrator: calibrator, configuration: DirectWatchSettings.configuration, activeSensor: sensor,
@@ -1134,7 +1142,17 @@ import AppIntents
             sensorSessionIdentityData: UserDefaults.standard.dexcomSensorSessionIdentityData
         ) ?? watchManager?.singleLink.importableSingleLinkReadings(
             readings, activeSensorID: sensor.id, sensorStartDate: sensor.startDate
-        ) else { return [] }
+        ) else {
+            if !readings.isEmpty {
+                trace("Direct to Watch import unavailable: no verified source for the active sensor",
+                      log: log, category: ConstantsLog.categoryRootView, type: .info)
+            }
+            return []
+        }
+        if batch.readings.count < readings.count {
+            trace("Direct to Watch import skipped %{public}@ readings during source, time or value validation",
+                  log: log, category: ConstantsLog.categoryRootView, type: .info, (readings.count - batch.readings.count).description)
+        }
         return persistWatchReadings(batch, sensor: sensor, coreDataManager: coreDataManager, bgReadingsAccessor: bgReadingsAccessor)
     }
 
@@ -1180,12 +1198,18 @@ import AppIntents
                               watchImportOverlap: overlap, watchImportSource: batch.source)
         // A saved duplicate is also acknowledged: it confirms secondary Watch collection
         // without replacing the source/value already supplied by the iPhone.
-        guard coreDataManager.saveChangesSynchronously() else { return [] }
+        guard coreDataManager.saveChangesSynchronously() else {
+            trace("Direct to Watch import could not save the glucose store", log: log, category: ConstantsLog.categoryRootView, type: .error)
+            return []
+        }
         let stored = bgReadingsAccessor.getBgReadings(from: overlap.fetchBounds.lowerBound, to: overlap.fetchBounds.upperBound,
             on: coreDataManager.mainManagedObjectContext, includingSuppressed: true, includingEndpoints: true)
             .filter { $0.sensor == sensor && $0.rawData != 0 }
         let confirmed = prepared.filter { entry in stored.contains { overlap.matches($0.timeStamp, for: entry.glucose) } }
             .map { $0.reading }
+        if !confirmed.isEmpty {
+            dexcomShareUploadManager?.uploadLatestBgReadings(lastConnectionStatusChangeTimeStamp: lastConnectionStatusChangeTimeStamp())
+        }
         if batch.historyOnly { return confirmed.map(\.id) }
         // Trio checks source communication separately from glucose freshness. Watch imports
         // bypass the iPhone BLE callback, so its old contact time can otherwise stay stale.
@@ -1315,9 +1339,11 @@ import AppIntents
                 
                 // timestamp of glucose being processed must be higher (ie more recent) than checktimestamp except if it's the last one (ie the first in the array), because there we don't care if it's less than 5 minutes different with the last but one
                 // adding 10 seconds to timeStampLastBgReading to handle case of G7, with backfills, because the array contains two times the same reading with a timestamp difference of a few seconds
-                // Libre 3 retains each minute. Native Dexcom collectors share one cycle.
+                // Preserve verified Libre Watch minutes even when a newer row arrived first
+                // through application context. Keep the existing cadence for iPhone Libre 2.
+                let retainsNativeMinutes = isLibre3 || (transmitterType == .Libre2 && glucose.valueIsFromWatch)
                 let shouldInsertReading: Bool
-                if isLibre3 {
+                if retainsNativeMinutes {
                     shouldInsertReading = !existingReadingInSameSlot
                 } else {
                     shouldInsertReading = !duplicateReading && (glucose.timeStamp > checktimestamp || ((index == 0) && (glucose.timeStamp > timeStampLastBgReading.addingTimeInterval(10))) || isHistoricalGapFill)
@@ -1327,7 +1353,7 @@ import AppIntents
                     if glucose.glucoseLevelRaw > 0 {
                         var last3ReadingsForNewReading = latest3BgReadings
                         
-                        if isHistoricalGapFill {
+                        if isHistoricalGapFill || (retainsNativeMinutes && glucose.valueIsFromWatch && glucose.timeStamp < timeStampLastBgReading) {
                             last3ReadingsForNewReading = Array(existingBgReadingsInIncomingRange.filter { $0.timeStamp < glucose.timeStamp }.reversed().prefix(3))
                         }
                         
@@ -1469,7 +1495,9 @@ import AppIntents
                 
                 bgReadingSpeaker?.speakNewReading(lastConnectionStatusChangeTimeStamp: lastConnectionStatusChangeTimeStamp())
                 
-                dexcomShareUploadManager?.uploadLatestBgReadings(lastConnectionStatusChangeTimeStamp: lastConnectionStatusChangeTimeStamp())
+                if watchImportSource == nil {
+                    dexcomShareUploadManager?.uploadLatestBgReadings(lastConnectionStatusChangeTimeStamp: lastConnectionStatusChangeTimeStamp())
+                }
                 
                 bluetoothPeripheralManager?.sendLatestReading()
                 

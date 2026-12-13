@@ -31,7 +31,7 @@ struct DirectWatchCollectedReadingsView: View {
 
     var body: some View {
         // Show the full local store, including older readings still waiting for phone sync.
-        let readings = collector.readings.sorted { $0.timeStamp > $1.timeStamp }
+        let readings = collector.readingsWithinSessions.sorted { $0.timeStamp > $1.timeStamp }
         let referenced = Set(readings.compactMap(\.collectionSessionId))
         let oldestCollectedAt = readings.compactMap(\.watchCollectedAt).min() ?? .distantPast
         let sessions = collector.collectionSessions.filter {
@@ -41,7 +41,9 @@ struct DirectWatchCollectedReadingsView: View {
         List {
             ForEach(Array(sessions)) { session in
                 let sessionReadings = readings.filter { $0.collectionSessionId == session.id }
-                let showsStart = session.firstReadingID.map { sessionReadings.last?.id == $0 } ?? true
+                let showsStart = session.firstReadingID.map { firstID in
+                    sessionReadings.contains { $0.id == firstID }
+                } ?? true
                 // Each collection session has one card, with simple rows inside it.
                 Section {
                     VStack(spacing: 6) {
@@ -87,10 +89,10 @@ struct DirectWatchCollectedReadingsView: View {
 
     private func readingRows(_ readings: [DirectWatchBgReading], session: DirectWatchCollectionSession?, showsStart: Bool = false) -> some View {
         ForEach(readings) { reading in
-            let isBackfilled = reading.isWatchBackfill
+            let isBackfilled = reading.isBackfilledInCollectedReadings
             // The interval measures the gap to the earlier reading or session start.
             let hasEarlierReading = reading.id != readings.last?.id
-            let interval = (showsStart || hasEarlierReading) ? session?.intervalBefore(reading, in: readings) : nil
+            let interval = !isBackfilled && (showsStart || hasEarlierReading) ? session?.intervalBefore(reading, in: readings) : nil
             let uploadRows = uploadCoordinator.readingUploadRows(for: reading)
             VStack(spacing: 2) {
                 ScaledDataSourceRow(height: 24) {
@@ -112,7 +114,7 @@ struct DirectWatchCollectedReadingsView: View {
                 .font(.system(size: 17))
                 .foregroundStyle(.colorPrimary)
 
-                if !isBackfilled && (interval != nil || !uploadRows.isEmpty) {
+                if interval != nil || !uploadRows.isEmpty {
                     HStack(spacing: 5) {
                         if let interval {
                             let status = DirectWatchReadingStatus(age: interval)

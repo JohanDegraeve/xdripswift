@@ -194,6 +194,7 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     
     /// peripheral, gets value during connect
     private var peripheral: CBPeripheral?
+    private var pendingKnownPeripheralRetry: (peripheralID: UUID, requestID: UUID, finish: (Bool) -> Void)?
     
     /// will be used to monitor progress
     private var timeStampLastStatusUpdate:Date
@@ -303,6 +304,7 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     /// Bluetooth queue from main because a callback may itself be completing main-thread work.
     @objc func prepareForRelease() {
         runOnCentralQueue {
+            self.cancelKnownPeripheralRetry()
             self.centralManager?.delegate = nil
             self.peripheral?.delegate = nil
         }
@@ -316,6 +318,69 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
                 _ = self.startScanning()
             }
         }
+    }
+
+    /// Retry a Watch collector's stalled connect without replacing its restoration manager.
+    final func retryKnownPeripheralConnection(
+        _ id: UUID, after delay: TimeInterval = 0, if stillNeeded: @escaping () -> Bool = { true }
+    ) async -> Bool {
+        await withCheckedContinuation { continuation in
+            let retry = {
+                guard stillNeeded(), self.pendingKnownPeripheralRetry == nil, let central = self.centralManager,
+                      central.state == .poweredOn, !central.isScanning, self.deviceAddress.flatMap(UUID.init(uuidString:)) == id,
+                      let peripheral = self.peripheral ?? central.retrievePeripherals(withIdentifiers: [id]).first,
+                      peripheral.identifier == id else {
+                    continuation.resume(returning: false)
+                    return
+                }
+                switch peripheral.state {
+                case .disconnected:
+                    self.connectKnownPeripheral(peripheral, using: central)
+                    continuation.resume(returning: true)
+                case .connecting:
+                    let requestID = UUID()
+                    self.pendingKnownPeripheralRetry = (id, requestID, { continuation.resume(returning: $0) })
+                    self.cancelConnectionTimer()
+                    central.cancelPeripheralConnection(peripheral)
+                    // A suspended app may miss the cancellation callback. Recheck the link before retrying.
+                    self.runOnCentralQueue(after: 3) {
+                        guard self.pendingKnownPeripheralRetry?.requestID == requestID else { return }
+                        _ = self.finishKnownPeripheralRetry(peripheral, using: central)
+                    }
+                default:
+                    continuation.resume(returning: false)
+                }
+            }
+            if delay > 0 {
+                // Let already queued connection callbacks run before inspecting the peripheral.
+                runOnCentralQueue(after: delay, retry)
+            } else {
+                runOnCentralQueue(retry)
+            }
+        }
+    }
+
+    private func connectKnownPeripheral(_ peripheral: CBPeripheral, using central: CBCentralManager) {
+        self.peripheral = peripheral
+        peripheral.delegate = self
+        if shouldTimeoutStalledConnectionSetup() { scheduleConnectTimeout(forgetDeviceOnTimeout: false) }
+        central.connect(peripheral, options: connectOptions)
+    }
+
+    @discardableResult private func finishKnownPeripheralRetry(_ peripheral: CBPeripheral, using central: CBCentralManager) -> Bool {
+        guard let retry = pendingKnownPeripheralRetry, retry.peripheralID == peripheral.identifier else { return false }
+        pendingKnownPeripheralRetry = nil
+        let canConnect = central === centralManager && central.state == .poweredOn && !central.isScanning
+            && deviceAddress.flatMap(UUID.init(uuidString:)) == retry.peripheralID && peripheral.state == .disconnected
+        if canConnect { connectKnownPeripheral(peripheral, using: central) }
+        retry.finish(canConnect)
+        return canConnect
+    }
+
+    private func cancelKnownPeripheralRetry() {
+        let retry = pendingKnownPeripheralRetry
+        pendingKnownPeripheralRetry = nil
+        retry?.finish(false)
     }
 
     /// Reconnect after an unexpected disconnect. Subclasses can override the
@@ -701,11 +766,7 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
                     peripheral = peripheralArr[0]
                     if let peripheral = peripheral {
                         trace("in retrievePeripherals, trying to connect", log: log, category: ConstantsLog.categoryBlueToothTransmitter, type: .info)
-                        peripheral.delegate = self
-                        if shouldTimeoutStalledConnectionSetup() {
-                            scheduleConnectTimeout(forgetDeviceOnTimeout: false)
-                        }
-                        central.connect(peripheral, options: connectOptions)
+                        connectKnownPeripheral(peripheral, using: central)
                         return true
                     } else {
                         trace("in retrievePeripherals, peripheral is nil", log: log, category: ConstantsLog.categoryBlueToothTransmitter, type: .info)
@@ -774,6 +835,7 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     
     /// Shared connection bookkeeping for subclasses with custom discovery flows.
     func handleDidConnectCommon(_ peripheral: CBPeripheral) {
+        if pendingKnownPeripheralRetry?.peripheralID == peripheral.identifier { cancelKnownPeripheralRetry() }
         
         signalStrengthRequestStartedAt = nil
         readSignalStrength()
@@ -864,11 +926,14 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
             trace("in didFailToConnect, failed to connect for peripheral with name %{public}@, will try again", log: log, category: ConstantsLog.categoryBlueToothTransmitter, type: .error, troubleshooting: .standard(.bluetooth(.connectionFailed)), deviceName ?? "'unknown'")
         }
         
-        centralManager?.connect(peripheral, options: connectOptions)
+        if !finishKnownPeripheralRetry(peripheral, using: central) {
+            centralManager?.connect(peripheral, options: connectOptions)
+        }
         
     }
     
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        if central.state != .poweredOn { cancelKnownPeripheralRetry() }
         updateSignalStrengthConnection()
         
         timeStampLastStatusUpdate = Date()
@@ -925,6 +990,10 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         // Keep noisy reconnect intent at debug
         // if self.peripheral == nil, then a manual disconnect or something like that has occurred, no need to reconnect
         // otherwise disconnect occurred because of other (like out of range), so let's try to reconnect
+        if finishKnownPeripheralRetry(peripheral, using: central) {
+            shouldReconnectOnNextDisconnect = true
+            return
+        }
         if shouldReconnectOnNextDisconnect, self.peripheral != nil {
             trace("in didDisconnectPeripheral, will try to reconnect", log: log, category: ConstantsLog.categoryBlueToothTransmitter, type: .debug)
             reconnectAfterDisconnect(central)

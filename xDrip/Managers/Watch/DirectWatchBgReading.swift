@@ -109,6 +109,12 @@ struct DirectWatchBgReading: Codable, Equatable, Identifiable {
         guard let watchCollectedAt else { return false }
         return watchCollectedAt.timeIntervalSince(timeStamp) >= ConstantsDirectWatch.minimumWatchBackfillAge
     }
+
+    /// Dexcom's current-reading response can be stale. Show the collection gap unless
+    /// the row was explicitly identified as history. Delivery still applies its age rules.
+    var isBackfilledInCollectedReadings: Bool {
+        watchBackfilled ?? (dexcom == nil && isWatchBackfill)
+    }
 }
 
 extension DirectWatchBgReading {

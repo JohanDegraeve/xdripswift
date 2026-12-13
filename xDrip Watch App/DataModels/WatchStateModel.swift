@@ -863,6 +863,9 @@ private struct WatchAGPProfilePoint {
             acknowledgeReadings: directWatchCollector.acknowledgeReadings,
             applyConfiguration: processDirectWatchConfiguration
         )
+        if let ids = dictionary["directWatchUnacknowledged"] as? [String] {
+            directWatchCollector.deferUnacknowledgedReadings(ids)
+        }
         if dictionary["directWatchRequestLogs"] as? Bool == true {
             let requestID = dictionary["directWatchLogRequestID"] as? String
             if !directWatchCollector.sendLogs(requestID: requestID), let requestID,

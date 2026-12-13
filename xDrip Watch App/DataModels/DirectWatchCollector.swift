@@ -38,7 +38,8 @@ struct DirectWatchDisplaySettings {
     func save() -> Bool
     func log(_ message: String)
     func sync()
-    func acceptConfiguredReading(_ reading: DirectWatchBgReading)
+    @discardableResult func acceptConfiguredReading(_ reading: DirectWatchBgReading) -> Bool
+    func configuredBackfillContext(for sensorSessionID: String) -> (startedAt: Date, readingTimes: [Date])?
 }
 
 /// Native state stored alongside the configured binding across Watch launches.
@@ -89,12 +90,18 @@ struct DirectWatchConfiguredRadioRecovery {
 
     func start()
     func resume(peripheralID: UUID?) -> Bool
+    func setBackfillStart(_ startedAt: Date)
     func readCurrentPeripheralID(_ receive: @escaping @MainActor (UUID) -> Void)
     func handleBluetoothWake(isCurrent: () -> Bool, log: (String) -> Void) async
-    func prepareForReset(reconnectingPeripheralID: UUID?) async -> Bool
-    func startAfterReset(reconnectingPeripheralID: UUID?) -> Bool
+    func retryStalledReconnect(peripheralID: UUID) async -> Bool
+    func prepareForReset() async -> Bool
+    func startAfterReset() -> Bool
     func releaseForHandoff(recordStoppedPeripheral: (UUID, DirectWatchStoppedPeripheralEvidence) -> Void) async -> Data?
     func stopForRevocation() async
+}
+
+extension DirectWatchSingleLinkRadio {
+    func setBackfillStart(_ startedAt: Date) {}
 }
 
 @MainActor protocol DirectWatchSingleLinkRadioFactory {
@@ -272,6 +279,8 @@ struct DirectWatchConfiguredRadioRecovery {
     private var liveSyncTimeout: Timer?
     private var lastQueuedBatchData: Data?
     private var lastQueuedBatchAt = Date.distantPast
+    private var deferredSyncReadingIDs: [String: Date] = [:]
+    private var deferredSyncRetryTimer: Timer?
     private var lastSync = Date.distantPast
     private let readingContextQueue = DispatchQueue(label: "DirectWatchCollector.readingContext", qos: .utility)
     private var readingContextInFlight = false
@@ -301,6 +310,7 @@ struct DirectWatchConfiguredRadioRecovery {
 
         let id: DirectWatchPolicyControls.Grant.ID
         let adoption: Data
+        var collectionStartedAt: Date? = nil
         var peripheralID: UUID? = nil
         var stoppedPeripheral: DirectWatchStoppedPeripheralEvidence? = nil
         var settings: Settings? = nil
@@ -311,7 +321,8 @@ struct DirectWatchConfiguredRadioRecovery {
         var restart: SingleLinkRestart
         var id: DirectWatchPolicyControls.Grant.ID { restart.id }
         let radio: any DirectWatchSingleLinkRadio
-        let activatedAt: Date
+        let activatedAt = Date.now
+        let collectionStartedAt: Date
         var settings: SingleLinkRestart.Settings? { restart.settings.flatMap { $0.isValid ? $0 : nil } }
         var alerts: GrantSettings.Alerts?
     }
@@ -459,7 +470,9 @@ struct DirectWatchConfiguredRadioRecovery {
         configuration = restored.configuration
         configurationRevision = restored.revision
         readings = store.readings
-        pendingIDs = store.pendingIDs
+        // Keep any archived readings for diagnosis, but do not resend history from
+        // before the Watch took over collection.
+        pendingIDs = store.pendingIDs.intersection(readingsWithinSessions.map(\.id))
         configuredRadio.recovery.peripheralID = store.peripheralID
         configuredRadio.recovery.connectionRequestedAt = store.connectionRequestedAt
         lastConnectedAt = store.lastConnectedAt
@@ -663,9 +676,11 @@ struct DirectWatchConfiguredRadioRecovery {
               DirectWatchSingleLinkPolicy.hasReadyStandby(watchStandby, for: id),
               let restart = try? readSingleLinkRestart(), restart.id == id,
               restart.watchCollectionAdjustment?.isValid != false,
-              let radio = prepareSingleLinkRadio(for: id, adoption: restart.adoption),
-              radio.resume(peripheralID: restart.peripheralID) else { return }
-        liveSingleLinkGrant = LiveSingleLinkGrant(restart: restart, radio: radio, activatedAt: .now)
+              let radio = prepareSingleLinkRadio(for: id, adoption: restart.adoption) else { return }
+        let startedAt = collectionSessions.last(where: { $0.id == id.generation })?.startedAt ?? restart.collectionStartedAt ?? .now
+        radio.setBackfillStart(startedAt)
+        guard radio.resume(peripheralID: restart.peripheralID) else { return }
+        liveSingleLinkGrant = LiveSingleLinkGrant(restart: restart, radio: radio, collectionStartedAt: startedAt)
         scheduleStalledReconnectCheck()
         guard let settings = activeSingleLink?.settings, let alerts = settings.alerts,
               settings.revision >= uploadCoordinator.nightscoutUploader.configurationRevision else { return }
@@ -745,7 +760,9 @@ struct DirectWatchConfiguredRadioRecovery {
             guard let profile else { return nil }
             let adjustment = settings?.watchCollectionAdjustment
             guard activeSingleLink?.id != id || activeSingleLink?.restart.watchCollectionAdjustment == adjustment else { return nil }
-            let restart = SingleLinkRestart(id: id, adoption: profile, watchCollectionAdjustment: adjustment)
+            let startedAt = Date.now
+            let restart = SingleLinkRestart(id: id, adoption: profile, collectionStartedAt: startedAt,
+                                            watchCollectionAdjustment: adjustment)
             let radioIsLive = activeSingleLink?.id == id && activeSingleLink?.restart.adoption == profile
                 && singleLinkRadioFactory.isValidAdoption(profile, for: id.standby.binding)
             let receipt = DirectWatchSingleLinkPolicy.receiveStart(
@@ -755,7 +772,8 @@ struct DirectWatchConfiguredRadioRecovery {
                     guard let radio = prepareSingleLinkRadio(for: id, adoption: data) else { return nil }
                     return (attach: {
                         self.uploadCoordinator.restoreSingleLinkUploads(revision: nil)
-                        self.liveSingleLinkGrant = LiveSingleLinkGrant(restart: restart, radio: radio, activatedAt: .now)
+                        radio.setBackfillStart(startedAt)
+                        self.liveSingleLinkGrant = LiveSingleLinkGrant(restart: restart, radio: radio, collectionStartedAt: startedAt)
                     }, start: {
                         radio.start()
                         self.publishCollectionFeedback(symbol: ConstantsDirectWatch.watchSymbol,
@@ -1180,32 +1198,45 @@ struct DirectWatchConfiguredRadioRecovery {
         }
         liveSingleLinkGrant?.restart = restart
         let overdueSeconds = Int(max(0, -candidate.deadline.timeIntervalSinceNow))
-        log("Libre stalled reconnect recovery started, grant=\(grant), trigger=\(trigger), threshold=300s, overdue=\(overdueSeconds)s")
+        log("Libre stalled reconnect recovery started, grant=\(grant), trigger=\(trigger), overdue=\(overdueSeconds)s")
         recoveringStalledReconnect = true
-        defer { recoveringStalledReconnect = false }
-        let restarted = await resetSingleLinkBluetoothConnection(for: candidate.grant.id, reconnectingPeripheralID: candidate.peripheralID)
-        log("Libre stalled reconnect recovery \(restarted ? "requested known peripheral reconnect" : "ended before restarting radio"), grant=\(grant), waiting for a fresh Watch reading before another attempt")
+        let retry = Task {
+            guard !self.retiringSingleLinkGrant, self.activeSingleLink?.id == candidate.grant.id else { return false }
+            return await candidate.grant.radio.retryStalledReconnect(peripheralID: candidate.peripheralID)
+        }
+        singleLinkReset = retry
+        let submitted = await retry.value
+        singleLinkReset = nil
+        recoveringStalledReconnect = false
+        if submitted {
+            log("Libre stalled reconnect submitted a known peripheral connect, grant=\(grant)")
+        } else {
+            log("Libre stalled reconnect did not submit a connect, grant=\(grant), waiting for the next usable Bluetooth or app wake")
+            if !retiringSingleLinkGrant, let current = activeSingleLink, current.id == candidate.grant.id {
+                var restart = current.restart
+                restart.stalledReconnectAttemptedForReadingID = nil
+                if saveSingleLinkRestart(restart) { liveSingleLinkGrant?.restart = restart }
+            }
+        }
         flushJournal()
     }
 
-    func resetSingleLinkBluetoothConnection(for id: DirectWatchPolicyControls.Grant.ID, reconnectingPeripheralID: UUID? = nil) async -> Bool {
+    func resetSingleLinkBluetoothConnection(for id: DirectWatchPolicyControls.Grant.ID) async -> Bool {
         guard let grant = resettableSingleLinkGrant, grant.id == id else { return false }
         let reset = Task {
             await DirectWatchSingleLinkPolicy.resetWatchConnection(
                 id, current: { self.watchGrant },
                 // Return fences the saved phase before joining this task. Revocation detaches first.
                 hasCurrentRadio: { self.activeSingleLink?.radio === grant.radio },
-                prepare: { await grant.radio.prepareForReset(reconnectingPeripheralID: reconnectingPeripheralID) },
-                startDiscovery: { grant.radio.startAfterReset(reconnectingPeripheralID: reconnectingPeripheralID) }
+                prepare: { await grant.radio.prepareForReset() },
+                startDiscovery: { grant.radio.startAfterReset() }
             )
         }
         singleLinkReset = reset
         defer { singleLinkReset = nil }
-        if reconnectingPeripheralID == nil { log("Single-link Bluetooth Reset requested") }
+        log("Single-link Bluetooth Reset requested")
         let started = await reset.value
-        if reconnectingPeripheralID == nil {
-            log(started ? "Single-link Bluetooth Reset submitted discovery" : "Single-link Bluetooth Reset ended before discovery")
-        }
+        log(started ? "Single-link Bluetooth Reset submitted discovery" : "Single-link Bluetooth Reset ended before discovery")
         return started
     }
 
@@ -1314,6 +1345,7 @@ struct DirectWatchConfiguredRadioRecovery {
             log("Single-link reading skipped: session mismatch or duplicate")
             return
         }
+        guard DirectWatchCollectionSession.permitsBackfill(incoming, startedAt: activeSingleLink.collectionStartedAt) else { return }
         var reading = incoming
         reading.watchAdjustment = activeSingleLink.restart.watchCollectionAdjustment?.result(for: reading)
         let rearmedRecovery = !reading.isWatchBackfill && activeSingleLink.restart.stalledReconnectAttemptedForReadingID
@@ -1323,7 +1355,7 @@ struct DirectWatchConfiguredRadioRecovery {
             // An upgraded collecting grant gains a run with its first newly saved sample.
             if collectionSessions.last?.id != grantID.generation {
                 DirectWatchCollectionSession.updateSingleLink(&collectionSessions, grantGeneration: grantID.generation,
-                                                              collecting: true, now: activeSingleLink.activatedAt)
+                                                              collecting: true, now: activeSingleLink.collectionStartedAt)
                 trimCollectionSessions()
             }
         }
@@ -1342,21 +1374,45 @@ struct DirectWatchConfiguredRadioRecovery {
         }
     }
 
-    func acceptConfiguredReading(_ incoming: DirectWatchBgReading) {
+    var readingsWithinSessions: [DirectWatchBgReading] {
+        DirectWatchCollectionSession.readingsWithinSessions(readings, sessions: collectionSessions)
+    }
+
+    func configuredBackfillContext(for sensorSessionID: String) -> (startedAt: Date, readingTimes: [Date])? {
+        guard let session = collectionSessions.last, session.endedAt == nil, session.connection == connectionIdentity,
+              session.connection != nil else { return nil }
+        let times = readings.compactMap { reading in
+            reading.collectionSessionId == session.id && reading.physicalSensorSessionId == sensorSessionID &&
+                reading.timeStamp >= session.startedAt ? reading.timeStamp : nil
+        }
+        return (session.startedAt, times)
+    }
+
+    @discardableResult func acceptConfiguredReading(_ incoming: DirectWatchBgReading) -> Bool {
         var reading = incoming
         if reading.watchCollectedAt == nil { reading.watchCollectedAt = Date() }
-        guard collectionIsEnabled, let admittedConfiguration = configuration else { return }
+        guard collectionIsEnabled, let admittedConfiguration = configuration else { return false }
         let sessionId = activePhysicalSensorSessionId
+        if reading.watchBackfilled == true {
+            guard let session = collectionSessions.last, session.endedAt == nil,
+                  DirectWatchCollectionSession.permitsBackfill(reading, startedAt: session.startedAt) else { return false }
+            // A live replay can differ from its history packet by a few seconds.
+            guard sessionId == reading.physicalSensorSessionId,
+                  !readings.contains(where: {
+                      $0.physicalSensorSessionId == sessionId &&
+                          abs($0.timeStamp.timeIntervalSince(reading.timeStamp)) < ConstantsDirectWatch.nativeReadingDuplicateWindow
+                  }) else { return false }
+        }
         let admittedBinding = SensorSessionBinding(physicalSensorSessionId: reading.physicalSensorSessionId,
             connection: admittedConfiguration.connectionIdentity, sensorStartDate: admittedConfiguration.sensorStartDate)
         if let stored = storedReading(withID: reading.id) {
             // A validated replay can recover a missing binding without staging another upload.
-            guard sessionId == nil, stored.physicalSensorSessionId == reading.physicalSensorSessionId else { return }
+            guard sessionId == nil, stored.physicalSensorSessionId == reading.physicalSensorSessionId else { return false }
             let previousBinding = sensorSessionBinding
             sensorSessionBinding = admittedBinding
             if save() { updateMissedReadingNotification() }
             else { sensorSessionBinding = previousBinding }
-            return
+            return false
         }
         let collectionSessionId = collectionSessions.last.flatMap { $0.endedAt == nil ? $0.id : nil }
         let alerts = alertSettings
@@ -1365,6 +1421,7 @@ struct DirectWatchConfiguredRadioRecovery {
             if sessionId == nil { sensorSessionBinding = admittedBinding }
         }
         if !saved { configuredRadio.stopScanning() }
+        return saved
     }
 
     private func recordFirstReading(of reading: DirectWatchBgReading) {
@@ -1524,11 +1581,17 @@ struct DirectWatchConfiguredRadioRecovery {
                 DispatchQueue.main.async {
                     guard let self else { return }
                     self.recordLivePhoneContact()
+                    let isCurrentBatch = self.liveSyncID == id
                     self.finishLiveSync(id)
-                    DirectWatchMessages.processInboundPayload(
+                    let response = DirectWatchMessages.processInboundPayload(
                         response, receiveControl: self.receiveCollectionControl, acknowledgeReadings: self.acknowledgeReadings
                     )
-                    if (response["directWatchAcknowledged"] as? [String])?.isEmpty == true {
+                    // A late save acknowledgement is still valid. Rejections from an older
+                    // attempt should not delay a batch that was sent after it timed out.
+                    guard isCurrentBatch else { return }
+                    if let ids = response["directWatchUnacknowledged"] as? [String] {
+                        self.deferUnacknowledgedReadings(ids)
+                    } else if (response["directWatchAcknowledged"] as? [String])?.isEmpty == true {
                         self.log("Phone did not acknowledge batch, verify active sensor and native transmitter configuration")
                     }
 
@@ -1593,15 +1656,53 @@ struct DirectWatchConfiguredRadioRecovery {
         queuePendingBatch()
     }
 
-    /// Send oldest unsynced samples first, prioritising the active sensor. Never discard old
-    /// pending identities merely because their configuration is temporarily unavailable.
+    /// The phone can still import this sensor's history after a confirmed handback.
+    private var singleLinkSyncSensorID: String? {
+        if let activeSingleLink { return activeSingleLink.radio.physicalSensorSessionId }
+        guard let returnedUploadGrantID else { return nil }
+        return readings.first { $0.collectionSessionId == returnedUploadGrantID.generation }?.physicalSensorSessionId
+    }
+
+    /// An unanswered or rejected row stays pending. Give other readings a turn before retrying it.
+    func deferUnacknowledgedReadings(_ ids: [String]) {
+        let pending = pendingIDs.intersection(ids)
+        guard !pending.isEmpty else { return }
+        let retryAt = Date.now.addingTimeInterval(60)
+        for id in pending { deferredSyncReadingIDs[id] = retryAt }
+        log("Phone left \(pending.count) readings unacknowledged, retry deferred")
+        scheduleDeferredSyncRetry()
+        if pendingBatch() != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.sync() }
+        }
+    }
+
+    private func scheduleDeferredSyncRetry() {
+        deferredSyncRetryTimer?.invalidate()
+        deferredSyncRetryTimer = nil
+        let now = Date.now
+        guard let nextRetry = deferredSyncReadingIDs.lazy
+            .filter({ self.pendingIDs.contains($0.key) && $0.value > now })
+            .map(\.value).min() else { return }
+        // The last rejected batch still needs a retry when collection has stopped.
+        deferredSyncRetryTimer = scheduleDirectWatchTimer(after: nextRetry.timeIntervalSince(now)) { [weak self] in
+            guard let self else { return }
+            self.sync()
+            self.scheduleDeferredSyncRetry()
+        }
+    }
+
+    /// Send the oldest eligible readings for the verified sensor first, including across handoffs.
     private func pendingBatch() -> (count: Int, payload: [String: Any])? {
+        let now = Date.now
         let pendingIDs = self.pendingIDs
-        let current = isConfigured ? Array(currentReadings().filter { pendingIDs.contains($0.id) }) : []
-        let pending = current.isEmpty ? readings.filter { pendingIDs.contains($0.id) } : current
-        let batch = pending.suffix(ConstantsDirectWatch.maximumSyncBatchReadings)
+        deferredSyncReadingIDs = deferredSyncReadingIDs.filter { pendingIDs.contains($0.key) && $0.value > now }
+        let sensorID = singleLinkSyncSensorID ?? activePhysicalSensorSessionId
+        let batch = DirectWatchSingleLinkPolicy.pendingSyncBatch(
+            readings, pendingIDs: pendingIDs, deferredIDs: Set(deferredSyncReadingIDs.keys), preferredSensorID: sensorID, now: now
+        )
         guard !batch.isEmpty, let data = DirectWatchBgReading.encodeSyncBatch(batch) else { return nil }
-        return (batch.count, ["directWatchReadings": data].merging(connectionEventPayload, uniquingKeysWith: { _, new in new }))
+        let payload: [String: Any] = ["directWatchReadings": data, "directWatchWantsBatchFeedback": true]
+        return (batch.count, payload.merging(connectionEventPayload, uniquingKeysWith: { _, new in new }))
     }
 
     private func queuePendingBatch() {
@@ -1629,6 +1730,7 @@ struct DirectWatchConfiguredRadioRecovery {
         pendingIDs.subtract(ids)
         guard pendingIDs != previous else { return }
         if save() {
+            scheduleDeferredSyncRetry()
             log("Phone acknowledged \(ids.count) readings, pending=\(pendingCount)")
             if pendingCount > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.sync() } }
         } else { pendingIDs = previous }

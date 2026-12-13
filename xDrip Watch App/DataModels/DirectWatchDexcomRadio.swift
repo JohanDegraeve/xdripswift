@@ -29,6 +29,14 @@ import Foundation
     private var auth: CBCharacteristic?
     private var control: CBCharacteristic?
     private var authStream: CBCharacteristic?
+    private var backfillCharacteristic: CBCharacteristic?
+    private var backfill: DexcomWatchBackfill?
+    private var backfillTimer: Timer?
+    private var backfillRequestSent = false
+    private var g6BackfillStream: DexcomBackfillStream?
+    private var g7BackfillReadings: [String: DirectWatchBgReading] = [:]
+    private var lastBackfillReadingID: String?
+    private var deferredBackfillWindows: [ClosedRange<Date>: Date] = [:]
     private var g7AuthSession: DexcomG7AuthSession?
     private var g7Authenticated = false
     private var g7GlucoseRequested = false
@@ -55,6 +63,7 @@ import Foundation
     private let authUUID = CBUUID(string: "F8083535-849E-531C-C594-30F1F86A4EA5")
     private let controlUUID = CBUUID(string: "F8083534-849E-531C-C594-30F1F86A4EA5")
     private let authStreamUUID = CBUUID(string: "F8083538-849E-531C-C594-30F1F86A4EA5")
+    private let backfillUUID = CBUUID(string: "F8083536-849E-531C-C594-30F1F86A4EA5")
 
     // G7 does not use the G6 time-response tuple. Both families mark cycle completion.
     var backgroundReadFinished: Bool { cycleCompletedThisConnection && peripheral?.state != .connected }
@@ -130,6 +139,8 @@ import Foundation
     }
 
     func stop() {
+        clearBackfill()
+        backfillCharacteristic = nil
         cancelTimer(&timeout)
         cancelTimer(&connectionTimeout)
         cancelTimer(&recoveryCallbackTimeout)
@@ -350,6 +361,10 @@ import Foundation
     // Automatic recovery keeps the saved target and authentication. This user-requested path
     // intentionally rediscovers the peripheral and, for G7, clears this slot's saved key.
     @discardableResult func resetBluetoothConnection() -> Bool {
+        clearBackfill()
+        backfillCharacteristic = nil
+        lastBackfillReadingID = nil
+        deferredBackfillWindows.removeAll()
         cancelTimer(&connectionTimeout)
         cancelTimer(&recoveryCallbackTimeout)
         cancelTimer(&discoveryFallbackTimeout)
@@ -461,6 +476,8 @@ import Foundation
         }
         connectionIsActive = true
         cycleCompletedThisConnection = false
+        clearBackfill()
+        backfillCharacteristic = nil
         cancelTimer(&connectionTimeout)
         cancelTimer(&recoveryCallbackTimeout)
         pendingRecovery = nil
@@ -502,6 +519,8 @@ import Foundation
         cancelTimer(&connectionTimeout)
         recovery.connectionRequestedAt = nil
         cancelTimer(&timeout)
+        finishBackfill(disconnect: false)
+        backfillCharacteristic = nil
         if let error {
             let detail = error as NSError
             log("Disconnected: \(detail.localizedDescription), domain=\(detail.domain), code=\(detail.code)")
@@ -566,7 +585,7 @@ import Foundation
         }
         for service in peripheral.services ?? [] where service.uuid == self.service {
             peripheral.discoverCharacteristics(configuration?.transmitterFamily == .g7
-                ? [authUUID, controlUUID, authStreamUUID] : [authUUID, controlUUID], for: service)
+                ? [authUUID, controlUUID, authStreamUUID, backfillUUID] : [authUUID, controlUUID, backfillUUID], for: service)
         }
     }
 
@@ -580,6 +599,7 @@ import Foundation
             if characteristic.uuid == authUUID { auth = characteristic }
             if characteristic.uuid == controlUUID { control = characteristic }
             if characteristic.uuid == authStreamUUID { authStream = characteristic }
+            if characteristic.uuid == backfillUUID { backfillCharacteristic = characteristic }
         }
         if configuration?.transmitterFamily == .g7 {
             if let auth, let authStream, control != nil {
@@ -590,6 +610,29 @@ import Foundation
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
         guard collectionIsEnabled, self.peripheral === peripheral, let configuration else { return }
+        if characteristic.uuid == backfillUUID {
+            guard let backfill else { return }
+            guard error == nil, characteristic.isNotifying else {
+                log("Dexcom history subscription failed")
+                finishBackfill()
+                return
+            }
+            guard !backfillRequestSent else { return }
+            let request: Data
+            if configuration.transmitterFamily == .g6, let clock {
+                g6BackfillStream = DexcomBackfillStream()
+                request = DexcomBackfillTxMessage(startTime: backfill.window.lowerBound, endTime: backfill.window.upperBound,
+                                                 transmitterStartDate: clock.epoch, padding: 0).data
+            } else if let g7Request = backfill.g7Request() {
+                request = g7Request
+            } else {
+                finishBackfill()
+                return
+            }
+            backfillRequestSent = true
+            write(request, to: control)
+            return
+        }
         if let error {
             fail(error)
             return
@@ -624,6 +667,12 @@ import Foundation
             return
         }
         guard let data = characteristic.value, let opcode = data.first else { return }
+        if characteristic.uuid == backfillUUID {
+            guard let backfill else { return }
+            if configuration.transmitterFamily == .g6 { g6BackfillStream?.push(data) }
+            else if let reading = backfill.reading(fromG7: data) { g7BackfillReadings[reading.id] = reading }
+            return
+        }
         log("Received opcode=\(String(format: "%02X", opcode)), bytes=\(data.count)")
         if configuration.transmitterFamily == .g7 {
             if characteristic.uuid == authUUID { g7AuthSession?.receiveAuthentication(data) }
@@ -651,6 +700,13 @@ import Foundation
             return
         }
         guard characteristic.uuid == controlUUID else { return }
+        if opcode == DexcomTransmitterOpCode.glucoseBackfillRx.rawValue, data.count >= 20,
+           DexcomG6WatchProtocol.hasValidCRC(data), let backfillTimer {
+            // Let any already queued history notifications arrive before closing the link.
+            backfillTimer.fireDate = min(backfillTimer.fireDate, Date.now.addingTimeInterval(1))
+            return
+        }
+        if cycleCompletedThisConnection { return }
         if opcode == 0x25, data.count >= 12, DexcomG6WatchProtocol.hasValidCRC(data),
            let seconds = DexcomWatchProtocol.uint32(data, at: 2), let start = DexcomWatchProtocol.uint32(data, at: 6),
            start > 0, start <= seconds, seconds <= UInt32(Int32.max) {
@@ -662,18 +718,13 @@ import Foundation
                                          sensorStartDate: clock.epoch.addingTimeInterval(Double(clock.start)),
                                          transmitterSeconds: glucose.seconds,
                                          measuredAt: clock.epoch.addingTimeInterval(Double(glucose.seconds)), mgDl: glucose.value, state: glucose.state)
-            if reading.belongs(to: configuration), let admitted = reading.asDirectWatchBgReading() {
-                delegate?.acceptConfiguredReading(admitted)
-            } else {
+            let usable = reading.belongs(to: configuration)
+            if !usable {
                 status = String(format: TextsDirectWatch.g6StateFormat, Int(glucose.state))
                 log("No usable reading: state=\(glucose.state), session match=\(abs(reading.sensorStartDate.timeIntervalSince(configuration.sensorStartDate)) <= 120)")
             }
-            // Match the phone's existing G6 flow: release BLE after collecting this cycle.
             recovery.lastCycleCompletedAt = .now
-            cycleCompletedThisConnection = true
-            failedConnectionAttempts = 0
-            _ = save()
-            central?.cancelPeripheralConnection(peripheral)
+            completeCurrentReading(usable ? reading : nil)
         }
     }
 
@@ -713,13 +764,68 @@ import Foundation
     }
 
     private func receiveG7Glucose(_ data: Data, configuration: DirectWatchConfiguration) {
-        guard data.first == 0x4E else { return }
+        if data.first == DexcomTransmitterOpCode.backfillFinished.rawValue {
+            if backfillRequestSent, data.count >= 3 { finishBackfill() }
+            return
+        }
+        guard data.first == 0x4E, !cycleCompletedThisConnection else { return }
+        let reading = DexcomG7WatchProtocol.reading(data, configuration: configuration)
+        if reading == nil { log("G7 reading rejected: status=\(data.count > 1 ? data[1] : 0), state=\(data.count > 14 ? data[14] : 0), invalid or mismatched session") }
+        completeCurrentReading(reading)
+    }
+
+    private func completeCurrentReading(_ reading: DirectWatchReading?) {
         cycleCompletedThisConnection = true
         failedConnectionAttempts = 0
-        if let reading = DexcomG7WatchProtocol.reading(data, configuration: configuration)?.asDirectWatchBgReading() {
-            delegate?.acceptConfiguredReading(reading)
-        } else { log("G7 reading rejected: status=\(data.count > 1 ? data[1] : 0), state=\(data.count > 14 ? data[14] : 0), invalid or mismatched session") }
-        if let peripheral { central?.cancelPeripheralConnection(peripheral) }
+        guard let peripheral else { return }
+        if let reading, let live = reading.asDirectWatchBgReading() {
+            let context = delegate?.configuredBackfillContext(for: live.physicalSensorSessionId)
+            delegate?.acceptConfiguredReading(live)
+            if configuration?.transmitterFamily == .g6 { _ = save() }
+            deferredBackfillWindows = deferredBackfillWindows.filter { $0.value > .now }
+            if let backfillCharacteristic, collectionIsEnabled, !storageFailed,
+               lastBackfillReadingID != live.id, let context,
+               let gap = DexcomWatchBackfill(liveReading: reading, collectionStartedAt: context.startedAt,
+                                             storedReadingTimes: context.readingTimes,
+                                             deferredWindows: Set(deferredBackfillWindows.keys)) {
+                // Retry a gap on a later current sample if the previous response left it open.
+                lastBackfillReadingID = live.id
+                backfill = gap
+                cancelTimer(&timeout)
+                backfillTimer = scheduleDirectWatchTimer(after: 10) { [weak self] in self?.finishBackfill() }
+                log("Dexcom Watch history requested, from=\(gap.window.lowerBound.ISO8601Format()), through=\(gap.window.upperBound.ISO8601Format())")
+                peripheral.setNotifyValue(true, for: backfillCharacteristic)
+                return
+            }
+        } else if configuration?.transmitterFamily == .g6 {
+            _ = save()
+        }
+        central?.cancelPeripheralConnection(peripheral)
+    }
+
+    private func finishBackfill(disconnect: Bool = true) {
+        guard let backfill else { return }
+        let recovered = g6BackfillStream.map { backfill.readings(fromG6: $0) } ?? Array(g7BackfillReadings.values)
+        clearBackfill()
+        if collectionIsEnabled, let configuration, backfill.liveReading.belongs(to: configuration) {
+            let sorted = recovered.sorted(by: { $0.timeStamp < $1.timeStamp })
+            var storedCount = 0
+            for reading in sorted {
+                if delegate?.acceptConfiguredReading(reading) == true { storedCount += 1 }
+            }
+            // A duplicate-only reply can otherwise keep newer gaps ahead of every older one.
+            if storedCount == 0 { deferredBackfillWindows[backfill.window] = Date.now.addingTimeInterval(15 * 60) }
+            log("Dexcom Watch history finished, decoded=\(sorted.count), stored=\(storedCount), first=\(sorted.first?.timeStamp.ISO8601Format() ?? "none"), last=\(sorted.last?.timeStamp.ISO8601Format() ?? "none")")
+        }
+        if disconnect, let peripheral { central?.cancelPeripheralConnection(peripheral) }
+    }
+
+    private func clearBackfill() {
+        cancelTimer(&backfillTimer)
+        backfill = nil
+        backfillRequestSent = false
+        g6BackfillStream = nil
+        g7BackfillReadings.removeAll(keepingCapacity: true)
     }
 
     func authSessionSetNotifyValue(_ enabled: Bool, for characteristic: CBCharacteristic) {

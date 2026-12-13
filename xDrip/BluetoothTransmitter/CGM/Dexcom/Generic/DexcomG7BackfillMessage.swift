@@ -6,7 +6,8 @@ public struct DexcomG7BackfillMessage: Equatable {
     
     public let timeStamp: Date
     
-    private let timeStampSincePairing: UInt32 // Seconds since pairing, ie sensorage + age of the message
+    let timeStampSincePairing: UInt32
+    let state: UInt8
     private let glucose: UInt16?
     private let trend: Double?
     private let glucoseIsDisplayOnly: Bool
@@ -21,6 +22,7 @@ public struct DexcomG7BackfillMessage: Equatable {
         }
 
         timeStampSincePairing = data[0..<4].toInt()
+        state = data[6]
         
         // Anchor history to the same fixed session date as live readings. Using Date()
         // with a previously received age shifts history when backfill arrives later.

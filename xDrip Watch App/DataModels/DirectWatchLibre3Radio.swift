@@ -26,6 +26,7 @@ import Foundation
     private var stopping = false
     private var handlingWake = false
     private var poweredOn = false
+    private var backfillStart: Date?
 
     var deviceID: String { profile.binding.deviceID }
     var sensorStartDate: Date { profile.sensorStartDate }
@@ -49,6 +50,8 @@ import Foundation
 
     func start() { _ = resume(peripheralID: nil) }
 
+    func setBackfillStart(_ startedAt: Date) { backfillStart = startedAt }
+
     func resume(peripheralID: UUID?) -> Bool {
         guard transmitter == nil, !stopping else {
             log("Libre 3 Watch start blocked by an existing radio or teardown")
@@ -66,6 +69,11 @@ import Foundation
         transmitter = CGMLibre3Transmitter(address: knownID?.uuidString, name: name, record: record,
                                           bluetoothTransmitterDelegate: self, libreDelegate: self, cgmDelegate: self,
                                           store: profile.store, restorationIdentifier: "xdrip.watch.libre3.\(deviceID)",
+                                          minimumBackfillMinute: backfillStart.flatMap {
+                                              let age = $0.timeIntervalSince(profile.sensorStartDate) / 60
+                                              guard age.isFinite else { return nil }
+                                              return UInt16(min(Double(UInt16.max), max(0, age.rounded(.up))))
+                                          },
                                           watchDiagnostic: { [log] stage in log("Libre 3 Watch: \(stage)") })
         log("Libre 3 Watch radio started, usingSavedPeripheral=\(knownID != nil)")
         setConnection(knownID == nil ? .scanning : .reconnecting)
@@ -104,10 +112,14 @@ import Foundation
         receive(id)
     }
 
-    /// Manual reset clears the peripheral cache. Automatic recovery retries the same peripheral and pairing.
-    func prepareForReset(reconnectingPeripheralID: UUID?) async -> Bool {
-        guard canReset, await stopAndConfirm(reconnectingPeripheralID: reconnectingPeripheralID) else { return false }
-        if reconnectingPeripheralID != nil { return true }
+    func retryStalledReconnect(peripheralID: UUID) async -> Bool {
+        guard poweredOn, !stopping, let transmitter else { return false }
+        return await transmitter.retryStalledWatchConnection(peripheralID)
+    }
+
+    /// Manual reset clears the peripheral cache and rediscovers the sensor using its existing pairing.
+    func prepareForReset() async -> Bool {
+        guard canReset, await stopAndConfirm() else { return false }
         do {
             guard var record = try profile.store.load(serial: deviceID), profile.matches(record) else { return false }
             record.peripheralID = nil
@@ -119,7 +131,7 @@ import Foundation
         return true
     }
 
-    func startAfterReset(reconnectingPeripheralID: UUID?) -> Bool { resume(peripheralID: reconnectingPeripheralID) }
+    func startAfterReset() -> Bool { resume(peripheralID: nil) }
 
     func releaseForHandoff(recordStoppedPeripheral: (UUID, DirectWatchStoppedPeripheralEvidence) -> Void) async -> Data? {
         guard await stopAndConfirm(recordHandle: { id in
@@ -134,35 +146,22 @@ import Foundation
         try? profile.store.removeAll()
     }
 
-    private func stopAndConfirm(reconnectingPeripheralID: UUID? = nil, recordHandle: (UUID) -> Void = { _ in }) async -> Bool {
+    private func stopAndConfirm(recordHandle: (UUID) -> Void = { _ in }) async -> Bool {
         guard !stopping else { return false }
         stopping = true
         defer { stopping = false }
         if let transmitter {
-            let result: (stopped: Bool, id: UUID?) = await withCheckedContinuation { continuation in
+            let id: UUID? = await withCheckedContinuation { continuation in
                 transmitter.runOnCentralQueue {
                     let id = transmitter.deviceAddress.flatMap(UUID.init(uuidString:))
-                    if let reconnectingPeripheralID {
-                        let state = transmitter.getConnectionStatus()
-                        // Keep a recovered or authenticating link if it progressed before teardown.
-                        guard id == reconnectingPeripheralID, !transmitter.isScanning(),
-                              state == .connecting || state == .disconnected else {
-                            continuation.resume(returning: (false, nil))
-                            return
-                        }
-                    }
                     transmitter.prepareForRelease()
                     transmitter.disconnectAndForget()
-                    continuation.resume(returning: (true, id))
+                    continuation.resume(returning: id)
                 }
-            }
-            guard result.stopped else {
-                log("Libre 3 Watch recovery did not stop the radio, reconnect changed")
-                return false
             }
             self.transmitter = nil
             retiring = transmitter
-            stoppedHandle = result.id
+            stoppedHandle = id
             stopped = true
         }
         guard stopped else { return false }

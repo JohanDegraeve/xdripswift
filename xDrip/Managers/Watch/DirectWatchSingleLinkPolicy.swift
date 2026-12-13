@@ -356,6 +356,18 @@ enum DirectWatchSingleLinkPolicy {
         return collectedAt.addingTimeInterval(5 * 60)
     }
 
+    static func pendingSyncBatch(
+        _ newestFirst: [DirectWatchBgReading], pendingIDs: Set<String>, deferredIDs: Set<String>,
+        preferredSensorID: String?, now: Date
+    ) -> ArraySlice<DirectWatchBgReading> {
+        let eligible = newestFirst.filter { pendingIDs.contains($0.id) && !deferredIDs.contains($0.id) }
+        let latestMeasurement = now.addingTimeInterval(60)
+        let preferred = preferredSensorID.map { sensorID in
+            eligible.filter { $0.physicalSensorSessionId == sensorID && $0.timeStamp <= latestMeasurement }
+        } ?? []
+        return (preferred.isEmpty ? eligible : preferred).suffix(ConstantsDirectWatch.maximumSyncBatchReadings)
+    }
+
     @MainActor static func resetWatchConnection(
         _ id: Controls.Grant.ID, current: () -> Controls.Grant?, hasCurrentRadio: () -> Bool,
         prepare: () async -> Bool, startDiscovery: () -> Bool
