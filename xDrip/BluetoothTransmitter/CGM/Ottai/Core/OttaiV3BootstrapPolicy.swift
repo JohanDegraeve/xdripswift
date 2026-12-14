@@ -14,12 +14,12 @@ enum OttaiSetupStep: Equatable {
 
     static func resolve(sensorID: String, signedIn: Bool, hasKeys: Bool, bootstrapPending: Bool,
                         pendingBind: Bool, activationRequested: Bool, activationStarted: Bool,
-                        commandStatus: Int, savedCommandStatus: Int, startMs: Int64, nowMs: Int64, retryPreparation: Bool = false) -> Self {
+                        commandStatus: Int, savedCommandStatus: Int, startMs: Int64, nowMs: Int64, retryPreparation: Bool = false,
+                        warmupMs: Int64 = OttaiConstants.defaultWarmupMs) -> Self {
         guard OttaiConstants.looksLikeMac(sensorID) else { return .enterID }
         if commandStatus >= 4 || savedCommandStatus >= 4 { return .ended }
         if pendingBind { return signedIn ? .finishingSetup : .signIn }
         if activationStarted || commandStatus == 3 || savedCommandStatus == 3 {
-            let warmupMs = Int64(ConstantsMaster.minimumSensorWarmUpRequiredInMinutesOttai * 60_000)
             if startMs > 0, nowMs < startMs + warmupMs {
                 let remaining = min(warmupMs, startMs + warmupMs - nowMs)
                 return .warmup(minutes: Int((remaining + 59_999) / 60_000))

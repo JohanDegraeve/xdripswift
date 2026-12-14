@@ -574,6 +574,61 @@ final class OttaiPreparationTests: XCTestCase {
         XCTAssertThrowsError(try OttaiPreparation.packets(version: "V1.8", coefficients: "1,2", k: nil, b: nil, session: ""))
         XCTAssertThrowsError(try OttaiPreparation.packets(version: "unknown", coefficients: "1,2", k: nil, b: nil, session: ""))
     }
+    func testSyaiWarmupSurvivesPreparationAndStartRetry() {
+        let id = "1122334455F3"
+        let base = OttaiRegistry.loadApiBase()
+        defer {
+            OttaiRegistry.removeSensor(id)
+            OttaiRegistry.saveApiBase(base)
+        }
+        OttaiRegistry.saveApiBase(OttaiConstants.apiBaseSyai)
+        OttaiRegistry.rememberSyaiWarmup(id, milliseconds: 900_000)
+        OttaiRegistry.savePreparation(id, version: "E2(V1.7)", address: "device")
+        var device = materials()
+        device.preheatPeriodMs = 2_700_000
+        XCTAssertTrue(OttaiRegistry.saveMaterials(sensorId: id, device))
+        OttaiRegistry.saveStartAttempt(id, at: 1_800_000_000_000)
+        OttaiRegistry.saveSensorStatus(id, 3)
+        OttaiRegistry.saveStartAttempt(id, at: 0)
+        OttaiRegistry.clearPreparation(id)
+        device.preheatPeriodMs = 0
+        XCTAssertTrue(OttaiRegistry.saveMaterials(sensorId: id, device))
+        XCTAssertEqual(OttaiRegistry.syaiStartMs(id), 1_800_000_000_000)
+        XCTAssertEqual(OttaiRegistry.syaiWarmupMs(id, reported: 0), 2_700_000)
+        XCTAssertEqual(OttaiRegistry.syaiWarmupMs(id, reported: 3_600_000), 3_600_000)
+        OttaiRegistry.removeSensor(id)
+        XCTAssertNil(OttaiRegistry.syaiWarmupMs(id, reported: 0))
+    }
+
+    func testSyaiWarmupFallbackOnlyAfterLocalStart() {
+        let id = "1122334455F4"
+        defer { OttaiRegistry.removeSensor(id) }
+        OttaiRegistry.rememberSyaiWarmup(id, milliseconds: 60_000)
+        OttaiRegistry.saveSensorStatus(id, 3)
+        XCTAssertNil(OttaiRegistry.syaiWarmupMs(id, reported: 0))
+        OttaiRegistry.saveStartAttempt(id, at: 1_800_000_000_000)
+        OttaiRegistry.saveSensorStatus(id, 3)
+        XCTAssertEqual(OttaiRegistry.syaiWarmupMs(id, reported: 0), 1_800_000)
+        XCTAssertEqual(OttaiRegistry.syaiWarmupMs(id, reported: 61_999), 1_800_000)
+        XCTAssertEqual(OttaiRegistry.syaiWarmupMs(id, reported: 62_000), 62_000)
+    }
+
+    func testSyaiWarmupCountdownAndReadingCutoffAgree() {
+        let start: Int64 = 1_800_000_000_000
+        let duration: Int64 = 2_700_000
+        func step(_ time: Int64) -> OttaiSetupStep {
+            OttaiSetupStep.resolve(sensorID: "1122334455F5", signedIn: true, hasKeys: true,
+                bootstrapPending: false, pendingBind: false, activationRequested: false,
+                activationStarted: true, commandStatus: 3, savedCommandStatus: 3,
+                startMs: start, nowMs: time, warmupMs: duration)
+        }
+        let end = start + duration
+        XCTAssertEqual(step(end - 1), .warmup(minutes: 1))
+        XCTAssertTrue(OttaiConstants.isWithinWarmup(activationStartMs: start, sampleMs: end - 1, durationMs: duration))
+        XCTAssertEqual(step(end), .active)
+        XCTAssertFalse(OttaiConstants.isWithinWarmup(activationStartMs: start, sampleMs: end, durationMs: duration))
+    }
+
     func testFactoryBindResumesAfterFailureAndUsesTheConfirmedStart() throws {
         let id = "1122334455F2"
         defer { OttaiRegistry.removeSensor(id) }

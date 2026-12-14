@@ -323,7 +323,14 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
     // MARK: - CGMTransmitter
 
     func cgmTransmitterType() -> CGMTransmitterType { .ottai }
-    func sensorWarmupDurationInMinutes() -> Double? { ConstantsMaster.minimumSensorWarmUpRequiredInMinutesOttai }
+    private var syaiWarmupMs: Int64? {
+        guard OttaiRegistry.loadApiBase() == OttaiConstants.apiBaseSyai else { return nil }
+        return OttaiRegistry.syaiWarmupMs(sensorId, reported: materials.preheatPeriodMs)
+    }
+
+    func sensorWarmupDurationInMinutes() -> Double? {
+        Double(syaiWarmupMs ?? OttaiConstants.defaultWarmupMs) / 60_000
+    }
     func getCBUUID_Service() -> String { OttaiConstants.serviceCgm }
     func getCBUUID_Receive() -> String { OttaiConstants.charGlucoseLive }
     func maxSensorAgeInDays() -> Double? {
@@ -1382,7 +1389,8 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
             trace("no active-time anchor — skipping emit dataNo=%{public}d", log: log, category: ConstantsLog.categoryCGMOttai, type: .error, r.record.dataNo)
             return nil
         }
-        if OttaiConstants.isWithinWarmup(activationStartMs: warmupAnchorMs(), sampleMs: sampleMs) {
+        if OttaiConstants.isWithinWarmup(activationStartMs: warmupAnchorMs(), sampleMs: sampleMs,
+                                          durationMs: syaiWarmupMs ?? OttaiConstants.warmupSuppressMs) {
             return rejectReading(r, mmol: mmol, live: live, reason: "warmup")
         }
         if let reason = continuityRejectReason(r, mmol: mmol, sampleMs: sampleMs, live: live, batch: batch, batchIndex: batchIndex) {
@@ -1627,7 +1635,9 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
     /// The start time the warmup check may trust: the cloud time, or else the
     /// moment we sent the activation command. Never a guessed time.
     private func warmupAnchorMs() -> Int64 {
-        materials.activeTimeMs > 0 ? materials.activeTimeMs : (activationCommandSentAtMs > 0 ? activationCommandSentAtMs : 0)
+        if materials.activeTimeMs > 0 { return materials.activeTimeMs }
+        if activationCommandSentAtMs > 0 { return activationCommandSentAtMs }
+        return syaiConnection ? OttaiRegistry.syaiStartMs(sensorId) : 0
     }
 
     private func resolveSampleTimeMs(_ r: OttaiReading, live: Bool, receivedAtMs: Int64) -> Int64 {

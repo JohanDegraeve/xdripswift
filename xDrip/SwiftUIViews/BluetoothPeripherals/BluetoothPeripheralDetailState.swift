@@ -3160,6 +3160,8 @@ private extension BluetoothPeripheralDetailState {
         let id = ottaiCloudId(for: ottai)
         let materials = OttaiRegistry.loadMaterials(sensorId: id)
         let provisionalStart = OttaiRegistry.loadProvisionalActiveTime(id)
+        let syai = OttaiRegistry.loadApiBase() == OttaiConstants.apiBaseSyai
+        let warmup = syai ? OttaiRegistry.syaiWarmupMs(id, reported: materials.preheatPeriodMs) : nil
         return OttaiSetupStep.resolve(
             sensorID: id, signedIn: ottaiIsSignedIn, hasKeys: materials.authKeys != nil,
             bootstrapPending: OttaiRegistry.isV3CredentialBootstrapPending(id),
@@ -3170,7 +3172,8 @@ private extension BluetoothPeripheralDetailState {
             savedCommandStatus: OttaiRegistry.sensorStatus(id),
             startMs: materials.activeTimeMs > 0 ? materials.activeTimeMs : provisionalStart,
             nowMs: Int64(Date().timeIntervalSince1970 * 1000),
-            retryPreparation: OttaiRegistry.loadApiBase() == OttaiConstants.apiBaseSyai && OttaiRegistry.preparation(id) != nil
+            retryPreparation: syai && OttaiRegistry.preparation(id) != nil,
+            warmupMs: warmup ?? OttaiConstants.defaultWarmupMs
         )
     }
 

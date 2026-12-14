@@ -51,6 +51,8 @@ enum OttaiRegistry {
         static let provisionalActiveTimePrefix = "ottai_provisional_active_time_"
         static let activeExpirePrefix = "ottai_active_expire_"
         static let acceptedMaxActivePrefix = "ottai_accepted_max_active_"
+        static let syaiWarmupPrefix = "ottai_syai_warmup_"
+        static let syaiStartPrefix = "ottai_syai_start_"
         static let preheatPeriodPrefix = "ottai_preheat_period_"
         static let retainTimePrefix = "ottai_retain_time_"
         static let deviceVersionPrefix = "ottai_device_version_"
@@ -252,6 +254,27 @@ enum OttaiRegistry {
         d.set(v, forKey: K.activationAttemptedPrefix + OttaiConstants.canonicalSensorId(id))
     }
 
+    // Keep validation and preparation values separate from the bound device.
+    // Only a confirmed local start should inherit them.
+    static func rememberSyaiWarmup(_ id: String, milliseconds: Int64) {
+        let key = K.syaiWarmupPrefix + canonical(id)
+        guard milliseconds > int64(key), milliseconds <= OttaiConstants.extendedLifetimeMs else { return }
+        d.set(NSNumber(value: milliseconds), forKey: key)
+    }
+
+    static func syaiStartMs(_ id: String) -> Int64 {
+        int64(K.syaiStartPrefix + canonical(id))
+    }
+
+    static func syaiWarmupMs(_ id: String, reported: Int64) -> Int64? {
+        let local = syaiStartMs(id) > 0
+        let pending = local ? int64(K.syaiWarmupPrefix + canonical(id)) : 0
+        let longest = max(pending, reported <= OttaiConstants.extendedLifetimeMs ? reported : 0)
+        // V1.7 delivers the first sample after 62 seconds.
+        if longest >= 62_000 { return longest }
+        return local ? OttaiConstants.defaultWarmupMs : nil
+    }
+
     static func startAttemptMs(_ id: String) -> Int64 {
         int64(K.startAttemptPrefix + canonical(id))
     }
@@ -275,6 +298,10 @@ enum OttaiRegistry {
 
     static func saveSensorStatus(_ id: String, _ status: Int) {
         guard status >= 3 else { return }
+        let attempt = startAttemptMs(id)
+        if status == 3, attempt > 0 {
+            d.set(NSNumber(value: attempt), forKey: K.syaiStartPrefix + canonical(id))
+        }
         d.set(status, forKey: K.sensorStatusPrefix + canonical(id))
         markActivationStarted(id)
     }
@@ -309,6 +336,9 @@ enum OttaiRegistry {
         let id = canonical(sensorId)
         if id.isEmpty { return false }
         let existing = loadMaterials(sensorId: id)
+        if loadApiBase() == OttaiConstants.apiBaseSyai, preparation(id) != nil || syaiStartMs(id) > 0 {
+            rememberSyaiWarmup(id, milliseconds: m.preheatPeriodMs)
+        }
         let coefficient = m.coefficient.isEmpty ? existing.coefficient : m.coefficient
         let method = OttaiMethodDefaults.resolve(method: m.method.isEmpty ? existing.method : m.method, coefficient: coefficient)
         let activeExpireTimeMs = OttaiConstants.sanitizeActiveExpireMs(m.activeExpireTimeMs)
@@ -448,7 +478,7 @@ enum OttaiRegistry {
         writeRecords(K.sensorsSet, persistedRecords().filter { !$0.matchesId(id) })
         for prefix in [K.keyAPrefix, K.methodPrefix, K.coeffPrefix, K.activeTimePrefix,
                        K.provisionalActiveTimePrefix, K.activeExpirePrefix, K.retainTimePrefix,
-                       K.preheatPeriodPrefix, K.deviceVersionPrefix, K.lastDataNoPrefix, K.deliveredDataNoPrefix, K.recordSizePrefix,
+                       K.syaiWarmupPrefix, K.syaiStartPrefix, K.preheatPeriodPrefix, K.deviceVersionPrefix, K.lastDataNoPrefix, K.deliveredDataNoPrefix, K.recordSizePrefix,
                        K.deviceIdPrefix, K.activationAttemptedPrefix, K.activationStartedPrefix, K.sensorStatusPrefix,
                        K.v3BootstrapPendingPrefix, K.pendingBindPrefix, K.startAttemptPrefix,
                        K.preparationPrefix, K.calibrationKPrefix, K.calibrationBPrefix] {

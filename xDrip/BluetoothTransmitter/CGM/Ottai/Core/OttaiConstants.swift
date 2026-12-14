@@ -218,15 +218,17 @@ enum OttaiConstants {
 
     // MARK: - Warmup
 
-    /// For this time after activation, readings are decoded but not used.
+    static let defaultWarmupMs = Int64(ConstantsMaster.minimumSensorWarmUpRequiredInMinutesOttai * 60_000)
+
+    /// Legacy Ottai suppression interval.
     /// The official app waits 60 minutes. Real sensors settle in about 10 minutes,
     /// so we use 10 minutes.
     static let warmupSuppressMs: Int64 = 600_000
 
     /// True if the sample is inside the warmup window. Pass 0 as the start to turn
     /// the check off.
-    static func isWithinWarmup(activationStartMs: Int64, sampleMs: Int64) -> Bool {
-        activationStartMs > 0 && sampleMs > 0 && sampleMs < activationStartMs + warmupSuppressMs
+    static func isWithinWarmup(activationStartMs: Int64, sampleMs: Int64, durationMs: Int64 = warmupSuppressMs) -> Bool {
+        activationStartMs > 0 && sampleMs > 0 && sampleMs - activationStartMs < durationMs
     }
 
 }

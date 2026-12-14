@@ -362,6 +362,8 @@ enum OttaiCloudClient {
         if isSyai {
             guard let resp = OttaiSyaiClient.validateDeviceByMacV3(mac: canonical),
                   let device = parseDeviceResp(resp, requireKeyA: false) else { return nil }
+            guard OttaiConstants.canonicalSensorId(device.mac) == canonical else { return nil }
+            OttaiRegistry.rememberSyaiWarmup(canonical, milliseconds: device.preheatPeriodTime)
             OttaiRegistry.saveLastValidatedDeviceVersion(sensorId: canonical, version: device.deviceVersion)
             return DeviceValidation(device: device, requiresV3Bind: device.keyA.isEmpty)
         }
