@@ -22,8 +22,8 @@ enum OttaiSyaiClient {
     private static let loginAesKey = "miH5ngQ7z4NZU3JgZFq87Gg6v1Y7YJm9"
     private static let fallbackAppName = "Syai Tag"
     private static let packageName = "com.syai.tag"
-    private static let versionName = "1.35.0"
-    private static let versionCode = "263931"
+    private static let versionName = "1.39.0"
+    private static let versionCode = "264831"
     private static let productModel = "X1"
     private static let timeout: TimeInterval = 30
     private static let loginElsewhere = "AuthFailed_LoginElsewhere"
