@@ -99,3 +99,12 @@
 "SyaiInvitationPending" = "Odottaa vahvistusta";
 "SyaiInvitationRejected" = "Hylätty";
 "SyaiInvitationExpired" = "Vanhentunut";
+
+/* Syai glucose reports */
+"SyaiReportsTitle" = "Syai-glukoosiraportit";
+"SyaiReportsEmpty" = "Ei vielä raportteja.";
+"SyaiReportsMore" = "Lataa lisää";
+"SyaiReportsRefresh" = "Päivitä";
+"SyaiReportsAccount" = "Kirjaudu uudelleen Syaihin.";
+"SyaiReportsError" = "Raporttien lataus epäonnistui. Yritä uudelleen.";
+"SyaiReportsUnavailable" = "Tämä PDF ei ole saatavilla.";

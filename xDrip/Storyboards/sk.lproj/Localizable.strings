@@ -148,7 +148,7 @@
 "Upload readings to Syai cloud" = "Nahrávať merania do cloudu Syai";
 "Last upload" = "Posledné nahratie";
 "Waiting for the next reading" = "Čaká sa na ďalšie meranie";
-"Syai cloud" = "Cloud Syai";
+"Syai Cloud" = "Syai Cloud";
 "Activated: " = "Aktivácia: ";
 "(start time not confirmed yet — taken from the activation moment)" = "(čas spustenia ešte nie je potvrdený, uvádza sa čas aktivácie)";
 "Valid until: " = "Platí do: ";
@@ -261,3 +261,12 @@
 "Edit sharing" = "Upraviť zdieľanie";
 "Save changes" = "Uložiť zmeny";
 "Discard changes" = "Zahodiť zmeny";
+
+/* Syai glucose reports */
+"SyaiReportsTitle" = "Správy o glykémii Syai";
+"SyaiReportsEmpty" = "Zatiaľ nie sú dostupné žiadne správy.";
+"SyaiReportsMore" = "Načítať ďalšie";
+"SyaiReportsRefresh" = "Obnoviť";
+"SyaiReportsAccount" = "Prihláste sa znova do Syai.";
+"SyaiReportsError" = "Správy sa nepodarilo načítať. Skúste to znova.";
+"SyaiReportsUnavailable" = "Tento súbor PDF nie je dostupný.";

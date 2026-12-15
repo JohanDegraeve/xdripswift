@@ -99,3 +99,12 @@
 "SyaiInvitationPending" = "Wacht op bevestiging";
 "SyaiInvitationRejected" = "Geweigerd";
 "SyaiInvitationExpired" = "Verlopen";
+
+/* Syai glucose reports */
+"SyaiReportsTitle" = "Syai-glucoserapporten";
+"SyaiReportsEmpty" = "Nog geen rapporten beschikbaar.";
+"SyaiReportsMore" = "Meer laden";
+"SyaiReportsRefresh" = "Vernieuwen";
+"SyaiReportsAccount" = "Meld je opnieuw aan bij Syai.";
+"SyaiReportsError" = "Rapporten laden is mislukt. Probeer het opnieuw.";
+"SyaiReportsUnavailable" = "Deze pdf is niet beschikbaar.";

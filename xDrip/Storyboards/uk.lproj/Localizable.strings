@@ -99,3 +99,12 @@
 "SyaiInvitationPending" = "Очікує підтвердження";
 "SyaiInvitationRejected" = "Відхилено";
 "SyaiInvitationExpired" = "Термін дії минув";
+
+/* Syai glucose reports */
+"SyaiReportsTitle" = "Звіти Syai про рівень глюкози";
+"SyaiReportsEmpty" = "Поки немає доступних звітів.";
+"SyaiReportsMore" = "Завантажити ще";
+"SyaiReportsRefresh" = "Оновити";
+"SyaiReportsAccount" = "Увійдіть у Syai ще раз.";
+"SyaiReportsError" = "Не вдалося завантажити звіти. Спробуйте ще раз.";
+"SyaiReportsUnavailable" = "Цей PDF недоступний.";

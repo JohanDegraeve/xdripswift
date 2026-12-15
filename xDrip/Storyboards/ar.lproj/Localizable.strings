@@ -99,3 +99,12 @@
 "SyaiInvitationPending" = "بانتظار التأكيد";
 "SyaiInvitationRejected" = "مرفوضة";
 "SyaiInvitationExpired" = "منتهية الصلاحية";
+
+/* Syai glucose reports */
+"SyaiReportsTitle" = "تقارير الغلوكوز من Syai";
+"SyaiReportsEmpty" = "لا توجد تقارير متاحة بعد.";
+"SyaiReportsMore" = "تحميل المزيد";
+"SyaiReportsRefresh" = "تحديث";
+"SyaiReportsAccount" = "سجّل الدخول إلى Syai مجددًا.";
+"SyaiReportsError" = "تعذر تحميل التقارير. حاول مجددًا.";
+"SyaiReportsUnavailable" = "ملف PDF هذا غير متاح.";

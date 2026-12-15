@@ -146,6 +146,25 @@ enum OttaiSyaiClient {
                       headers: ["timestamp": ts], productModel: true)
     }
 
+    static func reportRequest(_ request: SyaiReports.Request, account: String) throws -> Any {
+        gate.lock()
+        defer { gate.unlock() }
+        guard !account.isEmpty, userId == account, OttaiRegistry.loadApiBase() == base else {
+            throw SyaiReports.Failure.account
+        }
+        let call = request.call(account: account)
+        guard let reply = authed("POST", path: call.path, body: call.body) else {
+            switch OttaiCloudClient.lastFailure?.code {
+            case "FileNotFound", "ReportGenerateFailed": throw SyaiReports.Failure.unavailable
+            default: throw SyaiReports.Failure.request
+            }
+        }
+        guard reply["code"] as? String == "OK", let data = reply["data"] else {
+            throw SyaiReports.Failure.request
+        }
+        return data
+    }
+
     static func invitationRequest(_ request: SyaiSharing.Request, account: String) throws -> Any {
         gate.lock()
         defer { gate.unlock() }

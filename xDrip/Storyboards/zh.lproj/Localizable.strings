@@ -99,3 +99,12 @@
 "SyaiInvitationPending" = "等待确认";
 "SyaiInvitationRejected" = "已拒绝";
 "SyaiInvitationExpired" = "已过期";
+
+/* Syai glucose reports */
+"SyaiReportsTitle" = "Syai 血糖报告";
+"SyaiReportsEmpty" = "暂无可用报告。";
+"SyaiReportsMore" = "加载更多";
+"SyaiReportsRefresh" = "刷新";
+"SyaiReportsAccount" = "请重新登录 Syai。";
+"SyaiReportsError" = "无法加载报告，请重试。";
+"SyaiReportsUnavailable" = "此 PDF 暂不可用。";

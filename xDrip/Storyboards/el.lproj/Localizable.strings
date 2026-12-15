@@ -99,3 +99,12 @@
 "SyaiInvitationPending" = "Σε αναμονή επιβεβαίωσης";
 "SyaiInvitationRejected" = "Απορρίφθηκε";
 "SyaiInvitationExpired" = "Έληξε";
+
+/* Syai glucose reports */
+"SyaiReportsTitle" = "Αναφορές γλυκόζης Syai";
+"SyaiReportsEmpty" = "Δεν υπάρχουν ακόμη αναφορές.";
+"SyaiReportsMore" = "Φόρτωση περισσότερων";
+"SyaiReportsRefresh" = "Ανανέωση";
+"SyaiReportsAccount" = "Συνδεθείτε ξανά στο Syai.";
+"SyaiReportsError" = "Αδυναμία φόρτωσης αναφορών. Δοκιμάστε ξανά.";
+"SyaiReportsUnavailable" = "Αυτό το PDF δεν είναι διαθέσιμο.";

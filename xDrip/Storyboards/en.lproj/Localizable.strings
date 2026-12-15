@@ -148,7 +148,7 @@
 "Upload readings to Syai cloud" = "Upload readings to Syai cloud";
 "Last upload" = "Last upload";
 "Waiting for the next reading" = "Waiting for the next reading";
-"Syai cloud" = "Syai cloud";
+"Syai Cloud" = "Syai Cloud";
 "Activated: " = "Activated: ";
 "(start time not confirmed yet — taken from the activation moment)" = "(start time not confirmed yet — taken from the activation moment)";
 "Valid until: " = "Valid until: ";
@@ -218,3 +218,12 @@
 "SyaiInvitationPending" = "Awaiting confirmation";
 "SyaiInvitationRejected" = "Declined";
 "SyaiInvitationExpired" = "Expired";
+
+/* Syai glucose reports */
+"SyaiReportsTitle" = "Syai glucose reports";
+"SyaiReportsEmpty" = "No reports available yet.";
+"SyaiReportsMore" = "Load more";
+"SyaiReportsRefresh" = "Refresh";
+"SyaiReportsAccount" = "Sign in to Syai again.";
+"SyaiReportsError" = "Could not load reports. Please try again.";
+"SyaiReportsUnavailable" = "This PDF is unavailable.";

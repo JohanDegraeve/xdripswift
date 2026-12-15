@@ -99,3 +99,12 @@
 "SyaiInvitationPending" = "Onay bekleniyor";
 "SyaiInvitationRejected" = "Reddedildi";
 "SyaiInvitationExpired" = "Süresi doldu";
+
+/* Syai glucose reports */
+"SyaiReportsTitle" = "Syai glikoz raporları";
+"SyaiReportsEmpty" = "Henüz rapor yok.";
+"SyaiReportsMore" = "Daha fazla yükle";
+"SyaiReportsRefresh" = "Yenile";
+"SyaiReportsAccount" = "Syai hesabınıza tekrar giriş yapın.";
+"SyaiReportsError" = "Raporlar yüklenemedi. Tekrar deneyin.";
+"SyaiReportsUnavailable" = "Bu PDF kullanılamıyor.";

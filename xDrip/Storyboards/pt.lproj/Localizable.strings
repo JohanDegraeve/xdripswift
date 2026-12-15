@@ -99,3 +99,12 @@
 "SyaiInvitationPending" = "A aguardar confirmação";
 "SyaiInvitationRejected" = "Recusado";
 "SyaiInvitationExpired" = "Expirado";
+
+/* Syai glucose reports */
+"SyaiReportsTitle" = "Relatórios de glicemia Syai";
+"SyaiReportsEmpty" = "Ainda não há relatórios disponíveis.";
+"SyaiReportsMore" = "Carregar mais";
+"SyaiReportsRefresh" = "Atualizar";
+"SyaiReportsAccount" = "Volte a iniciar sessão no Syai.";
+"SyaiReportsError" = "Não foi possível carregar os relatórios. Tente novamente.";
+"SyaiReportsUnavailable" = "Este PDF não está disponível.";

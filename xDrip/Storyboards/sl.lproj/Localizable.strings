@@ -99,3 +99,12 @@
 "SyaiInvitationPending" = "Čaka na potrditev";
 "SyaiInvitationRejected" = "Zavrnjeno";
 "SyaiInvitationExpired" = "Poteklo";
+
+/* Syai glucose reports */
+"SyaiReportsTitle" = "Poročila Syai o glukozi";
+"SyaiReportsEmpty" = "Poročila še niso na voljo.";
+"SyaiReportsMore" = "Naloži več";
+"SyaiReportsRefresh" = "Osveži";
+"SyaiReportsAccount" = "Znova se prijavite v Syai.";
+"SyaiReportsError" = "Poročil ni bilo mogoče naložiti. Poskusite znova.";
+"SyaiReportsUnavailable" = "Ta PDF ni na voljo.";

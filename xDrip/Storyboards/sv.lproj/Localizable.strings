@@ -99,3 +99,12 @@
 "SyaiInvitationPending" = "Väntar på bekräftelse";
 "SyaiInvitationRejected" = "Avböjd";
 "SyaiInvitationExpired" = "Utgången";
+
+/* Syai glucose reports */
+"SyaiReportsTitle" = "Glukosrapporter från Syai";
+"SyaiReportsEmpty" = "Inga rapporter tillgängliga ännu.";
+"SyaiReportsMore" = "Läs in fler";
+"SyaiReportsRefresh" = "Uppdatera";
+"SyaiReportsAccount" = "Logga in på Syai igen.";
+"SyaiReportsError" = "Det gick inte att läsa in rapporterna. Försök igen.";
+"SyaiReportsUnavailable" = "Den här PDF-filen är inte tillgänglig.";

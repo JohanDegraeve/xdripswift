@@ -99,3 +99,12 @@
 "SyaiInvitationPending" = "Ожидает подтверждения";
 "SyaiInvitationRejected" = "Отклонено";
 "SyaiInvitationExpired" = "Срок действия истёк";
+
+/* Syai glucose reports */
+"SyaiReportsTitle" = "Отчёты Syai об уровне глюкозы";
+"SyaiReportsEmpty" = "Пока нет доступных отчётов.";
+"SyaiReportsMore" = "Загрузить ещё";
+"SyaiReportsRefresh" = "Обновить";
+"SyaiReportsAccount" = "Войдите в Syai ещё раз.";
+"SyaiReportsError" = "Не удалось загрузить отчёты. Повторите попытку.";
+"SyaiReportsUnavailable" = "Этот PDF недоступен.";
