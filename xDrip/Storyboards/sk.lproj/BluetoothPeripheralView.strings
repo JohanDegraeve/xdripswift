@@ -31,8 +31,8 @@
 "tryingToConnect" = "Skenovanie";
 "notTryingToConnect" = "Neprebieha skenovanie";
 "connect" = "Pripojte sa";
-"connectedAt" = "Pripojené v";
-"disConnectedAt" = "Odpojené o";
+"connectedAt" = "Pripojené od";
+"disConnectedAt" = "Odpojené od";
 "resetRequired" = "Resetovať vysielač";
 "lastReset" = "Posledný reset";
 "lastResetNotKnown" = "Časová pečiatka posledného resetu nie je známa";
@@ -80,24 +80,24 @@
 /// Bluetooth peripheral Read Success screen. Section title for the hourly timeline
 "readSuccessLast24Hours" = "Posledných 24 hodín";
 /// Bluetooth peripheral Read Success screen. Summary of received readings out of expected readings
-"readSuccessReadingsReceived" = "Prijaté hodnoty %d z %d";
+"readSuccessReadingsReceived" = "Prijaté merania: %d z %d";
 /// Bluetooth peripheral Read Success screen. Footer explaining how expected readings are calculated
-"readSuccessCadenceFooter" = "Očakávané hodnoty sú založené na pozorovanej kadencii vysielača pre %@.";
+"readSuccessCadenceFooter" = "Očakávaný počet meraní vychádza zo zisteného intervalu vysielania pre %@.";
 /// Bluetooth peripheral Read Success screen. Timeline legend label for good read success
-"readSuccessLegendGood" = "Dobre";
+"readSuccessLegendGood" = "Dobrá";
 /// Bluetooth peripheral Read Success screen. Timeline legend label for reduced read success
 "readSuccessLegendLow" = "Nízka";
 /// Bluetooth peripheral Read Success screen. Timeline legend label for poor read success
-"readSuccessLegendPoor" = "Chudák";
+"readSuccessLegendPoor" = "Veľmi nízka";
 /// Bluetooth peripheral Read Success screen. Timeline legend label when no readings are expected or available
 "readSuccessLegendNoData" = "Žiadne údaje";
 /// Bluetooth peripheral Read Success screen. Accessibility label for timeline hours with no expected readings
-"readSuccessNoReadingsExpected" = "Neočakáva sa žiadne čítanie";
+"readSuccessNoReadingsExpected" = "Neočakávajú sa žiadne merania";
 /// Bluetooth peripheral Read Success screen. Accessibility label for an hourly timeline bucket
-"readSuccessTimelineAccessibility" = "%0.1f percent, %d odčítaní %d";
+"readSuccessTimelineAccessibility" = "%0.1f percent, prijaté merania: %d z %d";
 
 /// Bluetooth peripheral screen. Row title and screen title for read success information
-"readSuccess" = "Prečítajte si Úspech";
+"readSuccess" = "Úspešnosť príjmu";
 /// Bluetooth peripheral Read Success screen. Timeline axis label for the current time
 "readSuccessNow" = "Teraz";
 "scanningForTransmitter" = "Skenovanie...";
