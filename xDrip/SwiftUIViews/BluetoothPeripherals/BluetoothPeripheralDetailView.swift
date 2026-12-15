@@ -116,6 +116,9 @@ struct BluetoothPeripheralDetailView: View {
         .scrollContentBackground(.hidden)
         .background(ConstantsUI.listBackGroundColor)
         .navigationTitle(state.screenTitle)
+        .sheet(isPresented: $state.showingSyaiHistory) {
+            SyaiSensorHistoryView(account: OttaiSyaiClient.userId, current: state.currentSyaiSensor)
+        }
         .sheet(isPresented: $state.showingSyaiReports) {
             SyaiReportsView(account: OttaiSyaiClient.userId)
         }

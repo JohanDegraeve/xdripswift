@@ -270,3 +270,18 @@
 "SyaiReportsAccount" = "Prihláste sa znova do Syai.";
 "SyaiReportsError" = "Správy sa nepodarilo načítať. Skúste to znova.";
 "SyaiReportsUnavailable" = "Tento súbor PDF nie je dostupný.";
+
+/* Syai sensor history */
+"SyaiHistoryTitle" = "História senzorov";
+"SyaiHistoryStart" = "Začiatok";
+"SyaiHistoryEnd" = "Koniec";
+"SyaiHistoryDuration" = "Dĺžka používania";
+"SyaiHistoryModel" = "Model";
+"SyaiHistoryBatch" = "Číslo šarže";
+"SyaiHistoryCurrent" = "Aktuálny senzor";
+"SyaiHistoryPrevious" = "Predchádzajúce senzory";
+"SyaiHistoryEmpty" = "Žiadne predchádzajúce senzory.";
+"SyaiHistoryError" = "Históriu senzorov sa nepodarilo načítať. Skúste to znova.";
+"SyaiHistoryCoefficients" = "Kalibračné koeficienty C";
+"SyaiHistoryLoadCoefficients" = "Načítať zo Syai Cloud";
+"SyaiHistoryNoCoefficients" = "Koeficienty nie sú dostupné.";

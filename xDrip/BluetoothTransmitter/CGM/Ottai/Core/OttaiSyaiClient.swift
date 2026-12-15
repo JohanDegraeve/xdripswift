@@ -146,6 +146,40 @@ enum OttaiSyaiClient {
                       headers: ["timestamp": ts], productModel: true)
     }
 
+    static func historyCoefficients(_ sensor: SyaiSensorHistory.Sensor, account: String) -> [String] {
+        gate.lock()
+        defer { gate.unlock() }
+        let mac = sensor.cloudID
+        guard !mac.isEmpty, !account.isEmpty, account == userId, OttaiRegistry.loadApiBase() == base,
+              let data = authInfo(mac: mac)?["data"] as? [String: Any],
+              let record = OttaiCloudClient.mergedSyaiRecord(bound: [:], auth: data, mac: mac) else { return [] }
+        let id = Int(anyToString(record["id"])) ?? 0
+        let returnedMac = anyToString(record["mac"] ?? data["mac"])
+        guard sensor.matches(id),
+              (id > 0 && sensor.deviceId == id) || OttaiConstants.matchesCanonicalOrKnownNativeAlias(mac, returnedMac),
+              let encrypted = record["coefficient"] as? String, !encrypted.isEmpty,
+              let timestamp = Int64(anyToString(record["coeffUpdateTime"])) else { return [] }
+        let secret = OttaiRegistry.loadGlucoseSecretKey()
+        guard !secret.isEmpty, let raw = OttaiCrypto.decryptCoefficient(
+            base64Coeff: encrypted, glucoseSecretKey: secret, coeffUpdateTime: String(timestamp), mac: mac
+        ) else { return [] }
+        return SyaiSensorHistory.Sensor.coefficients(raw)
+    }
+
+    static func sensorHistory(page: Int, account: String) throws -> SyaiSensorHistory.Page {
+        gate.lock()
+        defer { gate.unlock() }
+        guard !account.isEmpty, userId == account, OttaiRegistry.loadApiBase() == base else {
+            throw SyaiSensorHistory.Failure.account
+        }
+        let query = ["pageNumber": page, "pageSize": SyaiSensorHistory.pageSize]
+        guard let reply = authed("GET", path: "deviceBind/list", body: query),
+              reply["code"] as? String == "OK", let data = reply["data"] else {
+            throw SyaiSensorHistory.Failure.request
+        }
+        return try SyaiSensorHistory.Page.parse(data)
+    }
+
     static func reportRequest(_ request: SyaiReports.Request, account: String) throws -> Any {
         gate.lock()
         defer { gate.unlock() }

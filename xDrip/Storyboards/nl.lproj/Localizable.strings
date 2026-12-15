@@ -108,3 +108,18 @@
 "SyaiReportsAccount" = "Meld je opnieuw aan bij Syai.";
 "SyaiReportsError" = "Rapporten laden is mislukt. Probeer het opnieuw.";
 "SyaiReportsUnavailable" = "Deze pdf is niet beschikbaar.";
+
+/* Syai sensor history */
+"SyaiHistoryTitle" = "Sensorgeschiedenis";
+"SyaiHistoryStart" = "Start";
+"SyaiHistoryEnd" = "Einde";
+"SyaiHistoryDuration" = "Gebruiksduur";
+"SyaiHistoryModel" = "Model";
+"SyaiHistoryBatch" = "Partijnummer";
+"SyaiHistoryCurrent" = "Huidige sensor";
+"SyaiHistoryPrevious" = "Vorige sensoren";
+"SyaiHistoryEmpty" = "Geen vorige sensoren.";
+"SyaiHistoryError" = "Sensorgeschiedenis laden is mislukt. Probeer het opnieuw.";
+"SyaiHistoryCoefficients" = "Kalibratiecoëfficiënten (C)";
+"SyaiHistoryLoadCoefficients" = "Laden uit Syai Cloud";
+"SyaiHistoryNoCoefficients" = "Coëfficiënten zijn niet beschikbaar.";

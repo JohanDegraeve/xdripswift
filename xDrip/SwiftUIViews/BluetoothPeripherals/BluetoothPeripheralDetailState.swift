@@ -22,6 +22,18 @@ import os
 final class BluetoothPeripheralDetailState: NSObject, ObservableObject {
     // MARK: - Published State
 
+    @Published var showingSyaiHistory = false
+
+    var currentSyaiSensor: SyaiSensorHistory.Sensor? {
+        guard let ottai = bluetoothPeripheral as? Ottai,
+              (ottaiTransmitter(for: ottai)?.sensorCommandStatus ?? -1) < 4 else { return nil }
+        let id = OttaiConstants.canonicalSensorId(ottaiCloudId(for: ottai))
+        guard !id.isEmpty else { return nil }
+        let materials = OttaiRegistry.loadMaterials(sensorId: id)
+        let start = materials.activeTimeMs > 0 ? materials.activeTimeMs : OttaiRegistry.loadProvisionalActiveTime(id)
+        return .current(id: id, deviceId: materials.deviceId, start: start)
+    }
+
     @Published var showingSyaiReports = false
     @Published var showingSyaiInvitations = false
     @Published private(set) var sections: [BluetoothPeripheralDetailSection] = []
@@ -3142,6 +3154,11 @@ private extension BluetoothPeripheralDetailState {
         }
 
         if signedIn && OttaiRegistry.loadApiBase() == OttaiConstants.apiBaseSyai {
+            uploadRows.append(row(
+                id: "syai-history", title: NSLocalizedString("SyaiHistoryTitle", comment: "Syai sensor history"),
+                detail: "", showsDisclosure: true, isEnabled: !busy,
+                action: { [weak self] in self?.showingSyaiHistory = true }
+            ))
             uploadRows.append(row(
                 id: "syai-reports", title: NSLocalizedString("SyaiReportsTitle", comment: "Syai glucose reports"),
                 detail: "PDF", showsDisclosure: true, isEnabled: !busy,

@@ -108,3 +108,18 @@
 "SyaiReportsAccount" = "Увійдіть у Syai ще раз.";
 "SyaiReportsError" = "Не вдалося завантажити звіти. Спробуйте ще раз.";
 "SyaiReportsUnavailable" = "Цей PDF недоступний.";
+
+/* Syai sensor history */
+"SyaiHistoryTitle" = "Історія сенсорів";
+"SyaiHistoryStart" = "Початок";
+"SyaiHistoryEnd" = "Завершення";
+"SyaiHistoryDuration" = "Тривалість використання";
+"SyaiHistoryModel" = "Модель";
+"SyaiHistoryBatch" = "Номер партії";
+"SyaiHistoryCurrent" = "Поточний сенсор";
+"SyaiHistoryPrevious" = "Попередні сенсори";
+"SyaiHistoryEmpty" = "Немає попередніх сенсорів.";
+"SyaiHistoryError" = "Не вдалося завантажити історію сенсорів. Спробуйте ще раз.";
+"SyaiHistoryCoefficients" = "Коефіцієнти калібрування (C)";
+"SyaiHistoryLoadCoefficients" = "Завантажити із Syai Cloud";
+"SyaiHistoryNoCoefficients" = "Коефіцієнти недоступні.";

@@ -108,3 +108,18 @@
 "SyaiReportsAccount" = "Kirjaudu uudelleen Syaihin.";
 "SyaiReportsError" = "Raporttien lataus epäonnistui. Yritä uudelleen.";
 "SyaiReportsUnavailable" = "Tämä PDF ei ole saatavilla.";
+
+/* Syai sensor history */
+"SyaiHistoryTitle" = "Sensorihistoria";
+"SyaiHistoryStart" = "Alku";
+"SyaiHistoryEnd" = "Loppu";
+"SyaiHistoryDuration" = "Käyttöaika";
+"SyaiHistoryModel" = "Malli";
+"SyaiHistoryBatch" = "Eränumero";
+"SyaiHistoryCurrent" = "Nykyinen sensori";
+"SyaiHistoryPrevious" = "Aiemmat sensorit";
+"SyaiHistoryEmpty" = "Ei aiempia sensoreita.";
+"SyaiHistoryError" = "Sensorihistorian lataus epäonnistui. Yritä uudelleen.";
+"SyaiHistoryCoefficients" = "Kalibrointikertoimet (C)";
+"SyaiHistoryLoadCoefficients" = "Lataa Syai Cloudista";
+"SyaiHistoryNoCoefficients" = "Kertoimia ei ole saatavilla.";

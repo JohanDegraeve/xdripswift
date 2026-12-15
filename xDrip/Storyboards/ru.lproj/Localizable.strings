@@ -108,3 +108,18 @@
 "SyaiReportsAccount" = "Войдите в Syai ещё раз.";
 "SyaiReportsError" = "Не удалось загрузить отчёты. Повторите попытку.";
 "SyaiReportsUnavailable" = "Этот PDF недоступен.";
+
+/* Syai sensor history */
+"SyaiHistoryTitle" = "История сенсоров";
+"SyaiHistoryStart" = "Начало";
+"SyaiHistoryEnd" = "Окончание";
+"SyaiHistoryDuration" = "Время использования";
+"SyaiHistoryModel" = "Модель";
+"SyaiHistoryBatch" = "Номер партии";
+"SyaiHistoryCurrent" = "Текущий сенсор";
+"SyaiHistoryPrevious" = "Предыдущие сенсоры";
+"SyaiHistoryEmpty" = "Нет предыдущих сенсоров.";
+"SyaiHistoryError" = "Не удалось загрузить историю сенсоров. Повторите попытку.";
+"SyaiHistoryCoefficients" = "Коэффициенты калибровки (C)";
+"SyaiHistoryLoadCoefficients" = "Загрузить из Syai Cloud";
+"SyaiHistoryNoCoefficients" = "Коэффициенты недоступны.";

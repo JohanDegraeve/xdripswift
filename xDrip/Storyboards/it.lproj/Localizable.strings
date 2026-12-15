@@ -108,3 +108,18 @@
 "SyaiReportsAccount" = "Accedi nuovamente a Syai.";
 "SyaiReportsError" = "Impossibile caricare i report. Riprova.";
 "SyaiReportsUnavailable" = "Questo PDF non è disponibile.";
+
+/* Syai sensor history */
+"SyaiHistoryTitle" = "Cronologia sensori";
+"SyaiHistoryStart" = "Inizio";
+"SyaiHistoryEnd" = "Fine";
+"SyaiHistoryDuration" = "Durata di utilizzo";
+"SyaiHistoryModel" = "Modello";
+"SyaiHistoryBatch" = "Numero di lotto";
+"SyaiHistoryCurrent" = "Sensore attuale";
+"SyaiHistoryPrevious" = "Sensori precedenti";
+"SyaiHistoryEmpty" = "Nessun sensore precedente.";
+"SyaiHistoryError" = "Impossibile caricare la cronologia dei sensori. Riprova.";
+"SyaiHistoryCoefficients" = "Coefficienti di calibrazione (C)";
+"SyaiHistoryLoadCoefficients" = "Carica da Syai Cloud";
+"SyaiHistoryNoCoefficients" = "Coefficienti non disponibili.";

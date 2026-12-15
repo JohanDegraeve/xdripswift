@@ -361,6 +361,11 @@ enum OttaiRegistry {
         return true
     }
 
+    static func storedCoefficient(sensorId: String) -> (deviceId: Int, raw: String) {
+        let id = canonical(sensorId)
+        return (d.integer(forKey: K.deviceIdPrefix + id), d.string(forKey: K.coeffPrefix + id) ?? "")
+    }
+
     static func loadMaterials(sensorId: String) -> DeviceMaterials {
         let id = canonical(sensorId)
         let coefficient = d.string(forKey: K.coeffPrefix + id) ?? ""

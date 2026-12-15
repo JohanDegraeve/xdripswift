@@ -108,3 +108,18 @@
 "SyaiReportsAccount" = "Syai hesabınıza tekrar giriş yapın.";
 "SyaiReportsError" = "Raporlar yüklenemedi. Tekrar deneyin.";
 "SyaiReportsUnavailable" = "Bu PDF kullanılamıyor.";
+
+/* Syai sensor history */
+"SyaiHistoryTitle" = "Sensör geçmişi";
+"SyaiHistoryStart" = "Başlangıç";
+"SyaiHistoryEnd" = "Bitiş";
+"SyaiHistoryDuration" = "Kullanım süresi";
+"SyaiHistoryModel" = "Model";
+"SyaiHistoryBatch" = "Parti numarası";
+"SyaiHistoryCurrent" = "Mevcut sensör";
+"SyaiHistoryPrevious" = "Önceki sensörler";
+"SyaiHistoryEmpty" = "Önceki sensör yok.";
+"SyaiHistoryError" = "Sensör geçmişi yüklenemedi. Tekrar deneyin.";
+"SyaiHistoryCoefficients" = "Kalibrasyon katsayıları (C)";
+"SyaiHistoryLoadCoefficients" = "Syai Cloud’dan yükle";
+"SyaiHistoryNoCoefficients" = "Katsayılar kullanılamıyor.";

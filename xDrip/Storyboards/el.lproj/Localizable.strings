@@ -108,3 +108,18 @@
 "SyaiReportsAccount" = "Συνδεθείτε ξανά στο Syai.";
 "SyaiReportsError" = "Αδυναμία φόρτωσης αναφορών. Δοκιμάστε ξανά.";
 "SyaiReportsUnavailable" = "Αυτό το PDF δεν είναι διαθέσιμο.";
+
+/* Syai sensor history */
+"SyaiHistoryTitle" = "Ιστορικό αισθητήρων";
+"SyaiHistoryStart" = "Έναρξη";
+"SyaiHistoryEnd" = "Λήξη";
+"SyaiHistoryDuration" = "Διάρκεια χρήσης";
+"SyaiHistoryModel" = "Μοντέλο";
+"SyaiHistoryBatch" = "Αριθμός παρτίδας";
+"SyaiHistoryCurrent" = "Τρέχων αισθητήρας";
+"SyaiHistoryPrevious" = "Προηγούμενοι αισθητήρες";
+"SyaiHistoryEmpty" = "Δεν υπάρχουν προηγούμενοι αισθητήρες.";
+"SyaiHistoryError" = "Αδυναμία φόρτωσης ιστορικού αισθητήρων. Δοκιμάστε ξανά.";
+"SyaiHistoryCoefficients" = "Συντελεστές βαθμονόμησης (C)";
+"SyaiHistoryLoadCoefficients" = "Φόρτωση από το Syai Cloud";
+"SyaiHistoryNoCoefficients" = "Οι συντελεστές δεν είναι διαθέσιμοι.";

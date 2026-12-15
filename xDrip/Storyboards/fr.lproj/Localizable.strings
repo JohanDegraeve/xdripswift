@@ -108,3 +108,18 @@
 "SyaiReportsAccount" = "Reconnectez-vous à Syai.";
 "SyaiReportsError" = "Impossible de charger les rapports. Réessayez.";
 "SyaiReportsUnavailable" = "Ce PDF est indisponible.";
+
+/* Syai sensor history */
+"SyaiHistoryTitle" = "Historique des capteurs";
+"SyaiHistoryStart" = "Début";
+"SyaiHistoryEnd" = "Fin";
+"SyaiHistoryDuration" = "Durée d’utilisation";
+"SyaiHistoryModel" = "Modèle";
+"SyaiHistoryBatch" = "Numéro de lot";
+"SyaiHistoryCurrent" = "Capteur actuel";
+"SyaiHistoryPrevious" = "Capteurs précédents";
+"SyaiHistoryEmpty" = "Aucun capteur précédent.";
+"SyaiHistoryError" = "Impossible de charger l’historique des capteurs. Réessayez.";
+"SyaiHistoryCoefficients" = "Coefficients d’étalonnage (C)";
+"SyaiHistoryLoadCoefficients" = "Charger depuis Syai Cloud";
+"SyaiHistoryNoCoefficients" = "Les coefficients sont indisponibles.";

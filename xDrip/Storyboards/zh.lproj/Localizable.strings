@@ -108,3 +108,18 @@
 "SyaiReportsAccount" = "请重新登录 Syai。";
 "SyaiReportsError" = "无法加载报告，请重试。";
 "SyaiReportsUnavailable" = "此 PDF 暂不可用。";
+
+/* Syai sensor history */
+"SyaiHistoryTitle" = "传感器历史记录";
+"SyaiHistoryStart" = "开始时间";
+"SyaiHistoryEnd" = "结束时间";
+"SyaiHistoryDuration" = "使用时长";
+"SyaiHistoryModel" = "型号";
+"SyaiHistoryBatch" = "批号";
+"SyaiHistoryCurrent" = "当前传感器";
+"SyaiHistoryPrevious" = "历史传感器";
+"SyaiHistoryEmpty" = "没有历史传感器。";
+"SyaiHistoryError" = "无法加载传感器历史记录，请重试。";
+"SyaiHistoryCoefficients" = "校准系数（C）";
+"SyaiHistoryLoadCoefficients" = "从 Syai Cloud 加载";
+"SyaiHistoryNoCoefficients" = "系数不可用。";

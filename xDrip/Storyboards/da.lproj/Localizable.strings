@@ -108,3 +108,18 @@
 "SyaiReportsAccount" = "Log ind på Syai igen.";
 "SyaiReportsError" = "Kunne ikke hente rapporter. Prøv igen.";
 "SyaiReportsUnavailable" = "Denne PDF er ikke tilgængelig.";
+
+/* Syai sensor history */
+"SyaiHistoryTitle" = "Sensorhistorik";
+"SyaiHistoryStart" = "Start";
+"SyaiHistoryEnd" = "Slut";
+"SyaiHistoryDuration" = "Brugstid";
+"SyaiHistoryModel" = "Model";
+"SyaiHistoryBatch" = "Partinummer";
+"SyaiHistoryCurrent" = "Aktuel sensor";
+"SyaiHistoryPrevious" = "Tidligere sensorer";
+"SyaiHistoryEmpty" = "Ingen tidligere sensorer.";
+"SyaiHistoryError" = "Kunne ikke hente sensorhistorikken. Prøv igen.";
+"SyaiHistoryCoefficients" = "Kalibreringskoefficienter (C)";
+"SyaiHistoryLoadCoefficients" = "Hent fra Syai Cloud";
+"SyaiHistoryNoCoefficients" = "Koefficienterne er ikke tilgængelige.";

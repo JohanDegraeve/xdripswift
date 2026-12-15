@@ -108,3 +108,18 @@
 "SyaiReportsAccount" = "سجّل الدخول إلى Syai مجددًا.";
 "SyaiReportsError" = "تعذر تحميل التقارير. حاول مجددًا.";
 "SyaiReportsUnavailable" = "ملف PDF هذا غير متاح.";
+
+/* Syai sensor history */
+"SyaiHistoryTitle" = "سجل المستشعرات";
+"SyaiHistoryStart" = "البداية";
+"SyaiHistoryEnd" = "النهاية";
+"SyaiHistoryDuration" = "مدة الاستخدام";
+"SyaiHistoryModel" = "الطراز";
+"SyaiHistoryBatch" = "رقم التشغيلة";
+"SyaiHistoryCurrent" = "المستشعر الحالي";
+"SyaiHistoryPrevious" = "المستشعرات السابقة";
+"SyaiHistoryEmpty" = "لا توجد مستشعرات سابقة.";
+"SyaiHistoryError" = "تعذر تحميل سجل المستشعرات. حاول مجددًا.";
+"SyaiHistoryCoefficients" = "معاملات المعايرة (C)";
+"SyaiHistoryLoadCoefficients" = "تحميل من Syai Cloud";
+"SyaiHistoryNoCoefficients" = "المعاملات غير متاحة.";
