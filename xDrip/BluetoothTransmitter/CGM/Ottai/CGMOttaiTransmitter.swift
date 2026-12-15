@@ -496,7 +496,13 @@ final class CGMOttaiTransmitter: BluetoothTransmitter, CGMTransmitter {
         }
     }
 
-    override func shouldConnectToDiscoveredPeripheral(_ peripheral: CBPeripheral) -> Bool {
+    override func shouldConnectToDiscoveredPeripheral(_ peripheral: CBPeripheral, advertisementData: [String: Any]) -> Bool {
+        if OttaiRegistry.loadApiBase() == OttaiConstants.apiBaseSyai, OttaiConstants.looksLikeMac(sensorId) {
+            // Syai advertises the sensor MAC after the two-byte manufacturer ID.
+            guard let data = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data,
+                  data.dropFirst(2).elementsEqual(macBytes) else { return false }
+            trace("Syai advertised MAC matches selected sensor", log: log, category: ConstantsLog.categoryCGMOttai, type: .info)
+        }
         rejectedIdentifiersLock.lock()
         let rejected = rejectedPeripheralIdentifiers.contains(peripheral.identifier.uuidString)
         rejectedIdentifiersLock.unlock()
