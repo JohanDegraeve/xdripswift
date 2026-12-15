@@ -28,6 +28,7 @@ struct LibreSetupView: View {
     @State private var task: Task<Void, Never>?
     @State private var reader = Libre3NFCActivationReader()
     @State private var libre2Reader = LibreNFC()
+    @State private var libre2AlreadyStarted = false
 
     private var isLibre2: Bool { type == .Libre2Type || type == .Libre2Gen2Type }
 
@@ -41,6 +42,7 @@ struct LibreSetupView: View {
 
     private var setupFooter: String? {
         if isLibre2 {
+            guard mode == 1 else { return nil }
             return String(localized: "If you started the sensor with the Libre app, disable Bluetooth for that app in iPhone Settings.")
         }
         return TextsLibre3.localized("Libre 3 connects directly by Bluetooth after an NFC scan. Keep this screen open until scanning finishes.")
@@ -59,7 +61,9 @@ struct LibreSetupView: View {
 
     private var scanFooter: String {
         if isLibre2 {
-            return String(localized: "Scan the sensor to connect and keep its existing start time.")
+            return mode == 0
+                ? String(localized: "Scan a freshly applied sensor to start its wear period and warm-up.")
+                : String(localized: "Scan the sensor to connect and keep its existing start time.")
         }
         switch mode {
         case 1:
@@ -82,17 +86,20 @@ struct LibreSetupView: View {
     var body: some View {
         Form {
             Section {
-                if isLibre2 {
-                    Text(String(localized: "Connect a running sensor"))
-                } else {
-                    Picker(modeTitle, selection: $mode) {
-                        Text(TextsLibre3.localized("Start a new sensor")).tag(0)
+                Picker(modeTitle, selection: $mode) {
+                    Text(TextsLibre3.localized("Start a new sensor")).tag(0)
+                    if isLibre2 {
+                        Text(String(localized: "Connect a running sensor"))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .tag(1)
+                    } else {
                         Text(TextsLibre3.localized("Connect using Receiver ID")).tag(1)
                         Text(TextsLibre3.localized("Import from original app")).tag(2)
                     }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
                 }
+                .pickerStyle(.inline)
+                .labelsHidden()
             } header: {
                 Text(modeTitle)
             } footer: {
@@ -164,6 +171,9 @@ struct LibreSetupView: View {
                 .disabled(!canScan)
                 if busy && (isLibre2 || credentialsReady) { ProgressView() }
                 if let message { Text(message).foregroundStyle(.secondary) }
+                if isLibre2 && mode == 0 && libre2AlreadyStarted {
+                    Button(String(localized: "Connect sensor")) { mode = 1 }
+                }
                 if !isLibre2, mode == 0, let scannedReceiverHex {
                     Button(String(format: TextsLibre3.localized("Use Saved ID (%@)"), scannedReceiverHex)) {
                         receiverHex = scannedReceiverHex
@@ -218,6 +228,7 @@ struct LibreSetupView: View {
         .onChange(of: mode) { _ in
             if isLibre2 {
                 message = nil
+                libre2AlreadyStarted = false
             }
         }
         .onChange(of: accountID) { _ in message = nil }
@@ -340,6 +351,7 @@ struct LibreSetupView: View {
     }
 
     private func scanLibre2() {
+        libre2AlreadyStarted = false
         guard UserDefaults.standard.isMaster else {
             message = Texts_BluetoothPeripheralView.cannotActiveCGMInFollowerMode
             return
@@ -355,7 +367,7 @@ struct LibreSetupView: View {
         let expectedSensor: Libre2?
         if activeCGMs.isEmpty {
             expectedSensor = nil
-        } else if activeCGMs.count == 1, let active = activeCGMs.first as? Libre2,
+        } else if mode == 1, activeCGMs.count == 1, let active = activeCGMs.first as? Libre2,
                   active.blePeripheral.sensorSerialNumber != nil {
             expectedSensor = active
         } else {
@@ -365,7 +377,7 @@ struct LibreSetupView: View {
 
         busy = true
         message = nil
-        libre2Reader.scan(expectedUsesGen2: expectedSensor?.usesGen2,
+        libre2Reader.scan(startNewSensor: mode == 0, expectedUsesGen2: expectedSensor?.usesGen2,
                           expectedSerial: expectedSensor?.blePeripheral.sensorSerialNumber) { result in
             busy = false
             switch result {
@@ -379,6 +391,7 @@ struct LibreSetupView: View {
                 break
             case .failure(let error):
                 message = error.localizedDescription
+                if case Libre2NFCActivationError.alreadyStarted = error { libre2AlreadyStarted = true }
             }
         }
     }

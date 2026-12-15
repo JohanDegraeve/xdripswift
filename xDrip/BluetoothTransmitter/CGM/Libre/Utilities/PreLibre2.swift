@@ -35,13 +35,21 @@ class PreLibre2 {
     }
     
     public static func decryptFRAM(_ sensorId: [UInt8], _ sensorInfo: [UInt8], _ FRAMData: [UInt8]) -> [UInt8] {
+        return decryptFRAMBlocks(sensorId, sensorInfo, FRAMData, blockCount: 43)
+    }
+
+    static func decryptFRAMHeader(_ sensorId: [UInt8], _ sensorInfo: [UInt8], _ header: [UInt8]) -> [UInt8] {
+        return decryptFRAMBlocks(sensorId, sensorInfo, header, blockCount: 3)
+    }
+
+    private static func decryptFRAMBlocks(_ sensorId: [UInt8], _ sensorInfo: [UInt8], _ FRAMData: [UInt8], blockCount: Int) -> [UInt8] {
         let l1: UInt16 = 0xa0c5
         let l2: UInt16 = 0x6860
         let l3: UInt16 = 0x14c6
         let l4: UInt16 = 0x0000
     
         var result = [UInt8]()
-        for i in 0 ..< 43 {
+        for i in 0 ..< blockCount {
             let i64 = UInt64(i)
             var y = word(sensorInfo[5], sensorInfo[4])
             if (i < 3 || i >= 40) {
@@ -70,7 +78,7 @@ class PreLibre2 {
             result.append((FRAMData[i * 8 + 7] ^ UInt8((key[0] >> 8) & 0xff)))
         }
         
-        return result[0..<344].map{ $0 }
+        return result
     }
     
     public static func usefulFunction(sensorUID: Data, x: UInt16, y: UInt16) -> [UInt8] {

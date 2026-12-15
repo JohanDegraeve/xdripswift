@@ -48,13 +48,15 @@ struct Libre2LegacyNFCSnapshot {
     var canConnect: Bool { state == .starting || state == .ready || state == .expired }
 
     init(fram: Data, uid: Data, patchInfo: Data) throws {
-        guard fram.count == 344, uid.count == 8, patchInfo.count >= 6 else {
+        guard (fram.count == 24 || fram.count == 344), uid.count == 8, patchInfo.count >= 6 else {
             throw Libre2Gen2PairingError.invalidMemory
         }
 
         var bytes = Array(fram)
         if !Crc.hasValidCrc16InFirstTwoBytes(Array(bytes.prefix(24))) {
-            bytes = PreLibre2.decryptFRAM(Array(uid), Array(patchInfo), bytes)
+            bytes = bytes.count == 24
+                ? PreLibre2.decryptFRAMHeader(Array(uid), Array(patchInfo), bytes)
+                : PreLibre2.decryptFRAM(Array(uid), Array(patchInfo), bytes)
             guard Crc.hasValidCrc16InFirstTwoBytes(Array(bytes.prefix(24))) else {
                 throw Libre2Gen2PairingError.invalidMemory
             }
@@ -64,14 +66,69 @@ struct Libre2LegacyNFCSnapshot {
         state = LibreSensorState(stateByte: bytes[4])
     }
 
-    func sensorStartDate(readAt: Date) -> Date? {
+    func sensorStartDate(readAt: Date, activationAttemptDate: Date? = nil) -> Date? {
         // The header can be valid before the sensor has initialized its age.
         guard canConnect, fram.count == 344 else { return nil }
         if Crc.hasValidCrc16InFirstTwoBytes(Array(fram[24..<320])) {
             let ageInMinutes = Int(fram[316]) | (Int(fram[317]) << 8)
             return readAt.addingTimeInterval(-TimeInterval(minutes: Double(ageInMinutes)))
         }
-        return nil
+        guard state == .starting, let activationAttemptDate,
+              (0..<TimeInterval(minutes: Double(ConstantsLibre.libre2WarmupMinutes))).contains(readAt.timeIntervalSince(activationAttemptDate)) else {
+            return nil
+        }
+        return activationAttemptDate
+    }
+}
+
+enum Libre2NFCActivationError: LocalizedError {
+    case alreadyStarted
+    case unconfirmed
+
+    var errorDescription: String? {
+        switch self {
+        case .alreadyStarted: return String(localized: "This sensor is already started.")
+        case .unconfirmed: return String(localized: "Could not confirm the sensor started. Scan it again to check its state.")
+        }
+    }
+}
+
+struct Libre2NFCActivation {
+    let resuming: Bool
+    let willSend: () -> Void
+    let didConfirm: () -> Void
+
+    func perform(readState: () async throws -> LibreSensorState, sendStart: () async throws -> Void) async throws {
+        let state = try await readState()
+        try Task.checkCancellation()
+        if state == .starting || state == .ready {
+            guard resuming else { throw Libre2NFCActivationError.alreadyStarted }
+            didConfirm()
+            return
+        }
+        guard state == .notYetStarted else { throw Libre2Gen2PairingError.sensorState(state) }
+
+        do {
+            try await sendStart()
+        } catch {
+            // A lost response can follow a successful write. Check the sensor before offering a retry.
+            try Task.checkCancellation()
+        }
+
+        let updatedState: LibreSensorState
+        do {
+            updatedState = try await readState()
+        } catch {
+            try Task.checkCancellation()
+            throw Libre2NFCActivationError.unconfirmed
+        }
+
+        try Task.checkCancellation()
+        switch updatedState {
+        case .starting, .ready: didConfirm()
+        case .notYetStarted: throw Libre2NFCActivationError.unconfirmed
+        default: throw Libre2Gen2PairingError.sensorState(updatedState)
+        }
     }
 }
 

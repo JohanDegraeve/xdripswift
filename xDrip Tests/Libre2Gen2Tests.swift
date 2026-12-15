@@ -151,6 +151,7 @@ final class Libre2Gen2Tests: XCTestCase {
         }
         let unfamiliarBatch = try XCTUnwrap(Libre2SensorIdentification(patchInfo: Data([0xAA, 0x0A, 0x30, 0x01, 0, 1])))
         XCTAssertTrue(unfamiliarBatch.needsFullLegacyCRC)
+        XCTAssertFalse(unfamiliarBatch.supportsGen1Activation)
         let latinAmerican = try XCTUnwrap(Libre2SensorIdentification(patchInfo: Data([0x2B, 0x0A, 0x3A, 0x08, 0x1F, 0xE1])))
         let otherMarket = try XCTUnwrap(Libre2SensorIdentification(patchInfo: Data([0x2B, 0x0A, 0x3B, 0x08, 0x1F, 0xE1])))
         XCTAssertNotNil(latinAmerican.marketHint)
@@ -272,6 +273,99 @@ final class Libre2Gen2Tests: XCTestCase {
             XCTAssertEqual(tag.readCount, 15)
             XCTAssertTrue(tag.streamingEnabled)
         }
+    }
+
+    func testFreshGen2SensorActivatesOnceAndEnablesStreamingDuringWarmup() async throws {
+        let tag = try Tag(slot: 1, fram: Self.freshFRAM())
+        var confirmed = false
+        let activation = Libre2NFCActivation(resuming: false, willSend: {}, didConfirm: { confirmed = true })
+        _ = try await Libre2Gen2Pairing.pair(uid: Self.uid, patchInfo: Self.patchInfo, expectedSerial: nil, roots: Self.roots,
+                                           activation: activation, send: tag.send)
+        XCTAssertTrue(confirmed)
+        XCTAssertEqual(tag.activationWrites, 1)
+        XCTAssertTrue(tag.streamingEnabled)
+        XCTAssertEqual(tag.readCount, 17)
+    }
+
+    func testMissingActivationReplyChecksStateBeforeEnablingStreaming() async throws {
+        let tag = try Tag(slot: 1, fram: Self.freshFRAM())
+        tag.loseActivationReply = true
+        let activation = Libre2NFCActivation(resuming: false, willSend: {}, didConfirm: {})
+        _ = try await Libre2Gen2Pairing.pair(uid: Self.uid, patchInfo: Self.patchInfo, expectedSerial: nil, roots: Self.roots,
+                                           activation: activation, send: tag.send)
+        XCTAssertEqual(tag.activationWrites, 1)
+        XCTAssertTrue(tag.streamingEnabled)
+        let activationIndex = try XCTUnwrap(tag.commands.firstIndex(of: Libre2Gen2.cmdActivate))
+        let streamingIndex = try XCTUnwrap(tag.commands.firstIndex(of: Libre2Gen2.cmdEnableStreaming))
+        XCTAssertTrue(tag.commands[activationIndex..<streamingIndex].contains(Libre2Gen2.cmdReadBlocks))
+    }
+
+    func testUnconfirmedActivationDoesNotResendWithinTheScan() async throws {
+        let tag = try Tag(slot: 1, fram: Self.freshFRAM())
+        tag.loseActivationReply = true
+        tag.appliesActivation = false
+        let activation = Libre2NFCActivation(resuming: false, willSend: {}, didConfirm: {})
+        do {
+            _ = try await Libre2Gen2Pairing.pair(uid: Self.uid, patchInfo: Self.patchInfo, expectedSerial: nil, roots: Self.roots,
+                                               activation: activation, send: tag.send)
+            XCTFail("Expected an unconfirmed start")
+        } catch Libre2NFCActivationError.unconfirmed {
+            XCTAssertEqual(tag.activationWrites, 1)
+            XCTAssertEqual(tag.readCount, 2)
+            XCTAssertFalse(tag.streamingEnabled)
+        }
+
+        tag.appliesActivation = true
+        let previousCommandCount = tag.commands.count
+        let resumed = Libre2NFCActivation(resuming: true, willSend: {}, didConfirm: {})
+        _ = try await Libre2Gen2Pairing.pair(uid: Self.uid, patchInfo: Self.patchInfo, expectedSerial: nil, roots: Self.roots,
+                                           activation: resumed, send: tag.send)
+        let retry = Array(tag.commands.dropFirst(previousCommandCount))
+        let activationIndex = try XCTUnwrap(retry.firstIndex(of: Libre2Gen2.cmdActivate))
+        XCTAssertTrue(retry[..<activationIndex].contains(Libre2Gen2.cmdReadBlocks))
+        XCTAssertEqual(tag.activationWrites, 2)
+        XCTAssertTrue(tag.streamingEnabled)
+    }
+
+    func testAlreadyStartedGen2SensorResumesOnlyAnEarlierStartAttempt() async throws {
+        let tag = try Tag(slot: 1, fram: Self.fram)
+        let activation = Libre2NFCActivation(resuming: false, willSend: {}, didConfirm: {})
+        do {
+            _ = try await Libre2Gen2Pairing.pair(uid: Self.uid, patchInfo: Self.patchInfo, expectedSerial: nil, roots: Self.roots,
+                                               activation: activation, send: tag.send)
+            XCTFail("Expected an already-started sensor to use Connect")
+        } catch Libre2NFCActivationError.alreadyStarted {
+            XCTAssertEqual(tag.activationWrites, 0)
+            XCTAssertFalse(tag.streamingEnabled)
+        }
+        let resumed = Libre2NFCActivation(resuming: true, willSend: {}, didConfirm: {})
+        _ = try await Libre2Gen2Pairing.pair(uid: Self.uid, patchInfo: Self.patchInfo, expectedSerial: nil, roots: Self.roots,
+                                           activation: resumed, send: tag.send)
+        XCTAssertEqual(tag.activationWrites, 0)
+        XCTAssertTrue(tag.streamingEnabled)
+    }
+
+    func testInvalidFreshHeaderPreventsActivation() async throws {
+        var fram = Self.freshFRAM()
+        fram[0] ^= 1
+        let tag = try Tag(slot: 1, fram: fram)
+        let activation = Libre2NFCActivation(resuming: false, willSend: {}, didConfirm: {})
+        do {
+            _ = try await Libre2Gen2Pairing.pair(uid: Self.uid, patchInfo: Self.patchInfo, expectedSerial: nil, roots: Self.roots,
+                                               activation: activation, send: tag.send)
+            XCTFail("Expected a sensor with a corrupt header to be rejected")
+        } catch Libre2Gen2PairingError.invalidMemory {
+            XCTAssertEqual(tag.activationWrites, 0)
+            XCTAssertFalse(tag.streamingEnabled)
+        }
+    }
+
+    private static func freshFRAM() -> Data {
+        var fresh = fram
+        fresh[4] = 0x01
+        let checksum = Tag.addCRC(Array(fresh[2..<24])).suffix(2)
+        fresh.replaceSubrange(0..<2, with: checksum)
+        return fresh
     }
 
     func testWrongOrCorruptSensorDoesNotChangeItsReceiver() async throws {

@@ -216,6 +216,8 @@ class Libre2BLEUtilities {
         
         // create glucosedata for each known rawglucose and add to returnvallue
         for (index, _) in rawGlucoseValues.enumerated() {
+            // A packet received after warm-up can still include older samples.
+            guard Int(wearTimeMinutes) - index >= ConstantsLibre.libre2WarmupMinutes else { break }
             
             let libreMeasurement = LibreMeasurement(rawGlucose: rawGlucoseValues[index], rawTemperature: rawTemperatureValues[index], minuteCounter: 0, date: newestReadingDate.addingTimeInterval(-Double(60 * index)), temperatureAdjustment: temperatureAdjustmentValues[index], libre1DerivedAlgorithmParameters: libre1DerivedAlgorithmParameters)
             

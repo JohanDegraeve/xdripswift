@@ -54,7 +54,7 @@ struct Libre2Gen2Pairing: Codable {
     }
 
     static func pair(uid: Data, patchInfo: Data, expectedSerial: String?, roots: Libre2Gen2RootKeys,
-                     send: (Data) async throws -> Data) async throws -> Libre2Gen2Pairing {
+                     activation: Libre2NFCActivation? = nil, send: (Data) async throws -> Data) async throws -> Libre2Gen2Pairing {
         guard supports(patchInfo),
               let sensor = LibreSensorSerialNumber(withUID: uid, with: .libre2) else {
             throw Libre2Gen2PairingError.unsupportedSensor
@@ -102,6 +102,24 @@ struct Libre2Gen2Pairing: Codable {
         func verifyCRC(_ fram: [UInt8], in region: Range<Int>) throws {
             let storedCRC = UInt16(fram[region.lowerBound]) | (UInt16(fram[region.lowerBound + 1]) << 8)
             guard Libre2Gen2.crc16(fram[region].dropFirst(2)) == storedCRC else { throw Libre2Gen2PairingError.invalidMemory }
+        }
+
+        if let activation {
+            // The header can establish that a sensor is fresh before the rest of FRAM is initialized.
+            try await activation.perform {
+                let header = try await readFRAM(blocks: 3)
+                try verifyCRC(header, in: 0..<24)
+                return LibreSensorState(stateByte: header[4])
+            } sendStart: {
+                let exchange = try Libre2Gen2NFCExchange(uid: Array(uid), credential: credential)
+                let challenge = try await command([Libre2Gen2.cmdReadChallenge])
+                let request = try exchange.request(challenge: challenge, command: Libre2Gen2.cmdActivate)
+                try Task.checkCancellation()
+                // The activation write bypasses the retry helper. The next exchange reads state.
+                activation.willSend()
+                let reply = try await send(Data(request))
+                _ = try exchange.commandReply(Array(reply), payloadCount: 5)
+            }
         }
 
         // Read all 43 blocks before trusting the calibration and wear time in memory.

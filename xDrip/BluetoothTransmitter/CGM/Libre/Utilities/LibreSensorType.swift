@@ -69,6 +69,7 @@ struct Libre2SensorIdentification {
         }
     }
 
+    var supportsGen1Activation: Bool { !usesGen2 && !needsFullLegacyCRC && regionCode == 0x01 && securityVersion <= 1 }
 
     var diagnosticType: String { "\(modelName) Gen \(generation)" }
 

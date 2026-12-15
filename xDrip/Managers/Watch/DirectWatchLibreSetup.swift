@@ -75,7 +75,7 @@ enum DirectWatchLibreSetup {
         }
 
         guard let libre2 = sensor as? Libre2, !libre2.usesGen2, libre2.blePeripheral.shouldconnect else { return nil }
-        let warmupMinutes = ConstantsMaster.minimumSensorWarmUpRequiredInMinutes
+        let warmupMinutes = Double(ConstantsLibre.libre2WarmupMinutes)
         let isWarmingUp = UserDefaults.standard.activeSensorStartDate.map {
             $0.addingTimeInterval(warmupMinutes * 60) > now
         } ?? (libre2.sensorTimeInMinutes.map { Double($0) < warmupMinutes } ?? false)

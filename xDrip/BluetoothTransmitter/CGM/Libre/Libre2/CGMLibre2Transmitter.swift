@@ -776,7 +776,7 @@ class CGMLibre2Transmitter: BluetoothTransmitter, CGMTransmitter {
     }
 
     func sensorWarmupDurationInMinutes() -> Double? {
-        usesGen2 ? Double(ConstantsLibre.libre2WarmupMinutes) : nil
+        Double(ConstantsLibre.libre2WarmupMinutes)
     }
     
     func maxSensorAgeInDays() -> Double? {

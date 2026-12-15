@@ -2890,8 +2890,7 @@ private extension BluetoothPeripheralDetailState {
             ?? libre2Pairing?.legacySensorStartDate
         guard let startDate else { return Texts_BluetoothPeripheralView.notConnected }
 
-        let duration = libre2.usesGen2 ? Double(ConstantsLibre.libre2WarmupMinutes) : ConstantsMaster.minimumSensorWarmUpRequiredInMinutes
-        let sensorReadyDateTime = startDate.addingTimeInterval(duration * 60)
+        let sensorReadyDateTime = startDate.addingTimeInterval(TimeInterval(minutes: Double(ConstantsLibre.libre2WarmupMinutes)))
         if now < sensorReadyDateTime {
             return Texts_BluetoothPeripheralView.warmingUpUntil + " " + sensorReadyDateTime.toStringInUserLocale(timeStyle: .short, dateStyle: .none)
         }
