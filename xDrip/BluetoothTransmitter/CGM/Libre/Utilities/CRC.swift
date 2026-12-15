@@ -76,7 +76,8 @@ final class Crc {
     /// - parameter bytes: Array of bytes with a crc in the first two bytes
     ///
     /// - returns: true if crc is valid
-    private static func hasValidCrc16InFirstTwoBytes(_ bytes: [UInt8]) -> Bool {
+    static func hasValidCrc16InFirstTwoBytes(_ bytes: [UInt8]) -> Bool {
+        guard bytes.count >= 2 else { return false }
         
         //        print(Array(bytes.dropFirst(2)))
         let calculatedCrc = Crc.crc16(Array(bytes.dropFirst(2)), seed: 0xffff)

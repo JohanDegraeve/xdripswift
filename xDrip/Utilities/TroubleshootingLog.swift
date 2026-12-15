@@ -40,6 +40,8 @@ enum TroubleshootingLogSource: String, Codable {
     case miaoMiao
     case bubble
     case libre2
+    case libre2Gen2
+    case libre2PlusGen2
     case libre3
     case libre2EU
     case libre2PlusEU
@@ -156,7 +158,9 @@ enum TroubleshootingLogSource: String, Codable {
         case .miaoMiao: return "MiaoMiao"
         case .bubble: return "Bubble"
         case .libre3: return "Libre 3/3 Plus"
-        case .libre2: return "Libre 2/2+ EU"
+        case .libre2Gen2: return "Libre 2 Gen 2"
+        case .libre2PlusGen2: return "Libre 2 Plus Gen 2"
+        case .libre2: return "Libre 2/2 Plus"
         case .libre2EU: return "Libre 2 EU"
         case .libre2PlusEU: return "Libre 2 Plus EU"
         case .medtrumNano: return "Medtrum Nano Pump CGM"
@@ -170,6 +174,13 @@ enum TroubleshootingLogSource: String, Codable {
         }
     }
 
+    var isLibre2: Bool {
+        switch self {
+        case .libre2, .libre2EU, .libre2PlusEU, .libre2Gen2, .libre2PlusGen2: return true
+        default: return false
+        }
+    }
+
     /// Only follower sources participate in download-failure recovery tracking. Direct CGMs have
     /// their connection and sensor health represented by the Bluetooth and sensor entry families.
     var isFollowerSource: Bool {
@@ -178,7 +189,7 @@ enum TroubleshootingLogSource: String, Codable {
              .medtrumEasyView, .calendar, .careLink:
             return true
         case .dexcom, .dexcomG5, .dexcomG6, .dexcomOne, .dexcomG7, .dexcomOnePlus,
-             .dexcomStelo, .miaoMiao, .bubble, .libre3, .libre2, .libre2EU, .libre2PlusEU,
+             .dexcomStelo, .miaoMiao, .bubble, .libre3, .libre2, .libre2Gen2, .libre2PlusGen2, .libre2EU, .libre2PlusEU,
              .medtrumNano:
             return false
         }
@@ -1463,7 +1474,7 @@ final class TroubleshootingLogStore {
                     // it proves recovery from a previously retained Bluetooth failure. Use the pending
                     // source for the first case because it was derived from the user's exact setup
                     // choice before a new transmitter had enough data to describe itself.
-                    if let pendingSource = pendingCGMConnection {
+                    if let pendingSource = pendingCGMConnection, !pendingSource.isLibre2 || source.isLibre2 {
                         result.append(entry.replacingKind(.cgm(source: pendingSource, activity: .connected)))
                         pendingCGMConnection = nil
                         bluetoothHealth = .healthy
@@ -1486,6 +1497,11 @@ final class TroubleshootingLogStore {
                     // are useful when explaining why Libre Bluetooth streaming never began.
                     result.append(entry)
                     if activity == .nfcScanStarted { pendingCGMConnection = source }
+                    // The single Libre 2 picker learns its source during NFC.
+                    // Carry that source to the existing Add CGM completion row.
+                    if activity == .nfcScanSucceeded, pendingCGMConnection == .libre2, source.isLibre2 {
+                        pendingCGMConnection = source
+                    }
                 case .nfcScanFailed, .nfcScanCancelled, .nfcScanTimedOut, .nfcUnavailable:
                     // An unsuccessful NFC session ends this Add/Connect attempt. Clearing the pending
                     // source is essential: a later connection from some other configured CGM must not
