@@ -88,6 +88,9 @@ private struct WatchAGPProfilePoint {
     var bgReadingValues: [Double] = []
     var bgReadingDates: [Date] = []
     var bgReadingDatesAsDouble: [Double] = []
+    private static let phoneChartCacheKey = "watchPhoneGlucoseChart"
+    private var phoneReadingsGeneratedAt: Double = 0
+    private var phoneStatusGeneratedAt: Double = 0
     private var phoneReadings = (dates: [Date](), values: [Double](), slopeOrdinal: 2, deltaValueInUserUnit: 0.0, isMgDl: true)
     private var phoneStatus = (isMgDl: true, low: 80.0, high: 170.0, keepAliveIsDisabled: false, sensorAgeInMinutes: 0.0)
     // AGP points are kept separate from BG readings so the normal main page can stay glucose-only
@@ -171,7 +174,25 @@ private struct WatchAGPProfilePoint {
                 self?.applyDirectWatchReadings()
             }
         }
-        applyDirectWatchReadings()
+        // The first background packet after a process restart may only contain one reading.
+        let restoredChart = restorePhoneChart()
+        applyDirectWatchReadings(updateComplication: !restoredChart || directWatchCollector.activePhysicalSensorSessionId != nil)
+    }
+
+    private func restorePhoneChart() -> Bool {
+        guard let data = UserDefaults.standard.data(forKey: Self.phoneChartCacheKey),
+              let chart = try? JSONDecoder().decode(WatchBgReadings.self, from: data),
+              chart.bgReadingDatesAsDouble.count == chart.bgReadingValues.count else { return false }
+        let oldest = Date().timeIntervalSince1970 - 12 * 3600
+        let count = chart.bgReadingDatesAsDouble.prefix(while: { $0 >= oldest }).count
+        guard count > 0 else { return false }
+
+        let isMgDl = chart.isMgDl ?? true
+        phoneStatus.isMgDl = isMgDl
+        phoneReadings = (chart.bgReadingDatesAsDouble.prefix(count).map { Date(timeIntervalSince1970: $0) },
+            Array(chart.bgReadingValues.prefix(count)), chart.slopeOrdinal, chart.deltaValueInUserUnit, isMgDl)
+        phoneReadingsGeneratedAt = chart.generatedAt
+        return true
     }
 
     /// Rebuild from phone values and the committed Watch rows for the verified session.
@@ -789,7 +810,7 @@ private struct WatchAGPProfilePoint {
     }
 
     private func requestWatchUpdate(updateType: String) {
-        session.sendMessage(["requestWatchUpdate": updateType], replyHandler: nil) { [weak self] error in
+        session.sendMessage(["requestWatchUpdate": updateType, "supportsGlucoseWindows": true], replyHandler: nil) { [weak self] error in
             self?.log.error("Error requesting \(updateType, privacy: .public): \(error.localizedDescription, privacy: .public)")
             DispatchQueue.main.async {
                 self?.requestingDataIconColor = ConstantsAppleWatch.requestingDataIconColorInactive
@@ -882,6 +903,11 @@ private struct WatchAGPProfilePoint {
 
         let receivedPhoneReadings = (dictionary["bgReadings"] as? [String: Any])
             .map { processBgReadingsFromDictionary(dictionary: $0) } ?? false
+        if let readings = dictionary["bgReadings"] as? [String: Any],
+           let latest = (readings["bgReadingDatesAsDouble"] as? [Double])?.first {
+            log.info("Phone glucose received latest=\(latest, privacy: .public) accepted=\(receivedPhoneReadings, privacy: .public)")
+            directWatchCollector.log("Phone glucose received latest=\(latest) accepted=\(receivedPhoneReadings)")
+        }
 
         if let agpDictionary = dictionary["agp"] as? [String: Any] {
             processAGPFromDictionary(dictionary: agpDictionary)
@@ -898,30 +924,54 @@ private struct WatchAGPProfilePoint {
     }
 
     private func processBgReadingsFromDictionary(dictionary: [String: Any]) -> Bool {
-        let bgReadingDatesFromDictionary: [Double] = dictionary["bgReadingDatesAsDouble"] as? [Double] ?? [0]
+        guard let timestamps = dictionary["bgReadingDatesAsDouble"] as? [Double],
+              let readings = dictionary["bgReadingValues"] as? [Double],
+              timestamps.count == readings.count,
+              let latest = timestamps.first,
+              Date(timeIntervalSince1970: latest) > Date(timeIntervalSinceNow: -3600) else { return false }
 
-        // let's make a quick check to see if the data about to be processed is from within the last hour
-        // this is to avoid long delays when re-opening a Watch app for the first time in days and waiting
-        // whilst the whole queue of userInfo messages are processed
-        if let lastBgReadingDateFromDictionaryReceived = bgReadingDatesFromDictionary.first, Date(timeIntervalSince1970: lastBgReadingDateFromDictionaryReceived) > Date(timeIntervalSinceNow: -60 * 60 * 1) {
-            phoneReadings = (bgReadingDatesFromDictionary.map { Date(timeIntervalSince1970: $0) },
-                dictionary["bgReadingValues"] as? [Double] ?? [100],
-                dictionary["slopeOrdinal"] as? Int ?? 0, dictionary["deltaValueInUserUnit"] as? Double ?? 0, phoneStatus.isMgDl)
-            updatedDate = Date(timeIntervalSince1970: dictionary["generatedAt"] as? Double ?? Date().timeIntervalSince1970)
-            return true
+        let generatedAt = dictionary["generatedAt"] as? Double ?? Date().timeIntervalSince1970
+        guard generatedAt.isFinite, generatedAt >= phoneReadingsGeneratedAt else { return false }
+        // A delayed short window cannot replace a newer visible reading.
+        if dictionary["replaceFrom"] != nil, let current = phoneReadings.dates.first,
+           latest < current.timeIntervalSince1970 { return false }
+
+        var dates = timestamps.map { Date(timeIntervalSince1970: $0) }
+        var values = readings
+        if let replaceFrom = dictionary["replaceFrom"] as? Double {
+            let oldest = Date(timeIntervalSinceNow: -12 * 3600)
+            for (date, value) in zip(phoneReadings.dates, phoneReadings.values)
+                where date >= oldest && date.timeIntervalSince1970 < replaceFrom {
+                dates.append(date)
+                values.append(value)
+            }
         }
 
-        return false
+        phoneReadings = (dates, values, dictionary["slopeOrdinal"] as? Int ?? 0,
+            dictionary["deltaValueInUserUnit"] as? Double ?? 0, phoneStatus.isMgDl)
+        phoneReadingsGeneratedAt = generatedAt
+        updatedDate = Date(timeIntervalSince1970: generatedAt)
+
+        let chart = WatchBgReadings(generatedAt: generatedAt, bgReadingValues: values,
+            bgReadingDatesAsDouble: dates.map { $0.timeIntervalSince1970 },
+            slopeOrdinal: phoneReadings.slopeOrdinal, deltaValueInUserUnit: phoneReadings.deltaValueInUserUnit,
+            isMgDl: phoneReadings.isMgDl)
+        if let data = try? JSONEncoder().encode(chart) {
+            UserDefaults.standard.set(data, forKey: Self.phoneChartCacheKey)
+        }
+        return true
     }
 
     private func processStatusFromDictionary(dictionary: [String: Any]) -> Bool {
         // transferUserInfo queues every payload while the Watch app is inactive. Ignore old status
         // updates so reopening the app does not replay days of state changes one by one.
         guard let generatedAt = dictionary["generatedAt"] as? Double,
+              generatedAt.isFinite, generatedAt >= phoneStatusGeneratedAt,
               Date(timeIntervalSince1970: generatedAt) > Date(timeIntervalSinceNow: -60 * 60) else {
             return false
         }
 
+        phoneStatusGeneratedAt = generatedAt
         phoneStatus = (dictionary["isMgDl"] as? Bool ?? true, dictionary["lowLimitInMgDl"] as? Double ?? 70,
             dictionary["highLimitInMgDl"] as? Double ?? 180, dictionary["keepAliveIsDisabled"] as? Bool ?? false,
             dictionary["sensorAgeInMinutes"] as? Double ?? 0)
@@ -1047,13 +1097,16 @@ private struct WatchAGPProfilePoint {
 
         let complicationSharedUserDefaultsModel = ComplicationSharedUserDefaultsModel(bgReadingValues: complicationBgReadingValues, bgReadingDatesAsDouble: bgReadingDatesAsDouble, isMgDl: isMgDl, slopeOrdinal: complicationSlopeOrdinal, deltaValueInUserUnit: complicationDeltaValueInUserUnit, urgentLowLimitInMgDl: urgentLowLimitInMgDl, lowLimitInMgDl: lowLimitInMgDl, highLimitInMgDl: highLimitInMgDl, urgentHighLimitInMgDl: urgentHighLimitInMgDl, keepAliveIsDisabled: keepAliveIsDisabled)
 
-        // store the model in the shared user defaults using a name that is uniquely specific to this copy of the app as installed on
-        // the user's device - this allows several copies of the app to be installed without cross-contamination of widget/complication data
-        if let stateData = try? JSONEncoder().encode(complicationSharedUserDefaultsModel) {
-            sharedUserDefaults.set(stateData, forKey: "complicationSharedUserDefaults.\(Bundle.main.mainAppBundleIdentifier)")
+        let key = "complicationSharedUserDefaults.\(Bundle.main.mainAppBundleIdentifier)"
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard let stateData = try? encoder.encode(complicationSharedUserDefaultsModel),
+              stateData != sharedUserDefaults.data(forKey: key) else { return }
+        sharedUserDefaults.set(stateData, forKey: key)
+        if let latest = bgReadingDatesAsDouble.first {
+            log.info("Complication snapshot saved latest=\(latest, privacy: .public)")
+            directWatchCollector.log("Complication snapshot saved latest=\(latest)")
         }
-
-        // now that the new data is stored in the app group, try to force the complications to reload
         WidgetCenter.shared.reloadAllTimelines()
 
         lastComplicationUpdateTimeStamp = .now
@@ -1066,7 +1119,8 @@ extension WatchStateModel: WCSessionDelegate {
     nonisolated func session(_: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error _: Error?) {
         // keep Watch state changes on the main queue because WCSession delivers delegate callbacks on a non-main queue
         DispatchQueue.main.async { [weak self] in
-            guard let self = self, activationState == .activated else { return }
+            guard let self else { return }
+            guard activationState == .activated else { return }
 
             DirectWatchMessages.processInboundPayload(
                 self.session.receivedApplicationContext, applyConfiguration: self.processDirectWatchConfiguration
@@ -1188,15 +1242,23 @@ extension WatchStateModel: WCSessionDelegate {
 
     nonisolated func session(_: WCSession, didReceiveMessage message: [String: Any]) {
         DispatchQueue.main.async {
-            if !self.phoneLinkIsLive() { self.directWatchCollector.recordPhoneLinkDiagnostic("phone message received, live link restored") }
-            self.lastLivePhoneContactAt = .now
-            self.phoneLinkCheckStartedAt = nil
-            self.processWatchPayloadFromDictionary(dictionary: message)
-            self.requestingDataIconColor = ConstantsAppleWatch.requestingDataIconColorActive
+            self.receiveLivePhoneMessage(message)
+        }
+    }
 
-            // change the requesting icon color back after a small delay to prevent it
-            // flashing on/off too quickly
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+    private func receiveLivePhoneMessage(_ message: [String: Any]) {
+        if !phoneLinkIsLive() { directWatchCollector.recordPhoneLinkDiagnostic("phone message received, live link restored") }
+        lastLivePhoneContactAt = .now
+        phoneLinkCheckStartedAt = nil
+        processWatchPayloadFromDictionary(dictionary: message)
+        flashPhoneCommunicationDot()
+    }
+
+    private func flashPhoneCommunicationDot() {
+        requestingDataIconColor = ConstantsAppleWatch.requestingDataIconColorActive
+        // Hold the dot briefly so quick replies still produce a visible flash.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            if self.requestingDataIconColor == ConstantsAppleWatch.requestingDataIconColorActive {
                 self.requestingDataIconColor = ConstantsAppleWatch.requestingDataIconColorInactive
             }
         }

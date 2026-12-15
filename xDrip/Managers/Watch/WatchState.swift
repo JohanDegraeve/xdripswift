@@ -20,7 +20,7 @@ extension WatchPayload {
 }
 
 /// current status data used to manage watch views
-struct WatchStatus: WatchPayload {
+struct WatchStatus: WatchPayload, Equatable {
     var generatedAt: Double = Date().timeIntervalSince1970
     var isMgDl: Bool = true
     var urgentLowLimitInMgDl: Double = 60
@@ -48,14 +48,36 @@ struct WatchStatus: WatchPayload {
 }
 
 /// current BG chart data used to manage watch views
-struct WatchBgReadings: WatchPayload {
+struct WatchBgReadings: WatchPayload, Equatable {
     var generatedAt: Double = Date().timeIntervalSince1970
     var hoursIncluded: Double = 12
     var bgReadingValues: [Double] = []
     var bgReadingDatesAsDouble: [Double] = []
     var slopeOrdinal: Int = 1
     var deltaValueInUserUnit: Double = 0
+    var isMgDl: Bool? = nil
 }
+
+#if os(iOS)
+extension WatchBgReadings {
+    static let backgroundReadingSpacing = ConstantsBgSmoothing.fiveMinuteCadenceMinimumTimeBetweenReadingsInMinutes * 60
+
+    // Keep the latest value and space older chart points like a five-minute CGM.
+    func backgroundWindow(lookback: TimeInterval) -> Self {
+        guard let latest = bgReadingDatesAsDouble.first else { return self }
+        var window = self
+        window.bgReadingDatesAsDouble = []
+        window.bgReadingValues = []
+        for (date, value) in zip(bgReadingDatesAsDouble, bgReadingValues) {
+            if date < latest - lookback { break }
+            if let previous = window.bgReadingDatesAsDouble.last, previous - date < Self.backgroundReadingSpacing { continue }
+            window.bgReadingDatesAsDouble.append(date)
+            window.bgReadingValues.append(value)
+        }
+        return window
+    }
+}
+#endif
 
 /// Compact AGP background data for the Watch main chart.
 ///

@@ -402,6 +402,59 @@ final class DirectWatchBridgeTests: XCTestCase {
         XCTAssertEqual(DirectWatchAlertPolicy.missedReadingDeadline(collectedAt: reading, lastPhoneContact: contact), contact.addingTimeInterval(61))
         XCTAssertEqual(DirectWatchAlertPolicy.missedReadingDeadline(collectedAt: reading, lastPhoneContact: reading), reading.addingTimeInterval(21 * 60))
     }
+    func testBackgroundGlucoseSkipsRepeatedReadingsButKeepsCorrectionsAndStatus() {
+        for interval in [60.0, 300.0] {
+            var updates = WatchBackgroundUpdates()
+            var status = WatchStatus(generatedAt: 1000)
+            status.therapyMetrics = .external(nil, at: start)
+            var readings = WatchBgReadings(generatedAt: 1000, bgReadingValues: [110, 108],
+                                           bgReadingDatesAsDouble: [1000, 1000 - interval])
+            XCTAssertEqual(updates.update(readings, status: status), .glucose)
+            readings.generatedAt += 1
+            status.generatedAt += 1
+            status.therapyMetrics = .external(nil, at: start.addingTimeInterval(1))
+            XCTAssertEqual(updates.update(readings, status: status), .unchanged)
+            status.phoneBLECollectionPaused = true
+            XCTAssertEqual(updates.update(readings, status: status), .statusOnly)
+            readings.bgReadingValues[1] = 109
+            XCTAssertEqual(updates.update(readings, status: status), .glucose)
+            readings.bgReadingDatesAsDouble[0] += interval
+            XCTAssertEqual(updates.update(readings, status: status), interval == 60 ? .unchanged : .glucose)
+            if interval == 60 {
+                status.phoneBLECollectionPaused = false
+                XCTAssertEqual(updates.update(readings, status: status), .statusOnly)
+                readings.bgReadingDatesAsDouble[0] += 240
+                XCTAssertEqual(updates.update(readings, status: status), .glucose)
+            }
+        }
+    }
+
+    func testBackgroundGlucoseWindowKeepsNewestReadingAtFiveMinuteSpacing() {
+        let dates = (0...300).map { 20_000.0 - Double($0 * 60) }
+        let readings = WatchBgReadings(bgReadingValues: dates, bgReadingDatesAsDouble: dates)
+        for (lookback, count) in [(0.0, 1), (1800.0, 7), (18_000.0, 61)] {
+            let window = readings.backgroundWindow(lookback: lookback)
+            XCTAssertEqual(window.bgReadingDatesAsDouble.count, count)
+            XCTAssertEqual(window.bgReadingDatesAsDouble.first, dates.first)
+            XCTAssertEqual(window.bgReadingDatesAsDouble.last, dates[0] - lookback)
+            XCTAssertEqual(window.bgReadingValues, window.bgReadingDatesAsDouble)
+        }
+    }
+
+    func testBackgroundGlucoseRetriesOnlyTheFailedCurrentSubmission() {
+        var updates = WatchBackgroundUpdates()
+        let status = WatchStatus()
+        var readings = WatchBgReadings(generatedAt: 1000, bgReadingValues: [110], bgReadingDatesAsDouble: [1000])
+        XCTAssertEqual(updates.update(readings, status: status), .glucose)
+        readings.generatedAt = 1300
+        readings.bgReadingDatesAsDouble = [1300]
+        XCTAssertEqual(updates.update(readings, status: status), .glucose)
+        updates.failed(generatedAt: 1000)
+        XCTAssertEqual(updates.update(readings, status: status), .unchanged)
+        updates.failed(generatedAt: 1300)
+        XCTAssertEqual(updates.update(readings, status: status), .glucose)
+    }
+
     @MainActor
     func testConfigurationDeliveryNeverBlocksMainAndCoalescesWaitingSnapshots() async {
         let started = expectation(description: "First transfer started")

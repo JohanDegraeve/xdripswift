@@ -9,6 +9,7 @@
 import SwiftUI
 import WidgetKit
 import Foundation
+import OSLog
 
 extension XDripWatchComplication {
     struct Provider: TimelineProvider {        
@@ -24,6 +25,10 @@ extension XDripWatchComplication {
         func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> ()) {
             let entry = Entry(date: .now, widgetState: getWidgetStateFromSharedUserDefaults() ?? sampleWidgetStateFromProvider)
                 
+            if let latest = entry.widgetState.bgReadingDate?.timeIntervalSince1970 {
+                Logger(subsystem: "xDrip", category: "WatchComplication").info("Complication timeline generated latest=\(latest, privacy: .public)")
+            }
+
             completion(.init(entries: [entry], policy: .never))
         }
     }
