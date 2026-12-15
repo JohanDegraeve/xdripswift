@@ -138,3 +138,24 @@
 "directWatchOpenWatchForHandoff" = "Le transfert démarre quand la Watch est joignable. Laissez xDrip4iOS ouvert et l’écran de la Watch allumé jusqu’à la fin.";
 "directWatchCheckWatchForStandby" = "Vérifiez que la Watch est jumelée et que l’app xDrip4iOS y est installée.";
 "directWatchChecking" = "Vérification";
+
+// Libre 2 setup and diagnostics
+"Add Libre 2 Type" = "Ajouter un type de Libre 2";
+"Canada / Australia" = "Canada / Australie";
+"Connect a running sensor" = "Connecter un capteur actif";
+"Europe" = "Europe";
+"If you started the sensor with the Libre app, disable Bluetooth for that app in iPhone Settings." = "Si vous avez démarré le capteur avec l’app Libre, désactivez le Bluetooth pour cette app dans les réglages de l’iPhone.";
+"Latin American variant" = "Variante latino-américaine";
+"Libre 2 / 2 Plus" = "Libre 2 / 2 Plus";
+"Libre 2 pairing could not be saved or read. Unlock the iPhone and scan again." = "Impossible d’enregistrer ou de lire le jumelage du Libre 2. Déverrouillez l’iPhone et scannez à nouveau.";
+"Rest of World" = "Reste du monde";
+"Scan the sensor to connect and keep its existing start time." = "Scannez le capteur pour le connecter et conserver son heure de démarrage.";
+"Security generation" = "Génération de sécurité";
+"Sensor region" = "Région du capteur";
+"The Libre 2 sensor data could not be verified. Scan again." = "Impossible de vérifier les données du capteur Libre 2. Scannez à nouveau.";
+"This Libre 2 sensor already has a Bluetooth entry. Remove that entry before adding it again." = "Ce capteur Libre 2 possède déjà une entrée Bluetooth. Supprimez-la avant de l’ajouter à nouveau.";
+"This Libre 2 sensor uses an unsupported security variant." = "Ce capteur Libre 2 utilise une variante de sécurité non prise en charge.";
+"This is a different sensor. Use Add CGM to pair a replacement." = "Il s’agit d’un autre capteur. Utilisez Ajouter un MCG pour jumeler son remplaçant.";
+"This sensor is not a supported Libre 2 or Libre 2 Plus." = "Ce capteur n’est pas un Libre 2 ou Libre 2 Plus pris en charge.";
+"United States" = "États-Unis";
+"Variant reported in Russia" = "Variante signalée en Russie";

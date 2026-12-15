@@ -9,5 +9,7 @@ extension Libre2 {
     
     // blePeripheral is required to conform to protocol BluetoothPeripheral
     @NSManaged public var blePeripheral: BLEPeripheral
+    @NSManaged public var usesGen2: Bool
+    @NSManaged public var patchInfo: Data?
     
 }

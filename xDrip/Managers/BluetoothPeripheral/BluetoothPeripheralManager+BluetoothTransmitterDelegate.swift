@@ -159,6 +159,10 @@ extension BluetoothPeripheralManager: BluetoothTransmitterDelegate {
     
     func didConnectTo(bluetoothTransmitter: BluetoothTransmitter) {
         if let libre3 = bluetoothTransmitter as? CGMLibre3Transmitter, !libre3.isAuthenticated { return }
+        // The Bluetooth queue can post a connection just before Add CGM is cancelled.
+        if bluetoothTransmitter is CGMLibre2Transmitter,
+           tempBlueToothTransmitterWhileScanningForNewBluetoothPeripheral !== bluetoothTransmitter,
+           getBluetoothPeripheral(for: bluetoothTransmitter) == nil { return }
         
         // before exiting save the changes
         defer {
@@ -258,6 +262,39 @@ extension BluetoothPeripheralManager: BluetoothTransmitterDelegate {
                     return
                 }
 
+                if let transmitter = bluetoothTransmitter as? CGMLibre2Transmitter,
+                   let libre2 = bluetoothPeripheral as? Libre2, libre2.usesGen2 == transmitter.usesGen2,
+                   let index = firstIndexInBluetoothPeripherals(bluetoothPeripheral: libre2) {
+                    if let previous = bluetoothTransmitters[index], previous !== transmitter {
+                        previous.disconnectAndForget()
+                        previous.prepareForRelease()
+                    }
+                    bluetoothTransmitters[index] = transmitter
+                    libre2.patchInfo = transmitter.detectedSensor?.patchInfo ?? libre2.patchInfo
+                    libre2.blePeripheral.shouldconnect = true
+                    libre2.blePeripheral.lastConnectionStatusChangeTimeStamp = Date()
+                    transmitter.setWebOOPEnabled(enabled: libre2.blePeripheral.webOOPEnabled)
+                    transmitter.setNonFixedSlopeEnabled(enabled: libre2.blePeripheral.nonFixedSlopeEnabled)
+                    recordSuccessfulConnection(for: libre2)
+                    let callback = callBackAfterDiscoveringDevice
+                    callBackAfterDiscoveringDevice = nil
+                    self.tempBlueToothTransmitterWhileScanningForNewBluetoothPeripheral = nil
+                    callBackForScanningResult = nil
+                    checkCurrentCGMTransmitterHelper()
+                    callback?(libre2)
+                    return
+                }
+
+                if let transmitter = bluetoothTransmitter as? CGMLibre2Transmitter {
+                    self.tempBlueToothTransmitterWhileScanningForNewBluetoothPeripheral = nil
+                    callBackAfterDiscoveringDevice = nil
+                    callBackForScanningResult = nil
+                    transmitter.bluetoothTransmitterDelegate?.error(message: String(localized: "This Libre 2 sensor already has a Bluetooth entry. Remove that entry before adding it again."))
+                    transmitter.disconnectAndForget()
+                    transmitter.prepareForRelease()
+                    return
+                }
+
                 // This is an already known BluetoothTransmitter. Do not disconnect, avoid creating a duplicate entry.
                 // Clear the temporary scanning transmitter so we do not go through the "new device" creation path below.
                 self.tempBlueToothTransmitterWhileScanningForNewBluetoothPeripheral = nil
@@ -282,6 +319,10 @@ extension BluetoothPeripheralManager: BluetoothTransmitterDelegate {
         
         // create bluetoothPeripheral
         let newBluetoothPeripheral = getTransmitterType(for: tempBlueToothTransmitterWhileScanningForNewBluetoothPeripheral).createNewBluetoothPeripheral(withAddress: deviceAddressNewTransmitter, withName: deviceNameNewTransmitter, nsManagedObjectContext: coreDataManager.mainManagedObjectContext)
+        if let libre2 = newBluetoothPeripheral as? Libre2,
+           let transmitter = bluetoothTransmitter as? CGMLibre2Transmitter {
+            libre2.patchInfo = transmitter.detectedSensor?.patchInfo
+        }
 
         // bluetoothTransmitter has initially been created with webOOPEnabled = false (possibily it's not even a CGM transmitter
         // if it's a CGM transmitter being created here, then we need to reassign webOOPEnabled to the value in the blePeripheral
@@ -317,12 +358,12 @@ extension BluetoothPeripheralManager: BluetoothTransmitterDelegate {
         // add new bluetoothPeripheral and bluetoothTransmitter to array of bluetoothPeripherals and bluetoothTransmitters
         bluetoothTransmitters.insert(bluetoothTransmitter, at: insertInBluetoothPeripherals(bluetoothPeripheral: newBluetoothPeripheral))
         
-        if bluetoothTransmitter is CGMLibre3Transmitter {
+        if bluetoothTransmitter is CGMLibre3Transmitter || bluetoothTransmitter is CGMLibre2Transmitter {
             // The saved device now owns this transmitter. Detail-screen scan cleanup must not
             // disconnect/release the active sensor or disable its automatic reconnect path.
             self.tempBlueToothTransmitterWhileScanningForNewBluetoothPeripheral = nil
             self.callBackForScanningResult = nil
-            trace("Libre 3 scan handoff complete, active transmitter retained", log: log, category: ConstantsLog.categoryBluetoothPeripheralManager, type: .info)
+            trace("Libre scan handoff complete, active transmitter retained", log: log, category: ConstantsLog.categoryBluetoothPeripheralManager, type: .info)
         }
 
         if let transmitter = bluetoothTransmitter as? CGMLibre3Transmitter,
@@ -357,14 +398,15 @@ extension BluetoothPeripheralManager: BluetoothTransmitterDelegate {
              tempBlueToothTransmitterWhileScanningForNewBluetoothPeripheral === bluetoothTransmitter) {
             // A Libre 3 being re-added can already have a saved Bluetooth address. Its central
             // still starts as unknown. Forward the ready/connecting/error result to the add UI.
-            let scanningResult = bluetoothTransmitter.startScanning()
-            
-            if let callBackForScanningResult = self.callBackForScanningResult {
-                
-                callBackForScanningResult(scanningResult)
-                
+            let scanningResult: BluetoothTransmitter.startScanningResult?
+            if let libre2 = bluetoothTransmitter as? CGMLibre2Transmitter {
+                // Core Bluetooth can report ready just after an NFC failure. Only an
+                // explicit Scan action should open the NFC sheet again.
+                scanningResult = state == .poweredOn ? libre2.resumeBluetoothScanning() : nil
+            } else {
+                scanningResult = bluetoothTransmitter.startScanning()
             }
-            
+            if let scanningResult { callBackForScanningResult?(scanningResult) }
         }
         
         // disconnect doesn't get triggered if status changes to off

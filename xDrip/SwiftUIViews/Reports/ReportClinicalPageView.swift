@@ -170,7 +170,7 @@ struct GlucoseReportClinicalPageView: View {
 
     private var dataSourceDescription: String {
         if UserDefaults.standard.isMaster {
-            return UserDefaults.standard.cgmTransmitterType?.rawValue ?? configuration.text(.storedCGMReadings)
+            return UserDefaults.standard.cgmTransmitterType?.displayName ?? configuration.text(.storedCGMReadings)
         }
         return UserDefaults.standard.followerDataSourceType.description
     }

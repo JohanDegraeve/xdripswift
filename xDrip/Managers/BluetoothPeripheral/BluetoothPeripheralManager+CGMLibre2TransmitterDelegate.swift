@@ -18,6 +18,9 @@ extension BluetoothPeripheralManager: CGMLibre2TransmitterDelegate {
         
         // store serial number in Libre2 object
         libre2.blePeripheral.sensorSerialNumber = serialNumber
+        if let identification = cGMLibre2Transmitter.detectedSensor {
+            libre2.patchInfo = identification.patchInfo
+        }
         
         coreDataManager.saveChanges()
         

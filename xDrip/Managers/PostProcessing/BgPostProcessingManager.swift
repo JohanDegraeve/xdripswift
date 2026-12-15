@@ -1527,7 +1527,7 @@ class BgPostProcessingManager {
             return currentMasterLibreUsesNativeAlgorithm() ? nil : .masterLibreUsesCalibration
         case .dexcom:
             return currentMasterSourceIsDexcomG6() ? .masterDexcomG6UsesCalibration : nil
-        case .dexcomG7, .Libre3, .medtrumTouchCareNano:
+        case .dexcomG7, .Libre2Gen2, .Libre3, .medtrumTouchCareNano:
             return nil
         }
     }
@@ -1564,15 +1564,18 @@ class BgPostProcessingManager {
         case .Libre3:
             return connectedCGMPeripherals.first { $0.libre3 != nil }
         case .Libre2:
-            if let connected = connectedCGMPeripherals.first(where: { $0.libre2 != nil }) { return connected }
+            if let connected = connectedCGMPeripherals.first(where: { $0.libre2?.usesGen2 == false }) { return connected }
             // The handoff disables the phone's Bluetooth link while retaining the same Libre 2 source.
             guard let handoff = try? readSavedWatchCollectionHandover(), case .phone(let id, let phase) = handoff.grant,
                   !phase.isRetired, id.standby.binding.sensorSessionID == sensorsAccessor.fetchActiveSensor()?.id else { return nil }
             return peripherals.first {
-                $0.libre2?.objectID.uriRepresentation() == handoff.source.peripheralID
+                $0.libre2?.usesGen2 == false
+                    && $0.libre2?.objectID.uriRepresentation() == handoff.source.peripheralID
                     && $0.sensorSerialNumber == id.standby.binding.deviceID
                     && UUID(uuidString: $0.address) == handoff.source.address
             }
+        case .Libre2Gen2:
+            return connectedCGMPeripherals.first { $0.libre2?.usesGen2 == true }
         case .dexcomG7:
             return connectedCGMPeripherals.first { $0.dexcomG7 != nil }
         case .medtrumTouchCareNano:

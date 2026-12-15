@@ -144,7 +144,9 @@ public class HealthKitManager: NSObject {
         let storeFrequentReadingsInHealthKit = UserDefaults.standard.storeFrequentReadingsInHealthKit
         
         // get readings to store, limit to 2016 = maximum 1 week - just to avoid a huge array is being returned here, applying minimumTimeBetweenTwoReadingsInMinutes filter
-        let bgReadingsToStore = bgReadingsAccessor.getLatestBgReadingSnapshots(limit: 2016, fromDate: UserDefaults.standard.timeStampLatestHealthKitStoreBgReading, forSensor: nil, ignoreRawData: true, ignoreCalculatedValue: false).filter(minimumTimeBetweenTwoReadingsInMinutes: storeFrequentReadingsInHealthKit ? 0 : ConstantsHealthKit.minimiumTimeBetweenTwoReadingsInMinutes, lastConnectionStatusChangeTimeStamp: nil, timeStampLastProcessedBgReading: UserDefaults.standard.timeStampLatestHealthKitStoreBgReading)
+        let bgReadingsToStore = bgReadingsAccessor.getLatestBgReadingSnapshots(limit: 2016, fromDate: UserDefaults.standard.timeStampLatestHealthKitStoreBgReading, forSensor: nil, ignoreRawData: true, ignoreCalculatedValue: false)
+            .filter { !$0.isLibre2Gen2 }
+            .filter(minimumTimeBetweenTwoReadingsInMinutes: storeFrequentReadingsInHealthKit ? 0 : ConstantsHealthKit.minimiumTimeBetweenTwoReadingsInMinutes, lastConnectionStatusChangeTimeStamp: nil, timeStampLastProcessedBgReading: UserDefaults.standard.timeStampLatestHealthKitStoreBgReading)
         
         let bgReadingsToStoreAfterApplyingStrictBoundaryAndInFlightExclusion = bgReadingsToStore.filter {
             let isAfterStrictBoundary = $0.timeStamp > strictLatestHealthKitStoredTimeStamp
@@ -205,8 +207,9 @@ public class HealthKitManager: NSObject {
         
         let bloodGlucoseUnit = HKUnit(from: "mg/dL")
 
+        let eligibleReadings = bgReadings.filter { !$0.isLibre2Gen2 }
         var pendingReplacements = pendingHealthKitReplacements
-        for bgReading in bgReadings {
+        for bgReading in eligibleReadings {
             pendingReplacements[bgReading.id] = bgReading.historicalValue
         }
         pendingHealthKitReplacements = pendingReplacements
@@ -216,7 +219,7 @@ public class HealthKitManager: NSObject {
         guard UIApplication.shared.isProtectedDataAvailable else { return }
         
         let latestStored = UserDefaults.standard.timeStampLatestHealthKitStoreBgReading ?? .distantPast
-        for bgReading in bgReadings where bgReading.timeStamp < latestStored {
+        for bgReading in eligibleReadings where bgReading.timeStamp < latestStored {
             // Reserve the whole query/delete/save operation, not just its final save.
             guard timeStampsOfBgReadingsCurrentlyBeingSaved.insert(bgReading.timeStamp).inserted else { continue }
             deleteExistingBgReadingsFromHealthKit(bgReading: bgReading, bloodGlucoseType: bloodGlucoseType, bloodGlucoseUnit: bloodGlucoseUnit)

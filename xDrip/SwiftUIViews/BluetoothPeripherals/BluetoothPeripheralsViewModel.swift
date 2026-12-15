@@ -21,10 +21,10 @@ final class BluetoothPeripheralsRouter: ObservableObject {
         _ bluetoothPeripheral: BluetoothPeripheral?,
         type: BluetoothPeripheralType,
         dexcomConfiguration: DexcomAddConfiguration? = nil,
-        startLibre3AfterNFC: Bool = false
+        librePairing: LibreSetupPairing? = nil
     ) {
         // Return directly to the peripheral list when leaving this detail screen.
-        path = [BluetoothPeripheralsRoute(.peripheral(bluetoothPeripheral, type, dexcomConfiguration, startLibre3AfterNFC))]
+        path = [BluetoothPeripheralsRoute(.peripheral(bluetoothPeripheral, type, dexcomConfiguration, librePairing))]
     }
 
     func showDexcomConnectionMode(type: BluetoothPeripheralType) {
@@ -114,12 +114,12 @@ struct BluetoothPeripheralsRoute: Hashable {
         case novoPenTypes
         case addNovoPen(NovoPenModel)
         case novoPen(String)
-        case libre3Setup(String?)
+        case libreSetup(BluetoothPeripheralType, String?)
         case types(BluetoothPeripheralCategory)
         case dexcomConnectionMode(BluetoothPeripheralType)
         case sensorCodeCapture(DexcomSensorCodeCapture)
         case manualSensorCodeEntry(DexcomManualSensorCodeEntry)
-        case peripheral(BluetoothPeripheral?, BluetoothPeripheralType, DexcomAddConfiguration?, Bool = false)
+        case peripheral(BluetoothPeripheral?, BluetoothPeripheralType, DexcomAddConfiguration?, LibreSetupPairing? = nil)
         case textEntry(BluetoothPeripheralTextEntry)
         case selectionList(BluetoothPeripheralSelectionList)
         case readSuccess(TransmitterReadSuccessDisplay, String)
@@ -141,6 +141,11 @@ struct BluetoothPeripheralsRoute: Hashable {
     func hash(into hasher: inout Hasher) {
         hasher.combine(id)
     }
+}
+
+enum LibreSetupPairing {
+    case libre2(Libre2NFCSetupPairing)
+    case libre3
 }
 
 struct DexcomAddConfiguration {
@@ -268,7 +273,9 @@ struct DexcomManualSensorCodeEntry {
     }
 
     func bluetoothPeripheralTypes(for category: BluetoothPeripheralCategory) -> [BluetoothPeripheralType] {
-        let categoryTypes = BluetoothPeripheralType.allCases.filter { $0.category() == category }
+        let categoryTypes = BluetoothPeripheralType.allCases.filter {
+            $0.category() == category && $0 != .Libre2Gen2Type
+        }
 
         guard let preferredOrder = BluetoothPeripheralType.preferredSelectionOrder[category] else {
             return categoryTypes
@@ -419,6 +426,7 @@ struct BluetoothPeripheralListRow: Identifiable {
     }
 
     var typeTitle: String {
+        if let libre2 = bluetoothPeripheral as? Libre2 { return libre2.productName }
         if let libre3 = bluetoothPeripheral as? Libre3 { return libre3.productName }
         // Resolve configured Dexcom rows from their own transmitter ID. The global active sensor
         // can belong to another row and must not determine this device's product name.
@@ -628,7 +636,6 @@ enum BluetoothPeripheralSelectionSection: CaseIterable {
 extension BluetoothPeripheralType {
     var selectionTitle: String {
         switch self {
-        case .Libre2Type: return "Libre 2/2 Plus"
         case .DexcomType: return "Dexcom G6"
         case .DexcomG7Type: return "Dexcom G7"
         case .BubbleType: return "Bubble"
@@ -638,18 +645,17 @@ extension BluetoothPeripheralType {
 
     var selectionSubtitle: String? {
         switch self {
-        case .Libre2Type: return String(localized: "Europe (EU)")
-        case .DexcomType: return "(G6/ONE/Anubis)"
-        case .DexcomG7Type: return "(G7/ONE+/Stelo)"
-        case .MiaoMiaoType: return "(MM1/MM2/MM3)"
-        case .BubbleType: return "(Bubble/Mini/Nano)"
+        case .DexcomType: return "G6/ONE/Anubis"
+        case .DexcomG7Type: return "G7/ONE+/Stelo"
+        case .MiaoMiaoType: return "MM1/MM2/MM3"
+        case .BubbleType: return "Bubble/Mini/Nano"
         default: return nil
         }
     }
 
     var selectionSection: BluetoothPeripheralSelectionSection? {
         switch self {
-        case .Libre2Type, .Libre3Type: return .libre
+        case .Libre2Type, .Libre2Gen2Type, .Libre3Type: return .libre
         case .DexcomType, .DexcomG7Type: return .dexcom
         case .MiaoMiaoType, .BubbleType: return .transmitter
         case .MedtrumTouchCareNanoType: return .pump
@@ -661,6 +667,8 @@ extension BluetoothPeripheralType {
     // but its synthesized raw value is the enum case name.
     var bluetoothPeripheralDisplayTitle: String {
         switch self {
+        case .Libre2Type, .Libre2Gen2Type:
+            return "Libre 2/2 Plus"
         case .DexcomG7Type:
             return BluetoothPeripheralType.DexcomG7HeartBeatType.rawValue
         case .BubbleType:

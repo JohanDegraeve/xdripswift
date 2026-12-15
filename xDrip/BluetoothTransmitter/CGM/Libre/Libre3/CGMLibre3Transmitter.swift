@@ -1007,8 +1007,8 @@ enum Libre3Log {
               operation, category, channel, underlying.domain, String(underlying.code))
     }
 
-    static func detail(_ message: String) {
-        trace("%{public}@", log: log, category: "Libre3", type: .info, message)
+    static func detail(_ message: String, type: OSLogType = .info) {
+        trace("%{public}@", log: log, category: "Libre3", type: type, message)
     }
 }
 

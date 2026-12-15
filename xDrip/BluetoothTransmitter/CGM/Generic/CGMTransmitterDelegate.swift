@@ -8,6 +8,9 @@ protocol CGMTransmitterDelegate:AnyObject {
     /// - parameters:
     ///     - detected sensor start time, optional, default nil
     func newSensorDetected(sensorStartDate: Date?)
+
+    /// Gen 2 reports the serial with its estimated start date so reconnects can retain the sensor.
+    func libre2Gen2SensorDetected(serialNumber: String, sensorStartDate: Date, restoringReadings: Bool, from transmitter: CGMLibre2Transmitter)
     
     /// only for transmitters that can detect an expired sensor - only used for Firefly (at the time of writing this), but could probably also be used for Libre
     func sensorStopDetected()
@@ -46,6 +49,9 @@ protocol CGMTransmitterDelegate:AnyObject {
 }
 
 extension CGMTransmitterDelegate {
+    func libre2Gen2SensorDetected(serialNumber: String, sensorStartDate: Date, restoringReadings: Bool, from transmitter: CGMLibre2Transmitter) {
+        newSensorDetected(sensorStartDate: sensorStartDate)
+    }
     func sensorHealthEventOccurred(_ event: CGMSensorHealthEvent) {}
     #if os(iOS)
     func sensorSessionStartResultReceived(_ result: CGMSensorSessionStartResult) {}

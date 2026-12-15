@@ -36,20 +36,45 @@ actor Libre3IdentityStore {
     private let storage: Libre3CredentialStore
     private let defaults: UserDefaults
     private var download: Task<Libre3IdentityVersion, Error>?
-    private let installationMarker = "libre3.identityInstallation"
+    private static let installationMarker = "libre3.identityInstallation"
+    private static let defaultService = (Bundle.main.bundleIdentifier ?? "xdrip") + ".libre3.identities"
 
     init(
-        service: String = (Bundle.main.bundleIdentifier ?? "xdrip") + ".libre3.identities",
+        service: String = defaultService,
         defaults: UserDefaults = .standard
     ) {
         self.storage = Libre3CredentialStore(service: service)
         self.defaults = defaults
     }
 
+    // Reading an issue report must never initialise the installation or select another version.
+    // A paired sensor can still use an older version after a more recent download.
+    static func report(service: String = defaultService, defaults: UserDefaults = .standard) -> String {
+        guard defaults.bool(forKey: installationMarker) else { return "not downloaded" }
+        let storage = Libre3CredentialStore(service: service)
+        do {
+            guard let data = try storage.read("versions") else { return "not downloaded" }
+            guard let versions = try? JSONDecoder().decode([Libre3IdentityVersion].self, from: data) else {
+                return "invalid version metadata"
+            }
+            let selected = try storage.read("selected").flatMap { String(data: $0, encoding: .utf8) }
+            return try versions.map { version in
+                let name = version.id + (selected == version.id ? " (selected)" : "")
+                guard let item = try storage.readWithMetadata("payload." + version.id) else { return name + " missing from Keychain" }
+                guard (try? validate(json: item.data, digest: version.digest)) != nil else { return name + " failed validation" }
+                let source = LibreCredentialDownload.storedSource(item.label, gateways: Libre3IdentitySource.current.gateways)
+                let date = ISO8601DateFormatter().string(from: item.modified ?? version.downloadedAt)
+                return "\(name) validated in Keychain, source: \(source), saved: \(date)"
+            }.joined(separator: "\n    ")
+        } catch {
+            return "Keychain read failed"
+        }
+    }
+
     private func prepareInstallation() throws {
-        if !defaults.bool(forKey: installationMarker) {
+        if !defaults.bool(forKey: Self.installationMarker) {
             try storage.removeAll()
-            defaults.set(true, forKey: installationMarker)
+            defaults.set(true, forKey: Self.installationMarker)
         }
     }
 
@@ -74,7 +99,9 @@ actor Libre3IdentityStore {
         guard let metadata = try versions().first(where: { $0.id == version }),
             let data = try storage.read("payload." + version)
         else { throw Libre3IdentityError.unavailable }
-        return try Self.validate(json: data, digest: metadata.digest)
+        let identities = try Self.validate(json: data, digest: metadata.digest)
+        Libre3Log.detail("Libre 3 credentials: validated in Keychain, version=\(version)")
+        return identities
     }
 
     /// Returns the selected version offline. Updating the compiled source is explicit in Settings,
@@ -101,13 +128,13 @@ actor Libre3IdentityStore {
         if let download { return try await download.value }
         let work = Task { () throws -> Libre3IdentityVersion in
             Libre3Log.detail("Pairing credentials download started, version=\(source.version)")
-            let json = try await LibreCredentialDownload.payload(from: source.gateways, family: .libre3, defaults: defaults) { blob in
+            let payload = try await LibreCredentialDownload.payload(from: source.gateways, family: .libre3, defaults: defaults) { blob in
                 let json = try (blob as NSData).decompressed(using: .lzma) as Data
                 _ = try Self.validate(json: json, digest: source.digest)
                 return json
             }
-            let version = try saveValidated(json: json, source: source)
-            Libre3Log.detail("Pairing credentials validated and saved, version=\(version.id)")
+            let version = try saveValidated(json: payload.data, source: source, downloadSource: payload.source)
+            Libre3Log.detail("Libre 3 credentials: saved to Keychain from \(payload.source), version=\(version.id)")
             return version
         }
         download = work
@@ -119,13 +146,13 @@ actor Libre3IdentityStore {
     }
 
     /// Immutable version IDs prevent an update from overwriting a sensor's pinned identity set.
-    func saveValidated(json: Data, source: Libre3IdentitySource) throws -> Libre3IdentityVersion {
+    func saveValidated(json: Data, source: Libre3IdentitySource, downloadSource: String? = nil) throws -> Libre3IdentityVersion {
         let identities = try Self.validate(json: json, digest: source.digest)
         var all = try versions()
         if let existing = all.first(where: { $0.id == source.version }) {
             guard existing.digest == source.digest else { throw Libre3IdentityError.invalidFile }
             // Repair an interrupted/missing payload only with the identical validated content.
-            try storage.write(json, account: "payload." + existing.id)
+            try storage.write(json, account: "payload." + existing.id, label: downloadSource)
             return existing
         }
         let version = Libre3IdentityVersion(
@@ -133,7 +160,7 @@ actor Libre3IdentityStore {
             labels: identities.map(\.label))
         all.append(version)
         // Publish metadata last, a failed write leaves the selected version intact.
-        try storage.write(json, account: "payload." + version.id)
+        try storage.write(json, account: "payload." + version.id, label: downloadSource)
         try storage.write(JSONEncoder().encode(all), account: "versions")
         if try selectedVersion() == nil { try select(version.id) }
         return version

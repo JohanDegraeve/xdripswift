@@ -19,7 +19,7 @@ enum DirectWatchLibreSetup {
         guard let sensor = peripheral as? DirectWatchSingleLinkSelection.Peripheral,
               !sensor.isDeleted, !sensor.isInserted, let watchManager else { return nil }
         let isLibre3 = sensor is Libre3
-        guard isLibre3 || sensor is Libre2 else { return nil }
+        guard isLibre3 || (sensor as? Libre2)?.usesGen2 == false else { return nil }
         let peripheralID = sensor.objectID
         let canPrepare: @MainActor () -> Bool = { [weak manager] in
             if isLibre3 {
@@ -74,7 +74,7 @@ enum DirectWatchLibreSetup {
             return status == .waitingForGlucose ? .waitingForReading : nil
         }
 
-        guard let libre2 = sensor as? Libre2, libre2.blePeripheral.shouldconnect else { return nil }
+        guard let libre2 = sensor as? Libre2, !libre2.usesGen2, libre2.blePeripheral.shouldconnect else { return nil }
         let warmupMinutes = ConstantsMaster.minimumSensorWarmUpRequiredInMinutes
         let isWarmingUp = UserDefaults.standard.activeSensorStartDate.map {
             $0.addingTimeInterval(warmupMinutes * 60) > now
@@ -86,7 +86,7 @@ enum DirectWatchLibreSetup {
     @MainActor static func readingStatus(
         for peripheral: BluetoothPeripheral, at date: Date, watchManager: WatchManager?
     ) -> DirectWatchReadingStatus? {
-        guard let sensor = peripheral as? DirectWatchSingleLinkSelection.Peripheral, sensor is Libre2 || sensor is Libre3 else { return nil }
+        guard let sensor = peripheral as? DirectWatchSingleLinkSelection.Peripheral, (sensor as? Libre2)?.usesGen2 == false || sensor is Libre3 else { return nil }
         return watchManager?.singleLink.singleLinkReadingStatus(for: sensor.objectID, at: date)
     }
 }

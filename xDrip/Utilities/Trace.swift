@@ -363,7 +363,25 @@ class Trace {
     
     /// creates file on disk with app info, and returns the file as Data and the filename
     @MainActor static func getAppInfoFileAsData() -> (Data?, String) {
-        
+        let blePeripherals = coreDataManager.map { BLEPeripheralAccessor(coreDataManager: $0).getBLEPeripherals() } ?? []
+        let activeTransmitterType = UserDefaults.standard.cgmTransmitterType
+        let activeLibre2: Libre2?
+        if UserDefaults.standard.isMaster, activeTransmitterType == .Libre2 || activeTransmitterType == .Libre2Gen2 {
+            let candidates = blePeripherals.filter {
+                $0.shouldconnect && $0.libre2?.usesGen2 == (activeTransmitterType == .Libre2Gen2)
+            }
+            // Resolve the selected record, so an old Libre 2 in the device list
+            // cannot supply the product or region for the active sensor.
+            activeLibre2 = candidates.first { $0.address == bluetoothPeripheralManager?.currentCgmTransmitterAddress }?.libre2
+                ?? (candidates.count == 1 ? candidates.first?.libre2 : nil)
+        } else {
+            activeLibre2 = nil
+        }
+        let activeLibre2Identification = activeLibre2?.identificationForDiagnostics()
+        let activeLibre2TypeName = activeLibre2Identification?.diagnosticType ?? activeLibre2.map {
+            "Libre 2/2 Plus Gen \($0.usesGen2 ? 2 : 1)"
+        }
+
         var traceInfo = ""
         
         traceInfo.appendStringAndNewLine("\nDate & Timezone: " + Date().toStringForTrace(timeStyle: .full, dateStyle: .medium))
@@ -394,8 +412,8 @@ class Trace {
         if UserDefaults.standard.isMaster {
             traceInfo.appendStringAndNewLine("    Upload master values to Nightscout: " + UserDefaults.standard.masterUploadDataToNightscout.description)
             
-            if let cgmTransmitterTypeAsString = UserDefaults.standard.cgmTransmitterTypeAsString {
-                traceInfo.appendStringAndNewLine("    Active transmitter type: " + cgmTransmitterTypeAsString)
+            if let transmitterName = activeLibre2TypeName ?? activeTransmitterType?.displayName ?? UserDefaults.standard.cgmTransmitterTypeAsString {
+                traceInfo.appendStringAndNewLine("    Active transmitter type: " + transmitterName)
             }
             
         } else {
@@ -550,7 +568,10 @@ class Trace {
         traceInfo.appendStringAndNewLine(paragraphSeperator)
         traceInfo.appendStringAndNewLine("Active Sensor Information (from UserDefaults):\n")
         if !(!UserDefaults.standard.isMaster && UserDefaults.standard.followerDataSourceType == .nightscout) {
-            traceInfo.appendStringAndNewLine("    Description: " + (UserDefaults.standard.activeSensorDescription?.description ?? "nil"))
+            let description = activeLibre2Identification?.logDescription
+                ?? activeLibre2TypeName.map { $0 + ", region unavailable" }
+                ?? UserDefaults.standard.activeSensorDescription ?? "nil"
+            traceInfo.appendStringAndNewLine("    Description: " + description)
             if let startDate = UserDefaults.standard.activeSensorStartDate {
                 traceInfo.appendStringAndNewLine("    Sensor start date: " + startDate.toStringForTrace(timeStyle: .short, dateStyle: .medium) + " (" + startDate.daysAndHoursAgo(appendAgo: true, forTrace: true) + ")")
             } else {
@@ -564,6 +585,9 @@ class Trace {
         
         
         traceInfo.appendStringAndNewLine(paragraphSeperator)
+        traceInfo.appendStringAndNewLine("Libre 2 Gen 2 credentials: " + Libre2Gen2CredentialStore.report())
+        traceInfo.appendStringAndNewLine("Libre 3 credentials: " + Libre3IdentityStore.report())
+        traceInfo.appendStringAndNewLine(paragraphSeperator)
         traceInfo.appendStringAndNewLine(Texts_NovoPen.nfcDevices + ":")
         for line in novoPenDeviceInfo(in: .standard) {
             traceInfo.appendStringAndNewLine(line)
@@ -576,14 +600,13 @@ class Trace {
             traceInfo.appendStringAndNewLine(paragraphSeperator)
 
             // accessors
-            let bLEPeripheralAccessor = BLEPeripheralAccessor(coreDataManager: coreDataManager)
             let alertEntriesAccessor = AlertEntriesAccessor(coreDataManager: coreDataManager)
             let alertTypesAccessor = AlertTypesAccessor(coreDataManager: coreDataManager)
 
             // all bluetooth transmitters
             traceInfo.appendStringAndNewLine("List of Bluetooth Peripherals:")
             
-            for blePeripheral in bLEPeripheralAccessor.getBLEPeripherals() {
+            for blePeripheral in blePeripherals {
                 // Mark the peripheral currently selected for connection directly in the list. The
                 // following sentence already exposes `shouldconnect`, but the suffix makes the
                 // active CGM device immediately visible when an issue report contains several old
@@ -678,13 +701,19 @@ class Trace {
                             
                         }
                         
-                    case .Libre3Type, .Libre2Type:
+                    case .Libre3Type, .Libre2Type, .Libre2Gen2Type:
                         let peripheral: NSManagedObject? = bluetoothPeripheralType == .Libre3Type
                             ? blePeripheral.libre3 : blePeripheral.libre2
-                        let productName = bluetoothPeripheralType == .Libre3Type
-                            ? (blePeripheral.libre3?.productName ?? "Libre 3/3 Plus") : bluetoothPeripheralType.rawValue
-                        traceInfo.appendStringAndNewLine("        Type: " + productName)
-                        if let peripheral {
+                        if bluetoothPeripheralType == .Libre3Type, let libre3 = blePeripheral.libre3 {
+                            traceInfo.appendStringAndNewLine("        Type: " + libre3.productName)
+                        }
+                        if bluetoothPeripheralType != .Libre3Type, let libre2 = blePeripheral.libre2, libre2.bluetoothPeripheralType() == bluetoothPeripheralType {
+                            let identification = libre2 === activeLibre2 ? activeLibre2Identification : libre2.identificationForDiagnostics()
+                            let generation = libre2.usesGen2 ? 2 : 1
+                            traceInfo.appendStringAndNewLine("        Type: " + (identification?.diagnosticType ?? "Libre 2/2 Plus Gen \(generation)"))
+                            traceInfo.appendStringAndNewLine("        Sensor identification: " + (identification?.logDescription ?? "Gen \(generation), region unavailable"))
+                        }
+                        if let peripheral, bluetoothPeripheralType != .Libre2Gen2Type {
                             let session = WCSession.isSupported() ? WCSession.default : nil
                             let watchID = session.flatMap { DirectWatchSingleLinkPhoneCoordinator.selectedWatchID(for: $0) }
                             for line in DirectWatchSettings.libreDiagnosticLines(

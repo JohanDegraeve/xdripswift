@@ -138,3 +138,24 @@
 "directWatchOpenWatchForHandoff" = "Bytet börjar när klockan är nåbar. Håll xDrip4iOS öppet och klockans skärm tänd tills bytet är klart.";
 "directWatchCheckWatchForStandby" = "Kontrollera att klockan är parkopplad och att xDrip4iOS är installerat på den.";
 "directWatchChecking" = "Kontrollerar";
+
+// Libre 2 setup and diagnostics
+"Add Libre 2 Type" = "Lägg till Libre 2-typ";
+"Canada / Australia" = "Kanada / Australien";
+"Connect a running sensor" = "Anslut en aktiv sensor";
+"Europe" = "Europa";
+"If you started the sensor with the Libre app, disable Bluetooth for that app in iPhone Settings." = "Om du startade sensorn med Libre-appen, stäng av Bluetooth för den appen i iPhone-inställningarna.";
+"Latin American variant" = "Latinamerikansk variant";
+"Libre 2 / 2 Plus" = "Libre 2 / 2 Plus";
+"Libre 2 pairing could not be saved or read. Unlock the iPhone and scan again." = "Parkopplingen för Libre 2 kunde inte sparas eller läsas. Lås upp iPhone och skanna igen.";
+"Rest of World" = "Övriga världen";
+"Scan the sensor to connect and keep its existing start time." = "Skanna sensorn för att ansluta den och behålla befintlig starttid.";
+"Security generation" = "Säkerhetsgeneration";
+"Sensor region" = "Sensorregion";
+"The Libre 2 sensor data could not be verified. Scan again." = "Data från Libre 2-sensorn kunde inte verifieras. Skanna igen.";
+"This Libre 2 sensor already has a Bluetooth entry. Remove that entry before adding it again." = "Den här Libre 2-sensorn har redan en Bluetooth-post. Ta bort posten innan du lägger till sensorn igen.";
+"This Libre 2 sensor uses an unsupported security variant." = "Den här Libre 2-sensorn använder en säkerhetsvariant som inte stöds.";
+"This is a different sensor. Use Add CGM to pair a replacement." = "Det här är en annan sensor. Använd Lägg till CGM för att parkoppla ersättaren.";
+"This sensor is not a supported Libre 2 or Libre 2 Plus." = "Den här sensorn är ingen Libre 2 eller Libre 2 Plus som stöds.";
+"United States" = "USA";
+"Variant reported in Russia" = "Variant rapporterad i Ryssland";

@@ -9,6 +9,9 @@ public class BgReading: NSManagedObject {
         adjustedValue = watchAdjustedValue
     }
 
+    /// The stored source still identifies these readings after the active CGM changes.
+    var isLibre2Gen2: Bool { deviceName == CGMTransmitterType.Libre2Gen2.rawValue }
+
     /// Retain every Watch receipt, including historical collection, for diagnosis.
     /// Only a live collection contributes to the shared-collector icon. Phone delivery
     /// can happen much later and must not turn a live Watch collection into backfill.
@@ -415,6 +418,7 @@ public struct BgReadingSnapshot: Sendable, Hashable {
     public let hideSlope: Bool
     public let id: String
     public let deviceName: String?
+    var isLibre2Gen2: Bool { deviceName == CGMTransmitterType.Libre2Gen2.rawValue }
     public let calibrationSnapshot: CalibrationSnapshot?
     public let sensorID: String?
     public let objectID: NSManagedObjectID

@@ -89,7 +89,7 @@ struct DirectWatchSingleLinkSelection {
     private static func binding(
         for libre2: Libre2?, sensor: Sensor?, watchID: String
     ) -> DirectWatchPolicyControls.Binding? {
-        guard UserDefaults.standard.isMaster, let libre2, !libre2.isDeleted, !libre2.isInserted,
+        guard UserDefaults.standard.isMaster, let libre2, !libre2.usesGen2, !libre2.isDeleted, !libre2.isInserted,
               !libre2.blePeripheral.isDeleted,
               let serial = libre2.blePeripheral.sensorSerialNumber, !serial.isEmpty,
               let sensor, !sensor.isDeleted, sensor.endDate == nil, !sensor.id.isEmpty else { return nil }
@@ -106,7 +106,7 @@ struct DirectWatchSingleLinkSelection {
     }
 
     private static func activePeripheral(manager: BluetoothPeripheralManaging) -> Libre2? {
-        guard let transmitter = manager.getCGMTransmitter() as? CGMLibre2Transmitter else { return nil }
+        guard let transmitter = manager.getCGMTransmitter() as? CGMLibre2Transmitter, !transmitter.usesGen2 else { return nil }
         return manager.getBluetoothPeripheral(for: transmitter) as? Libre2
     }
 
@@ -175,7 +175,7 @@ struct DirectWatchSingleLinkSelection {
         binding: DirectWatchPolicyControls.Binding, sensorStartDate: Date,
         savedSource: DirectWatchSingleLinkSource?, direction: DirectWatchPolicyControls.Direction
     ) throws {
-        guard let peripheral = selection as? Libre2 else { throw HandoffError.unavailable }
+        guard let peripheral = selection as? Libre2, !peripheral.usesGen2 else { throw HandoffError.unavailable }
         let saved = peripheral.blePeripheral
         let defaults = UserDefaults.standard
         let transmitter = manager.getBluetoothTransmitter(for: peripheral, createANewOneIfNecesssary: false) as? CGMLibre2Transmitter

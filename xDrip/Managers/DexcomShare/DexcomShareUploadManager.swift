@@ -118,6 +118,7 @@ struct DexcomShareBackfillReading {
             let eligibleReadings = bgReadingsAccessor.getLatestBgReadings(
                 limit: nil, fromDate: fromDate, forSensor: nil, ignoreRawData: true, ignoreCalculatedValue: false
             ).filter {
+                guard !$0.isLibre2Gen2 else { return false }
                 let eligible = DirectWatchUploadRouting.shouldUploadFromPhone(service: .dexcomShare,
                     watchNightscoutOwned: $0.watchNightscoutOwned,
                     watchDexcomShareOwned: $0.watchDexcomShareOwned)

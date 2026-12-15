@@ -138,3 +138,24 @@
 "directWatchOpenWatchForHandoff" = "Переключение начнётся, когда часы будут доступны. Оставьте xDrip4iOS открытым и экран часов включённым до завершения.";
 "directWatchCheckWatchForStandby" = "Убедитесь, что часы сопряжены и на них установлен xDrip4iOS.";
 "directWatchChecking" = "Проверка";
+
+// Libre 2 setup and diagnostics
+"Add Libre 2 Type" = "Добавить тип Libre 2";
+"Canada / Australia" = "Канада / Австралия";
+"Connect a running sensor" = "Подключить работающий сенсор";
+"Europe" = "Европа";
+"If you started the sensor with the Libre app, disable Bluetooth for that app in iPhone Settings." = "Если сенсор был запущен через приложение Libre, отключите Bluetooth для этого приложения в настройках iPhone.";
+"Latin American variant" = "Латиноамериканский вариант";
+"Libre 2 / 2 Plus" = "Libre 2 / 2 Plus";
+"Libre 2 pairing could not be saved or read. Unlock the iPhone and scan again." = "Не удалось сохранить или прочитать данные сопряжения Libre 2. Разблокируйте iPhone и повторите сканирование.";
+"Rest of World" = "Остальной мир";
+"Scan the sensor to connect and keep its existing start time." = "Отсканируйте сенсор, чтобы подключить его и сохранить текущее время запуска.";
+"Security generation" = "Поколение защиты";
+"Sensor region" = "Регион сенсора";
+"The Libre 2 sensor data could not be verified. Scan again." = "Не удалось проверить данные сенсора Libre 2. Повторите сканирование.";
+"This Libre 2 sensor already has a Bluetooth entry. Remove that entry before adding it again." = "Для этого сенсора Libre 2 уже есть запись Bluetooth. Удалите её перед повторным добавлением.";
+"This Libre 2 sensor uses an unsupported security variant." = "Этот сенсор Libre 2 использует неподдерживаемый вариант защиты.";
+"This is a different sensor. Use Add CGM to pair a replacement." = "Это другой сенсор. Чтобы выполнить сопряжение с новым сенсором, выберите «Добавить CGM».";
+"This sensor is not a supported Libre 2 or Libre 2 Plus." = "Этот сенсор не является поддерживаемым Libre 2 или Libre 2 Plus.";
+"United States" = "США";
+"Variant reported in Russia" = "Вариант, о котором сообщили в России";

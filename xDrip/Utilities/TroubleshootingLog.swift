@@ -97,6 +97,7 @@ enum TroubleshootingLogSource: String, Codable {
         case .Bubble:
             self = .bubble
         case .Libre3: self = .libre3
+        case .Libre2Gen2: self = .libre2Gen2
         case .Libre2:
             self = description == "Libre 2 Plus EU" ? .libre2PlusEU : .libre2EU
         case .medtrumTouchCareNano:
@@ -134,6 +135,7 @@ enum TroubleshootingLogSource: String, Codable {
         case .BubbleType:
             self = .bubble
         case .Libre3Type: self = .libre3
+        case .Libre2Gen2Type: self = .libre2Gen2
         case .Libre2Type:
             self = .libre2
         case .MedtrumTouchCareNanoType:
@@ -1951,7 +1953,7 @@ struct TroubleshootingLogAppInfo: Equatable {
 
         if defaults.isMaster {
             modeDescription = "Master"
-            dataSourceDescription = defaults.activeSensorDescription ?? defaults.cgmTransmitterTypeAsString ?? "Direct sensor"
+            dataSourceDescription = defaults.activeSensorDescription ?? defaults.cgmTransmitterType?.displayName ?? defaults.cgmTransmitterTypeAsString ?? "Direct sensor"
             keepAliveDescription = nil
         } else {
             modeDescription = "Follower"

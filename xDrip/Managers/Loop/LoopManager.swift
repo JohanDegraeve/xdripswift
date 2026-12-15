@@ -291,6 +291,7 @@ enum XDripCGMMetadataBuilder {
             return "dexcom_g7"
         case .Libre3: return "libre_3"
         case .Libre2: return "libre_2"
+        case .Libre2Gen2: return "libre_2_gen_2"
         case .miaomiao: return "libre_miaomiao"
         case .Bubble: return "libre_bubble"
         case .medtrumTouchCareNano: return "medtrum_nano"
@@ -313,7 +314,7 @@ enum XDripCGMMetadataBuilder {
     private static func directExpectedInterval(_ type: CGMTransmitterType?) -> Double? {
         switch type {
         case .dexcom, .dexcomG7: return 300
-        case .Libre3, .Libre2, .miaomiao, .Bubble, .medtrumTouchCareNano: return 60
+        case .Libre3, .Libre2, .Libre2Gen2, .miaomiao, .Bubble, .medtrumTouchCareNano: return 60
         case nil: return nil
         }
     }
@@ -339,7 +340,7 @@ enum XDripCGMMetadataBuilder {
             return .minutes(transmitter?.isAnubisG6() == true
                 ? ConstantsMaster.minimumSensorWarmUpRequiredInMinutesDexcomG6Anubis
                 : ConstantsMaster.minimumSensorWarmUpRequiredInMinutesDexcomG5G6)
-        case .Libre3, .Libre2, .miaomiao, .Bubble, .medtrumTouchCareNano:
+        case .Libre3, .Libre2, .Libre2Gen2, .miaomiao, .Bubble, .medtrumTouchCareNano:
             return .minutes(ConstantsMaster.minimumSensorWarmUpRequiredInMinutes)
         case nil:
             let description = defaults.activeSensorDescription?.lowercased() ?? ""
@@ -447,7 +448,7 @@ public class LoopManager: NSObject {
             limit: ConstantsShareWithLoop.maxReadingsToShareWithLoop,
             fromDate: max(recoveryStart, sourceStart),
             forSensor: nil, ignoreRawData: true, ignoreCalculatedValue: false
-        ).filter { $0.calculatedValue > 0 && !NightscoutImportService.isImportedBgReadingID($0.id) }
+        ).filter { $0.calculatedValue > 0 && !$0.isLibre2Gen2 && !NightscoutImportService.isImportedBgReadingID($0.id) }
 
         guard let latest = lastReadings.first else {
             if loopShareType == .trio {

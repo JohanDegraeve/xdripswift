@@ -163,15 +163,15 @@ struct BluetoothPeripheralsNavigationView: View {
                 onSelect: entry.onSelect
             )
 
-        case .libre3Setup(let serial):
-            LibreSetupView(router: router, recoverySerial: serial)
+        case let .libreSetup(type, serial):
+            LibreSetupView(router: router, type: type, recoverySerial: serial, peripheralManager: bluetoothPeripheralManager)
 
-        case let .peripheral(bluetoothPeripheral, bluetoothPeripheralType, dexcomConfiguration, startLibre3AfterNFC):
+        case let .peripheral(bluetoothPeripheral, bluetoothPeripheralType, dexcomConfiguration, librePairing):
             BluetoothPeripheralDetailContainerView(
                 bluetoothPeripheral: bluetoothPeripheral,
                 bluetoothPeripheralType: bluetoothPeripheralType,
                 dexcomConfiguration: dexcomConfiguration,
-                startLibre3AfterNFC: startLibre3AfterNFC,
+                librePairing: librePairing,
                 coreDataManager: coreDataManager,
                 bluetoothPeripheralManager: bluetoothPeripheralManager,
                 watchManager: watchManager,
@@ -241,7 +241,7 @@ private struct BluetoothPeripheralDetailContainerView: View {
         bluetoothPeripheral: BluetoothPeripheral?,
         bluetoothPeripheralType: BluetoothPeripheralType,
         dexcomConfiguration: DexcomAddConfiguration?,
-        startLibre3AfterNFC: Bool,
+        librePairing: LibreSetupPairing?,
         coreDataManager: CoreDataManager,
         bluetoothPeripheralManager: BluetoothPeripheralManaging,
         watchManager: WatchManager?,
@@ -259,7 +259,7 @@ private struct BluetoothPeripheralDetailContainerView: View {
             bluetoothPeripheral: bluetoothPeripheral,
             expectedBluetoothPeripheralType: bluetoothPeripheralType,
             dexcomConfiguration: dexcomConfiguration,
-            startLibre3AfterNFC: startLibre3AfterNFC,
+            librePairing: librePairing,
             coreDataManager: coreDataManager,
             bluetoothPeripheralManager: bluetoothPeripheralManager,
             sensorProvider: sensorProvider,
@@ -281,7 +281,7 @@ private struct BluetoothPeripheralDetailContainerView: View {
                     bluetoothPeripheralManager.setConnectionEnabled(false, for: bluetoothPeripheral)
                     bluetoothPeripheralManager.setBluetoothTransmitterToNil(forBluetoothPeripheral: bluetoothPeripheral)
                 }
-                router.path.append(BluetoothPeripheralsRoute(.libre3Setup(bluetoothPeripheral?.blePeripheral.sensorSerialNumber)))
+                router.path.append(BluetoothPeripheralsRoute(.libreSetup(.Libre3Type, bluetoothPeripheral?.blePeripheral.sensorSerialNumber)))
             }
         ))
     }
@@ -590,8 +590,8 @@ struct BluetoothPeripheralTypeSelectionView: View {
 
     private func open(type bluetoothPeripheralType: BluetoothPeripheralType) {
         switch bluetoothPeripheralType {
-        case .Libre3Type:
-            router.path.append(BluetoothPeripheralsRoute(.libre3Setup(nil)))
+        case .Libre2Type, .Libre2Gen2Type, .Libre3Type:
+            router.path.append(BluetoothPeripheralsRoute(.libreSetup(bluetoothPeripheralType, nil)))
         case .DexcomType, .DexcomG7Type:
             router.showDexcomConnectionMode(type: bluetoothPeripheralType)
         default:

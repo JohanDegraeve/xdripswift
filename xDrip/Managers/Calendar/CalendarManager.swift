@@ -344,7 +344,7 @@ class CalendarManager: NSObject {
             forSensor: nil,
             ignoreRawData: true,
             ignoreCalculatedValue: false
-        )
+        ).filter { !$0.isLibre2Gen2 }
     }
 
     /// Applies the fixed Calendar Share cadence to the history payload.

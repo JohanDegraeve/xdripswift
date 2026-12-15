@@ -138,3 +138,24 @@
 "directWatchOpenWatchForHandoff" = "A mudança começa quando o Watch estiver acessível. Mantenha o xDrip4iOS aberto no Watch e o ecrã ligado até terminar.";
 "directWatchCheckWatchForStandby" = "Verifique se o Watch está emparelhado e se tem o xDrip4iOS instalado.";
 "directWatchChecking" = "A verificar";
+
+// Libre 2 setup and diagnostics
+"Add Libre 2 Type" = "Adicionar tipo de Libre 2";
+"Canada / Australia" = "Canadá / Austrália";
+"Connect a running sensor" = "Ligar um sensor ativo";
+"Europe" = "Europa";
+"If you started the sensor with the Libre app, disable Bluetooth for that app in iPhone Settings." = "Se iniciou o sensor com a app Libre, desative o Bluetooth para essa app nas Definições do iPhone.";
+"Latin American variant" = "Variante latino-americana";
+"Libre 2 / 2 Plus" = "Libre 2 / 2 Plus";
+"Libre 2 pairing could not be saved or read. Unlock the iPhone and scan again." = "Não foi possível guardar ou ler o emparelhamento do Libre 2. Desbloqueie o iPhone e volte a ler.";
+"Rest of World" = "Resto do mundo";
+"Scan the sensor to connect and keep its existing start time." = "Leia o sensor para o ligar e manter a hora de início existente.";
+"Security generation" = "Geração de segurança";
+"Sensor region" = "Região do sensor";
+"The Libre 2 sensor data could not be verified. Scan again." = "Não foi possível verificar os dados do sensor Libre 2. Leia novamente.";
+"This Libre 2 sensor already has a Bluetooth entry. Remove that entry before adding it again." = "Este sensor Libre 2 já tem uma entrada Bluetooth. Remova-a antes de o adicionar novamente.";
+"This Libre 2 sensor uses an unsupported security variant." = "Este sensor Libre 2 usa uma variante de segurança não suportada.";
+"This is a different sensor. Use Add CGM to pair a replacement." = "Este é outro sensor. Use Adicionar CGM para emparelhar o substituto.";
+"This sensor is not a supported Libre 2 or Libre 2 Plus." = "Este sensor não é um Libre 2 ou Libre 2 Plus suportado.";
+"United States" = "Estados Unidos";
+"Variant reported in Russia" = "Variante reportada na Rússia";

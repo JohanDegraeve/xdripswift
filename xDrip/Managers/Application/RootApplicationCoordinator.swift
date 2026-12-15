@@ -2072,7 +2072,7 @@ import AppIntents
                 calibrator = DexcomCalibrator()
             }
             
-        case .dexcomG7, .Libre3:
+        case .dexcomG7, .Libre2Gen2, .Libre3:
             // received values are already calibrated
             calibrator = NoCalibrator()
             
@@ -2361,6 +2361,8 @@ import AppIntents
     }
     
     private func getCGMTransmitterDeviceName(for cgmTransmitter: CGMTransmitter) -> String? {
+        // Gen 2 readings retain their source for sharing checks after switching CGMs.
+        if cgmTransmitter.cgmTransmitterType() == .Libre2Gen2 { return CGMTransmitterType.Libre2Gen2.rawValue }
         if let bluetoothTransmitter = cgmTransmitter as? BluetoothTransmitter {
             return bluetoothTransmitter.deviceName
         }
@@ -2714,12 +2716,14 @@ import AppIntents
         sensorCode: String?,
         coreDataManager: CoreDataManager,
         sendToTransmitter: Bool,
-        startRequest: SensorStartRequest? = nil
+        startRequest: SensorStartRequest? = nil,
+        detectedSensorSerialNumber: String? = nil
     ) {
         // A new internal sensor must not inherit a previous Dexcom session identity.
         UserDefaults.standard.dexcomSensorSessionIdentityData = nil
         // create active sensor
         let newSensor = Sensor(startDate: sensorStarDate, nsManagedObjectContext: coreDataManager.mainManagedObjectContext)
+        newSensor.sensorSerialNumber = detectedSensorSerialNumber
         if let startRequest {
             newSensor.apply(startRequest: startRequest)
         }
@@ -3216,7 +3220,33 @@ extension RootApplicationCoordinator: @preconcurrency CGMTransmitterDelegate {
         updateLiveActivityAndWidgets(forceRestart: false)
     }
     
+    func libre2Gen2SensorDetected(serialNumber: String, sensorStartDate: Date, restoringReadings: Bool, from transmitter: CGMLibre2Transmitter) {
+        guard let bluetoothPeripheralManager, bluetoothPeripheralManager.getCGMTransmitter() === transmitter else { return }
+
+        if let activeSensor {
+            let hadSerial = activeSensor.sensorSerialNumber != nil
+            // Older builds saved the reading source but no session serial. Bind it
+            // only when restoring the sole saved Gen 2 device that has been collecting.
+            if activeSensor.bindLibre2Gen2Session(
+                serialNumber: serialNumber,
+                adoptUnidentifiedSession: restoringReadings
+                    && bgReadingsAccessor?.last(forSensor: activeSensor, includingSuppressed: true)?.isLibre2Gen2 == true
+                    && bluetoothPeripheralManager.getBluetoothPeripherals().filter { ($0 as? Libre2)?.usesGen2 == true }.count == 1
+            ) {
+                if !hadSerial { coreDataManager?.saveChanges() }
+                trace("Libre 2 Gen 2 resumed the existing sensor session", log: log, category: ConstantsLog.categoryRootView, type: .info)
+                return
+            }
+        }
+
+        newSensorDetected(sensorStartDate: sensorStartDate, detectedSensorSerialNumber: serialNumber)
+    }
+
     func newSensorDetected(sensorStartDate: Date?) {
+        newSensorDetected(sensorStartDate: sensorStartDate, detectedSensorSerialNumber: nil)
+    }
+
+    private func newSensorDetected(sensorStartDate: Date?, detectedSensorSerialNumber: String?) {
         trace("new sensor detected", log: log, category: ConstantsLog.categoryRootView, type: .info, troubleshooting: .standard(.sensor(.detected)))
 
         let transmitter = bluetoothPeripheralManager?.getCGMTransmitter()
@@ -3231,7 +3261,7 @@ extension RootApplicationCoordinator: @preconcurrency CGMTransmitterDelegate {
            abs(activeSensor.startDate.timeIntervalSince(sensorStartDate)) <= CGMG5Transmitter.sensorStartDateTolerance {
             return
         }
-        
+
         bgPostProcessingManager?.handleSourceContextChanged()
 
         let pendingDexcomSensor = transmitter?.needsSensorStartCode() == true && activeSensor?.sensorSessionOrigin == .startRequested
@@ -3244,7 +3274,9 @@ extension RootApplicationCoordinator: @preconcurrency CGMTransmitterDelegate {
         // if sensorStartDate is given, then unwrap coreDataManager and startSensor
         if let sensorStartDate = sensorStartDate, let coreDataManager = coreDataManager {
             // use sensorCode nil, in the end there will be no start sensor command sent to the transmitter because we just received the sensorStartTime from the transmitter, so it's already started
-            startSensor(cGMTransmitter: transmitter, sensorStarDate: sensorStartDate, sensorCode: nil, coreDataManager: coreDataManager, sendToTransmitter: false)
+            startSensor(cGMTransmitter: transmitter, sensorStarDate: sensorStartDate, sensorCode: nil,
+                        coreDataManager: coreDataManager, sendToTransmitter: false,
+                        detectedSensorSerialNumber: detectedSensorSerialNumber)
 
             if transmitter?.needsSensorStartCode() == true, let activeSensor {
                 // keep request metadata only when replacing a provisional G6/ONE start

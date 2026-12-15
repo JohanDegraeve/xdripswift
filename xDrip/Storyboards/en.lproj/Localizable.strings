@@ -139,3 +139,24 @@
 "directWatchOpenWatchForHandoff" = "The switch starts when your Watch is reachable. Keep xDrip4iOS open on your Watch with the screen awake until it finishes.";
 "directWatchCheckWatchForStandby" = "Check that your Watch is paired and its xDrip4iOS app is installed.";
 "directWatchChecking" = "Checking";
+
+// Libre 2 setup and diagnostics
+"Add Libre 2 Type" = "Add Libre 2 Type";
+"Canada / Australia" = "Canada / Australia";
+"Connect a running sensor" = "Connect a running sensor";
+"Europe" = "Europe";
+"If you started the sensor with the Libre app, disable Bluetooth for that app in iPhone Settings." = "If you started the sensor with the Libre app, disable Bluetooth for that app in iPhone Settings.";
+"Latin American variant" = "Latin American variant";
+"Libre 2 / 2 Plus" = "Libre 2 / 2 Plus";
+"Libre 2 pairing could not be saved or read. Unlock the iPhone and scan again." = "Libre 2 pairing could not be saved or read. Unlock the iPhone and scan again.";
+"Rest of World" = "Rest of World";
+"Scan the sensor to connect and keep its existing start time." = "Scan the sensor to connect and keep its existing start time.";
+"Security generation" = "Security generation";
+"Sensor region" = "Sensor region";
+"The Libre 2 sensor data could not be verified. Scan again." = "The Libre 2 sensor data could not be verified. Scan again.";
+"This Libre 2 sensor already has a Bluetooth entry. Remove that entry before adding it again." = "This Libre 2 sensor already has a Bluetooth entry. Remove that entry before adding it again.";
+"This Libre 2 sensor uses an unsupported security variant." = "This Libre 2 sensor uses an unsupported security variant.";
+"This is a different sensor. Use Add CGM to pair a replacement." = "This is a different sensor. Use Add CGM to pair a replacement.";
+"This sensor is not a supported Libre 2 or Libre 2 Plus." = "This sensor is not a supported Libre 2 or Libre 2 Plus.";
+"United States" = "United States";
+"Variant reported in Russia" = "Variant reported in Russia";

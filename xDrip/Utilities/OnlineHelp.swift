@@ -420,7 +420,7 @@ extension BluetoothPeripheralType {
             return .m5Stack
         case .Libre3Type:
             return .libre3
-        case .Libre2Type:
+        case .Libre2Type, .Libre2Gen2Type:
             return .libre2
         case .MiaoMiaoType, .BubbleType:
             return .libreTransmitters

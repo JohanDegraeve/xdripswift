@@ -105,11 +105,12 @@ final class FollowerSettingsTests: XCTestCase {
     }
 
     func testOSAidSharingPoliciesAreSourceAware() {
-        XCTAssertEqual(CGMTransmitterType.medtrumTouchCareNano.osAidSharingPolicy, .blocked)
+        let blockedDirectSources: Set<CGMTransmitterType> = [.medtrumTouchCareNano, .Libre2Gen2]
         XCTAssertEqual(FollowerDataSourceType.medtrumEasyView.osAidSharingPolicy, .requiresExplicitConsent)
 
-        for transmitter in CGMTransmitterType.allCases where transmitter != .medtrumTouchCareNano {
-            XCTAssertEqual(transmitter.osAidSharingPolicy, .allowed)
+        for transmitter in CGMTransmitterType.allCases {
+            let expected: OSAidSharingPolicy = blockedDirectSources.contains(transmitter) ? .blocked : .allowed
+            XCTAssertEqual(transmitter.osAidSharingPolicy, expected, transmitter.rawValue)
         }
 
         for follower in FollowerDataSourceType.allCases where follower != .medtrumEasyView {

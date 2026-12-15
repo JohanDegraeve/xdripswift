@@ -138,3 +138,24 @@
 "directWatchOpenWatchForHandoff" = "Geçiş, Watch erişilebilir olduğunda başlar. Tamamlanana kadar xDrip4iOS’i ve Watch ekranını açık tutun.";
 "directWatchCheckWatchForStandby" = "Watch’un eşlendiğini ve xDrip4iOS’in yüklü olduğunu kontrol edin.";
 "directWatchChecking" = "Kontrol ediliyor";
+
+// Libre 2 setup and diagnostics
+"Add Libre 2 Type" = "Libre 2 türü ekle";
+"Canada / Australia" = "Kanada / Avustralya";
+"Connect a running sensor" = "Çalışan sensörü bağla";
+"Europe" = "Avrupa";
+"If you started the sensor with the Libre app, disable Bluetooth for that app in iPhone Settings." = "Sensörü Libre uygulamasıyla başlattıysanız iPhone Ayarları’nda bu uygulama için Bluetooth’u kapatın.";
+"Latin American variant" = "Latin Amerika varyantı";
+"Libre 2 / 2 Plus" = "Libre 2 / 2 Plus";
+"Libre 2 pairing could not be saved or read. Unlock the iPhone and scan again." = "Libre 2 eşleştirmesi kaydedilemedi veya okunamadı. iPhone’un kilidini açıp tekrar tarayın.";
+"Rest of World" = "Dünyanın geri kalanı";
+"Scan the sensor to connect and keep its existing start time." = "Bağlamak ve mevcut başlangıç saatini korumak için sensörü tarayın.";
+"Security generation" = "Güvenlik nesli";
+"Sensor region" = "Sensör bölgesi";
+"The Libre 2 sensor data could not be verified. Scan again." = "Libre 2 sensör verileri doğrulanamadı. Tekrar tarayın.";
+"This Libre 2 sensor already has a Bluetooth entry. Remove that entry before adding it again." = "Bu Libre 2 sensörünün zaten bir Bluetooth kaydı var. Yeniden eklemeden önce kaydı kaldırın.";
+"This Libre 2 sensor uses an unsupported security variant." = "Bu Libre 2 sensörü desteklenmeyen bir güvenlik varyantı kullanıyor.";
+"This is a different sensor. Use Add CGM to pair a replacement." = "Bu farklı bir sensör. Yedek sensörü eşleştirmek için CGM Ekle’yi kullanın.";
+"This sensor is not a supported Libre 2 or Libre 2 Plus." = "Bu sensör desteklenen bir Libre 2 veya Libre 2 Plus değil.";
+"United States" = "Amerika Birleşik Devletleri";
+"Variant reported in Russia" = "Rusya’da bildirilen varyant";

@@ -138,3 +138,24 @@
 "directWatchOpenWatchForHandoff" = "De overschakeling begint zodra de Watch bereikbaar is. Houd xDrip4iOS open en het scherm aan totdat de overschakeling is voltooid.";
 "directWatchCheckWatchForStandby" = "Controleer of de Watch is gekoppeld en xDrip4iOS erop is geïnstalleerd.";
 "directWatchChecking" = "Controleren";
+
+// Libre 2 setup and diagnostics
+"Add Libre 2 Type" = "Libre 2-type toevoegen";
+"Canada / Australia" = "Canada / Australië";
+"Connect a running sensor" = "Actieve sensor verbinden";
+"Europe" = "Europa";
+"If you started the sensor with the Libre app, disable Bluetooth for that app in iPhone Settings." = "Als je de sensor met de Libre-app hebt gestart, schakel dan Bluetooth uit voor die app in de iPhone-instellingen.";
+"Latin American variant" = "Latijns-Amerikaanse variant";
+"Libre 2 / 2 Plus" = "Libre 2 / 2 Plus";
+"Libre 2 pairing could not be saved or read. Unlock the iPhone and scan again." = "De Libre 2-koppeling kon niet worden opgeslagen of gelezen. Ontgrendel de iPhone en scan opnieuw.";
+"Rest of World" = "Rest van de wereld";
+"Scan the sensor to connect and keep its existing start time." = "Scan de sensor om hem te verbinden en de bestaande starttijd te behouden.";
+"Security generation" = "Beveiligingsgeneratie";
+"Sensor region" = "Sensorregio";
+"The Libre 2 sensor data could not be verified. Scan again." = "De sensorgegevens van de Libre 2 konden niet worden geverifieerd. Scan opnieuw.";
+"This Libre 2 sensor already has a Bluetooth entry. Remove that entry before adding it again." = "Deze Libre 2-sensor heeft al een Bluetooth-vermelding. Verwijder deze voordat je hem opnieuw toevoegt.";
+"This Libre 2 sensor uses an unsupported security variant." = "Deze Libre 2-sensor gebruikt een niet-ondersteunde beveiligingsvariant.";
+"This is a different sensor. Use Add CGM to pair a replacement." = "Dit is een andere sensor. Gebruik CGM toevoegen om de vervanger te koppelen.";
+"This sensor is not a supported Libre 2 or Libre 2 Plus." = "Dit is geen ondersteunde Libre 2- of Libre 2 Plus-sensor.";
+"United States" = "Verenigde Staten";
+"Variant reported in Russia" = "Variant gemeld in Rusland";

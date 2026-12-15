@@ -12,7 +12,9 @@ import os
 
 struct LibreSetupView: View {
     @ObservedObject var router: BluetoothPeripheralsRouter
-    var recoverySerial: String? = nil
+    let type: BluetoothPeripheralType
+    let recoverySerial: String?
+    let peripheralManager: BluetoothPeripheralManaging
     @State private var mode = 0
     @State private var accountID = ""
     @State private var receiverHex = ""
@@ -25,9 +27,29 @@ struct LibreSetupView: View {
     @State private var message: String?
     @State private var task: Task<Void, Never>?
     @State private var reader = Libre3NFCActivationReader()
+    @State private var libre2Reader = LibreNFC()
+
+    private var isLibre2: Bool { type == .Libre2Type || type == .Libre2Gen2Type }
+
+    private var setupTitle: String {
+        isLibre2 ? String(localized: "Libre 2 / 2 Plus") : TextsLibre3.localized("Libre 3 / 3 Plus")
+    }
+
+    private var modeTitle: String {
+        isLibre2 ? String(localized: "Add Libre 2 Type") : TextsLibre3.localized("Add Libre 3 Type")
+    }
+
+    private var setupFooter: String? {
+        if isLibre2 {
+            return String(localized: "If you started the sensor with the Libre app, disable Bluetooth for that app in iPhone Settings.")
+        }
+        return TextsLibre3.localized("Libre 3 connects directly by Bluetooth after an NFC scan. Keep this screen open until scanning finishes.")
+    }
 
     private var canScan: Bool {
-        guard credentialsReady, !busy else { return false }
+        guard !busy else { return false }
+        if isLibre2 { return true }
+        guard credentialsReady else { return false }
         switch mode {
         case 1: return Libre3ReceiverID.parseLittleEndianHex(receiverHex) != nil
         case 2: return UUID(uuidString: accountID.trimmingCharacters(in: .whitespacesAndNewlines)) != nil
@@ -36,6 +58,9 @@ struct LibreSetupView: View {
     }
 
     private var scanFooter: String {
+        if isLibre2 {
+            return String(localized: "Scan the sensor to connect and keep its existing start time.")
+        }
         switch mode {
         case 1:
             return TextsLibre3.localized(
@@ -57,19 +82,23 @@ struct LibreSetupView: View {
     var body: some View {
         Form {
             Section {
-                Picker(TextsLibre3.localized("Add Libre 3 Type"), selection: $mode) {
-                    Text(TextsLibre3.localized("Start a new sensor")).tag(0)
-                    Text(TextsLibre3.localized("Connect using Receiver ID")).tag(1)
-                    Text(TextsLibre3.localized("Import from original app")).tag(2)
+                if isLibre2 {
+                    Text(String(localized: "Connect a running sensor"))
+                } else {
+                    Picker(modeTitle, selection: $mode) {
+                        Text(TextsLibre3.localized("Start a new sensor")).tag(0)
+                        Text(TextsLibre3.localized("Connect using Receiver ID")).tag(1)
+                        Text(TextsLibre3.localized("Import from original app")).tag(2)
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
                 }
-                .pickerStyle(.inline)
-                .labelsHidden()
             } header: {
-                Text(TextsLibre3.localized("Add Libre 3 Type"))
+                Text(modeTitle)
             } footer: {
-                Text(TextsLibre3.localized("Libre 3 connects directly by Bluetooth after an NFC scan. Keep this screen open until scanning finishes."))
+                if let setupFooter { Text(setupFooter) }
             }
-            if mode == 1 {
+            if !isLibre2 && mode == 1 {
                 Section {
                     HStack {
                         Text(TextsLibre3.localized("Receiver ID"))
@@ -91,7 +120,7 @@ struct LibreSetupView: View {
                     Text(TextsLibre3.localized("Use the Receiver ID that originally started this sensor. Reinstalling the app or restoring a backup does not restore its device-only credentials."))
                 }
             }
-            if mode == 2 {
+            if !isLibre2 && mode == 2 {
                 Section {
                     Libre3AppUsedPicker(derivation: $derivation)
                     HStack {
@@ -133,9 +162,9 @@ struct LibreSetupView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!canScan)
-                if busy && credentialsReady { ProgressView() }
+                if busy && (isLibre2 || credentialsReady) { ProgressView() }
                 if let message { Text(message).foregroundStyle(.secondary) }
-                if mode == 0, let scannedReceiverHex {
+                if !isLibre2, mode == 0, let scannedReceiverHex {
                     Button(String(format: TextsLibre3.localized("Use Saved ID (%@)"), scannedReceiverHex)) {
                         receiverHex = scannedReceiverHex
                         savedReceiverHex = scannedReceiverHex
@@ -146,7 +175,7 @@ struct LibreSetupView: View {
             } footer: {
                 Text(scanFooter)
             }
-            if !credentialsReady {
+            if !isLibre2 && !credentialsReady {
                 Section {
                     if busy {
                         ProgressView(TextsLibre3.localized("Preparing Libre 3 credentials…"))
@@ -164,10 +193,11 @@ struct LibreSetupView: View {
             }
         }
         .disabled(busy)
-        .navigationTitle(TextsLibre3.localized("Libre 3 / 3 Plus"))
+        .navigationTitle(setupTitle)
         .navigationBarTitleDisplayMode(.inline)
-        .onlineHelp(.libre3)
+        .onlineHelp(isLibre2 ? .libre2 : .libre3)
         .onAppear {
+            guard !isLibre2 else { return }
             prepareCredentials()
             savedReceiverHex = (try? Libre3CredentialStore().pending()).map {
                 Libre3ReceiverID($0.receiverID).littleEndianHex
@@ -182,6 +212,13 @@ struct LibreSetupView: View {
         .onDisappear {
             task?.cancel()
             reader.cancel()
+            libre2Reader.cancelSession()
+            if isLibre2 { busy = false }
+        }
+        .onChange(of: mode) { _ in
+            if isLibre2 {
+                message = nil
+            }
         }
         .onChange(of: accountID) { _ in message = nil }
     }
@@ -213,6 +250,10 @@ struct LibreSetupView: View {
 
     private func scan() {
         guard canScan else { return }
+        if isLibre2 {
+            scanLibre2()
+            return
+        }
         busy = true
         message = nil
         scannedReceiverHex = nil
@@ -285,7 +326,7 @@ struct LibreSetupView: View {
                 }
                 _ = try await reader.scan(mode: setupMode == 0 ? .activateFreshSensor(receiverID: receiver) : .switchReceiver(receiverID: receiver))
                 try Task.checkCancellation()
-                router.openPeripheral(nil, type: .Libre3Type, startLibre3AfterNFC: true)
+                router.openPeripheral(nil, type: .Libre3Type, librePairing: .libre3)
             } catch is CancellationError {
             } catch {
                 if let connectionError = error as? Libre3ConnectionError,
@@ -294,6 +335,50 @@ struct LibreSetupView: View {
                     scannedReceiverHex = savedID.map { Libre3ReceiverID($0).littleEndianHex }
                 }
                 message = (error as? LocalizedError)?.errorDescription ?? TextsLibre3.localized("The scan could not complete. Retry with the original Receiver ID.")
+            }
+        }
+    }
+
+    private func scanLibre2() {
+        guard UserDefaults.standard.isMaster else {
+            message = Texts_BluetoothPeripheralView.cannotActiveCGMInFollowerMode
+            return
+        }
+        guard CBCentralManager.authorization != .denied, CBCentralManager.authorization != .restricted else {
+            message = Texts_HomeView.bluetoothIsNotAuthorized
+            return
+        }
+
+        let activeCGMs = peripheralManager.getBluetoothPeripherals().filter {
+            $0.bluetoothPeripheralType().category() == .CGM && $0.blePeripheral.shouldconnect
+        }
+        let expectedSensor: Libre2?
+        if activeCGMs.isEmpty {
+            expectedSensor = nil
+        } else if activeCGMs.count == 1, let active = activeCGMs.first as? Libre2,
+                  active.blePeripheral.sensorSerialNumber != nil {
+            expectedSensor = active
+        } else {
+            message = Texts_BluetoothPeripheralsView.noMultipleActiveCGMsAllowed
+            return
+        }
+
+        busy = true
+        message = nil
+        libre2Reader.scan(expectedUsesGen2: expectedSensor?.usesGen2,
+                          expectedSerial: expectedSensor?.blePeripheral.sensorSerialNumber) { result in
+            busy = false
+            switch result {
+            case .success(let pairing):
+                let sensorType: BluetoothPeripheralType = pairing.usesGen2 ? .Libre2Gen2Type : .Libre2Type
+                let existing = peripheralManager.getBluetoothPeripherals().first {
+                    $0.bluetoothPeripheralType() == sensorType && $0.blePeripheral.sensorSerialNumber == pairing.serial
+                }
+                router.openPeripheral(existing, type: sensorType, librePairing: .libre2(pairing))
+            case .failure(is CancellationError):
+                break
+            case .failure(let error):
+                message = error.localizedDescription
             }
         }
     }

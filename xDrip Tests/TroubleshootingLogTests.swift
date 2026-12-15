@@ -547,14 +547,39 @@ final class TroubleshootingLogTests: XCTestCase {
             "The CGM transmitter did not complete Bluetooth pairing.",
             "The CGM transmitter requested Bluetooth pairing.",
             "The CGM transmitter requested Bluetooth pairing.",
-            "Libre 2/2+ EU NFC sensor scan succeeded.",
-            "Libre 2/2+ EU NFC sensor scan started.",
-            "Libre 2/2+ EU NFC sensor scan failed.",
-            "Libre 2/2+ EU NFC sensor scan started.",
-            "Libre 2/2+ EU NFC sensor scan was cancelled.",
-            "Libre 2/2+ EU NFC sensor scan started.",
-            "Libre 2/2+ EU NFC sensor scan timed out.",
-            "Libre 2/2+ EU NFC sensor scan started."
+            "Libre 2/2 Plus NFC sensor scan succeeded.",
+            "Libre 2/2 Plus NFC sensor scan started.",
+            "Libre 2/2 Plus NFC sensor scan failed.",
+            "Libre 2/2 Plus NFC sensor scan started.",
+            "Libre 2/2 Plus NFC sensor scan was cancelled.",
+            "Libre 2/2 Plus NFC sensor scan started.",
+            "Libre 2/2 Plus NFC sensor scan timed out.",
+            "Libre 2/2 Plus NFC sensor scan started."
+        ])
+    }
+
+    func testLibre2NFCSelectsTheSourceForTheBluetoothCompletion() {
+        let fixture = makeStore()
+        defer { removeFixture(fixture.directory) }
+
+        let activities: [(TroubleshootingLogSource, TroubleshootingCGMActivity)] = [
+            (.libre2, .addingStarted),
+            (.libre2, .nfcScanStarted),
+            (.libre2PlusGen2, .nfcScanSucceeded),
+            (.dexcomG7, .connected),
+            (.libre2Gen2, .connected),
+            (.libre2Gen2, .connected)
+        ]
+        for (index, (source, activity)) in activities.enumerated() {
+            fixture.store.record(.standard(.cgm(source: source, activity: activity),
+                                          timestamp: referenceDate.addingTimeInterval(Double(index))))
+        }
+
+        XCTAssertEqual(fixture.store.snapshot().map(\.kind), [
+            .cgm(source: .libre2PlusGen2, activity: .connected),
+            .cgm(source: .libre2PlusGen2, activity: .nfcScanSucceeded),
+            .cgm(source: .libre2, activity: .nfcScanStarted),
+            .cgm(source: .libre2, activity: .addingStarted)
         ])
     }
 
@@ -2124,16 +2149,18 @@ extension TroubleshootingLogTests {
         XCTAssertEqual(TroubleshootingLogStore(fileURL: fixture.fileURL).snapshot().map(\.kind), entries.map(\.kind))
     }
 
-    func testLibre3ProvisioningKeepsOnlyProblemAndRecovery() throws {
-        let fixture = makeStore()
-        defer { removeFixture(fixture.directory) }
-        for (index, activity) in [TroubleshootingCGMActivity.credentialsReady, .credentialsUnavailable, .credentialsUnavailable, .credentialsReady, .credentialsReady].enumerated() {
-            fixture.store.record(.standard(.cgm(source: .libre3, activity: activity), timestamp: referenceDate.addingTimeInterval(Double(index))))
+    func testLibreProvisioningKeepsOnlyProblemAndRecovery() throws {
+        for source in [TroubleshootingLogSource.libre3, .libre2Gen2] {
+            let fixture = makeStore()
+            defer { removeFixture(fixture.directory) }
+            for (index, activity) in [TroubleshootingCGMActivity.credentialsReady, .credentialsUnavailable, .credentialsUnavailable, .credentialsReady, .credentialsReady].enumerated() {
+                fixture.store.record(.standard(.cgm(source: source, activity: activity), timestamp: referenceDate.addingTimeInterval(Double(index))))
+            }
+            XCTAssertEqual(fixture.store.snapshot().map(\.kind), [
+                .cgm(source: source, activity: .credentialsReady),
+                .cgm(source: source, activity: .credentialsUnavailable)
+            ])
         }
-        XCTAssertEqual(fixture.store.snapshot().map(\.kind), [
-            .cgm(source: .libre3, activity: .credentialsReady),
-            .cgm(source: .libre3, activity: .credentialsUnavailable)
-        ])
     }
 
     func testLibre3NFCNextAttemptKeepsItsOwnConnectionOutcome() throws {

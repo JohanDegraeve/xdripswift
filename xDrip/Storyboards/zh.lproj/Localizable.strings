@@ -138,3 +138,24 @@
 "directWatchOpenWatchForHandoff" = "Watch 可连接时会开始切换。在切换完成前，请在 Watch 上保持 xDrip4iOS 打开并让屏幕保持亮起。";
 "directWatchCheckWatchForStandby" = "请确认 Watch 已配对且已安装 xDrip4iOS。";
 "directWatchChecking" = "正在检查";
+
+// Libre 2 setup and diagnostics
+"Add Libre 2 Type" = "添加 Libre 2 类型";
+"Canada / Australia" = "加拿大 / 澳大利亚";
+"Connect a running sensor" = "连接已启动的传感器";
+"Europe" = "欧洲";
+"If you started the sensor with the Libre app, disable Bluetooth for that app in iPhone Settings." = "如果你使用 Libre 应用启动了传感器，请在 iPhone 设置中关闭该应用的蓝牙权限。";
+"Latin American variant" = "拉丁美洲版本";
+"Libre 2 / 2 Plus" = "Libre 2 / 2 Plus";
+"Libre 2 pairing could not be saved or read. Unlock the iPhone and scan again." = "无法保存或读取 Libre 2 配对信息。请解锁 iPhone 并重新扫描。";
+"Rest of World" = "世界其他地区";
+"Scan the sensor to connect and keep its existing start time." = "扫描传感器以连接并保留原有启动时间。";
+"Security generation" = "安全代际";
+"Sensor region" = "传感器地区";
+"The Libre 2 sensor data could not be verified. Scan again." = "无法验证 Libre 2 传感器的数据。请重新扫描。";
+"This Libre 2 sensor already has a Bluetooth entry. Remove that entry before adding it again." = "此 Libre 2 传感器已有蓝牙记录。请先移除该记录，再重新添加。";
+"This Libre 2 sensor uses an unsupported security variant." = "此 Libre 2 传感器使用不受支持的安全版本。";
+"This is a different sensor. Use Add CGM to pair a replacement." = "这是另一个传感器。请使用“添加 CGM”来配对替换传感器。";
+"This sensor is not a supported Libre 2 or Libre 2 Plus." = "此传感器并非受支持的 Libre 2 或 Libre 2 Plus。";
+"United States" = "美国";
+"Variant reported in Russia" = "在俄罗斯报告的版本";

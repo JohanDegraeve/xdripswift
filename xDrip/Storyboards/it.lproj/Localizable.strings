@@ -138,3 +138,24 @@
 "directWatchOpenWatchForHandoff" = "Il passaggio inizia quando il Watch è raggiungibile. Tieni xDrip4iOS aperto sul Watch e lo schermo acceso fino al termine.";
 "directWatchCheckWatchForStandby" = "Verifica che il Watch sia abbinato e che xDrip4iOS sia installato.";
 "directWatchChecking" = "Verifica in corso";
+
+// Libre 2 setup and diagnostics
+"Add Libre 2 Type" = "Aggiungi tipo di Libre 2";
+"Canada / Australia" = "Canada / Australia";
+"Connect a running sensor" = "Collega un sensore attivo";
+"Europe" = "Europa";
+"If you started the sensor with the Libre app, disable Bluetooth for that app in iPhone Settings." = "Se hai avviato il sensore con l’app Libre, disattiva il Bluetooth per quell’app nelle impostazioni dell’iPhone.";
+"Latin American variant" = "Variante latinoamericana";
+"Libre 2 / 2 Plus" = "Libre 2 / 2 Plus";
+"Libre 2 pairing could not be saved or read. Unlock the iPhone and scan again." = "Impossibile salvare o leggere l’abbinamento di Libre 2. Sblocca l’iPhone e ripeti la scansione.";
+"Rest of World" = "Resto del mondo";
+"Scan the sensor to connect and keep its existing start time." = "Scansiona il sensore per collegarlo e mantenere il suo orario di avvio.";
+"Security generation" = "Generazione di sicurezza";
+"Sensor region" = "Regione del sensore";
+"The Libre 2 sensor data could not be verified. Scan again." = "Impossibile verificare i dati del sensore Libre 2. Ripeti la scansione.";
+"This Libre 2 sensor already has a Bluetooth entry. Remove that entry before adding it again." = "Questo sensore Libre 2 ha già una voce Bluetooth. Rimuovila prima di aggiungerlo di nuovo.";
+"This Libre 2 sensor uses an unsupported security variant." = "Questo sensore Libre 2 usa una variante di sicurezza non supportata.";
+"This is a different sensor. Use Add CGM to pair a replacement." = "È un altro sensore. Usa Aggiungi CGM per abbinare il sostituto.";
+"This sensor is not a supported Libre 2 or Libre 2 Plus." = "Questo sensore non è un Libre 2 o Libre 2 Plus supportato.";
+"United States" = "Stati Uniti";
+"Variant reported in Russia" = "Variante segnalata in Russia";

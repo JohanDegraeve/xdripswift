@@ -138,3 +138,24 @@
 "directWatchOpenWatchForHandoff" = "Siirto alkaa, kun kello on tavoitettavissa. Pidä xDrip4iOS auki ja kellon näyttö päällä siirron ajan.";
 "directWatchCheckWatchForStandby" = "Tarkista, että kello on paritettu ja xDrip4iOS asennettu siihen.";
 "directWatchChecking" = "Tarkistetaan";
+
+// Libre 2 setup and diagnostics
+"Add Libre 2 Type" = "Lisää Libre 2 -tyyppi";
+"Canada / Australia" = "Kanada / Australia";
+"Connect a running sensor" = "Yhdistä aktiivinen sensori";
+"Europe" = "Eurooppa";
+"If you started the sensor with the Libre app, disable Bluetooth for that app in iPhone Settings." = "Jos käynnistit sensorin Libre-sovelluksella, poista Bluetooth käytöstä kyseiseltä sovellukselta iPhonen asetuksissa.";
+"Latin American variant" = "Latinalaisen Amerikan versio";
+"Libre 2 / 2 Plus" = "Libre 2 / 2 Plus";
+"Libre 2 pairing could not be saved or read. Unlock the iPhone and scan again." = "Libre 2 -pariliitosta ei voitu tallentaa tai lukea. Avaa iPhonen lukitus ja skannaa uudelleen.";
+"Rest of World" = "Muu maailma";
+"Scan the sensor to connect and keep its existing start time." = "Skannaa sensori yhdistääksesi sen ja säilyttääksesi nykyisen aloitusajan.";
+"Security generation" = "Suojaussukupolvi";
+"Sensor region" = "Sensorin alue";
+"The Libre 2 sensor data could not be verified. Scan again." = "Libre 2 -sensorin tietoja ei voitu vahvistaa. Skannaa uudelleen.";
+"This Libre 2 sensor already has a Bluetooth entry. Remove that entry before adding it again." = "Tällä Libre 2 -sensorilla on jo Bluetooth-merkintä. Poista se ennen sensorin lisäämistä uudelleen.";
+"This Libre 2 sensor uses an unsupported security variant." = "Tämä Libre 2 -sensori käyttää suojausversiota, jota ei tueta.";
+"This is a different sensor. Use Add CGM to pair a replacement." = "Tämä on eri sensori. Muodosta pariliitos korvaavaan sensoriin kohdassa Lisää CGM.";
+"This sensor is not a supported Libre 2 or Libre 2 Plus." = "Tämä ei ole tuettu Libre 2- tai Libre 2 Plus -sensori.";
+"United States" = "Yhdysvallat";
+"Variant reported in Russia" = "Venäjällä raportoitu versio";

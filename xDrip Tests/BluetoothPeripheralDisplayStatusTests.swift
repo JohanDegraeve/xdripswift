@@ -263,6 +263,32 @@ final class BluetoothPeripheralDisplayStatusTests: XCTestCase {
         XCTAssertEqual(presentationRefreshCount, 6)
     }
 
+    func testSavedLibre2GetsAFreshTransmitterImmediatelyAfterRetirement() throws {
+        let coreDataManager = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+        let delegate = ConnectionStatusCGMDelegateStub()
+        let manager = BluetoothPeripheralManager(
+            coreDataManager: coreDataManager,
+            cgmTransmitterDelegate: delegate,
+            messageHandler: { _, _ in },
+            heartBeatFunction: nil,
+            cgmTransmitterInfoChanged: {}
+        )
+        let sensor = Libre2(address: UUID().uuidString, name: "Libre 2 Plus", alias: nil,
+                            nsManagedObjectContext: coreDataManager.mainManagedObjectContext)
+        sensor.patchInfo = Data([0x84, 0x0E, 0x31, 0x01, 0x00, 0x00])
+        sensor.blePeripheral.shouldconnect = false
+        manager.bluetoothPeripherals.append(sensor)
+        manager.bluetoothTransmitters.append(nil)
+
+        let original = try XCTUnwrap(manager.getBluetoothTransmitter(for: sensor, createANewOneIfNecesssary: true) as? CGMLibre2Transmitter)
+        manager.setBluetoothTransmitterToNil(forBluetoothPeripheral: sensor)
+        let replacement = try XCTUnwrap(manager.getBluetoothTransmitter(for: sensor, createANewOneIfNecesssary: true) as? CGMLibre2Transmitter)
+
+        XCTAssertFalse(original === replacement)
+        XCTAssertEqual(replacement.maxSensorAgeInDays(), 15.5)
+        manager.setBluetoothTransmitterToNil(forBluetoothPeripheral: sensor)
+    }
+
     func testManualDisconnectPreservesG6AndG7TransmitterSensorMetadata() {
         let coreDataManager = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
         let delegate = ConnectionStatusCGMDelegateStub()
