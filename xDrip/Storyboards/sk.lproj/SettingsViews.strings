@@ -1,0 +1,570 @@
+"settingsviews_settingstitle" = "Nastavenia";
+"settingsviews_glucoseDisplaySectionTitle" = "Všeobecné";
+"settingsviews_glucoseRangesSectionTitle" = "Rozsahy glykémie";
+"settingsviews_glucoseRangesSectionFooter" = "Rozsahy glukózy majú vplyv len na farby zobrazenia hlavnej tabuľky. Nesúvisia s hodnotami alarmu.";
+"settingsviews_alertsAndNotificationsSectionTitle" = "Upozornenia a upozornenia";
+"settingsviews_sharingAndServicesSectionTitle" = "Zdieľanie a služby";
+"settingsviews_osAidLoopShareSectionTitle" = "Zdieľanie OS-AID";
+"settingsviews_troubleshootingTitle" = "Riešenie problémov";
+"settingsviews_activityLogSectionTitle" = "Denník aktivít";
+"settingsviews_activityLogFilterPlaceholder" = "Filtrujte napísaním…";
+"settingsviews_activityLogNoResults" = "Nenašli sa žiadne výsledky";
+"settingsviews_viewActivityLog" = "Denník aktivít";
+"settingsviews_issueReportSectionFooter" = "Neposielajte správu o probléme, pokiaľ o to nepožiada vývojár xDrip4iOS, inak bude vaša správa automaticky vymazaná.";
+"settingsviews_troubleshootingLogSectionFooter" = "Zobrazte a zdieľajte záznam za predchádzajúcich 24 hodín v čistom anglickom jazyku. Tento denník obsahuje hodnoty glukózy, ale neobsahuje podrobnosti o účte.";
+"settingsviews_appBannerVersion" = "Verzia %@";
+"settingsviews_appInstalledSince" = "Nainštalované";
+"settingsviews_valueIsRequired" = "⚠️ Povinné";
+"settingsviews_showOnlineHelp" = "Otvorte Pomocníka online";
+"settingsviews_translateOnlineHelp" = "Preložiť dokumentáciu";
+"settingsviews_sectiontitleNotifications" = "Upozornenia";
+"settingsviews_selectbgunit" = "Jednotky krvnej glukózy";
+"settingsviews_masterorfollower" = "Hlavné zariadenie alebo sledujúci";
+"settingsviews_master" = "Hlavné zariadenie";
+"settingsviews_follower" = "Sledujúci";
+"settingsviews_sectionTitleDataSource" = "Zdroj údajov";
+"settingsviews_dataSourceMasterDevicesFooter" = "Prejdite na kartu Zariadenia a pridajte kompatibilné zariadenia.";
+"settingsviews_labelFollowerDataSourceType" = "Zdroj údajov";
+"settingsviews_labelUploadDataToNightscout" = "Nahrajte do Nightscout";
+"settingsviews_labelfollowerKeepAliveType" = "Udržiavanie aktivity";
+"settingsviews_followerKeepAliveTypeDisabled" = "Vypnuté";
+"settingsviews_followerKeepAliveTypeNormal" = "Normálne";
+"settingsviews_followerKeepAliveTypeAggressive" = "Agresívne";
+"settingsviews_followerKeepAliveTypeContinuous" = "Nepretržitý";
+"settingsviews_followerKeepAliveTypeDisabledMessage" = "Udržiavanie nažive je zakázané.\n\nKeď aplikácia nie je na obrazovke, nebudú sa vykonávať žiadne alarmy, odznaky aplikácií, upozornenia ani aktualizácie BG.\n\nAplikácia zostane v režime spánku, kým ju znova neotvoríte.\n\nTento režim má veľmi malý vplyv na batériu vášho zariadenia.";
+"settingsviews_followerKeepAliveTypeNormalMessage" = "Funkcia Keep-alive je nastavená na normálnu prevádzku.\n\nKeď aplikácia nie je na obrazovke, pokúsime sa ju ponechať spustenú na pozadí, aby sa prijímali aktualizácie BG a mohli sa spúšťať alarmy.\n\nTento režim má výrazný vplyv na batériu vášho zariadenia.";
+"settingsviews_followerKeepAliveTypeAggressiveMessage" = "Funkcia Keep-alive je nastavená na agresívne.\n\nKeď aplikácia nie je na obrazovke, budeme sa ju agresívne snažiť udržať pre vás spustenú na pozadí, aby sa prijímali aktualizácie BG a mohli sa spúšťať alarmy.\n\nTento režim má veľmi citeľný vplyv na batériu vášho zariadenia a mal by sa používať iba v nevyhnutných prípadoch.";
+"settingsviews_followerKeepAliveTypeContinuousMessage" = "Funkcia Keep-alive je nastavená na nepretržité.\n\nKeď aplikácia nie je na obrazovke, bude sa nepretržite prehrávať tichý zvuk, aby sa čo najsilnejšie pokúsilo udržať spustené aktualizácie a alarmy sledovateľov.\n\nTento režim nemôže zaručiť, že iOS udrží aplikáciu aktívnu. Má najväčší vplyv na výdrž batérie a mal by sa používať iba vtedy, ak je Aggressive nespoľahlivý.";
+"settingsviews_followerKeepAliveTypeHeartbeatMessage" = "Na udržiavanie aktivity sa používa externý signál.\n\nKeď aplikácia nie je na obrazovke, signál ju prebudí na pozadí, aby mohla prijímať hodnoty glykémie a spúšťať alarmy.\n\nNa obrazovke Bluetooth pridajte zariadenie, ktoré vysiela tento signál.\n\nTento režim má minimálny vplyv na batériu, ale funguje iba pri aktívnom signáli.";
+"settingsviews_followerPatientName" = "Alias";
+"settingsviews_followerPatientNameMessage" = "Tu môžete voliteľne napísať alias pre osobu, ktorú sledujete.";
+"settingsviews_nightscoutNotEnabled" = "Nightscout je vypnutý\n\nAk chcete nahrať hodnoty BG do Nightscout, musíte ho povoliť v sekcii Nightscout.";
+"settingsviews_nightscoutNotEnabledRowText" = "Vypnuté";
+"settingsviews_labelFollowerDataSourceRegion" = "Región";
+"settingsviews_enterUsername" = "Zadajte svoje používateľské meno";
+"settingsviews_enterPassword" = "Zadajte svoje heslo";
+"settingsviews_libreLinkUpReAcceptNeeded" = "Je potrebné prijať podmienky";
+"settingsviews_libreLinkUpNoActiveSensor" = "Žiadne aktívne údaje senzora";
+"settingsviews_medtrumSelectedPatient" = "Vybraný pacient";
+"settingsviews_medtrumSelectPatient" = "Vybrať pacienta";
+"settingsviews_medtrumSelectPatientFromList" = "Vyberte možnosť Pacient zo zoznamu";
+
+"settingsviews_showReadingInNotification" = "Upozornenia na glukózu";
+"settingsviews_labelShowReadingInAppBadge" = "Odznak aplikácie";
+"settingsviews_multipleAppBadgeValueWith10" = "Odznak aplikácie x10";
+"settingsviews_IntervalTitle" = "Interval upozornení";
+"settingsviews_IntervalMessage" = "Minimálny interval medzi dvoma upozorneniami";
+"settingsviews_liveActivityDisabledInFollowerModeMessage" = "Aktivity naživo sú v režime nasledovateľa zakázané, pokiaľ sa na udržiavanie nepoužije externý srdcový tep.";
+"settingsviews_allowScreenRotation" = "Rotácia grafu";
+"settingsviews_homeScreenChartDisplaySectionTitle" = "Graf glykémie";
+"settingsviews_homeScreenMainChartSectionFooter" = "Tieto možnosti riadia spôsob zobrazenia údajov o glukóze v hlavnej tabuľke.";
+"settingsviews_mainChartHours" = "Časový rozsah";
+"settingsviews_homeScreenScreenLockSectionTitle" = "Zámok obrazovky";
+"settingsviews_homeScreenScreenLockSectionFooter" = "Tieto možnosti určujú, ako sa bude správať domovská obrazovka, keď zostane aplikácia otvorená alebo uzamknutá.";
+"settingsviews_showClockWhenScreenIsLocked" = "Hodiny";
+"settingsviews_screenLockDimmingTypeWhenScreenIsLocked" = "Stmievanie";
+"settingsviews_screenLockDimmingTypeDisabled" = "Vypnuté";
+"settingsviews_screenLockDimmingTypeDimmed" = "Tlmené";
+"settingsviews_screenLockDimmingTypeDark" = "Tmavý";
+"settingsviews_screenLockDimmingTypeVeryDark" = "Veľmi tmavé";
+"settingsviews_showOriginalBGReadings" = "Pôvodné hodnoty";
+"settingsviews_showSensorNoise" = "Šum senzora";
+"settingsviews_sensorHealthNotifications" = "Zdravotné upozornenia senzora";
+"settingsviews_sensorHealthNotificationsFooter" = "Ovláda voliteľné systémové upozornenia pre dlhotrvajúci šum senzora, plochý signál a dočasné problémy so senzorom. Porucha senzora/vysielača sa konfiguruje s ostatnými alarmami. Banner Domov, ktorý sa dá odmietnuť, zostáva dostupný.";
+"settingsviews_urgentHighValue" = "Naliehavá vysoká hodnota";
+"settingsviews_urgentHighValueMessage" = "Zadajte hodnotu glukózy pre urgentný vysoký prah.";
+"settingsviews_highValue" = "Vysoká hodnota";
+"settingsviews_highValueMessage" = "Zadajte hodnotu glukózy pre vysoký prah.";
+"settingsviews_targetValue" = "Cieľová hodnota";
+"settingsviews_targetValueMessage" = "Nastavte na 0, aby ste deaktivovali cieľ";
+"settingsviews_lowValue" = "Nízka hodnota";
+"settingsviews_lowValueMessage" = "Zadajte hodnotu glukózy pre nízky prah.";
+"settingsviews_urgentLowValue" = "Naliehavá nízka hodnota";
+"settingsviews_urgentLowValueMessage" = "Zadajte hodnotu glukózy pre urgentný nízky prah.";
+"settingsviews_showcoloredobjectives" = "Farebné čiary";
+"settingsviews_showtarget" = "Cieľová čiara";
+"settingsviews_sectiontitletreatments" = "Liečba";
+"settingsviews_showTreatments" = "Terapia";
+"settingsviews_smallBolusTreatmentThresholdMessage" = "Menej ako počet jednotiek by sme mali považovať bolus za mikrobolus?\n\n(Odporúčaná hodnota: 1,0U)";
+"settingsviews_sectiontitlestatistics" = "Štatistiky";
+"settingsviews_showStatistics" = "Štatistiky";
+"settingsviews_daysToUseStatisticsTitle" = "Dni na výpočet";
+"settingsviews_daysToUseStatisticsMessage" = "Maximálny počet dní, ktoré by sme sa mali pokúsiť použiť na výpočet štatistík?\n\n(Zadajte 0 na výpočet dnes od polnoci)";
+"settingsviews_labelTimeInRangeType" = "Čas v cieľovom rozsahu";
+"settingsviews_timeInRangeTypeStandardRange" = "Štandardné";
+"settingsviews_timeInRangeTypeTightRange" = "Tesný rozsah";
+"settingsviews_timeInRangeTypeUserDefinedRange" = "Vlastný rozsah";
+"settingsviews_useIFCCGMI" = "GMI v mmol/mol";
+"settingsviews_sectiontitletransmitter" = "Vysielač";
+"settingsviews_transmittertype" = "Typ vysielača";
+"settingsviews_transmitterid" = "ID vysielača";
+"settingsviews_transmitterid_text_for_button"  = "ID vysielača";
+"settingsviews_givetransmitterid" = "Zadajte ID vysielača";
+"settingsviews_resetDexcomTransmitterMessage" = "Táto možnosť sa pokúsi resetovať váš vysielač Anubis pri ďalšom pripojení.";
+"settingsviews_webooptransmitter" = "Algoritmus vysielača";
+"settingsviews_nonfixedtransmitter" = "Viacbodová kalibrácia";
+"settingsviews_labelNonFixed" = "Viacbodová kalibrácia";
+"settingsviews_labelAlgorithmType" = "Typ algoritmu";
+"settingsviews_labelCalibrationTitle" = "Kalibrácia senzora";
+"settingsviews_labelCalibrationType" = "Typ kalibrácie";
+"settingsviews_labelWebOOP" = "xDrip alebo algoritmus vysielača";
+"settingsviews_sectiontitlealerting" = "Alarmy";
+"settingsviews_row_alert_types" = "Typy alarmov";
+"settingsviews_row_alerts" = "Alarmy";
+"settingsviews_volume_tests_section_title" = "Test hlasitosti alarmu";
+"settingsviews_alert_types_section_footer" = "Typy alarmov definujú, ako sa správajú alarmy, vrátane nastavení zvuku, vibrácií, odloženia a stlmenia.";
+"settingsviews_alerts_section_footer" = "Alarmy definujú, kedy vás má aplikácia upozorniť na hladiny glukózy, zmeškané merania a ďalšie stavy.";
+"settingsviews_prefer_large_snooze_screen" = "Veľká obrazovka odloženia";
+"settingsviews_sectiontitlehealthkit" = "Apple Health";
+"settingsviews_sectiontitledexcomshareupload" = "Dexcom Share";
+"settingsviews_dexcomShareUploadSerialNumber" = "Sériové číslo prijímača";
+"settingsviews_useUSDexcomShareurl" = "servery v USA";
+"settingsviews_dexcomShareAccountName" = "Názov účtu";
+"settingsviews_giveDexcomShareAccountName" = "Zadajte názov účtu Dexcom Share";
+"settingsviews_giveDexcomSharePassword" = "Zadajte heslo zdieľania Dexcom";
+"settingsviews_givedexcomShareUploadSerialNumber" = "Zadajte sériové číslo prijímača Dexcom";
+"settingsviews_sectiontitlenightscout" = "Nightscout";
+"settingsviews_nightscoutUploadOptionsSectionTitle" = "Možnosti nahrávania";
+"settingsviews_nightscoutUrl" = "URL";
+/* Enable the configured time schedule for uploads or spoken glucose readings. Does not enable the underlying feature; its master switch remains separate. */
+"settingsviews_enableSchedule" = "Povoliť plán";
+"schedule" = "Rozvrh";
+"settingsviews_giveNightscoutUrl" = "Zadajte svoju webovú adresu Nightscout";
+"settingsviews_nightscoutAPIKey" = "API_SECRET";
+"settingsviews_giveNightscoutAPIKey" = "Zadajte API_SECRET";
+"editScheduleTimePickerSubtitle" = "Zmeniť: ";
+"timeScheduleViewTitle" = "Časový rozvrh zapnutia/vypnutia";
+"uploadSensorStartTime" = "Nahrať čas spustenia senzora";
+"testUrlAndAPIKey" = "Test pripojenia";
+"settingsviews_speakBgReadings" = "Čítať glykémiu";
+"settingsviews_speakBgReadingslanguage" = "Jazyk";
+"settingsviews_speakreadingslanguageselection" = "Vyberte Jazyk";
+"settingsviews_speakTrend" = "Čítať trend";
+"settingsviews_speakDelta" = "Čítať zmenu";
+"settingsviews_SpeakIntervalTitle" = "Interval merania";
+"settingsviews_SpeakIntervalMessage" = "Minimálny interval medzi dvoma hlasovými oznámeniami";
+"settingsviews_sectiontitleAbout" = "O %@";
+"settingsviews_Version" = "Verzia";
+"settingsviews_license" = "Licencia";
+"m5stack_settingsviews_settingstitle" = "Nastavenia zásobníka M5";
+"m5stack_settingsviews_textColor" = "Farba textu";
+"m5stack_settingsviews_backGroundColor" = "Farba pozadia";
+"m5stack_settingsviews_sectiontitlebluetooth" = "Bluetooth";
+"m5stack_settingsviews_giveBluetoothPassword" = "Zadajte heslo Bluetooth";
+"m5stack_settingsviews_brightness" = "Jas obrazovky";
+"calendarEventsSectionTitle" = "Zdieľanie kalendára";
+"createCalendarEvent" = "Zdieľanie kalendára";
+"calenderId" = "Kalendár na použitie";
+"settingsviews_displayTrendInCalendarEvent" = "Trend";
+"displayUnitInCalendarEvent" = "Jednotka";
+"displayDeltaInCalendarEvent" = "Delta";
+"infoCalendarAccessDeniedByUser" = "Vyžaduje sa úplný prístup k vašim kalendárom.\n\nPrejdite do Nastavenia iPhone > Aplikácie > %@ > Kalendáre a povoľte Úplný prístup.";
+"infoCalendarAccessWriteOnly" = "Ak chcete používať zdieľanie cez kalendár, zmeňte povolenie z „Len pridávať udalosti“ na „Úplný prístup“.\n\nNa iPhone otvorte Nastavenia > Aplikácie > %@ > Kalendáre a vyberte „Úplný prístup“.";
+"infoCalendarAccessRestricted" = "%@ nemôžete udeliť oprávnenie na prístup k vášmu kalendáru. Je to pravdepodobne spôsobené aktívnymi obmedzeniami, ako je napríklad rodičovská kontrola.";
+"settingsviews_CalenderIntervalTitle" = "Interval udalosti";
+"settingsviews_CalenderIntervalMessage" = "Minimálny interval medzi dvoma udalosťami v kalendári";
+"settingsviews_infoContactsAccessRestricted" = "%@ nemôžete udeliť autorizáciu na prístup k vašim kontaktom. Je to pravdepodobne spôsobené aktívnymi obmedzeniami, ako je napríklad rodičovská kontrola.";
+"settingsviews_contactImageSectionTitle" = "Obrázok kontaktu";
+"settingsviews_displayTrendInContactImage" = "Trend";
+"settingsviews_contactImageCreatedByString" = "Kontakt automaticky vytvorený používateľom";
+"sectionTitleTrace" = "Hlásenie problémov";
+"sendTraceFile" = "Odoslať e-mailom";
+"settingsviews_issueReportTitle" = "Hlásenie problému";
+"emailNotConfigured" = "Na svojom zariadení so systémom iOS si musíte nakonfigurovať e-mailové konto.";
+"emailbodyText" = "Popis problému: ";
+"failedToSendEmail" = "Odoslanie e-mailu zlyhalo";
+"volumeTestSoundPlayerExplanation" = "Zvuk alarmu sa teraz prehráva s rovnakou hlasitosťou, aká sa použije pre typ alarmu s „Prekonať stlmenie“ = Zap.\n\n (Používa sa pre všetky alarmy okrem upozornení na zmeškané čítanie, ktoré vždy používajú hlasitosť systému iOS.)\n\nZmeňte hlasitosť pomocou tlačidiel hlasitosti a po dokončení stlačte OK.";
+"volumeTestiOSSoundExplanation" = "Zvuk alarmu sa teraz prehráva s rovnakou hlasitosťou, aká sa použije pre typ alarmu s „Prepísať stlmenie“ = vypnuté\n\n (Vždy sa používa aj pre alarmy na zmeškané čítanie, ktoré používajú hlasitosť systému iOS.)\n\nStlačte jedno z tlačidiel hlasitosti, aby ste zastavili zvuk, potom zmeňte hlasitosť pomocou tlačidiel hlasitosti a znova na požadovanú úroveň hlasitosti.";
+"volumeTestSoundPlayer" = "Keď je povolený tichý režim";
+"volumeTestiOSSound" = "Keď je tichý režim vypnutý";
+"debugLevel" = "Použite úroveň ladenia";
+"warningChangeFromMasterToFollower" = "Prepnutie z Master na Follower zastaví váš aktuálny senzor. Chcete pokračovať?";
+"warningChangeFromMasterToFollowerDexcomShare" = "Prepnutím z Master na Dexcom Share Follower zastavíte váš aktuálny senzor a zakážete aj „Upload to Dexcom Share“. Chcete pokračovať?";
+"warningChangeToFollowerDexcomShare" = "Prepnutím do režimu sledovania služby Dexcom Share deaktivujete možnosť „Odovzdať do služby Dexcom Share“.";
+"nightscoutPort" = "Port";
+"enterNightscoutPortNumber" = "Zadajte číslo portu";
+"nightscoutToken" = "Token";
+"giveNightscoutToken" = "Zadajte token";
+"developerSettings" = "Rozšírené nastavenia";
+"showDeveloperSettings" = "Zobraziť rozšírené";
+"preferSensorCountdown" = "Uprednostňujte odpočítavanie senzora";
+"settingsviews_homeScreenSensorLifetimeSectionTitle" = "Životnosť senzora";
+"settingsviews_homeScreenSensorLifetimeSectionFooter" = "Ovláda, či sa životnosť senzora zobrazuje ako uplynutý čas alebo ako odpočítavanie na iPhone a Apple Watch.";
+"nslog" = "NSLog";
+"oslog" = "OSLog";
+"settingsviews_sectiontitlehomescreen" = "Domovská obrazovka";
+"settingsviews_sectionTitleHousekeeper" = "Správa údajov";
+"settingsviews_housekeeperRetentionPeriod" = "Doba uchovávania";
+"settingsviews_housekeeperRetentionPeriodMessage" = "Koľko dní by sa mali údaje uchovávať? (min. 90, max. 365)\n\n(odporúčané: 90 dní)";
+"suppressUnLockPayLoad" = "Potlačiť Odomknúť užitočné zaťaženie";
+
+"settingsviews_storeFrequentReadingsInNightscout" = "Časté nahrávanie nočných skautov";
+"settingsviews_storeFrequentReadingsInHealthKitMessage" = "Táto možnosť prepíše limity 5-minútového nahrávania a umožní veľmi časté nahrávanie údajov BG do Nightscout. Ako napríklad pre 60-sekundové hodnoty Libre 2 Direct.\n\nPTúto možnosť povoľte iba vtedy, ak skutočne potrebujete/chcete častejšie údaje. Väčšina používateľov by mala nechať túto možnosť zakázanú.";
+"settingsviews_storeFrequentReadingsInHealthKit" = "Časté zápisy HealthKit";
+
+// MARK: - Clean Data
+"settingsviews_cleanData" = "Vyčistiť údaje";
+"settingsviews_dataManagementStorageInfo" = "Informácie o úložisku";
+"settingsviews_dataManagementManageData" = "Správa údajov";
+"settingsviews_dataManagementDataRetention" = "Uchovávanie údajov";
+"settingsviews_dataManagementDataDeletion" = "Vymazanie údajov";
+"settingsviews_dataManagementImportData" = "Importovať údaje";
+"settingsviews_dataManagementLastHousekeeping" = "Posledné upratovanie";
+"settingsviews_storageInfoDatabase" = "Databáza";
+"settingsviews_storageInfoDatabaseSize" = "Veľkosť databázy";
+"settingsviews_storageInfoTrackedRecords" = "Sledované záznamy";
+"settingsviews_storageInfoDevices" = "Zariadenia";
+"settingsviews_storageInfoSensors" = "Senzory";
+"settingsviews_storageInfoRetentionFooter" = "Nakonfigurovaná doba uchovávania údajov je %d dní.";
+"settingsviews_storageInfoHistory" = "Uložená história";
+"settingsviews_storageInfoEarliestRecord" = "Najstarší záznam";
+"settingsviews_storageInfoLatestRecord" = "Najnovší záznam";
+"settingsviews_storageInfoCheckingStatus" = "Kontroluje sa úložisko…";
+"settingsviews_cleanDataAutomaticHousekeeping" = "Automatické upratovanie";
+"settingsviews_cleanDataKeepHistoricalData" = "Uchovávajte historické údaje";
+"settingsviews_cleanDataLastHousekeepingCompleted" = "Naposledy dokončené";
+"settingsviews_cleanDataLastHousekeepingResult" = "Posledný výsledok";
+"settingsviews_cleanDataNoHousekeepingRequired" = "Nevyžaduje sa žiadne čistenie";
+"settingsviews_cleanDataAutomaticHousekeepingFooter" = "Spustí sa maximálne raz za deň, keď sa aplikácia otvorí. Hodnoty glykémie, ošetrenia a nepoužité kalibrácie staršie ako zvolené obdobie sa odstránia lokálne.";
+"settingsviews_cleanDataAutomaticHousekeepingDisabledFooter" = "Historické údaje budú odstránené iba manuálne z funkcie Vymazanie údajov.";
+"settingsviews_cleanDataOneHousekeepingRecordRemoved" = "Záznam %@ bol odstránený";
+"settingsviews_cleanDataHousekeepingRecordsRemoved" = "Záznamy %@ boli odstránené";
+"settingsviews_cleanDataStorageUsed" = "Použité úložisko";
+"settingsviews_cleanDataStoredData" = "Uložené údaje";
+"settingsviews_cleanDataBgReadings" = "BG merania";
+"settingsviews_cleanDataTreatments" = "Liečba";
+"settingsviews_cleanDataDeviceStatus" = "Stav zariadenia";
+"settingsviews_cleanDataCalibrations" = "Kalibrácie";
+"settingsviews_cleanDataSelectData" = "Údaje na vymazanie";
+"settingsviews_cleanDataCleanupMethod" = "Metóda čistenia";
+"settingsviews_cleanDataKeepRecent" = "Ponechať posledné";
+"settingsviews_cleanDataDateRange" = "Rozsah dátumov";
+"settingsviews_cleanDataDeleteAll" = "Odstrániť všetko";
+"settingsviews_cleanDataKeep" = "Ponechať";
+"settingsviews_cleanDataFrom" = "Od";
+"settingsviews_cleanDataUntil" = "Až kým";
+"settingsviews_cleanDataOlderDataFooter" = "Staršie údaje budú vymazané. Najnovšie údaje sa zachovajú.";
+"settingsviews_cleanDataInclusiveDatesFooter" = "Oba dátumy sú vrátane.";
+"settingsviews_cleanDataDeleteAllFooter" = "Všetky vybraté údaje budú vymazané.";
+"settingsviews_cleanDataContinue" = "Pokračovať";
+"settingsviews_cleanDataReviewFooter" = "Pred odstránením niečoho skontrolujete odstránenie.";
+"settingsviews_cleanDataPermanentDeletion" = "Trvalé vymazanie údajov";
+"settingsviews_cleanDataCannotUndo" = "Toto sa nedá vrátiť späť.";
+"settingsviews_cleanDataUnusedCalibrations" = "Nepoužité kalibrácie";
+"settingsviews_cleanDataEarliestStoredData" = "Najstaršie uložené údaje";
+"settingsviews_cleanDataDataToDelete" = "Údaje na vymazanie";
+"settingsviews_cleanDataEnterCode" = "Zadajte tento šesťciferný kód na potvrdenie";
+"settingsviews_cleanDataSixDigitCode" = "Šesťmiestny kód";
+"settingsviews_cleanDataConfirmDelete" = "POTVRDIŤ VYMAZANIE";
+"settingsviews_cleanDataSuccessfullyDeleted" = "Údaje boli úspešne odstránené";
+"settingsviews_cleanDataCompleted" = "Dokončené";
+"settingsviews_cleanDataBgReadingsDeleted" = "Hodnoty BG boli vymazané";
+"settingsviews_cleanDataTreatmentsDeleted" = "Ošetrenia vymazané";
+"settingsviews_cleanDataDeviceStatusDeleted" = "Stav zariadenia vymazaný";
+"settingsviews_cleanDataStorageBefore" = "Skladovanie Pred";
+"settingsviews_cleanDataStorageAfter" = "Skladovanie po";
+"settingsviews_cleanDataCleanupSummary" = "Súhrn čistenia";
+"settingsviews_cleanDataDatabaseReuseFooter" = "Databáza si môže ponechať aktuálnu veľkosť a znova použiť uvoľnený priestor.";
+"settingsviews_cleanDataCheckingStatus" = "Kontrolujú sa uložené údaje…";
+"settingsviews_cleanDataCountingStatus" = "Počítanie údajov na odstránenie…";
+"settingsviews_cleanDataDeletingStatus" = "Natrvalo sa vymazávajú údaje…\nPaplikáciu nechajte otvorenú.";
+"settingsviews_cleanDataInvalidDateRangeError" = "Dátum začiatku musí byť skorší ako dátum ukončenia.";
+"settingsviews_cleanDataNoSelectionError" = "Vyberte aspoň jeden typ údajov, ktoré chcete odstrániť.";
+"settingsviews_cleanDataNoMatchingDataError" = "V tomto rozsahu dátumov nie sú vybraté žiadne údaje.";
+"settingsviews_cleanDataChangedError" = "Uložené údaje sa zmenili po vytvorení súhrnu. Pred opätovným potvrdením skontrolujte aktualizované údaje.";
+"settingsviews_cleanDataDeleteFailedError" = "Vybrané údaje nebolo možné odstrániť. Žiadne ďalšie čistenie sa nepokúsilo.";
+"settingsviews_cleanDataDays" = "%d dní";
+"settingsviews_nightscoutImportCompleted" = "Import Nightscout dokončený";
+"settingsviews_nightscoutImportSummary" = "Súhrn importu";
+"settingsviews_nightscoutImportURLMissing" = "Nie je nakonfigurovaná žiadna adresa URL Nightscout";
+"settingsviews_nightscoutImportConfigureURL" = "Pred importovaním údajov nakonfigurujte webovú adresu Nightscout v nastaveniach Nightscout.";
+"settingsviews_nightscoutImportDownloaded" = "Stiahnuté";
+"settingsviews_nightscoutImportAdded" = "Pridané";
+"settingsviews_nightscoutImportSkipped" = "Preskočené";
+"settingsviews_nightscoutImportInvalid" = "Neplatné";
+"settingsviews_nightscoutImportDeviceStatus" = "Stav zariadenia";
+"settingsviews_nightscoutImportDeviceStatusAdded" = "Stav zariadenia pridaný";
+"settingsviews_nightscoutImportSummaryFooter" = "Záznamy, ktoré už boli uložené lokálne, boli preskočené. Neplatné dokumenty Nightscout neboli importované.";
+"settingsviews_nightscoutImportingData" = "Import údajov";
+"settingsviews_cleanDataConfirmationCode" = "Potvrdzovací kód %@";
+"settingsviews_storeFrequentReadingsInHealthKitMessage" = "Táto možnosť prepíše limity 5-minútového zápisu a umožní pridávanie údajov do Apple Health oveľa častejšie. Ako napríklad pre 60-sekundové hodnoty Libre 2 Direct.\n\nPTúto možnosť povoľte iba vtedy, ak skutočne potrebujete/chcete častejšie údaje. Väčšina používateľov by mala nechať túto možnosť zakázanú.";
+"settingsviews_backupCreate" = "Vytvoriť zálohu";
+"settingsviews_backupRestore" = "Obnoviť zálohu";
+"settingsviews_backupCreated" = "Záloha bola úspešne vytvorená";
+"settingsviews_backupRestored" = "Záloha bola úspešne obnovená";
+"settingsviews_backupReplaceQuestion" = "Nahradiť existujúce údaje?";
+"settingsviews_backupReplaceData" = "Nahradiť údaje";
+"settingsviews_backupReplaceWarning" = "Existujúce hodnoty glykémie a ošetrenia v rámci rozsahov dátumov zálohy budú pred obnovením zálohy vymazané.";
+"settingsviews_backupAndRestore" = "Zálohovanie a obnovenie";
+"settingsviews_backupAppSettingsAndAlerts" = "Nastavenia a upozornenia aplikácie";
+"settingsviews_backupEncrypt" = "Šifrovať zálohu";
+"settingsviews_backupAccounts" = "Záložné účty";
+"settingsviews_backupConfirmPassword" = "Potvrďte heslo";
+"settingsviews_backupPasswordProtection" = "Ochrana heslom";
+"settingsviews_backupPasswordProtectionFooter" = "Pridanie ochrany heslom tiež umožňuje zálohovať účty obsahujúce citlivé detaily.";
+"settingsviews_backupAccountDetailsFooter" = "Podrobnosti o účte môžu zahŕňať adresy URL servera, používateľské mená, heslá a prístupové tokeny.";
+"settingsviews_backupCreateAndShare" = "Vytvorte a zdieľajte zálohu";
+"settingsviews_backupEncryptedCreationFooter" = "Vytváranie šifrovaných záloh trvá dlhšie. Nechajte aplikáciu otvorenú a buďte trpezliví.";
+"settingsviews_backupCreatedAt" = "Vytvorené";
+"settingsviews_backupEarliestData" = "Najstaršie údaje";
+"settingsviews_backupSettingsAndAlerts" = "Nastavenia a upozornenia";
+"settingsviews_backupAccountDetails" = "Podrobnosti o účte";
+"settingsviews_backupIncluded" = "Zahrnuté";
+"settingsviews_backupNotIncluded" = "Nie je súčasťou dodávky";
+"settingsviews_backupNotEnabled" = "Nie je povolené";
+"settingsviews_backupSummary" = "Súhrn zálohy";
+"settingsviews_backupChooseFile" = "Vyberte položku Záložný súbor";
+"settingsviews_backupFile" = "Záložný súbor";
+"settingsviews_backupFileCheckFooter" = "Záloha sa skontroluje pred zmenou akýchkoľvek existujúcich údajov.";
+"settingsviews_backupSelected" = "Vybraná záloha";
+"settingsviews_backupPasswordRequired" = "Povinné";
+"settingsviews_backupUnlock" = "Odomknite zálohovanie";
+"settingsviews_backupEncryptedNotice" = "Táto záloha je šifrovaná a musí byť odomknutá.";
+"settingsviews_backupSettings" = "Nastavenia";
+"settingsviews_backupRestoreOptions" = "Možnosti obnovenia";
+"settingsviews_backupDataHandling" = "Spracovanie údajov";
+"settingsviews_backupKeepCurrentData" = "Ponechať aktuálne údaje";
+"settingsviews_backupFillGaps" = "Vyplňte medzery";
+"settingsviews_backupReplaceRange" = "Nahradiť záložný rozsah";
+"settingsviews_backupIgnoreData" = "Ignorovať údaje";
+"settingsviews_backupRestoreSettingsAndAlerts" = "Obnovte nastavenia a upozornenia aplikácie";
+"settingsviews_backupRestoreAccounts" = "Obnoviť účty";
+"settingsviews_backupReplaceAndRestore" = "Nahradiť a obnoviť";
+"settingsviews_backupRestoreSummary" = "Obnoviť súhrn";
+"settingsviews_backupBgReadingsAppliedFrom" = "Hodnoty BG aplikované z";
+"settingsviews_backupBgReadingsAdded" = "Pridané hodnoty BG";
+"settingsviews_backupBgReadingsSkipped" = "Čítania BG preskočené";
+"settingsviews_backupTreatmentsAdded" = "Pridané liečby";
+"settingsviews_backupTreatmentsSkipped" = "Ošetrenia vynechané";
+"settingsviews_backupSettingsRestored" = "Nastavenia obnovené";
+"settingsviews_backupAccountRestore" = "Obnovenie účtu";
+"settingsviews_backupCreatingEncryptedStatus" = "Bezpečné vytváranie a šifrovanie zálohy...\nBuďte trpezliví.";
+"settingsviews_backupCreatingStatus" = "Vytvára sa záloha…";
+"settingsviews_backupCheckingStatus" = "Kontroluje sa záloha…";
+"settingsviews_backupDecryptingStatus" = "Dešifrovanie a kontrola zálohy...\nProsím o trpezlivosť.";
+"settingsviews_backupRestoringEncryptedStatus" = "Obnovuje sa vaša šifrovaná záloha…\nProsím o trpezlivosť.";
+"settingsviews_backupRestoringStatus" = "Obnovuje sa záloha…";
+"settingsviews_backupErrorInvalidFile" = "Toto nie je platná záloha aplikácie.";
+"settingsviews_backupErrorIncorrectPassword" = "Heslo je nesprávne alebo je chránená záloha poškodená.";
+"settingsviews_backupErrorMissingPassword" = "Zadajte heslo používané na ochranu tejto zálohy.";
+"settingsviews_nightscoutImportQuestion" = "Importovať z Nightscout?";
+"settingsviews_nightscoutImportAction" = "Import z Nightscout";
+"settingsviews_nightscoutImportDiscardQuestion" = "Zahodiť uložený import?";
+"settingsviews_nightscoutImportDiscard" = "Zahodiť import";
+"settingsviews_nightscoutImportDiscardSaved" = "Zahodiť uložený import";
+"settingsviews_nightscoutImportDiscardMessage" = "Uložený postup bude odstránený. Importované údaje zostanú bezpečne uložené a pri opätovnom spustení sa preskočia.";
+"settingsviews_nightscoutImportDataToImport" = "Údaje na import";
+"settingsviews_nightscoutImportPeriod" = "Obdobie importu";
+"settingsviews_nightscoutImportExistingDataFooter" = "Existujúce miestne údaje sa uchovávajú. Hodnoty glykémie do 30 sekúnd od existujúceho merania a ošetrenia, ktoré už Nightscout identifikoval, sa preskočia.";
+"settingsviews_nightscoutImportKeepOpenFooter" = "Ponechajte aplikáciu otvorenú, kým sa import nedokončí. Priebeh sa uloží po každej dokončenej dávke, takže prerušený import je možné obnoviť.";
+"settingsviews_nightscoutImportPeriodLabel" = "Obdobie";
+"settingsviews_nightscoutImportCompletedBatches" = "Dokončené dávky";
+"settingsviews_nightscoutImportResume" = "Obnoviť import";
+"settingsviews_nightscoutImportSaved" = "Import bol uložený";
+"settingsviews_nightscoutImportUnsupportedFooter" = "Tento import používa nepodporované obdobie. Ak chcete začať znova, zahoďte ho.";
+"settingsviews_nightscoutImportExceedsRetentionFooter" = "Tento import prekračuje vaše aktuálne obdobie uchovávania. Ak chcete začať znova, zahoďte ho.";
+"settingsviews_nightscoutImportResumeFooter" = "Predchádzajúci import sa zastavil pred dokončením všetkých požadovaných dávok. Obnovenie pokračuje od posledného uloženého kontrolného bodu.";
+"settingsviews_nightscoutImportPause" = "Pozastaviť import";
+"settingsviews_nightscoutImportBgAndTreatments" = "Hodnoty BG a liečba";
+"settingsviews_nightscoutImportBgOnly" = "Hodnoty BG";
+"settingsviews_nightscoutImportTreatmentsOnly" = "liečby";
+"settingsviews_nightscoutImportKeepAppOpen" = "Nechajte aplikáciu otvorenú.";
+"settingsviews_nightscoutImportPaused" = "Import pozastavený";
+"settingsviews_nightscoutImportErrorNoSelection" = "Vyberte hodnoty glykémie, liečby, stav zariadenia alebo akúkoľvek kombináciu.";
+"settingsviews_nightscoutImportErrorUnsupportedPeriod" = "Uložený import používa obdobie, ktoré už nie je podporované. Zahoďte to a začnite znova.";
+"settingsviews_nightscoutImportErrorRetention" = "Vybraté obdobie importu presahuje aktuálne nastavenie uchovávania údajov.";
+"settingsviews_nightscoutImportErrorMissingURL" = "Pred spustením importu zadajte adresu URL Nightscout v nastaveniach Nightscout.";
+"settingsviews_nightscoutImportErrorInvalidURL" = "Nakonfigurovaná webová adresa Nightscout nie je platná. Skontrolujte to v nastaveniach Nightscout a skúste to znova.";
+"settingsviews_nightscoutImportErrorCheckpointUnavailable" = "Uložený import Nightscout už nie je možné obnoviť. Spustite nový import.";
+"settingsviews_nightscoutImportErrorSiteChanged" = "Nakonfigurovaná lokalita Nightscout sa od spustenia tohto importu zmenila. Zrušte uložený import alebo obnovte predchádzajúcu webovú adresu Nightscout.";
+"settingsviews_nightscoutImportErrorAuthentication" = "Nightscout odmietnutý prístup. Skontrolujte tajomstvo API alebo prístupový token v nastaveniach Nightscout.";
+"settingsviews_nightscoutImportErrorEndpoint" = "Koncový bod údajov Nightscout sa nenašiel. Skontrolujte nakonfigurovanú adresu URL a verziu lokality.";
+"settingsviews_nightscoutImportErrorRateLimited" = "Nightscout dostáva príliš veľa žiadostí. Počkajte chvíľu a obnovte import.";
+"settingsviews_nightscoutImportErrorInvalidResponse" = "Nightscout vrátil údaje, ktoré nebolo možné bezpečne prečítať. Neboli importované žiadne údaje z dotknutej šarže.";
+"settingsviews_nightscoutImportErrorResponseLimit" = "Dávka Nightscout zostala po rozdelení na malé časové rozsahy príliš veľká. Neboli importované žiadne skrátené údaje.";
+"settingsviews_backupCreatedWithAppVersion" = "Záloha vytvorená pomocou verzie aplikácie %@.";
+"settingsviews_backupErrorUnsupportedVersion" = "Táto verzia aplikácie nepodporuje formát zálohy %d.";
+"settingsviews_backupErrorFinalValueMismatch" = "Uložené hodnoty glukózy nereprodukujú zálohovanú konečnú hodnotu pre odčítanie %@.";
+"settingsviews_nightscoutImportBatchCount" = "%1$d alebo %2$d";
+"settingsviews_nightscoutImportBgAddedProgress" = "Pridané hodnoty BG: %@";
+"settingsviews_nightscoutImportTreatmentsAddedProgress" = "Pridané ošetrenia: %@";
+"settingsviews_nightscoutImportConfirmation" = "Importovať posledné dni %1$d zo %2$@? Existujúce lokálne záznamy budú uchovávané a duplikáty budú preskočené.";
+"settingsviews_nightscoutImportBatchProgress" = "Dávka %1$d alebo %2$d";
+"settingsviews_nightscoutImportErrorServer" = "Nightscout vrátil dočasnú chybu servera (HTTP %d). Obnovte import neskôr.";
+"settingsviews_nightscoutImportErrorUnexpectedStatus" = "Nightscout vrátil neočakávanú odpoveď (HTTP %d).";
+"sensorNoiseSensitivity" = "Citlivosť senzora";
+"sensorNoiseSensitivitySensitive" = "Citlivý";
+"sensorNoiseSensitivityNormal" = "Normálne";
+"sensorNoiseSensitivityPermissive" = "Povoľný";
+
+/// Calendar Share Settings - alias row title
+"calendarShareAlias" = "Alias";
+/// Calendar Share Settings - alias editor description
+"calendarShareAliasMessage" = "Tento názov sa odošle do zariadení na sledovanie.";
+/// Calendar Share Settings - connection section footer
+"calendarShareConnectionFooter" = "Vyberte zdieľaný kalendár, ku ktorému majú prístup aj zariadenia na sledovanie. Pre najlepšiu prevádzku sa odporúča zdieľaný kalendár iCloud.";
+/// Calendar Share Settings - share status section and row title
+"calendarShareStatus" = "Stav zdieľania";
+/// Calendar Share Settings - share status section footer
+"calendarShareStatusFooter" = "Zahrnúť históriu pridáva ku každému užitočnému zaťaženiu posledné 5-minútové údaje, aby sledovatelia mohli doplniť vynechané hodnoty. Ak chcete zvýšiť spoľahlivosť, vyberte najnižšiu hodnotu histórie, ktorá funguje dobre.";
+/// Calendar Share Settings - calendar event preview section title
+"calendarEventPreview" = "Udalosť kalendára";
+/// Calendar Share Settings - calendar event display/settings section footer
+"calendarEventSettingsFooter" = "Tieto možnosti menia iba viditeľný názov udalosti kalendára.";
+/// Calendar Share Settings - history window row title
+"calendarShareIncludeHistory" = "Zahrnúť históriu";
+/// Calendar Share Settings - text in row where user needs to say if the visual target indicator should be displayed or not
+"settingsviews_displayVisualIndicatorInCalendarEvent" = "Vizuálny indikátor";
+/// Calendar Share and Shared Calendar Settings - last shared value row title
+"calendarShareLastValue" = "Posledná hodnota";
+/// Shared Calendar Settings - historical readings section title
+"calendarFollowHistoricalReadings" = "Historické merania";
+/// Shared Calendar Settings - historical readings count row title
+"calendarFollowHistoricalCount" = "počítať";
+/// Shared Calendar Settings - first historical reading row title
+"calendarFollowFirstHistoricalReading" = "Prvé čítanie";
+/// Shared Calendar Settings - shown when latest payload has no historical readings
+"calendarFollowNoHistoricalData" = "Nenašli sa žiadne historické údaje";
+/// Shared Calendar Settings - calendar selection section footer
+"calendarFollowCalendarFooter" = "Vyberte kalendár, ktorý zdieľa hlavný iPhone. Najlepšie výsledky dosiahnete, ak použijete zdieľaný kalendár iCloud.";
+/// Shared Calendar Settings - status section footer
+"calendarFollowStatusFooter" = "Zdieľaný kalendár načíta počas aktualizácií na pozadí najnovšie zakódované poznámky k udalostiam z vybratého kalendára.";
+/// Shared Calendar Settings - historical readings section footer
+"calendarFollowHistoricalReadingsFooter" = "Historické údaje z posledného užitočného zaťaženia sa importujú iba vtedy, keď lokálne chýbajú.";
+"settingsviews_followerServiceStatus" = "Stav";
+"settingsviews_infoContactsKeepAliveDisabled" = "Používate režim sledovania so zakázanou funkciou Keep-alive.\n\nFunkcia Contact Image nemôže fungovať bez funkcie Keep-alive.";
+
+/// CareLink automatic basal chart presentation
+"settingsviews_careLinkTherapyDisplay" = "Displej terapie";
+"settingsviews_careLinkAutomaticBasal" = "Automatický bazál";
+"settingsviews_careLinkAutomaticBasalDeliveredDoses" = "Bazálne pulzy";
+"settingsviews_careLinkAutomaticBasalSimulatedTempBasals" = "Temp Basals";
+"settingsviews_careLinkAutomaticBasalFooter" = "Bazálne impulzy zobrazujú každú automatickú bazálnu dodávku ako krátky impulz na hlavnej tabuľke glukózy. Temp Basals zobrazuje ekvivalentnú rýchlosť U/h medzi dodávkami.";
+
+"settingsviews_carPlaySectionTitle" = "CarPlay";
+"settingsviews_liveActivityStyle" = "štýl";
+"settingsviews_carPlayLiveActivityTypeChart" = "Graf";
+"settingsviews_carPlayLiveActivityTypeBasic" = "Základné";
+"settingsviews_liveActivitySectionTitle" = "Živá aktivita";
+"settingsviews_dexcomG7Message" = "Názov Bluetooth nechajte prázdny. Na ďalšej obrazovke klepnite na Skenovať, aby sa senzor automaticky vyhľadal.\n\nAk sa senzor predtým objavil v Nastavenia > Bluetooth, môžete jeho názov Bluetooth zadať manuálne.";
+
+// Local therapy estimates
+"therapy.carbDuration" = "Trvanie sacharidov";
+"therapy.local" = "Vypočítané lokálne";
+
+"therapy.insulinType" = "Typ inzulínu";
+
+"therapy.showIOBCOB" = "IOB/COB";
+
+"therapy.treatmentSettings" = "Liečba";
+
+"therapy.settingsHelp" = "Používa sa na odhad zostávajúceho inzulínu a sacharidov z vašich zaznamenaných ošetrení.";
+
+"therapy.settingsLocal" = "Tieto nastavenia sa používajú na odhadnutie IOB a COB zo zaznamenaných ošetrení len vtedy, keď hodnoty nedodáva systém AID.";
+"therapy.settingsExternal" = "Tieto možnosti sú vypnuté, pretože IOB a COB poskytuje váš systém AID založený na %@.";
+"therapy.settingsMixed" = "IOB poskytuje %@, takže typ inzulínu je automatický. Trvanie sacharidov sa používa na odhad COB lokálne zo zaznamenaných jedál.";
+"therapy.insulinModel" = "Vybraný model inzulínu %@. Trvanie účinku inzulínu (DIA): %@. Špičkový čas inzulínu: %@.";
+"therapy.carbFast" = "Rýchlejšie vstrebávanie sacharidov. Zahŕňa 10-minútové oneskorenie pred začiatkom absorpcie.";
+"therapy.carbNormal" = "Normálna absorpcia uhľohydrátov. Zahŕňa 10-minútové oneskorenie pred začiatkom absorpcie.";
+"therapy.carbLong" = "Dlhšia absorpcia sacharidov. Môže byť užitočné, keď liek GLP-1 spomaľuje trávenie. Zahŕňa 10-minútové oneskorenie pred začiatkom absorpcie.";
+"therapy.automatic" = "Automaticky";
+
+"therapy.liveActivityMetricsFooter" = "Zobrazte dostupné IOB a COB v rozložení Large Lock Screen a CarPlay/Smart Stack Chart.";
+
+"therapy.liveActivityMetricsUnavailable" = "IOB/COB vyžaduje zaznamenané liečby inzulínom alebo uhľohydrátmi alebo údaje z pripojeného systému AID.";
+
+"homeScreen.renderBasalDownwards" = "Vykresliť bazál smerom nadol";
+
+/* Speech is enabled and allowed now; audio is not necessarily playing. */
+"speak.schedule.active" = "Aktívne";
+/* Speech remains enabled but is paused outside its daily schedule. */
+"speak.schedule.inactive" = "Neaktívne";
+
+/* Daily speech schedule section title. */
+"speak.schedule.section" = "Rozvrh";
+
+/* Start of the daily speech window; does not change the master switch. */
+"speak.schedule.start" = "Povoliť o";
+
+/* End of the daily speech window; may be on the following day. */
+"speak.schedule.end" = "Zakázať o";
+
+/* The master speech switch and the daily schedule are separate. Shortcuts change only the master switch. */
+"speak.schedule.explanation" = "Keď je zapnutá funkcia Hovoriť o glukóze, údaje sa vyslovujú iba počas týchto hodín. Plán sa opakuje každý deň v miestnom čase vášho telefónu a môže presiahnuť aj polnoc. Skratky menia iba prepínač Speak Glucose.";
+
+/* Validation message when both speech schedule times are equal. */
+"speak.schedule.differentTimes" = "Vyberte rôzne časy aktivácie a deaktivácie.";
+"therapy.summary" = "Súhrn terapie";
+"therapy.curves" = "IOB/COB krivky";
+"settingsviews_showMiniChart" = "Mini-graf";
+"homeScreen.layout" = "Rozloženie domov";
+"homeScreen.elapsed" = "Uplynulo";
+"homeScreen.remaining" = "Zostávajúce";
+"homeScreen.basalPosition" = "Bazálna poloha";
+"homeScreen.basalTop" = "Hore";
+"homeScreen.basalBottom" = "Spodná časť";
+
+"therapy.none" = "žiadne";
+
+/* Treatment label thresholds. Only the bolus threshold also affects list classification. None disables label hiding. */
+"therapy.treatmentThresholds" = "Liečebné prahy";
+"therapy.smallBolusThreshold" = "Malý bolus";
+"therapy.smallCarbThreshold" = "Malé sacharidy";
+"therapy.treatmentThresholdsExplanation" = "Hodnoty bolusu a sacharidov pod týmito prahovými hodnotami sú v grafe skryté. Prah bolusu tiež definuje malé bolusy v zozname liečebných postupov. Žiadne zobrazuje všetky štítky.";
+
+"settingsviews_useIFCCA1C" = "HbA1c v mmol/mol";
+
+"settingsviews_statisticsEstimate" = "Odhad glukózy";
+
+/* Treatment marker sizing only. Standard keeps the existing ranges; Small Doses uses larger minimum markers. */
+"therapy.treatmentScale" = "Liečebná škála";
+"therapy.scaleStandard" = "Štandardné";
+"therapy.scaleSmallDoses" = "Malé dávky";
+"therapy.treatmentScaleExplanation" = "Malé dávky zjednodušujú viditeľnosť malých ošetrovacích markerov. Značky bolusu od 0,1 do 2,0 U a sacharidové od 1 do 50 g. Vyššie množstvá používajú najväčšiu značku.";
+
+/* Dexcom Share upload connection and activity */
+"settingsviews_dexcomShareUploadSectionTitle" = "Dexcom Share Upload";
+"settingsviews_shareUploadAccountVerified" = "Účet overený";
+"settingsviews_shareUploadUnchecked" = "Nekontrolované";
+"settingsviews_shareUploadPaused" = "Pozastavené podľa plánu";
+"settingsviews_shareUploadLocalOnly" = "Odovzdávanie do služby Dexcom Share je dostupné len s miestnym zdrojom glukózy.";
+"settingsviews_shareUploadCheckFooter" = "Test pripojenia overí váš účet. Sériové číslo prijímača sa overuje pri nahrávaní hodnôt.";
+"settingsviews_shareUploadLastConnection" = "Posledné úspešné pripojenie";
+"settingsviews_shareUploadLastUpload" = "Posledné úspešné odovzdanie";
+"settingsviews_shareUploadError" = "Chyba nahrávania";
+"settingsviews_shareUploadNever" = "Ešte nie";
+"settingsviews_shareUploadReceiverNotAssigned" = "Tento prijímač nie je priradený k vášmu účtu Dexcom. Zaregistrujte si ho pomocou oficiálnej aplikácie Dexcom.";
+"settingsviews_shareUploadConfigurationRequired" = "Zadajte svoje používateľské meno, heslo a sériové číslo prijímača.";
+"settingsviews_shareUploadFailed" = "Nahrávanie zlyhalo";
+"settingsviews_shareUploadTooLarge" = "Spoločnosť Dexcom Share odmietla príliš veľké nahranie.";
+
+/* Live Activity styles */
+"settingsviews_liveActivityTypeMinimal" = "Minimálne";
+"settingsviews_liveActivityTypeNormal" = "Normálne";
+"settingsviews_liveActivityTypeLarge" = "Veľký";
+
+/* Speak Glucose wording and preview. */
+"speak.introduction" = "Hovorte Úvod";
+"speak.preview" = "Náhľad Speak Glucose";
+
+/* Issue Report */
+"settingsviews_includeWatchLogs" = "Zahrnúť denníky sledovania";
+"settingsviews_reportWatchFooter" = "Načítajte denníky priamo do hodiniek z pripojených hodiniek.";
+"settingsviews_reportSendFooter" = "Pripravte si e-mail, ktorý odošlete vývojárom xDrip4iOS.";
+"settingsviews_requestingWatchLogs" = "Žiada sa...";
+"settingsviews_watchLogsNotReceived" = "Watch Logs Not Received";
+"settingsviews_watchLogsTimeout" = "Záznamy sledovania neboli prijaté do 8 sekúnd. Skúste to znova alebo odošlite hlásenie bez nich.";
+"settingsviews_watchLogsFailure" = "Nebolo možné prijať denníky sledovania. Skúste to znova alebo odošlite hlásenie bez nich.";
+"settingsviews_openWatchApp" = "Otvorte aplikáciu Watch";
+"settingsviews_confirmWatchAppOpen" = "Otvorte %@ na hodinkách a nechajte ich otvorené, kým neprídu denníky.\n\nI je to teraz otvorené?";
+"settingsviews_reportShareFooter" = "Zdieľajte súbory denníka.";
+"settingsviews_shareReport" = "Zdieľať správu";
+"settingsviews_shareIssueReport" = "Správa o problémoch zdieľania";
+"settingsviews_reportShareFailed" = "Nie je možné pripraviť súbory denníka. Skúste to znova.";
+
+"settingsviews_loopShareSmoothedLatestReading" = "Zdieľajte vyhladené čítanie";
+"settingsviews_loopShareSmoothedLatestReadingConfirmationTitle" = "Zdieľať vyhladené hodnoty?";
+"settingsviews_loopShareSmoothedLatestReadingAction" = "zdieľať";
+"settingsviews_loopShareSmoothedLatestReadingDifferenceMessage" = "Vaša aplikácia AID dostane najnovšie hodnoty glukózy bez použitia vyhladzovania. To môže spôsobiť, že sa v oboch aplikáciách zobrazia rôzne hodnoty.";
+"settingsviews_loopShareSmoothedLatestReadingEnabledMessage" = "Vaša aplikácia AID prijíma vyhladenú hodnotu glukózy zobrazenú v %@. Túto hodnotu použije na rozhodnutia o dávkovaní inzulínu.\n\nVyhladená hodnota môže spôsobiť mierne oneskorenie rýchleho nárastu alebo poklesu, ale ochráni vás pred náhlym hlukom a skokmi.";
+"settingsviews_loopShareSmoothedLatestReadingWarning" = "Ak vyhladenie zmení poslednú hodnotu glukózy, vaša aplikácia AID dostane túto upravenú hodnotu a použije ju na rozhodnutia o dávkovaní inzulínu.";

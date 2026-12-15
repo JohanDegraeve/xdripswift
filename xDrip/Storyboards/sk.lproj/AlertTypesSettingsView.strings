@@ -1,0 +1,18 @@
+"alerttypessettingsview_screentitle" = "Typy alarmov";
+"alerttypesettingsview_screentitle" = "Upraviť typ alarmu";
+"alerttypesettingsview_name" = "Názov";
+"alerttypesettingsview_vibrate" = "Vibrovať";
+"alerttypesettingsview_snoozevianotification" = "Povoliť odloženie prostredníctvom upozornenia";
+"alerttypesettingsview_defaultsnoozeperiod" = "Predvolený čas odloženia";
+"alerttypesettingsview_overridemute" = "Ignorovať tichý režim";
+"alerttypesettingsview_sound" = "Zvuk";
+"alerttypesettingsview_defaultiossound" = "Zvuk iOS";
+"alerttypesettingsview_givename" = "Názov alarmu";
+"alerttypesettingsview_givesnoozeperiod" = "Odloženie času v minútach";
+"alerttypesettingsview_picksoundname" = "Názov zvuku";
+"alertTypeNoSound" = "Žiadny zvuk";
+"alerttypenamealreadyexistsmessages" = "Typ alarmu s týmto názvom už existuje. Použite iný názov";
+"confirmdeletionalerttype" = "Odstrániť typ alarmu: ";
+
+"alerttypesettingsview_repeatsound" = "Opakovať zvuk";
+"alerttypesettingsview_previewalert" = "Vyskúšať upozornenie";

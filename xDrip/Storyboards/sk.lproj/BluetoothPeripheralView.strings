@@ -1,0 +1,178 @@
+"address" = "Adresa";
+"status" = "Stav";
+"connected" = "Pripojené";
+"notConnected" = "Nepripojené";
+"donotconnect" = "Zastaviť skenovanie";
+"selectAliasText" = "Vyberte alias pre toto zariadenie bluetooth, názov sa zobrazí v aplikácii a ľahšie ho rozpoznáte";
+"aliasAlreadyExists" = "Zariadenie bluetooth s týmto aliasom už existuje";
+"confirmDeletionPeripheral" = "Chcete odstrániť zariadenie bluetooth: ";
+"bluetoothPeripheralAlias" = "Alias";
+"SensorSerialNumber" = "Sériové číslo";
+"sensorType" = "Typ senzora";
+"serialNumber" = "Sériové číslo";
+"battery" = "Batéria";
+"versionCode" = "Kód verzie";
+"voltageA" = "Napätie A";
+"voltageB" = "Napätie B";
+"waitingForData" = "Čaká sa na dáta...";
+"needsTransmitterId" = "Chýba ID vysielača";
+"scan" = "skenovať";
+"medtrumNanoPumpScanNoticeTitle" = "Pripojenie nano pumpy Medtrum";
+"medtrumNanoPumpScanNoticeMessage" = "Táto možnosť sa pripája k pumpe Medtrum Nano, nie priamo k vysielaču Nano CGM.\n\nPred skenovaním sa uistite, že EasyPatch beží, je pripojený k pumpe a prijíma aktuálne hodnoty CGM.\n\nEasyPatch musí zostať spustený a neustále prijímať hodnoty.";
+"libre2ScanNoticeTitle" = "Bezplatná aplikácia Bluetooth";
+"libre2ScanNoticeMessage" = "Pred skenovaním vypnite povolenie Bluetooth pre aplikáciu Libre v nastaveniach vášho iPhone. \n\nBluetooth povolenie pre aplikáciu Libre musí zostať vždy zakázané. V opačnom prípade môže aplikácia Libre prevziať pripojenie senzora a zastaviť túto aplikáciu v prijímaní hodnôt.";
+"dexcomG6ScanNoticeTitle" = "Pripojenie aplikácie Dexcom";
+"dexcomG6ScanNoticeMessage" = "Pred skenovaním vynútene zatvorte aplikáciu Dexcom alebo pre ňu deaktivujte povolenie Bluetooth.\n\nAplikácia Dexcom nesmie byť pripojená k vysielaču, kým táto aplikácia skenuje alebo prijíma hodnoty.";
+"dexcomG7ScanNoticeTitle" = "Vyžaduje sa aplikácia Dexcom G7";
+"dexcomG7ScanNoticeMessage" = "Pred skenovaním sa uistite, že aplikácia Dexcom G7 beží na pozadí, je pripojená k senzoru a prijíma aktuálne hodnoty glukózy.\n\nAplikácia Dexcom G7 musí zostať spustená a neustále prijímať hodnoty.";
+"readyToScan" = "Pripravené na skenovanie";
+"scanning" = "Skenovanie";
+"disconnect" = "Odpojiť";
+"tryingToConnect" = "Skenovanie";
+"notTryingToConnect" = "Neprebieha skenovanie";
+"connect" = "Pripojte sa";
+"connectedAt" = "Pripojené v";
+"disConnectedAt" = "Odpojené o";
+"resetRequired" = "Resetovať vysielač";
+"lastReset" = "Posledný reset";
+"lastResetNotKnown" = "Časová pečiatka posledného resetu nie je známa";
+"transmitterResultResult" = "Výsledok resetovania vysielača";
+"bootLoader" = "Bootloader";
+"cannotActiveCGMInFollowerMode" = "V režime sledovania nemôžete aktivovať ani sa pripojiť k CGM.";
+"confirmDisconnectTitle" = "Potvrďte Odpojiť";
+"confirmDisconnectMessage" = "Kliknutím na „Odpojiť“ potvrďte, že sa skutočne chcete odpojiť od vysielača.";
+"transmittterStartDate" = "Vysielač spustený";
+"sensorStartDate" = "Senzor spustený";
+"useOtherDexcomAppCoexistenceFooter" = "Je zvolený režim koexistencie. Iná aplikácia, ako napríklad Dexcom alebo CamAPS, musí zostať spustená na pozadí.";
+"useOtherDexcomAppPrimaryFooter" = "Je zvolený primárny režim. Táto aplikácia sa pripája ako hlavná aplikácia a riadi pripojenie.";
+"dexcomG7PairingCodeMessage" = "Zadajte štvormiestny párovací kód senzora z aktuálneho aplikátora. Primárny režim nie je možné overiť bez tohto kódu.";
+"dexcomG7BluetoothSlot" = "Bluetooth kanál";
+"dexcomG7MobileAppSlot" = "Slot 2: Mobilná aplikácia (predvolené)";
+"dexcomG7MobileAppSlotShort" = "Mobilná aplikácia";
+"dexcomG7MedicalDeviceSlot" = "Slot 1: Prijímač alebo čerpadlo";
+"dexcomG7MedicalDeviceSlotShort" = "Pumpa";
+"dexcomG7SmartWatchSlot" = "Slot 3: Inteligentné hodinky";
+"dexcomG7SmartWatchSlotShort" = "Inteligentné hodinky";
+"dexcomG7MobileAppSlotFooter" = "Kanál mobilnej aplikácie (slot 2) je predvolený a je to aktuálne overené natívne pripojenie G7.";
+"dexcomG7MedicalDeviceSlotFooter" = "Kanál prijímača alebo pumpy používa autentifikačný slot 1.";
+"dexcomG7SmartWatchSlotFooter" = "Kanál Smart Watch používa továrenský autentifikačný slot 3.";
+"runningInCoexistenceMode" = "Beží v režime koexistencie";
+"runningInPrimaryMode" = "Beží v primárnom režime";
+"nfcScanNeeded" = "Vyžaduje sa skenovanie NFC";
+"nfcScanFailedTitle" = "⚠️ Skenovanie senzora zlyhalo";
+"nfcScanFailedMessage" = "Skenujte znova";
+"nfcScanFailedScanAgainButton" = "Skenovať znova";
+"nfcScanSuccessfulTitle" = "✅ Skenovanie senzorom bolo úspešné!";
+"nfcScanSuccessfulMessage" = "Kliknite na tlačidlo OK a počkajte, kým senzor Libre dokončí pripojenie cez bluetooth.\n\n O chvíľu by sa mal stav zmeniť na „Pripojené“.";
+"nfcErrorMessageScanErrorRetrying" = "Chyba skenovania senzora\n\nOpakovaný pokus... # ";
+"nfcErrorMessageScanFailed" = "Skenovanie senzorom zlyhalo";
+"nonFixedSlopeWarning" = "Viacbodová kalibrácia je pokročilá funkcia.\n\nPTúto funkciu nepoužívajte, kým si neprečítate časť o kalibrácii v online pomoci a nepochopíte, ako funguje.";
+"warmingUpUntil" = "Zahrievanie až";
+
+"nativeAlgorithm" = "Natívny algoritmus";
+"xDripAlgorithm" = "Algoritmus xDrip";
+"confirmAlgorithmChangeToTransmitterMessage" = "Potvrďte, že chcete prejsť späť na pôvodný algoritmus/algoritmus vysielača";
+"confirmAlgorithmChangeToxDripMessage" = "Potvrďte, že chcete zmeniť algoritmus xDrip.\n\nTýmto sa na krátky čas zastaví čítanie a keď budete pripravení, požiada vás o počiatočnú kalibračnú hodnotu.";
+"confirmCalibrationChangeToSinglePointMessage" = "Potvrďte, že chcete zmeniť typ kalibrácie na štandardnú kalibráciu\n\nTýmto sa na krátky čas zastaví čítanie a keď budete pripravení, požiada vás o počiatočnú kalibračnú hodnotu.";
+"confirmCalibrationChangeToMultiPointMessage" = "Potvrďte, že chcete zmeniť typ kalibrácie na viacbodový\n\n⚠️ Upozorňujeme, že táto metóda je len pre pokročilých používateľov a ak nie je správne kalibrovaná, môže potenciálne poskytnúť nebezpečné výsledky.\n\nAk si nie ste istí, ako túto metódu používať, stlačte tlačidlo Zrušiť.";
+"confirm" = "Potvrďte";
+
+/// Bluetooth peripheral Read Success screen. Section title for the hourly timeline
+"readSuccessLast24Hours" = "Posledných 24 hodín";
+/// Bluetooth peripheral Read Success screen. Summary of received readings out of expected readings
+"readSuccessReadingsReceived" = "Prijaté hodnoty %d z %d";
+/// Bluetooth peripheral Read Success screen. Footer explaining how expected readings are calculated
+"readSuccessCadenceFooter" = "Očakávané hodnoty sú založené na pozorovanej kadencii vysielača pre %@.";
+/// Bluetooth peripheral Read Success screen. Timeline legend label for good read success
+"readSuccessLegendGood" = "Dobre";
+/// Bluetooth peripheral Read Success screen. Timeline legend label for reduced read success
+"readSuccessLegendLow" = "Nízka";
+/// Bluetooth peripheral Read Success screen. Timeline legend label for poor read success
+"readSuccessLegendPoor" = "Chudák";
+/// Bluetooth peripheral Read Success screen. Timeline legend label when no readings are expected or available
+"readSuccessLegendNoData" = "Žiadne údaje";
+/// Bluetooth peripheral Read Success screen. Accessibility label for timeline hours with no expected readings
+"readSuccessNoReadingsExpected" = "Neočakáva sa žiadne čítanie";
+/// Bluetooth peripheral Read Success screen. Accessibility label for an hourly timeline bucket
+"readSuccessTimelineAccessibility" = "%0.1f percent, %d odčítaní %d";
+
+/// Bluetooth peripheral screen. Row title and screen title for read success information
+"readSuccess" = "Prečítajte si Úspech";
+/// Bluetooth peripheral Read Success screen. Timeline axis label for the current time
+"readSuccessNow" = "Teraz";
+"scanningForTransmitter" = "Skenovanie...";
+"connecting" = "Pripája sa";
+"connectingToTransmitter" = "Pripája sa...";
+"reconnecting" = "Opätovné pripojenie";
+"reconnectingToTransmitter" = "Opätovné pripojenie...";
+"waiting" = "Čakanie...";
+
+/* Dexcom G6 Bluetooth authentication slot */
+"dexcomG6BluetoothSlot" = "Bluetooth kanál";
+"dexcomG6MobileAppSlot" = "Slot 2: Mobilná aplikácia (predvolené)";
+"dexcomG6MobileAppSlotShort" = "Mobilná aplikácia";
+"dexcomG6MedicalDeviceSlot" = "Slot 1: Prijímač alebo čerpadlo";
+"dexcomG6MedicalDeviceSlotShort" = "Pumpa";
+"dexcomG6MobileAppSlotFooter" = "Kanál mobilnej aplikácie je predvolený pre telefónne pripojenia.";
+"dexcomG6MedicalDeviceSlotFooter" = "Kanál prijímača alebo pumpy je zvyčajne vyhradený pre prijímač Dexcom alebo kompatibilnú pumpu. Ak ho použijete pre túto aplikáciu, kanál mobilnej aplikácie bude dostupný pre telefón alebo iné zariadenie.";
+"dexcomG6BluetoothSlotUnavailableInCoexistenceMode" = "Nedostupné v režime koexistencie";
+"dexcomG6MedicalDeviceSlotWarning" = "Kanál pre prijímač alebo pumpu je zvyčajne vyhradený pre prijímač Dexcom alebo kompatibilnú pumpu. Výber tohto kanála môže danému zariadeniu zabrániť v pripojení.\n\nTento kanál používajte iba na experimentálne účely. Výber sa prejaví pri ďalšom overení.";
+"dexcomG6AnubisSlot" = "Slot 3: Anubis Extra";
+"dexcomG6AnubisSlotShort" = "Slot 3";
+"dexcomG6AnubisSlotFooter" = "Slot 3 je dostupný iba na vysielačoch Anubis. Je experimentálna a ponecháva kanály Mobile App a Receiver alebo Pump dostupné pre iné zariadenia.";
+"dexcomG6AnubisSlotWarning" = "Slot 3 je experimentálny kanál dostupný iba na vysielačoch Anubis.\n\nPoužívajte slot 3 len na testovanie. Výber sa prejaví pri ďalšom overení.";
+"dexcomConnectionMode" = "Režim pripojenia";
+"dexcomPrimaryMode" = "Primárne";
+"dexcomCoexistenceMode" = "Spolužitie";
+"dexcomPrimaryModePickerOption" = "Primárny režim";
+"dexcomCoexistenceModePickerOption" = "Režim koexistencie";
+"dexcomG6ModeSelectionFooter" = "Režim pripojenia G6 môžete neskôr zmeniť v nastaveniach vysielača.";
+"dexcomConnectionModeSelectionExplanation" = "Primárny režim pripája túto aplikáciu priamo a vyžaduje, aby bola akákoľvek iná aplikácia, ktorá sa pripája k zariadeniu Dexcom, zatvorená. Režim \n\nKoexistencia závisí od inej aplikácie, ktorá udržiava pripojenie Dexcom a prijíma údaje.";
+"dexcomBluetoothChannelSelectionExplanation" = "Vyberte kanál Bluetooth, ktorý bude táto aplikácia používať. Vyberte možnosť Mobilná aplikácia, pokiaľ nepotrebujete nechať tento kanál dostupný pre iné pripojenie.";
+"dexcomG6CoexistenceModeSelectionMessage" = "Vybrali ste režim súbežnej prevádzky. Iná aplikácia, napríklad Dexcom G6 alebo CamAPS, sa musí pripojiť k vysielaču G6 a overiť sa.\n\nNechajte druhú aplikáciu spustenú na pozadí, inak aplikácia %@ nebude prijímať hodnoty.";
+"dexcomG6PrimaryModeSelectionMessage" = "Bol zvolený primárny režim. %@ musí byť jedinou aplikáciou, ktorá sa pripája k vysielaču G6 a overuje ho. \n\nZatvorte akúkoľvek inú aplikáciu, ktorá sa pripája k vysielaču, alebo zakážte jej povolenie Bluetooth. V opačnom prípade nemusí %@ alebo iná aplikácia prijímať údaje.";
+"dexcomPrimaryModeAddFlowMessage" = "Pripojte sa priamo ako hlavná aplikácia. Odpojte akúkoľvek inú aplikáciu od tohto Dexcom.";
+"dexcomCoexistenceModeAddFlowMessage" = "Zdieľajte pripojenie s inou aplikáciou. Udržujte správne fungovanie aplikácie Dexcom alebo CamAPS na pozadí.";
+"dexcomG7NoSensorLabelFound" = "Na fotografii sa nenašiel žiadny štítok senzora Dexcom G7.";
+"dexcomG7InvalidSensorLabelFound" = "Data Matrix bola nájdená, ale nebol to platný štítok senzora Dexcom G7.";
+
+
+/* Battery history */
+"batteryHistory" = "História batérie";
+"batteryHistoryTransmitterID" = "ID vysielača";
+"batteryHistoryNoData" = "Žiadna história batérie";
+"batteryHistoryBeginsAfterReading" = "História začína po ďalšom prečítaní skutočnej batérie.";
+"batteryHistoryRange" = "Rozsah";
+"batteryHistoryRangeAccessibility" = "Rozsah histórie batérie";
+"batteryHistoryRangeExplanation" = "Pevné rozsahy bežia odteraz späť do zvoleného počtu dní. Medzery zobrazujú obdobia bez merania.";
+"batteryHistoryInactive" = "Vysielač je neaktívny";
+"batteryHistoryHistoricalRangeExplanation" = "Rozsahy končia pri poslednej zaznamenanej hodnote. Medzery zobrazujú obdobia bez merania.";
+
+"connectionDiagramOtherApp" = "Iná aplikácia";
+
+/* Bluetooth reception measured by the phone. */
+"signalStrength" = "Sila signálu";
+
+"signalStrengthChartExplanation" = "Živý signál za posledné dve minúty. Nové merania prichádzajú približne každú sekundu počas pripojenia.";
+
+"signalStrengthWeak" = "slabý";
+"signalStrengthStrong" = "Silná";
+"signalStrengthLastMeasurement" = "Posledné meranie";
+// Generic heartbeat subscription controls.
+"heartbeat.title" = "Predplatné";
+"heartbeat.mode" = "Režim predplatného";
+"heartbeat.mode.automatic" = "Slobodný";
+"heartbeat.mode.all" = "Všetky";
+"heartbeat.footer.automatic" = "Automaticky vyberie jeden podporovaný kanál Bluetooth pre aktualizácie srdcového tepu, čím sa počet odberov zníži na minimum. Ak prihlásenie na odber zlyhá, vyskúša sa iný kanál.";
+"heartbeat.footer.all" = "Prihlási sa na odber všetkých podporovaných kanálov Bluetooth, čo umožňuje aktualizáciám z ktoréhokoľvek z nich poskytnúť tlkot srdca.";
+"heartbeat.simpleFooter" = "Zmeny sa prejavia pri ďalšom pripojení.";
+
+"signalStrengthDisconnected" = "Odpojené";
+
+/* Label before the transmitter expiry date. */
+"transmitterExpiresLabel" = "Platnosť vyprší";
+
+/* Bluetooth permission status and instructions. %@ is the installed app name. */
+"bluetoothAccessNotEnabled" = "Prístup cez Bluetooth nie je povolený";
+"bluetoothAccessInstructions" = "Ak sa chcete pripojiť, otvorte Nastavenia → Súkromie a zabezpečenie → Bluetooth a povoľte prístup pre %@.";
+"bluetoothAccessRestrictedInstructions" = "Obmedzenia zariadenia bránia prístupu Bluetooth. Ak chcete povoliť prístup, skontrolujte Čas pred obrazovkou alebo kontaktujte správcu zariadenia.";

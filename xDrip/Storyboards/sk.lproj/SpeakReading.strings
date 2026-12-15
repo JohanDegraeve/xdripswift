@@ -1,0 +1,14 @@
+"high" = "vysoká";
+"low" = "nízka";
+"currentglucose" = "Vaša aktuálna hladina glukózy v krvi je";
+"trendnoncomputable" = "nevyčísliteľné";
+"trenddoubledown" = "dramaticky nadol";
+"trendsingledown" = "výrazne nadol";
+"trendfortyfivedown" = "dole";
+"trendflat" = "byt";
+"trendfortyfiveup" = "hore";
+"trendsingleup" = "výrazne nahor";
+"trenddoubleup" = "dramaticky nahor";
+"currenttrend" = "Je to trendy";
+"deltanoncomputable" = "nevyčísliteľné";
+"currentdelta" = "Rozdiel oproti minulému čítaniu je";
