@@ -101,9 +101,9 @@ final class OttaiCloudUploader {
 
     /// Why the upload cannot run right now, or nil when it can.
     static func unavailableReason() -> String? {
-        if !OttaiRegistry.loadCloudUploadEnabled() { return "Upload is off" }
-        if OttaiRegistry.loadApiBase() != OttaiConstants.apiBaseSyai { return "Upload needs the Syai region" }
-        if !OttaiCloudClient.isSignedIn { return "Not signed in" }
+        if !OttaiRegistry.loadCloudUploadEnabled() { return NSLocalizedString("Upload is off", comment: "Ottai/Syai") }
+        if OttaiRegistry.loadApiBase() != OttaiConstants.apiBaseSyai { return NSLocalizedString("Upload needs the Syai region", comment: "Ottai/Syai") }
+        if !OttaiCloudClient.isSignedIn { return NSLocalizedString("Not signed in", comment: "Ottai/Syai") }
         return nil
     }
 
@@ -131,7 +131,7 @@ final class OttaiCloudUploader {
             do {
                 try loadOutbox().enqueue(sample, account: account, limit: Self.maxPending)
             } catch {
-                fail("Could not save upload queue: \(error.localizedDescription)")
+                fail(String(format: NSLocalizedString("Could not save upload queue: %@", comment: "Ottai/Syai"), "\(error.localizedDescription)"))
                 return
             }
             // Only wait the short delay when no retry is already scheduled.
@@ -162,7 +162,7 @@ final class OttaiCloudUploader {
             // Retry a failed local write before sending anything to the server.
             try store.save()
         } catch {
-            fail("Could not open/save upload queue: \(error.localizedDescription)")
+            fail(String(format: NSLocalizedString("Could not open/save upload queue: %@", comment: "Ottai/Syai"), "\(error.localizedDescription)"))
             return
         }
 
@@ -176,13 +176,13 @@ final class OttaiCloudUploader {
 
         let account = Self.accountId
         guard !account.isEmpty else {
-            fail("No Syai account id")
+            fail(NSLocalizedString("No Syai account id", comment: "Ottai/Syai"))
             return
         }
         do {
             try store.assignUnownedSamples(to: account, limit: Self.maxPending)
         } catch {
-            fail("Could not save upload queue: \(error.localizedDescription)")
+            fail(String(format: NSLocalizedString("Could not save upload queue: %@", comment: "Ottai/Syai"), "\(error.localizedDescription)"))
             return
         }
         let batch = Array(store.pending(account: account).prefix(Self.maxBatch))
@@ -244,20 +244,20 @@ final class OttaiCloudUploader {
         do {
             try loadOutbox().acknowledge(batch, account: account)
         } catch {
-            fail("Could not save upload confirmation: \(error.localizedDescription)")
+            fail(String(format: NSLocalizedString("Could not save upload confirmation: %@", comment: "Ottai/Syai"), "\(error.localizedDescription)"))
             return
         }
         let remaining = outbox?.pending(account: account).count ?? 0
         retryDelay = Self.firstRetryDelay
         let stamp = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .short)
-        Self.setStatus("\(batch.count) reading(s) uploaded at \(stamp)" + (bindNotice.map { " — \($0)" } ?? ""))
+        Self.setStatus(String(format: NSLocalizedString("%@ reading(s) uploaded at %@", comment: "Ottai/Syai"), "\(batch.count)", "\(stamp)") + (bindNotice.map { " — \($0)" } ?? ""))
         trace("cloud upload: ok count=%{public}d pending=%{public}d", log: log, category: ConstantsLog.categoryCGMOttai, type: .info, batch.count, remaining)
         scheduleFlush(after: remaining > 0 ? 0.5 : Self.firstRetryDelay)
     }
 
     private func fail(_ reason: String) {
         trace("cloud upload failed: %{public}@ (pending=%{public}d, retry in %{public}ds)", log: log, category: ConstantsLog.categoryCGMOttai, type: .error, reason, outbox?.pending(account: Self.accountId).count ?? 0, Int(retryDelay))
-        Self.setStatus("Failed: \(reason)")
+        Self.setStatus(String(format: NSLocalizedString("Failed: %@", comment: "Ottai/Syai"), "\(reason)"))
         scheduleRetry()
     }
 
@@ -285,7 +285,7 @@ final class OttaiCloudUploader {
             bindNotice = nil
         case .other(let bound)?:
             trace("cloud bind: the account has sensor %{public}@ bound, not %{public}@", log: log, category: ConstantsLog.categoryCGMOttai, type: .error, bound, sensorId)
-            bindNotice = "the Syai account has sensor \(bound) bound, unbind it in the Syai app"
+            bindNotice = String(format: NSLocalizedString("the Syai account has sensor %@ bound, unbind it in the Syai app", comment: "Ottai/Syai"), "\(bound)")
         case .unbound?:
             if materials.activeTimeMs <= 0 {
                 // wait for the confirmed activation time from the first live readings
@@ -302,7 +302,7 @@ final class OttaiCloudUploader {
                 bindNotice = nil
             } else {
                 trace("cloud bind failed: %{public}@", log: log, category: ConstantsLog.categoryCGMOttai, type: .error, OttaiCloudClient.lastError)
-                bindNotice = "bind failed: \(OttaiCloudClient.lastError)"
+                bindNotice = String(format: NSLocalizedString("bind failed: %@", comment: "Ottai/Syai"), "\(OttaiCloudClient.lastError)")
             }
         case nil:
             trace("cloud bind check failed: %{public}@", log: log, category: ConstantsLog.categoryCGMOttai, type: .error, OttaiCloudClient.lastError)

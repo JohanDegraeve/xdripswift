@@ -350,7 +350,7 @@ final class BluetoothPeripheralDetailState: NSObject, ObservableObject {
         pendingAlert = BluetoothPeripheralDetailAlert(
             title: Texts_Common.delete,
             message: bluetoothPeripheral is Ottai
-                ? "Remove this sensor from xDrip? Readings will stop here. The sensor will keep running and its cloud binding will stay in place. You can add the same sensor ID again."
+                ? NSLocalizedString("Remove this sensor from xDrip? Readings will stop here. The sensor will keep running and its cloud binding will stay in place. You can add the same sensor ID again.", comment: "Ottai/Syai")
                 : Texts_BluetoothPeripheralView.confirmDeletionBluetoothPeripheral + " " + bluetoothPeripheralName + "?",
             primaryButtonTitle: Texts_Common.delete,
             primaryAction: { [weak self] in
@@ -1122,7 +1122,7 @@ private extension BluetoothPeripheralDetailState {
             pendingAlert = BluetoothPeripheralDetailAlert(
                 title: Texts_BluetoothPeripheralView.confirmDisconnectTitle,
                 message: bluetoothPeripheral is Ottai
-                    ? "Pause readings from this sensor? The sensor will keep running, including during warmup. Connect again to resume readings. Do not start it again."
+                    ? NSLocalizedString("Pause readings from this sensor? The sensor will keep running, including during warmup. Connect again to resume readings. Do not start it again.", comment: "Ottai/Syai")
                     : Texts_BluetoothPeripheralView.confirmDisconnectMessage,
                 primaryButtonTitle: Texts_BluetoothPeripheralView.disconnect,
                 primaryAction: { [weak self] in
@@ -2984,6 +2984,14 @@ private enum OttaiRegion: String, CaseIterable {
     case global = "Global"
     case syai = "Syai"
 
+    var displayName: String {
+        switch self {
+        case .china: return NSLocalizedString("China", comment: "Ottai region")
+        case .global: return NSLocalizedString("Global", comment: "Ottai region")
+        case .syai: return rawValue
+        }
+    }
+
     var apiBase: String {
         switch self {
         case .china: return OttaiConstants.apiBase
@@ -3026,9 +3034,9 @@ private extension BluetoothPeripheralDetailState {
             accountDetail = busy
         } else if signedIn {
             let login = OttaiRegistry.loadAccountLogin()
-            accountDetail = login.isEmpty ? "Signed in — tap to sign out" : "\(login) — tap to sign out"
+            accountDetail = login.isEmpty ? NSLocalizedString("Signed in — tap to sign out", comment: "Ottai/Syai") : String(format: NSLocalizedString("%@ — tap to sign out", comment: "Ottai/Syai"), "\(login)")
         } else {
-            accountDetail = "Tap to sign in"
+            accountDetail = NSLocalizedString("Tap to sign in", comment: "Ottai/Syai")
         }
 
         // The sensor's command byte is the truth about its state (-1 = not read yet).
@@ -3052,26 +3060,26 @@ private extension BluetoothPeripheralDetailState {
 
             let validDetail: String
             if commandStatus >= 4 {
-                validDetail = "Sensor has ended"
+                validDetail = NSLocalizedString("Sensor has ended", comment: "Ottai/Syai")
             } else if endDate <= Date() {
-                validDetail = "Expired " + endDate.toStringInUserLocale(timeStyle: .short, dateStyle: .short)
+                validDetail = NSLocalizedString("Expired ", comment: "Ottai/Syai") + endDate.toStringInUserLocale(timeStyle: .short, dateStyle: .short)
             } else {
                 let minutesLeft = endDate.timeIntervalSinceNow / 60.0
                 validDetail = endDate.toStringInUserLocale(timeStyle: .short, dateStyle: .short)
-                    + " (" + minutesLeft.minutesToDaysAndHours() + " left)"
+                    + " (" + minutesLeft.minutesToDaysAndHours() + NSLocalizedString(" left)", comment: "Ottai/Syai")
             }
 
             sensorInfoRows = [
                 row(
                     id: "ottai-sensor-activated",
-                    title: "Activated",
+                    title: NSLocalizedString("Activated", comment: "Ottai/Syai"),
                     detail: activatedDetail,
                     showsDisclosure: true,
                     action: { [weak self] in self?.showOttaiSensorInfo(for: ottai) }
                 ),
                 row(
                     id: "ottai-sensor-valid-until",
-                    title: "Valid until",
+                    title: NSLocalizedString("Valid until", comment: "Ottai/Syai"),
                     detail: validDetail,
                     showsDisclosure: true,
                     action: { [weak self] in self?.showOttaiSensorInfo(for: ottai) }
@@ -3080,27 +3088,27 @@ private extension BluetoothPeripheralDetailState {
         }
 
         var sensorRows = [
-            row(id: "ottai-sensor-id", title: "Sensor ID", detail: sensorId.isEmpty ? "Not set" : sensorId),
+            row(id: "ottai-sensor-id", title: NSLocalizedString("Sensor ID", comment: "Ottai/Syai"), detail: sensorId.isEmpty ? NSLocalizedString("Not set", comment: "Ottai/Syai") : sensorId),
             row(id: "ottai-next-step", title: step.title, detail: ottaiBusyMessage ?? step.detail,
                 detailLineLimit: 3, showsDisclosure: step.hasAction && !busy, isEnabled: !busy,
                 action: step.hasAction ? { [weak self] in self?.performOttaiSetupStep(for: ottai) } : nil)
         ]
         sensorRows += sensorInfoRows
         if !sensorId.isEmpty {
-            sensorRows.append(row(id: "ottai-change-sensor", title: "Change sensor",
-                detail: "Use another sensor ID", showsDisclosure: true, isEnabled: !busy,
+            sensorRows.append(row(id: "ottai-change-sensor", title: NSLocalizedString("Change sensor", comment: "Ottai/Syai"),
+                detail: NSLocalizedString("Use another sensor ID", comment: "Ottai/Syai"), showsDisclosure: true, isEnabled: !busy,
                 action: { [weak self] in self?.requestOttaiCloudId(for: ottai) }))
         }
         let sensorSection = BluetoothPeripheralDetailSection(
-            id: "ottai-sensor", title: "Sensor", rows: sensorRows
+            id: "ottai-sensor", title: NSLocalizedString("Sensor", comment: "Ottai/Syai"), rows: sensorRows
         )
         let accountSection = BluetoothPeripheralDetailSection(
-            id: "ottai-account-section", title: "Cloud account", rows: [
-                row(id: "ottai-region", title: "Region",
-                    detail: OttaiRegion.from(apiBase: OttaiRegistry.loadApiBase()).rawValue,
+            id: "ottai-account-section", title: NSLocalizedString("Cloud account", comment: "Ottai/Syai"), rows: [
+                row(id: "ottai-region", title: NSLocalizedString("Region", comment: "Ottai/Syai"),
+                    detail: OttaiRegion.from(apiBase: OttaiRegistry.loadApiBase()).displayName,
                     showsDisclosure: true, isEnabled: changingAccountAllowed,
                     action: { [weak self] in self?.requestOttaiRegion() }),
-                row(id: "ottai-account", title: "Account", detail: accountDetail,
+                row(id: "ottai-account", title: NSLocalizedString("Account", comment: "Ottai/Syai"), detail: accountDetail,
                     showsDisclosure: true, isEnabled: changingAccountAllowed,
                     action: { [weak self] in self?.requestOttaiAccount() })
             ]
@@ -3109,7 +3117,7 @@ private extension BluetoothPeripheralDetailState {
         var uploadRows: [BluetoothPeripheralDetailRow] = [
             toggleRow(
                 id: "ottai-cloud-upload",
-                title: "Upload readings to Syai cloud",
+                title: NSLocalizedString("Upload readings to Syai cloud", comment: "Ottai/Syai"),
                 isOn: uploadEnabled,
                 setValue: { [weak self] isOn in
                     OttaiRegistry.saveCloudUploadEnabled(isOn)
@@ -3119,9 +3127,9 @@ private extension BluetoothPeripheralDetailState {
             ),
             row(
                 id: "ottai-cloud-upload-status",
-                title: "Last upload",
+                title: NSLocalizedString("Last upload", comment: "Ottai/Syai"),
                 detail: OttaiCloudUploader.unavailableReason()
-                    ?? (uploadStatus.isEmpty ? "Waiting for the next reading" : uploadStatus),
+                    ?? (uploadStatus.isEmpty ? NSLocalizedString("Waiting for the next reading", comment: "Ottai/Syai") : uploadStatus),
                 showsDisclosure: true,
                 action: { [weak self] in self?.showOttaiUploadStatus() }
             )
@@ -3136,7 +3144,7 @@ private extension BluetoothPeripheralDetailState {
             accountSection,
             BluetoothPeripheralDetailSection(
                 id: "ottai-cloud-upload-section",
-                title: "Syai cloud",
+                title: NSLocalizedString("Syai cloud", comment: "Ottai/Syai"),
                 rows: uploadRows
             )
         ]
@@ -3207,16 +3215,16 @@ private extension BluetoothPeripheralDetailState {
         let endDate = startDate.addingTimeInterval(Double(lifetimeMs) / 1000.0)
 
         var lines: [String] = []
-        lines.append("Activated: " + startDate.toStringInUserLocale(timeStyle: .short, dateStyle: .medium))
-        if materials.activeTimeMs <= 0 { lines.append("(start time not confirmed yet — taken from the activation moment)") }
-        lines.append("Valid until: " + endDate.toStringInUserLocale(timeStyle: .short, dateStyle: .medium))
-        lines.append("Lifetime: \(Int(lifetimeMs / 86_400_000)) days" + (OttaiConstants.sanitizeActiveExpireMs(acceptedMs) > 0 ? " (accepted by the sensor)" : " (from the cloud)"))
-        if !materials.deviceVersion.isEmpty { lines.append("Firmware: " + materials.deviceVersion) }
+        lines.append(NSLocalizedString("Activated: ", comment: "Ottai/Syai") + startDate.toStringInUserLocale(timeStyle: .short, dateStyle: .medium))
+        if materials.activeTimeMs <= 0 { lines.append(NSLocalizedString("(start time not confirmed yet — taken from the activation moment)", comment: "Ottai/Syai")) }
+        lines.append(NSLocalizedString("Valid until: ", comment: "Ottai/Syai") + endDate.toStringInUserLocale(timeStyle: .short, dateStyle: .medium))
+        lines.append(String(format: NSLocalizedString("Lifetime: %@ days", comment: "Ottai/Syai"), "\(Int(lifetimeMs / 86_400_000))") + (OttaiConstants.sanitizeActiveExpireMs(acceptedMs) > 0 ? NSLocalizedString(" (accepted by the sensor)", comment: "Ottai/Syai") : NSLocalizedString(" (from the cloud)", comment: "Ottai/Syai")))
+        if !materials.deviceVersion.isEmpty { lines.append(NSLocalizedString("Firmware: ", comment: "Ottai/Syai") + materials.deviceVersion) }
         if let status = ottaiTransmitter(for: ottai)?.sensorCommandStatus, status >= 0 {
-            let text = status == 3 ? "active" : (status >= 4 ? "ended" : "not activated yet")
-            lines.append("Sensor state: \(text) (command \(status))")
+            let text = status == 3 ? NSLocalizedString("active", comment: "Ottai/Syai") : (status >= 4 ? NSLocalizedString("ended", comment: "Ottai/Syai") : NSLocalizedString("not activated yet", comment: "Ottai/Syai"))
+            lines.append(String(format: NSLocalizedString("Sensor state: %@ (command %@)", comment: "Ottai/Syai"), "\(text)", "\(status)"))
         }
-        showInfo(title: "Sensor", message: lines.joined(separator: "\n"))
+        showInfo(title: NSLocalizedString("Sensor", comment: "Ottai/Syai"), message: lines.joined(separator: "\n"))
     }
 
     // MARK: Ottai row actions
@@ -3227,8 +3235,8 @@ private extension BluetoothPeripheralDetailState {
         let current = OttaiRegion.from(apiBase: OttaiRegistry.loadApiBase())
 
         presentSelectionListView(BluetoothPeripheralSelectionList(
-            title: "Region",
-            data: regions.map(\.rawValue),
+            title: NSLocalizedString("Region", comment: "Ottai/Syai"),
+            data: regions.map(\.displayName),
             selectedRow: regions.firstIndex(of: current),
             actionHandler: { [weak self] index in
                 OttaiRegistry.saveApiBase(regions[index].apiBase)
@@ -3241,9 +3249,9 @@ private extension BluetoothPeripheralDetailState {
         guard ottaiBusyMessage == nil else { return }
         guard !ottaiIsSignedIn else {
             pendingAlert = BluetoothPeripheralDetailAlert(
-                title: "Sign out",
-                message: "Sign out of the Ottai/Syai cloud?",
-                primaryButtonTitle: "Sign out",
+                title: NSLocalizedString("Sign out", comment: "Ottai/Syai"),
+                message: NSLocalizedString("Sign out of the Ottai/Syai cloud?", comment: "Ottai/Syai"),
+                primaryButtonTitle: NSLocalizedString("Sign out", comment: "Ottai/Syai"),
                 primaryAction: { [weak self] in
                     guard let self = self else { return }
                     self.ottaiCloudQueue.async {
@@ -3269,12 +3277,12 @@ private extension BluetoothPeripheralDetailState {
         guard let webBase = region.webBase else { return }
 
         presentTextEntryView(BluetoothPeripheralTextEntry(
-            title: "Sign in to \(region.rawValue)",
-            message: "Enter your account email.",
+            title: String(format: NSLocalizedString("Sign in to %@", comment: "Ottai/Syai"), region.displayName),
+            message: NSLocalizedString("Enter your account email.", comment: "Ottai/Syai"),
             keyboardType: .emailAddress,
             textInputAutocapitalization: .never,
             text: OttaiRegistry.loadAccountLogin().isEmpty ? nil : OttaiRegistry.loadAccountLogin(),
-            placeholder: "Email",
+            placeholder: NSLocalizedString("Email", comment: "Ottai/Syai"),
             actionTitle: Texts_Common.Ok,
             cancelTitle: Texts_Common.Cancel,
             actionHandler: { [weak self] email in
@@ -3292,12 +3300,12 @@ private extension BluetoothPeripheralDetailState {
 
     func requestOttaiPassword(email: String, webBase: String) {
         presentTextEntryView(BluetoothPeripheralTextEntry(
-            title: "Sign in",
-            message: "Enter the password for \(email).",
+            title: NSLocalizedString("Sign in", comment: "Ottai/Syai"),
+            message: String(format: NSLocalizedString("Enter the password for %@.", comment: "Ottai/Syai"), "\(email)"),
             keyboardType: .default,
             textInputAutocapitalization: .never,
             text: nil,
-            placeholder: "Password",
+            placeholder: NSLocalizedString("Password", comment: "Ottai/Syai"),
             actionTitle: Texts_Common.Ok,
             cancelTitle: Texts_Common.Cancel,
             actionHandler: { [weak self] password in
@@ -3312,13 +3320,13 @@ private extension BluetoothPeripheralDetailState {
 
     func requestOttaiPhoneNumber() {
         presentTextEntryView(BluetoothPeripheralTextEntry(
-            title: "Sign in to China",
-            message: "Enter your mobile number (China +86).",
+            title: NSLocalizedString("Sign in to China", comment: "Ottai/Syai"),
+            message: NSLocalizedString("Enter your mobile number (China +86).", comment: "Ottai/Syai"),
             keyboardType: .phonePad,
             textInputAutocapitalization: .never,
             text: OttaiRegistry.loadAccountLogin().isEmpty ? nil : OttaiRegistry.loadAccountLogin(),
-            placeholder: "Phone number",
-            actionTitle: "Send code",
+            placeholder: NSLocalizedString("Phone number", comment: "Ottai/Syai"),
+            actionTitle: NSLocalizedString("Send code", comment: "Ottai/Syai"),
             cancelTitle: Texts_Common.Cancel,
             actionHandler: { [weak self] phone in
                 self?.sendOttaiSmsCode(phone: phone)
@@ -3329,7 +3337,7 @@ private extension BluetoothPeripheralDetailState {
     }
 
     func sendOttaiSmsCode(phone: String) {
-        setOttaiBusy("Sending code…")
+        setOttaiBusy(NSLocalizedString("Sending code…", comment: "Ottai/Syai"))
 
         ottaiCloudQueue.async { [weak self] in
             let result = OttaiCloudClient.perform { OttaiCloudClient.requestSmsCode(phone: phone) }
@@ -3341,8 +3349,8 @@ private extension BluetoothPeripheralDetailState {
 
                 guard let requestId = requestId else {
                     self.showInfo(
-                        title: "Could not send code",
-                        message: result.errorText.isEmpty ? "The server did not accept the number." : result.errorText
+                        title: NSLocalizedString("Could not send code", comment: "Ottai/Syai"),
+                        message: result.errorText.isEmpty ? NSLocalizedString("The server did not accept the number.", comment: "Ottai/Syai") : result.errorText
                     )
                     return
                 }
@@ -3354,12 +3362,12 @@ private extension BluetoothPeripheralDetailState {
 
     func requestOttaiSmsCode(phone: String, requestId: String) {
         presentTextEntryView(BluetoothPeripheralTextEntry(
-            title: "Enter SMS code",
-            message: "Enter the verification code sent to \(phone).",
+            title: NSLocalizedString("Enter SMS code", comment: "Ottai/Syai"),
+            message: String(format: NSLocalizedString("Enter the verification code sent to %@.", comment: "Ottai/Syai"), "\(phone)"),
             keyboardType: .numberPad,
             textInputAutocapitalization: .never,
             text: nil,
-            placeholder: "Code",
+            placeholder: NSLocalizedString("Code", comment: "Ottai/Syai"),
             actionTitle: Texts_Common.Ok,
             cancelTitle: Texts_Common.Cancel,
             actionHandler: { [weak self] code in
@@ -3374,7 +3382,7 @@ private extension BluetoothPeripheralDetailState {
     /// Run the sign-in in the background, show the result, and rebuild the rows.
     func runOttaiSignIn(_ work: @escaping () -> Bool) {
         guard ottaiBusyMessage == nil else { return }
-        setOttaiBusy("Signing in…")
+        setOttaiBusy(NSLocalizedString("Signing in…", comment: "Ottai/Syai"))
 
         ottaiCloudQueue.async { [weak self] in
             let result = OttaiCloudClient.perform(work)
@@ -3386,8 +3394,8 @@ private extension BluetoothPeripheralDetailState {
 
                 if !ok {
                     self.showInfo(
-                        title: "Sign-in failed",
-                        message: result.errorText.isEmpty ? "Check your credentials and region." : result.errorText
+                        title: NSLocalizedString("Sign-in failed", comment: "Ottai/Syai"),
+                        message: result.errorText.isEmpty ? NSLocalizedString("Check your credentials and region.", comment: "Ottai/Syai") : result.errorText
                     )
                 }
             }
@@ -3398,20 +3406,20 @@ private extension BluetoothPeripheralDetailState {
         guard ottaiBusyMessage == nil else { return }
         let oldID = ottaiCloudId(for: ottai)
         presentTextEntryView(BluetoothPeripheralTextEntry(
-            title: oldID.isEmpty ? "Add sensor" : "Change sensor",
-            message: "Enter the 12-character sensor ID from the box. You can also paste its QR code text.",
+            title: oldID.isEmpty ? NSLocalizedString("Add sensor", comment: "Ottai/Syai") : NSLocalizedString("Change sensor", comment: "Ottai/Syai"),
+            message: NSLocalizedString("Enter the 12-character sensor ID from the box. You can also paste its QR code text.", comment: "Ottai/Syai"),
             keyboardType: .asciiCapable,
             textInputAutocapitalization: .never,
             text: nil,
-            placeholder: "e.g. 6CA04230E260",
-            actionTitle: "Continue",
+            placeholder: NSLocalizedString("e.g. 6CA04230E260", comment: "Ottai/Syai"),
+            actionTitle: NSLocalizedString("Continue", comment: "Ottai/Syai"),
             cancelTitle: Texts_Common.Cancel,
             actionHandler: { [weak self] entered in
                 guard let self = self, self.ottaiBusyMessage == nil,
                       self.ottaiCloudId(for: ottai) == oldID else { return }
                 let newID = OttaiConstants.extractMacFromQr(entered) ?? OttaiConstants.canonicalSensorId(entered)
                 guard OttaiConstants.looksLikeMac(newID) else {
-                    self.showInfo(title: "Invalid sensor ID", message: "Enter the 12-character ID from the sensor box.")
+                    self.showInfo(title: NSLocalizedString("Invalid sensor ID", comment: "Ottai/Syai"), message: NSLocalizedString("Enter the 12-character ID from the sensor box.", comment: "Ottai/Syai"))
                     return
                 }
                 guard newID != oldID else { return }
@@ -3419,9 +3427,9 @@ private extension BluetoothPeripheralDetailState {
                     self.changeOttaiSensor(from: oldID, to: newID, for: ottai)
                 } else {
                     self.pendingAlert = BluetoothPeripheralDetailAlert(
-                        title: "Change sensor?",
-                        message: "Stop receiving readings from \(oldID) and switch to \(newID)? The current sensor will keep running. Its cloud binding will stay in place.",
-                        primaryButtonTitle: "Change sensor",
+                        title: NSLocalizedString("Change sensor?", comment: "Ottai/Syai"),
+                        message: String(format: NSLocalizedString("Stop receiving readings from %@ and switch to %@? The current sensor will keep running. Its cloud binding will stay in place.", comment: "Ottai/Syai"), "\(oldID)", "\(newID)"),
+                        primaryButtonTitle: NSLocalizedString("Change sensor", comment: "Ottai/Syai"),
                         primaryAction: { [weak self] in self?.changeOttaiSensor(from: oldID, to: newID, for: ottai) },
                         secondaryButtonTitle: Texts_Common.Cancel
                     )
@@ -3451,12 +3459,12 @@ private extension BluetoothPeripheralDetailState {
         let sensorId = ottaiCloudId(for: ottai)
 
         guard !sensorId.isEmpty else {
-            showInfo(title: "Cloud ID needed", message: "Enter the sensor's Cloud ID (MAC) first.")
+            showInfo(title: NSLocalizedString("Cloud ID needed", comment: "Ottai/Syai"), message: NSLocalizedString("Enter the sensor's Cloud ID (MAC) first.", comment: "Ottai/Syai"))
             return
         }
 
         guard ottaiIsSignedIn else {
-            showInfo(title: "Not signed in", message: "Sign in to your Ottai/Syai account first, then fetch the sensor.")
+            showInfo(title: NSLocalizedString("Not signed in", comment: "Ottai/Syai"), message: NSLocalizedString("Sign in to your Ottai/Syai account first, then fetch the sensor.", comment: "Ottai/Syai"))
             return
         }
 
@@ -3466,7 +3474,7 @@ private extension BluetoothPeripheralDetailState {
     /// Fetches and saves the sensor's cloud keys. The Syai cloud allows only one bound
     /// sensor per account: if another one is still bound, this offers to release it and
     /// try again, instead of just showing "Fetch failed".
-    private func fetchOttaiMaterials(sensorId: String, for ottai: Ottai, busyMessage: String = "Fetching sensor…") {
+    private func fetchOttaiMaterials(sensorId: String, for ottai: Ottai, busyMessage: String = NSLocalizedString("Fetching sensor…", comment: "Ottai/Syai")) {
         setOttaiBusy(busyMessage)
 
         ottaiCloudQueue.async { [weak self] in
@@ -3486,8 +3494,8 @@ private extension BluetoothPeripheralDetailState {
                     self.offerToUnbindPreviousSensor(newCloudId: sensorId, for: ottai)
                 } else {
                     self.showInfo(
-                        title: "Fetch failed",
-                        message: failureText.isEmpty ? "No materials for this Cloud ID on this account." : failureText
+                        title: NSLocalizedString("Fetch failed", comment: "Ottai/Syai"),
+                        message: failureText.isEmpty ? NSLocalizedString("No materials for this Cloud ID on this account.", comment: "Ottai/Syai") : failureText
                     )
                 }
 
@@ -3500,7 +3508,7 @@ private extension BluetoothPeripheralDetailState {
     /// Finds which one that is and asks the user before releasing it — unbinding is not
     /// reversible from here.
     private func offerToUnbindPreviousSensor(newCloudId: String, for ottai: Ottai) {
-        setOttaiBusy("Checking the account…")
+        setOttaiBusy(NSLocalizedString("Checking the account…", comment: "Ottai/Syai"))
         ottaiCloudQueue.async { [weak self] in
             let bound = OttaiCloudClient.perform { OttaiCloudClient.getBindDevice() }.value
 
@@ -3510,8 +3518,8 @@ private extension BluetoothPeripheralDetailState {
 
                 guard let bound = bound, !bound.mac.isEmpty else {
                     self.showInfo(
-                        title: "Sensor already bound",
-                        message: "Your Syai account has another sensor bound, but it could not be identified here. Unbind it in the Syai app, then fetch again."
+                        title: NSLocalizedString("Sensor already bound", comment: "Ottai/Syai"),
+                        message: NSLocalizedString("Your Syai account has another sensor bound, but it could not be identified here. Unbind it in the Syai app, then fetch again.", comment: "Ottai/Syai")
                     )
                     return
                 }
@@ -3519,13 +3527,13 @@ private extension BluetoothPeripheralDetailState {
                 guard !ottai.isDeleted, self.ottaiCloudId(for: ottai) == newCloudId else { return }
                 let boundId = OttaiConstants.canonicalSensorId(bound.mac)
                 guard boundId != newCloudId else {
-                    self.showInfo(title: "Sensor setup incomplete", message: "This sensor is already linked to the account. Its binding has been kept. Try setup again after checking the account in the official app.")
+                    self.showInfo(title: NSLocalizedString("Sensor setup incomplete", comment: "Ottai/Syai"), message: NSLocalizedString("This sensor is already linked to the account. Its binding has been kept. Try setup again after checking the account in the official app.", comment: "Ottai/Syai"))
                     return
                 }
                 self.pendingAlert = BluetoothPeripheralDetailAlert(
-                    title: "Sensor already bound",
-                    message: "The cloud account is linked to \(boundId). Release it to set up \(newCloudId)? Only continue if you have finished using \(boundId). Cloud sharing for it may stop. This cannot be undone here.",
-                    primaryButtonTitle: "Unbind and retry",
+                    title: NSLocalizedString("Sensor already bound", comment: "Ottai/Syai"),
+                    message: String(format: NSLocalizedString("The cloud account is linked to %@. Release it to set up %@? Only continue if you have finished using %@. Cloud sharing for it may stop. This cannot be undone here.", comment: "Ottai/Syai"), "\(boundId)", "\(newCloudId)", "\(boundId)"),
+                    primaryButtonTitle: NSLocalizedString("Unbind and retry", comment: "Ottai/Syai"),
                     primaryAction: { [weak self] in
                         self?.unbindPreviousSensorAndRetryFetch(oldMac: boundId, newCloudId: newCloudId, for: ottai)
                     },
@@ -3538,7 +3546,7 @@ private extension BluetoothPeripheralDetailState {
     private func unbindPreviousSensorAndRetryFetch(oldMac: String, newCloudId: String, for ottai: Ottai) {
         guard ottaiBusyMessage == nil, !ottai.isDeleted, ottaiCloudId(for: ottai) == newCloudId,
               oldMac != newCloudId else { return }
-        setOttaiBusy("Unbinding \(oldMac)…")
+        setOttaiBusy(String(format: NSLocalizedString("Unbinding %@…", comment: "Ottai/Syai"), "\(oldMac)"))
         ottaiCloudQueue.async { [weak self] in
             let result = OttaiCloudClient.perform { OttaiCloudClient.unbind(mac: oldMac) }
             let unbound = result.value
@@ -3556,8 +3564,8 @@ private extension BluetoothPeripheralDetailState {
                 } else {
                     self.setOttaiBusy(nil)
                     self.showInfo(
-                        title: "Unbind failed",
-                        message: result.errorText.isEmpty ? "Could not unbind \(oldMac). Try again, or unbind it in the Syai app." : result.errorText
+                        title: NSLocalizedString("Unbind failed", comment: "Ottai/Syai"),
+                        message: result.errorText.isEmpty ? String(format: NSLocalizedString("Could not unbind %@. Try again, or unbind it in the Syai app.", comment: "Ottai/Syai"), "\(oldMac)") : result.errorText
                     )
                     self.refresh()
                 }
@@ -3570,16 +3578,16 @@ private extension BluetoothPeripheralDetailState {
         let id = ottaiCloudId(for: ottai)
         let factoryRetry = OttaiRegistry.loadApiBase() == OttaiConstants.apiBaseSyai && OttaiRegistry.preparation(id) != nil
         pendingAlert = BluetoothPeripheralDetailAlert(
-            title: "Start sensor",
-            message: factoryRetry ? "Retry sensor \(id) with its factory wear time?" : "Start sensor \(id)? Put it on first and keep the phone nearby. Its lifetime starts now. Warmup takes about 30 minutes.",
-            primaryButtonTitle: "Start sensor",
+            title: NSLocalizedString("Start sensor", comment: "Ottai/Syai"),
+            message: factoryRetry ? String(format: NSLocalizedString("Retry sensor %@ with its factory wear time?", comment: "Ottai/Syai"), "\(id)") : String(format: NSLocalizedString("Start sensor %@? Put it on first and keep the phone nearby. Its lifetime starts now. Warmup takes about 30 minutes.", comment: "Ottai/Syai"), "\(id)"),
+            primaryButtonTitle: NSLocalizedString("Start sensor", comment: "Ottai/Syai"),
             primaryAction: { [weak self] in
                 guard let self = self, !ottai.isDeleted, self.ottaiCloudId(for: ottai) == id,
                       self.ottaiBusyMessage == nil, self.ottaiSetupStep(for: ottai) == .activate,
                       self.canActivateCurrentPeripheral() else { return }
                 guard let manager = self.bluetoothPeripheralManager,
                       let transmitter = manager.getBluetoothTransmitter(for: ottai, createANewOneIfNecesssary: true) as? CGMOttaiTransmitter else {
-                    self.showInfo(title: "Sensor unavailable", message: "Connect to the sensor and try again.")
+                    self.showInfo(title: NSLocalizedString("Sensor unavailable", comment: "Ottai/Syai"), message: NSLocalizedString("Connect to the sensor and try again.", comment: "Ottai/Syai"))
                     return
                 }
                 OttaiRegistry.setActivationAttempted(id, true)
@@ -3597,9 +3605,9 @@ private extension BluetoothPeripheralDetailState {
     func showOttaiUploadStatus() {
         let status = OttaiRegistry.loadCloudUploadStatus()
         let message = OttaiCloudUploader.unavailableReason()
-            ?? (status.isEmpty ? "Nothing uploaded yet. Readings are sent a few seconds after the sensor delivers them." : status)
+            ?? (status.isEmpty ? NSLocalizedString("Nothing uploaded yet. Readings are sent a few seconds after the sensor delivers them.", comment: "Ottai/Syai") : status)
 
-        showInfo(title: "Upload to Syai cloud", message: message)
+        showInfo(title: NSLocalizedString("Upload to Syai cloud", comment: "Ottai/Syai"), message: message)
     }
 
     /// The transmitter reads the cloud id and the keys only when it is created. A running one never

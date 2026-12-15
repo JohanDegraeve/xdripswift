@@ -758,7 +758,7 @@ struct SensorManagementView: View {
         } else if transmitter == nil {
             sensorActionNote = Texts_HomeView.sensorManagementNoTransmitterNote
         } else if transmitter?.cgmTransmitterType() == .ottai {
-            sensorActionNote = "Start or change this sensor in Bluetooth > Ottai/Syai. Warmup continues automatically."
+            sensorActionNote = NSLocalizedString("Start or change this sensor in Bluetooth > Ottai/Syai. Warmup continues automatically.", comment: "Ottai/Syai")
         } else if !(transmitter?.cgmTransmitterType().allowManualSensorStart() ?? false) {
             sensorActionNote = Texts_HomeView.sensorManagementAutomaticSessionNote
         } else {

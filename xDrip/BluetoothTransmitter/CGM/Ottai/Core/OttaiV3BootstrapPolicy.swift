@@ -39,31 +39,31 @@ enum OttaiSetupStep: Equatable {
 
     var title: String {
         switch self {
-        case .enterID: return "Add sensor"
-        case .signIn: return "Sign in"
-        case .fetch: return "Set up sensor"
-        case .connect: return "Connect to sensor"
-        case .activate: return "Start sensor"
-        case .starting: return "Starting sensor…"
-        case .finishingSetup: return "Finish sensor setup"
-        case .warmup: return "Sensor warming up"
-        case .active: return "Sensor active"
-        case .ended: return "Sensor ended"
+        case .enterID: return NSLocalizedString("Add sensor", comment: "Ottai/Syai")
+        case .signIn: return NSLocalizedString("Sign in", comment: "Ottai/Syai")
+        case .fetch: return NSLocalizedString("Set up sensor", comment: "Ottai/Syai")
+        case .connect: return NSLocalizedString("Connect to sensor", comment: "Ottai/Syai")
+        case .activate: return NSLocalizedString("Start sensor", comment: "Ottai/Syai")
+        case .starting: return NSLocalizedString("Starting sensor…", comment: "Ottai/Syai")
+        case .finishingSetup: return NSLocalizedString("Finish sensor setup", comment: "Ottai/Syai")
+        case .warmup: return NSLocalizedString("Sensor warming up", comment: "Ottai/Syai")
+        case .active: return NSLocalizedString("Sensor active", comment: "Ottai/Syai")
+        case .ended: return NSLocalizedString("Sensor ended", comment: "Ottai/Syai")
         }
     }
 
     var detail: String {
         switch self {
-        case .enterID: return "Enter the ID from the sensor box."
-        case .signIn: return "Use the account for your sensor region."
-        case .fetch: return "Get the settings for this sensor."
-        case .connect: return "Check the sensor before starting it."
-        case .activate: return "Put the sensor on before starting."
-        case .starting: return "Keep the phone nearby. Do not start again."
-        case .finishingSetup: return "The sensor has started. Tap to retry setup."
-        case .warmup(let minutes): return "About \(minutes) min left. No action needed."
-        case .active: return "No action needed."
-        case .ended: return "Replace the sensor to continue."
+        case .enterID: return NSLocalizedString("Enter the ID from the sensor box.", comment: "Ottai/Syai")
+        case .signIn: return NSLocalizedString("Use the account for your sensor region.", comment: "Ottai/Syai")
+        case .fetch: return NSLocalizedString("Get the settings for this sensor.", comment: "Ottai/Syai")
+        case .connect: return NSLocalizedString("Check the sensor before starting it.", comment: "Ottai/Syai")
+        case .activate: return NSLocalizedString("Put the sensor on before starting.", comment: "Ottai/Syai")
+        case .starting: return NSLocalizedString("Keep the phone nearby. Do not start again.", comment: "Ottai/Syai")
+        case .finishingSetup: return NSLocalizedString("The sensor has started. Tap to retry setup.", comment: "Ottai/Syai")
+        case .warmup(let minutes): return String(format: NSLocalizedString("About %@ min left. No action needed.", comment: "Ottai/Syai"), "\(minutes)")
+        case .active: return NSLocalizedString("No action needed.", comment: "Ottai/Syai")
+        case .ended: return NSLocalizedString("Replace the sensor to continue.", comment: "Ottai/Syai")
         }
     }
 
