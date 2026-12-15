@@ -1446,24 +1446,32 @@ import AppIntents
                     return
                 }
 
+                // Initial calibration needs raw readings before there is a calculated value to publish.
+                let needsInitialCalibration = firstCalibrationForActiveSensor == nil && lastCalibrationForActiveSensor == nil
+                    && cgmTransmitter?.isWebOOPEnabled() == false && cgmTransmitter?.overruleIsWebOOPEnabled() == false
+                if needsInitialCalibration {
+                    // there must be at least 2 readings
+                    let latestReadings = bgReadingsAccessor.getLatestBgReadings(limit: 36, howOld: nil, forSensor: activeSensor, ignoreRawData: false, ignoreCalculatedValue: true, includingSuppressed: true)
+                    
+                    // Suppressed readings count towards the pair, but only an unsuppressed reading advances the timestamp.
+                    if latestReadings.count > 1, BgReadingDownstreamPolicy.shouldProcess(
+                        previousVisibleReadingTimeStamp: previousVisibleReadingTimeStamp,
+                        currentVisibleReadingTimeStamp: latestReadings.first(where: { !$0.isSuppressedByFiveMinuteCadence })?.timeStamp
+                    ) {
+                        trace("in processNewGlucoseData, calibration : two readings received, no calibrations exist yet and not web oopenabled, request calibation to user", log: self.log, category: ConstantsLog.categoryRootView, type: .info)
+                        
+                        createInitialCalibrationRequest()
+                    }
+                }
+
                 guard shouldProcessDownstream else { return }
 
                 sensorNoiseManager?.update(activeSensor: activeSensor)
 
                 // Publish the final stored value before optional downstream consumers perform their work.
                 updateLiveActivityAndWidgets(forceRestart: false)
-                
-                // only if no webOOPEnabled and overruleIsWebOOPEnabled false : if no two calibration exist yet then create calibration request notification, otherwise a bgreading notification and update labels
-                if let cgmTransmitter, firstCalibrationForActiveSensor == nil && lastCalibrationForActiveSensor == nil && (!cgmTransmitter.isWebOOPEnabled() && !cgmTransmitter.overruleIsWebOOPEnabled()) {
-                    // there must be at least 2 readings
-                    let latestReadings = bgReadingsAccessor.getLatestBgReadings(limit: 36, howOld: nil, forSensor: activeSensor, ignoreRawData: false, ignoreCalculatedValue: true, includingSuppressed: true)
-                    
-                    if latestReadings.count > 1 {
-                        trace("in processNewGlucoseData, calibration : two readings received, no calibrations exist yet and not web oopenabled, request calibation to user", log: self.log, category: ConstantsLog.categoryRootView, type: .info)
-                        
-                        createInitialCalibrationRequest()
-                    }
-                } else {
+
+                if !needsInitialCalibration {
                     // check alerts, create notification, set app badge
                     checkAlertsCreateNotificationAndSetAppBadge()
                     rootHomeStateModel.invalidateCharts()
