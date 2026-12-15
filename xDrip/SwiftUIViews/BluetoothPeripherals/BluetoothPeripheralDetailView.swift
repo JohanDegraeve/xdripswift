@@ -116,6 +116,9 @@ struct BluetoothPeripheralDetailView: View {
         .scrollContentBackground(.hidden)
         .background(ConstantsUI.listBackGroundColor)
         .navigationTitle(state.screenTitle)
+        .sheet(isPresented: $state.showingSyaiInvitations) {
+            SyaiInvitationsView(account: OttaiSyaiClient.userId)
+        }
         .navigationBarTitleDisplayMode(.large)
         .colorScheme(.dark)
         .toolbar {

@@ -146,6 +146,20 @@ enum OttaiSyaiClient {
                       headers: ["timestamp": ts], productModel: true)
     }
 
+    static func invitationRequest(_ request: SyaiSharing.Request, account: String) throws -> Any {
+        gate.lock()
+        defer { gate.unlock() }
+        guard !account.isEmpty, userId == account, OttaiRegistry.loadApiBase() == base else {
+            throw SyaiSharing.Failure.account
+        }
+        let call = request.call
+        guard let reply = authed(call.method, path: call.path, body: call.fields) else {
+            throw SyaiSharing.Failure.server(OttaiCloudClient.lastFailure?.code ?? "")
+        }
+        guard reply["code"] as? String == "OK" else { throw SyaiSharing.Failure.response }
+        return reply["data"] ?? NSNull()
+    }
+
     static func uploadGlucose(_ body: [String: Any], expectedUserId: String? = nil) -> [String: Any]? {
         gate.lock(); defer { gate.unlock() }
         if let expectedUserId = expectedUserId, userId != expectedUserId {

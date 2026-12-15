@@ -14,6 +14,7 @@
 		4294841340A00CD35B2FE78C /* Ottai+CoreDataProperties.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0D3DC0FFED93EC7192B8943 /* Ottai+CoreDataProperties.swift */; };
 		4F2600013002000200000099 /* OttaiStartupBackfillTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F2600113002000200000099 /* OttaiStartupBackfillTests.swift */; };
 		4F2600013002000200000098 /* OttaiServerActivationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F2600113002000200000098 /* OttaiServerActivationTests.swift */; };
+		AB1400013002000200000098 /* SyaiSharingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1400113002000200000098 /* SyaiSharingTests.swift */; };
 		4C1A430E1DFC09DF02914AE6 /* OttaiOutputFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ADD70B4E5132F31AFDCDE39 /* OttaiOutputFilter.swift */; };
 		4EC6804439696544CF369887 /* Ottai+CoreDataClass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F9DC54A8DE3925EF7CD5B8C /* Ottai+CoreDataClass.swift */; };
 		58281D5256BFCC099E79E7B9 /* CGMOttaiTransmitter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 865572E2A097E6DBB6175393 /* CGMOttaiTransmitter.swift */; };
@@ -298,6 +299,7 @@
 		4C2000032F65000100000001 /* BluetoothPeripheralsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C2000042F65000100000001 /* BluetoothPeripheralsView.swift */; };
 		4C2000052F65000100000001 /* BluetoothPeripheralDetailState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C2000062F65000100000001 /* BluetoothPeripheralDetailState.swift */; };
 		4C2000072F65000100000001 /* BluetoothPeripheralDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C2000082F65000100000001 /* BluetoothPeripheralDetailView.swift */; };
+		AB1300072F65000100000001 /* SyaiInvitationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1300082F65000100000001 /* SyaiInvitationsView.swift */; };
 		4C2000092F65000100000001 /* BluetoothPeripheralSettingsRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C20000A2F65000100000001 /* BluetoothPeripheralSettingsRow.swift */; };
 		4C20000C2F65000100000001 /* TransmitterReadSuccessView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C20000D2F65000100000001 /* TransmitterReadSuccessView.swift */; };
 		4D10C0042FEF000100000001 /* GlucoseChartScrollCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D10C0032FEF000100000001 /* GlucoseChartScrollCoordinator.swift */; };
@@ -1037,6 +1039,7 @@
 		40108EB773324614E41E9731 /* OttaiConstants.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OttaiConstants.swift; sourceTree = "<group>"; };
 		4F2600113002000200000099 /* OttaiStartupBackfillTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OttaiStartupBackfillTests.swift; sourceTree = "<group>"; };
 		4F2600113002000200000098 /* OttaiServerActivationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OttaiServerActivationTests.swift; sourceTree = "<group>"; };
+		AB1400113002000200000098 /* SyaiSharingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyaiSharingTests.swift; sourceTree = "<group>"; };
 		4EFAF67ABC87895110E03927 /* OttaiPhoneNumber.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OttaiPhoneNumber.swift; sourceTree = "<group>"; };
 		521D08EAAAFF5A14216FA21D /* OttaiV3BootstrapPolicy.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OttaiV3BootstrapPolicy.swift; sourceTree = "<group>"; };
 		5ADD70B4E5132F31AFDCDE39 /* OttaiOutputFilter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OttaiOutputFilter.swift; sourceTree = "<group>"; };
@@ -1325,6 +1328,7 @@
 		4C2000042F65000100000001 /* BluetoothPeripheralsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BluetoothPeripheralsView.swift; sourceTree = "<group>"; };
 		4C2000062F65000100000001 /* BluetoothPeripheralDetailState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BluetoothPeripheralDetailState.swift; sourceTree = "<group>"; };
 		4C2000082F65000100000001 /* BluetoothPeripheralDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BluetoothPeripheralDetailView.swift; sourceTree = "<group>"; };
+		AB1300082F65000100000001 /* SyaiInvitationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyaiInvitationsView.swift; sourceTree = "<group>"; };
 		4C20000A2F65000100000001 /* BluetoothPeripheralSettingsRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BluetoothPeripheralSettingsRow.swift; sourceTree = "<group>"; };
 		4C20000D2F65000100000001 /* TransmitterReadSuccessView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransmitterReadSuccessView.swift; sourceTree = "<group>"; };
 		4D10C0032FEF000100000001 /* GlucoseChartScrollCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlucoseChartScrollCoordinator.swift; sourceTree = "<group>"; };
@@ -2816,6 +2820,7 @@
 				4F3100143007000100000001 /* BatteryHistoryView.swift */,
 				4C2000062F65000100000001 /* BluetoothPeripheralDetailState.swift */,
 				4C2000082F65000100000001 /* BluetoothPeripheralDetailView.swift */,
+				AB1300082F65000100000001 /* SyaiInvitationsView.swift */,
 				4C20000A2F65000100000001 /* BluetoothPeripheralSettingsRow.swift */,
 				4C2000042F65000100000001 /* BluetoothPeripheralsView.swift */,
 				4C2000022F65000100000001 /* BluetoothPeripheralsViewModel.swift */,
@@ -2982,6 +2987,7 @@
 				4F2600113002000200000001 /* SensorNoisePersistenceTests.swift */,
 				4F2600113002000200000099 /* OttaiStartupBackfillTests.swift */,
 				4F2600113002000200000098 /* OttaiServerActivationTests.swift */,
+				AB1400113002000200000098 /* SyaiSharingTests.swift */,
 				4D7A00053014000100000001 /* TroubleshootingLogTests.swift */,
 				50E2401E5ED94424A2FEC5E8 /* xDrip Tests/TherapyMetricsTests.swift */,
 			);
@@ -4943,6 +4949,7 @@
 				4F2600013002000200000001 /* SensorNoisePersistenceTests.swift in Sources */,
 				4F2600013002000200000099 /* OttaiStartupBackfillTests.swift in Sources */,
 				4F2600013002000200000098 /* OttaiServerActivationTests.swift in Sources */,
+				AB1400013002000200000098 /* SyaiSharingTests.swift in Sources */,
 				377EBC0A484BFC8EA77C623C /* CareLinkTests.swift in Sources */,
 				0A51F9C534B04BD682E1EF4D /* xDrip Tests/TherapyMetricsTests.swift in Sources */,
 				FD21BFADEF60DD266BF89CCF /* Libre3AESCCMTests.swift in Sources */,
@@ -5243,6 +5250,7 @@
 				CA1E00050000000000000001 /* AIDStatusBanner.swift in Sources */,
 				4C2000052F65000100000001 /* BluetoothPeripheralDetailState.swift in Sources */,
 				4C2000072F65000100000001 /* BluetoothPeripheralDetailView.swift in Sources */,
+				AB1300072F65000100000001 /* SyaiInvitationsView.swift in Sources */,
 				4C2000092F65000100000001 /* BluetoothPeripheralSettingsRow.swift in Sources */,
 				4C2000012F65000100000001 /* BluetoothPeripheralsViewModel.swift in Sources */,
 				4C2000032F65000100000001 /* BluetoothPeripheralsView.swift in Sources */,

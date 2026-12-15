@@ -22,6 +22,7 @@ import os
 final class BluetoothPeripheralDetailState: NSObject, ObservableObject {
     // MARK: - Published State
 
+    @Published var showingSyaiInvitations = false
     @Published private(set) var sections: [BluetoothPeripheralDetailSection] = []
     @Published private(set) var connectButtonTitle = Texts_BluetoothPeripheralView.connect
     @Published private(set) var connectButtonIsEnabled = true
@@ -3137,6 +3138,14 @@ private extension BluetoothPeripheralDetailState {
 
         if !uploadEnabled {
             uploadRows = [uploadRows[0]]
+        }
+
+        if signedIn && OttaiRegistry.loadApiBase() == OttaiConstants.apiBaseSyai {
+            uploadRows.append(row(
+                id: "syai-invitations", title: NSLocalizedString("Sharing invitations", comment: "Syai"),
+                detail: "Syai Link / Syai Doctor", showsDisclosure: true, isEnabled: !busy,
+                action: { [weak self] in self?.showingSyaiInvitations = true }
+            ))
         }
 
         return [
