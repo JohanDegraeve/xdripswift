@@ -93,3 +93,9 @@
 "directWatchBlockPhoneSyncAdvice" = "Watch-synchronisatie uitschakelen stopt het synchroniseren van Watch-metingen naar de iPhone, zodat je uploads vanaf de Watch kunt testen als die functie is ingeschakeld.";
 "directWatchCloudUpload" = "Uploaden naar de cloud toestaan";
 "directWatchCloudUploadAdvice" = "Als dit is ingeschakeld, probeert de Watch metingen naar elke ingestelde clouddienst te uploaden zodra er een internetverbinding beschikbaar is.";
+
+/* Syai invitation status */
+"SyaiInvitationConfirmed" = "Bevestigd";
+"SyaiInvitationPending" = "Wacht op bevestiging";
+"SyaiInvitationRejected" = "Geweigerd";
+"SyaiInvitationExpired" = "Verlopen";

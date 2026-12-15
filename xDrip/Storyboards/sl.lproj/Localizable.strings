@@ -93,3 +93,9 @@
 "directWatchBlockPhoneSyncAdvice" = "Onemogoči sinhronizacijo Watch ustavi sinhronizacijo odčitkov z ure Watch na iPhone, da lahko preizkusite pošiljanje z ure Watch, če je ta funkcija omogočena.";
 "directWatchCloudUpload" = "Dovoli nalaganje v oblak";
 "directWatchCloudUploadAdvice" = "Ko je možnost vklopljena, bo ura poskusila naložiti meritve v vsako nastavljeno storitev v oblaku, ko je na voljo internetna povezava.";
+
+/* Syai invitation status */
+"SyaiInvitationConfirmed" = "Potrjeno";
+"SyaiInvitationPending" = "Čaka na potrditev";
+"SyaiInvitationRejected" = "Zavrnjeno";
+"SyaiInvitationExpired" = "Poteklo";

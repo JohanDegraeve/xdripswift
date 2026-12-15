@@ -93,3 +93,9 @@
 "directWatchBlockPhoneSyncAdvice" = "Вимкнути синхронізацію Watch зупинить передавання показників із Watch на iPhone, щоб можна було перевірити надсилання з Watch, якщо цю функцію ввімкнено.";
 "directWatchCloudUpload" = "Дозволити завантаження в хмару";
 "directWatchCloudUploadAdvice" = "Якщо цю опцію ввімкнено, годинник намагатиметься завантажувати показники до кожної налаштованої хмарної служби за наявності підключення до інтернету.";
+
+/* Syai invitation status */
+"SyaiInvitationConfirmed" = "Підтверджено";
+"SyaiInvitationPending" = "Очікує підтвердження";
+"SyaiInvitationRejected" = "Відхилено";
+"SyaiInvitationExpired" = "Термін дії минув";

@@ -93,3 +93,9 @@
 "directWatchBlockPhoneSyncAdvice" = "تعطيل مزامنة الساعة سيوقف مزامنة قراءات الساعة مع iPhone لتتمكن من اختبار الرفع من الساعة إذا كانت هذه الميزة ممكّنة.";
 "directWatchCloudUpload" = "السماح بالرفع إلى السحابة";
 "directWatchCloudUploadAdvice" = "عند التمكين، ستحاول الساعة رفع القراءات إلى كل خدمة سحابية تم إعدادها عند توفر اتصال بالإنترنت.";
+
+/* Syai invitation status */
+"SyaiInvitationConfirmed" = "مؤكدة";
+"SyaiInvitationPending" = "بانتظار التأكيد";
+"SyaiInvitationRejected" = "مرفوضة";
+"SyaiInvitationExpired" = "منتهية الصلاحية";

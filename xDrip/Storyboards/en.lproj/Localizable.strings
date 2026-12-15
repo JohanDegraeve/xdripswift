@@ -212,3 +212,9 @@
 "Start or change this sensor in Bluetooth > Ottai/Syai. Warmup continues automatically." = "Start or change this sensor in Bluetooth > Ottai/Syai. Warmup continues automatically.";
 "China" = "China";
 "Global" = "Global";
+
+/* Syai invitation status */
+"SyaiInvitationConfirmed" = "Confirmed";
+"SyaiInvitationPending" = "Awaiting confirmation";
+"SyaiInvitationRejected" = "Declined";
+"SyaiInvitationExpired" = "Expired";

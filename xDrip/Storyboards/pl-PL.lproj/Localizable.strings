@@ -93,3 +93,9 @@
 "directWatchBlockPhoneSyncAdvice" = "Wyłącz synchronizację Watch zatrzyma synchronizację odczytów z Watch do iPhone’a, aby można było przetestować przesyłanie z Watch, jeśli ta funkcja jest włączona.";
 "directWatchCloudUpload" = "Zezwól na przesyłanie do chmury";
 "directWatchCloudUploadAdvice" = "Po włączeniu tej opcji zegarek spróbuje przesłać odczyty do każdej skonfigurowanej usługi w chmurze, gdy będzie dostępne połączenie z internetem.";
+
+/* Syai invitation status */
+"SyaiInvitationConfirmed" = "Potwierdzone";
+"SyaiInvitationPending" = "Oczekuje na potwierdzenie";
+"SyaiInvitationRejected" = "Odrzucone";
+"SyaiInvitationExpired" = "Wygasło";

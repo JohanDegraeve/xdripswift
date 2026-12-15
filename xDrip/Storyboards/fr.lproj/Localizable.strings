@@ -93,3 +93,9 @@
 "directWatchBlockPhoneSyncAdvice" = "Désactiver la synchronisation Watch arrêtera l’envoi des mesures de la Watch vers l’iPhone pour vous permettre de tester l’envoi depuis la Watch si cette fonction est activée.";
 "directWatchCloudUpload" = "Autoriser l’envoi vers le cloud";
 "directWatchCloudUploadAdvice" = "Si cette option est activée, la Watch tente d’envoyer les mesures à chaque service cloud configuré lorsqu’une connexion Internet est disponible.";
+
+/* Syai invitation status */
+"SyaiInvitationConfirmed" = "Confirmée";
+"SyaiInvitationPending" = "En attente de confirmation";
+"SyaiInvitationRejected" = "Refusée";
+"SyaiInvitationExpired" = "Expirée";

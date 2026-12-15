@@ -93,3 +93,9 @@
 "directWatchBlockPhoneSyncAdvice" = "Watch eşzamanlamasını devre dışı bırak, Watch ölçümlerinin iPhone’a eşzamanlanmasını durdurur. Böylece bu özellik etkinse Watch üzerinden yüklemeyi test edebilirsiniz.";
 "directWatchCloudUpload" = "Buluta yüklemeye izin ver";
 "directWatchCloudUploadAdvice" = "Bu seçenek etkinleştirildiğinde Watch, internet bağlantısı varsa ölçümleri yapılandırılmış her bulut hizmetine yüklemeyi dener.";
+
+/* Syai invitation status */
+"SyaiInvitationConfirmed" = "Onaylandı";
+"SyaiInvitationPending" = "Onay bekleniyor";
+"SyaiInvitationRejected" = "Reddedildi";
+"SyaiInvitationExpired" = "Süresi doldu";

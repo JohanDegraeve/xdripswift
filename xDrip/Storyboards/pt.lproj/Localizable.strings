@@ -93,3 +93,9 @@
 "directWatchBlockPhoneSyncAdvice" = "Desativar sincronização do Watch interrompe a sincronização das leituras do Watch com o iPhone para poder testar o envio a partir do Watch, se esta funcionalidade estiver ativada.";
 "directWatchCloudUpload" = "Permitir o envio para a nuvem";
 "directWatchCloudUploadAdvice" = "Quando a opção está ativa, o Apple Watch tenta enviar as leituras para cada serviço na nuvem configurado quando há ligação à internet.";
+
+/* Syai invitation status */
+"SyaiInvitationConfirmed" = "Confirmado";
+"SyaiInvitationPending" = "A aguardar confirmação";
+"SyaiInvitationRejected" = "Recusado";
+"SyaiInvitationExpired" = "Expirado";

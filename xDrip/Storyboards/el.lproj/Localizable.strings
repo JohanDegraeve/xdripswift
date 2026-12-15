@@ -93,3 +93,9 @@
 "directWatchBlockPhoneSyncAdvice" = "Η απενεργοποίηση συγχρονισμού Watch σταματά τον συγχρονισμό μετρήσεων από το Watch στο iPhone, ώστε να δοκιμάσετε τη μεταφόρτωση από το Watch, αν αυτή η λειτουργία είναι ενεργή.";
 "directWatchCloudUpload" = "Να επιτρέπεται η μεταφόρτωση στο cloud";
 "directWatchCloudUploadAdvice" = "Όταν ενεργοποιηθεί, το Apple Watch θα προσπαθεί να ανεβάζει τις μετρήσεις σε κάθε διαμορφωμένη υπηρεσία cloud όταν υπάρχει σύνδεση στο διαδίκτυο.";
+
+/* Syai invitation status */
+"SyaiInvitationConfirmed" = "Επιβεβαιωμένη";
+"SyaiInvitationPending" = "Σε αναμονή επιβεβαίωσης";
+"SyaiInvitationRejected" = "Απορρίφθηκε";
+"SyaiInvitationExpired" = "Έληξε";

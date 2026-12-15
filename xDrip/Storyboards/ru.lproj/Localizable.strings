@@ -93,3 +93,9 @@
 "directWatchBlockPhoneSyncAdvice" = "Отключить синхронизацию Watch остановит передачу показаний с Watch на iPhone, чтобы можно было проверить отправку с Watch, если эта функция включена.";
 "directWatchCloudUpload" = "Разрешить отправку в облако";
 "directWatchCloudUploadAdvice" = "Если функция включена, часы будут пытаться отправлять показания в каждый настроенный облачный сервис при наличии подключения к интернету.";
+
+/* Syai invitation status */
+"SyaiInvitationConfirmed" = "Подтверждено";
+"SyaiInvitationPending" = "Ожидает подтверждения";
+"SyaiInvitationRejected" = "Отклонено";
+"SyaiInvitationExpired" = "Срок действия истёк";

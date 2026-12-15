@@ -93,3 +93,9 @@
 "directWatchBlockPhoneSyncAdvice" = "Disattiva sincronizzazione Watch interrompe la sincronizzazione delle letture dal Watch all’iPhone, così puoi provare il caricamento dal Watch se questa funzione è attiva.";
 "directWatchCloudUpload" = "Consenti il caricamento nel cloud";
 "directWatchCloudUploadAdvice" = "Quando questa opzione è attiva, l’Apple Watch tenterà di caricare le letture su ogni servizio cloud configurato quando è disponibile una connessione a Internet.";
+
+/* Syai invitation status */
+"SyaiInvitationConfirmed" = "Confermata";
+"SyaiInvitationPending" = "In attesa di conferma";
+"SyaiInvitationRejected" = "Rifiutata";
+"SyaiInvitationExpired" = "Scaduta";

@@ -93,3 +93,9 @@
 "directWatchBlockPhoneSyncAdvice" = "Deaktiver Watch-synkronisering stopper synkronisering af Watch-målinger til iPhone, så du kan teste upload fra Watch, hvis denne funktion er slået til.";
 "directWatchCloudUpload" = "Tillad upload til skyen";
 "directWatchCloudUploadAdvice" = "Når funktionen er slået til, forsøger uret at uploade målinger til hver konfigureret skytjeneste, når der er internetforbindelse.";
+
+/* Syai invitation status */
+"SyaiInvitationConfirmed" = "Bekræftet";
+"SyaiInvitationPending" = "Afventer bekræftelse";
+"SyaiInvitationRejected" = "Afvist";
+"SyaiInvitationExpired" = "Udløbet";

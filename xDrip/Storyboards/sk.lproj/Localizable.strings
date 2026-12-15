@@ -212,3 +212,52 @@
 "Start or change this sensor in Bluetooth > Ottai/Syai. Warmup continues automatically." = "Senzor spustíte alebo zmeníte v časti Bluetooth > Ottai/Syai. Zahrievanie pokračuje automaticky.";
 "China" = "Čína";
 "Global" = "Celosvetový";
+
+/* Syai */
+"Sharing invitations" = "Pozvánky na sledovanie";
+"Glucose readings" = "Hodnoty glukózy";
+"Time in range" = "Čas v cieľovom rozsahu";
+"Graph" = "Graf";
+"Summary" = "Súhrn";
+"Logbook" = "Denník";
+"Glucose report" = "Správa o glykémii";
+"Account changed. Reopen sharing invitations." = "Účet sa zmenil. Znovu otvorte pozvánky na sledovanie.";
+"Unexpected reply from Syai. Refresh the list before trying again." = "Neočakávaná odpoveď Syai. Pred ďalším pokusom obnovte zoznam.";
+"Syai could not find this account." = "Syai tento účet nenašlo.";
+"This invitation already exists." = "Táto pozvánka už existuje.";
+"Invitation limit reached." = "Dosiahli ste limit pozvánok.";
+"Could not confirm the result. Check your Syai sign-in and refresh the list before trying again." = "Výsledok sa nepodarilo overiť. Skontrolujte prihlásenie do Syai a pred ďalším pokusom obnovte zoznam.";
+"Service" = "Služba";
+"Invitation sent" = "Pozvánka odoslaná";
+"Existing invitations" = "Existujúce pozvánky";
+"No invitations" = "Žiadne pozvánky";
+"Refresh" = "Obnoviť";
+"New invitation" = "Nová pozvánka";
+"Contact" = "Kontakt";
+"Phone" = "Telefón";
+"Country code" = "Medzinárodná predvoľba";
+"Email address" = "E-mailová adresa";
+"Remark (optional)" = "Poznámka (nepovinná)";
+"Share with this person" = "Zdieľať s touto osobou";
+"Verify doctor" = "Overiť lekára";
+"Review invitation" = "Skontrolovať pozvánku";
+"Done" = "Hotovo";
+"Share glucose data?" = "Zdieľať údaje o glukóze?";
+"Send invitation" = "Odoslať pozvánku";
+
+/* Syai invitation status */
+"SyaiInvitationConfirmed" = "Potvrdená";
+"SyaiInvitationPending" = "Čaká na potvrdenie";
+"SyaiInvitationRejected" = "Odmietnutá";
+"SyaiInvitationExpired" = "Platnosť vypršala";
+"Cancel invitation?" = "Zrušiť pozvánku?";
+"Stop sharing glucose data?" = "Ukončiť zdieľanie údajov o glukóze?";
+"Cancel invitation" = "Zrušiť pozvánku";
+"Stop sharing" = "Ukončiť zdieľanie";
+"Invitation cancelled" = "Pozvánka bola zrušená";
+"Sharing stopped" = "Zdieľanie bolo ukončené";
+"Save sharing changes?" = "Uložiť zmeny zdieľania?";
+"Sharing updated" = "Zdieľanie bolo aktualizované";
+"Edit sharing" = "Upraviť zdieľanie";
+"Save changes" = "Uložiť zmeny";
+"Discard changes" = "Zahodiť zmeny";

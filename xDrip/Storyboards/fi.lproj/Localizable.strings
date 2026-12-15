@@ -93,3 +93,9 @@
 "directWatchBlockPhoneSyncAdvice" = "Poista Watch-synkronointi käytöstä lopettaa Watchin lukemien synkronoinnin iPhoneen, jotta voit testata lähettämistä Watchista, jos tämä toiminto on käytössä.";
 "directWatchCloudUpload" = "Salli lähetys pilveen";
 "directWatchCloudUploadAdvice" = "Kun toiminto on käytössä, kello yrittää lähettää mittaukset kuhunkin määritettyyn pilvipalveluun, kun internetyhteys on käytettävissä.";
+
+/* Syai invitation status */
+"SyaiInvitationConfirmed" = "Vahvistettu";
+"SyaiInvitationPending" = "Odottaa vahvistusta";
+"SyaiInvitationRejected" = "Hylätty";
+"SyaiInvitationExpired" = "Vanhentunut";
