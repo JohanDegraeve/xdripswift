@@ -1,0 +1,4 @@
+"receivedDataIsNil" = "Z webového servera oop neboli prijaté žiadne údaje";
+"oOPWebServerError" = "Chyba webového servera OOP: ";
+"libreUSNotSupported" = "Libre US nie je podporovaný";
+"libreSensorNotReady" = "Senzor Libre nie je pripravený";

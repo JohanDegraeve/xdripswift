@@ -1,0 +1,12 @@
+"screenTitle" = "M5Stack";
+"authenticationFailureWarning" = "Autentifikácia na M5Stack zlyhala, buď nastavte predkonfigurované heslo v nastaveniach, alebo ak M5Stack nemá predkonfigurované heslo, resetujte M5Stack. M5Stack sa teraz odpojí. Kliknutím môžete urobiť nový pokus ";
+"blePasswordMissingWarning" = "Heslo je potrebné nastaviť v Nastaveniach";
+"m5StackResetRequiredWarning" = "M5Stack sa musí resetovať, aby sa vygenerovalo nové dočasné heslo. Po dokončení kliknite ";
+"m5StackSoftWhereHelpCellText" = "Kde nájsť softvér M5Stack?";
+"m5StickCSoftWhereHelpCellText" = "Kde nájsť softvér M5StickC?";
+"m5StackSoftWareHelpText" = "Prejsť na";
+"m5StackViewscreenTitle" = "M5Stack";
+"m5StickCViewscreenTitle" = "M5StickC";
+"deviceMustBeConnectedToPowerOff" = "M5Stack musí byť pripojený, aby sa dal vypnúť";
+"powerOffConfirm" = "Naozaj chcete vypnúť M5Stack?";
+"powerOff" = "Vypnúť";

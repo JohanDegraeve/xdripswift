@@ -1,0 +1,6 @@
+/* Root tab titles. */
+"rootTab.home" = "Domov";
+"rootTab.treatments" = "Liečba";
+"rootTab.statistics" = "Štatistiky";
+"rootTab.devices" = "Zariadenia";
+"rootTab.settings" = "Nastavenia";

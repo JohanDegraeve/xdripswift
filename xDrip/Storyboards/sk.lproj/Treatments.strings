@@ -1,0 +1,31 @@
+"treatments_title" = "Liečba";
+"treatments_new_button" = "Nové";
+"treatments_new_entry" = "Nová liečba";
+"treatments_carbs_with_unit" = "Sacharidy (g)";
+"treatments_insulin_with_unit" = "Inzulín (U)";
+"treatments_exercise_with_unit" = "Cvičenie (min)";
+"treatments_carbs_unit" = "g";
+"treatments_insulin_unit" = "U";
+"treatments_exercise_unit" = "min";
+"treatments_carbs" = "Sacharidy";
+"treatments_insulin" = "Bolus";
+"treatments_exercise" = "Cvičenie";
+"treatments_bgcheck" = "Kontrola BG";
+"treatments_question_mark" = "?";
+"treatments_success" = "Úspech";
+"treatments_sync_complete" = "Synchronizácia dokončená.";
+"treatments_filterTreatmentsLabel" = "Filter";
+"treatments_cannotStoreFutureBGCheck" = "Kontrolu BG nemôžete v budúcnosti uložiť.\n\nUloží sa v aktuálnom čase.";
+"treatments_automaticBasal" = "Automatický bazál";
+
+/* Section heading when choosing a new treatment type. */
+"treatments_treatmentType" = "Typ liečby";
+
+/* Long-acting basal injection entry */
+"treatments_basalInjection" = "Bazálna (injekcia)";
+"treatments_insulinDescription" = "Typ inzulínu";
+"treatments_insulinDescriptionPlaceholder" = "napr. Tresiba";
+"treatments_invalidBasalInjectionValueMessage" = "Zadajte viac ako 0 a maximálne 150 jednotiek v krokoch po 0,5.";
+
+/* Footer shown when a new basal injection is prefilled from the previous entry. */
+"treatments_basalInjectionCopiedFooter" = "Bazálne množstvo a typ boli skopírované z predchádzajúceho záznamu";
