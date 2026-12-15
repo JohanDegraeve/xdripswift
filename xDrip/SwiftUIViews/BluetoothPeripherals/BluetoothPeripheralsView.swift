@@ -164,7 +164,7 @@ struct BluetoothPeripheralsNavigationView: View {
             )
 
         case .libre3Setup(let serial):
-            Libre3SetupView(router: router, recoverySerial: serial)
+            LibreSetupView(router: router, recoverySerial: serial)
 
         case let .peripheral(bluetoothPeripheral, bluetoothPeripheralType, dexcomConfiguration, startLibre3AfterNFC):
             BluetoothPeripheralDetailContainerView(

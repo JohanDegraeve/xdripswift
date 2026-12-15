@@ -7,7 +7,6 @@
 //
 
 import Foundation
-import CryptoKit
 
 /// Versioned download metadata is compiled in, app certificates and private keys are not.
 struct Libre3IdentitySource: Equatable, Sendable {
@@ -102,30 +101,11 @@ actor Libre3IdentityStore {
         if let download { return try await download.value }
         let work = Task { () throws -> Libre3IdentityVersion in
             Libre3Log.detail("Pairing credentials download started, version=\(source.version)")
-            var validated: Data?
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.timeoutIntervalForRequest = 30
-            configuration.timeoutIntervalForResource = 60
-            let session = URLSession(configuration: configuration)
-            defer { session.invalidateAndCancel() }
-            for url in source.gateways {
-                try Task.checkCancellation()
-                do {
-                    let (blob, response) = try await session.data(from: url)
-                    guard (response as? HTTPURLResponse)?.statusCode == 200, blob.count <= 1_000_000 else {
-                        throw Libre3IdentityError.invalidFile
-                    }
-                    let json = try (blob as NSData).decompressed(using: .lzma) as Data
-                    _ = try Self.validate(json: json, digest: source.digest)
-                    validated = json
-                    break
-                } catch is CancellationError { throw CancellationError() } catch {
-                    // Only safe error metadata leaves this boundary, never the downloaded file.
-                    Libre3Log.failure("Pairing credentials download or validation", error: error)
-                    continue
-                }
+            let json = try await LibreCredentialDownload.payload(from: source.gateways, family: .libre3, defaults: defaults) { blob in
+                let json = try (blob as NSData).decompressed(using: .lzma) as Data
+                _ = try Self.validate(json: json, digest: source.digest)
+                return json
             }
-            guard let json = validated else { throw Libre3IdentityError.unavailable }
             let version = try saveValidated(json: json, source: source)
             Libre3Log.detail("Pairing credentials validated and saved, version=\(version.id)")
             return version
@@ -160,11 +140,7 @@ actor Libre3IdentityStore {
     }
 
     static func validate(json: Data, digest: String) throws -> [Libre3AppIdentity] {
-        guard json.count <= 1_000_000,
-            SHA256.hash(data: json).map({ String(format: "%02x", $0) }).joined() == digest
-        else {
-            throw Libre3IdentityError.invalidFile
-        }
+        guard LibreCredentialDownload.matchesDigest(json, digest) else { throw Libre3IdentityError.invalidFile }
         struct Payload: Decodable {
             struct Entry: Decodable {
                 let label: String

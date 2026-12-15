@@ -139,7 +139,7 @@ class SettingsViewDevelopmentSettingsViewModel: NSObject, SettingsViewModelProto
             nativeSettingsRow(id: "developer.CAGEMaxHours", index: Setting.CAGEMaxHours.rawValue, sectionID: sectionID, isVisible: developerRowsVisible),
             SettingsRow(id: "advanced.libre3Credentials", title: TextsLibre3.localized("Libre 3 Credentials"),
                 control: .custom(content: {
-                    AnyView(NavigationLink(TextsLibre3.localized("Libre 3 Credentials")) { Libre3CredentialsView() })
+                    AnyView(NavigationLink(TextsLibre3.localized("Libre 3 Credentials")) { LibreCredentialsView() })
                 }), isVisible: developerRowsVisible)
         ]
 

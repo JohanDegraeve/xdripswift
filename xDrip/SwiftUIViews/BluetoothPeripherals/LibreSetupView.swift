@@ -1,5 +1,5 @@
 //
-//  Libre3SetupView.swift
+//  LibreSetupView.swift
 //  xdrip
 //
 //  Created by Paul Plant on 11/10/26.
@@ -10,7 +10,7 @@ import SwiftUI
 import CoreBluetooth
 import os
 
-struct Libre3SetupView: View {
+struct LibreSetupView: View {
     @ObservedObject var router: BluetoothPeripheralsRouter
     var recoverySerial: String? = nil
     @State private var mode = 0

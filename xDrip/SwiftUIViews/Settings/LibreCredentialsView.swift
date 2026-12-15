@@ -1,5 +1,5 @@
 //
-//  Libre3CredentialsView.swift
+//  LibreCredentialsView.swift
 //  xdrip
 //
 //  Created by Paul Plant on 11/10/26.
@@ -8,7 +8,8 @@
 
 import SwiftUI
 
-struct Libre3CredentialsView: View {
+struct LibreCredentialsView: View {
+    @AppStorage(LibreCredentialFamily.libre3.fallbackURLKey) private var fallbackURL = ""
     @State private var versions: [Libre3IdentityVersion] = []
     @State private var selected = ""
     @State private var busy = false
@@ -48,12 +49,22 @@ struct Libre3CredentialsView: View {
                 Text(TextsLibre3.localized("Credentials are downloaded automatically during sensor setup. Change the selected version here only when testing or troubleshooting."))
             }
             Section {
+                TextField(String(localized: "Fallback Download URL"), text: $fallbackURL)
+                    .keyboardType(.URL)
+                    .textContentType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            } footer: {
+                Text(String(localized: "Enter a backup HTTPS URL to try if the built-in download sources are unavailable."))
+            }
+            Section {
                 Button {
                     busy = true
                     message = nil
                     Task {
                         defer { busy = false }
                         do {
+                            _ = try LibreCredentialDownload.fallbackURL(fallbackURL)
                             let previousVersions = try await Libre3IdentityStore.shared.versions()
                             let downloaded = try await Libre3IdentityStore.shared.downloadCurrent()
                             await reload()
