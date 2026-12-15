@@ -86,6 +86,9 @@ final class FollowerBackgroundKeepAliveManager: NSObject, FollowerBackgroundKeep
     /// Reads the current setting at every lifecycle event and timer tick, so a stale callback can
     /// never play audio after the user selects disabled or heartbeat mode.
     private let selectedKeepAliveType: () -> FollowerBackgroundKeepAliveType
+    private let audioPlayerFactory: AudioPlayerFactory
+    private let activateSession: (@escaping (Error?) -> Void) -> Void
+    private let backgroundExecution: CareLinkBackgroundExecutionManaging
     private let timerFactory: TimerFactory
     private let notificationCenter: NotificationCenter
 
@@ -99,6 +102,17 @@ final class FollowerBackgroundKeepAliveManager: NSObject, FollowerBackgroundKeep
 
     /// A separate player that Continuous mode can stop without altering the one-shot engine.
     private var continuousAudioPlayer: FollowerBackgroundAudioPlaying?
+
+    // One short allowance per interruption or run of failed playbacks. The existing
+    // keep-alive timer supplies the retries if the audio session is still busy.
+    private final class AudioRecovery {
+        var token: Int?
+        var attempts = 0
+        var activating = false
+    }
+
+    private var recovery: AudioRecovery?
+    private var recoveryExhausted = false
 
     /// The only shared timer. It replays one-shot audio or health-checks Continuous playback.
     private var keepAliveTimer: FollowerBackgroundTimer?
@@ -140,7 +154,7 @@ final class FollowerBackgroundKeepAliveManager: NSObject, FollowerBackgroundKeep
     ///     configuration time and again at every lifecycle event and timer tick so queued work
     ///     cannot use an obsolete normal, aggressive, continuous, disabled, or heartbeat value.
     ///   - audioPlayerFactory: Creates both retained players from the existing silent CAF resource.
-    ///     It is called once for the one-shot player and once for the isolated Continuous player.
+    ///     Recovery recreates only the player for the selected mode.
     ///   - timerFactory: Creates the single suspended keep-alive timer at the selected interval.
     ///     Injection allows tests to drive ticks deterministically without waiting in real time.
     ///   - notificationCenter: Supplies audio-interruption notifications. The production default
@@ -154,10 +168,15 @@ final class FollowerBackgroundKeepAliveManager: NSObject, FollowerBackgroundKeep
         timerFactory: @escaping TimerFactory = { interval, eventHandler in
             RepeatingTimer(timeInterval: interval, eventHandler: eventHandler)
         },
-        notificationCenter: NotificationCenter = .default
+        notificationCenter: NotificationCenter = .default,
+        activateSession: @escaping (@escaping (Error?) -> Void) -> Void = SoundPlayer.activateAudioSession,
+        backgroundExecution: CareLinkBackgroundExecutionManaging = CareLinkBackgroundExecutionManager()
     ) {
         self.applicationManager = applicationManager
         self.selectedKeepAliveType = selectedKeepAliveType
+        self.audioPlayerFactory = audioPlayerFactory
+        self.activateSession = activateSession
+        self.backgroundExecution = backgroundExecution
         self.timerFactory = timerFactory
         self.notificationCenter = notificationCenter
         super.init()
@@ -305,7 +324,7 @@ final class FollowerBackgroundKeepAliveManager: NSObject, FollowerBackgroundKeep
         // also makes an already-backgrounded transition deterministic.
         if applicationIsInBackground, let activeSource {
             timer.resume()
-            ensureAudioIsPlaying(for: keepAliveType, interval: interval, source: activeSource)
+            ensureAudioIsPlaying(for: keepAliveType, source: activeSource)
         }
     }
 
@@ -357,12 +376,12 @@ final class FollowerBackgroundKeepAliveManager: NSObject, FollowerBackgroundKeep
         applicationIsInBackground = true
         let keepAliveType = selectedKeepAliveType()
         guard let activeSource,
-              let interval = keepAliveInterval(for: keepAliveType) else { return }
+              keepAliveInterval(for: keepAliveType) != nil else { return }
 
         // Normal and Aggressive keep their exact existing immediate one-shot check. Continuous
         // starts its isolated loop. The Calendar action follows either audio check.
         keepAliveTimer?.resume()
-        ensureAudioIsPlaying(for: keepAliveType, interval: interval, source: activeSource)
+        ensureAudioIsPlaying(for: keepAliveType, source: activeSource)
         backgroundRefresh?()
     }
 
@@ -376,6 +395,7 @@ final class FollowerBackgroundKeepAliveManager: NSObject, FollowerBackgroundKeep
         defer { stateLock.unlock() }
 
         applicationIsInBackground = false
+        finishAudioRecovery()
         keepAliveTimer?.suspend()
         // Preserve the proven one-shot player exactly. Only the dedicated Continuous player stops.
         stopContinuousPlayback()
@@ -401,7 +421,7 @@ final class FollowerBackgroundKeepAliveManager: NSObject, FollowerBackgroundKeep
               applicationIsInBackground,
               let activeSource,
               keepAliveInterval(for: keepAliveType) == interval else { return }
-        ensureAudioIsPlaying(for: keepAliveType, interval: interval, source: activeSource)
+        ensureAudioIsPlaying(for: keepAliveType, source: activeSource)
         backgroundRefresh?()
     }
 
@@ -425,6 +445,7 @@ final class FollowerBackgroundKeepAliveManager: NSObject, FollowerBackgroundKeep
     ///
     /// - Parameter replacement: The newly configured timer, or `nil` when audio scheduling is off.
     private func replaceKeepAliveTimer(with replacement: FollowerBackgroundTimer?) {
+        finishAudioRecovery()
         timerGeneration += 1
         keepAliveTimer?.suspend()
         keepAliveTimer = replacement
@@ -437,67 +458,127 @@ final class FollowerBackgroundKeepAliveManager: NSObject, FollowerBackgroundKeep
     ///
     /// - Parameters:
     ///   - keepAliveType: The currently selected and revalidated keep-alive setting.
-    ///   - interval: The active timer interval, used only for diagnostic logging.
     ///   - source: The currently registered follower, used only for diagnostic logging.
     private func ensureAudioIsPlaying(
         for keepAliveType: FollowerBackgroundKeepAliveType,
-        interval: Int,
         source: FollowerBackgroundKeepAliveSource
     ) {
+        if let recovery {
+            recoverAudio(recovery, mode: keepAliveType)
+            return
+        }
+
+        let player = keepAliveType == .continuous ? continuousAudioPlayer : oneShotAudioPlayer
+        guard let player, !player.isPlaying else { return }
         if keepAliveType == .continuous {
-            playContinuousAudioIfNeeded(source: source)
-        } else {
-            playOneShotAudioIfNeeded(interval: interval, source: source)
+            player.currentTime = 0
+        }
+        let started = player.play()
+        if !started && !recoveryExhausted {
+            beginAudioRecovery()
+        }
+        if !started || keepAliveType == .continuous {
+            trace(
+                "Silent audio %{public}@ for %{public}@ in %{public}@ keep-alive",
+                log: log,
+                category: ConstantsLog.categoryFollowerBackgroundKeepAliveManager,
+                type: started ? .info : .error,
+                started ? "started" : "failed to start",
+                source.description,
+                keepAliveType.description
+            )
+        }
+        if started {
+            recoveryExhausted = false
+        } else if let recovery {
+            recoverAudio(recovery, mode: keepAliveType)
         }
     }
 
-    /// Replays the retained one-shot sound only after its previous playback has ended.
-    ///
-    /// The `isPlaying` check is the core behavior of the proven engine and intentionally remains
-    /// unchanged. This method does not loop the player, reconfigure the audio session, create a new
-    /// player, or initiate follower networking.
-    ///
-    /// - Parameters:
-    ///   - interval: The active timer interval, used only to make diagnostic logging explicit.
-    ///   - source: The currently registered follower, used only to identify the owner in logging.
-    private func playOneShotAudioIfNeeded(interval: Int, source: FollowerBackgroundKeepAliveSource) {
-        trace(
-            "in eventhandler checking if audioplayer exists",
-            log: log,
-            category: ConstantsLog.categoryFollowerBackgroundKeepAliveManager,
-            type: .info
-        )
-        guard let oneShotAudioPlayer, !oneShotAudioPlayer.isPlaying else { return }
-        trace(
-            "playing audio every %{public}@ seconds. %{public}@ keep-alive: %{public}@",
-            log: log,
-            category: ConstantsLog.categoryFollowerBackgroundKeepAliveManager,
-            type: .info,
-            interval.description,
-            source.description,
-            selectedKeepAliveType().description
-        )
-        oneShotAudioPlayer.play()
+    /// Ask for time while the interruption is being delivered. Once suspended we can't run a retry.
+    private func beginAudioRecovery() {
+        guard recovery == nil else { return }
+        let current = AudioRecovery()
+        recovery = current
+        current.token = backgroundExecution.begin(name: "Follower audio recovery") { [weak self, weak current] in
+            guard let self, let current else { return }
+            self.stateLock.lock()
+            defer { self.stateLock.unlock() }
+            guard self.recovery === current else { return }
+            self.finishAudioRecovery(exhausted: true)
+            trace("Silent audio recovery time expired", log: self.log, category: ConstantsLog.categoryFollowerBackgroundKeepAliveManager, type: .error)
+        }
+        if current.token == nil {
+            trace("No extra background time available for silent audio recovery", log: log, category: ConstantsLog.categoryFollowerBackgroundKeepAliveManager, type: .info)
+        }
     }
 
-    /// Starts or restores the isolated continuously looping silent-audio player.
-    ///
-    /// The loop uses the existing CAF and `numberOfLoops = -1`. The `isPlaying` check prevents
-    /// lifecycle, health-timer, and interruption callbacks from restarting healthy playback. This
-    /// operation never touches the one-shot player or initiates follower networking.
-    ///
-    /// - Parameter source: The currently registered follower, used only for diagnostic logging.
-    private func playContinuousAudioIfNeeded(source: FollowerBackgroundKeepAliveSource) {
-        guard let continuousAudioPlayer, !continuousAudioPlayer.isPlaying else { return }
-        continuousAudioPlayer.currentTime = 0
-        trace(
-            "starting continuous silent audio. %{public}@ keep-alive",
-            log: log,
-            category: ConstantsLog.categoryFollowerBackgroundKeepAliveManager,
-            type: .info,
-            source.description
-        )
-        continuousAudioPlayer.play()
+    /// Share the alarm player's off-main session activation. After an interruption the old
+    /// player can still report isPlaying even though it has lost the audio session.
+    private func recoverAudio(_ current: AudioRecovery, mode: FollowerBackgroundKeepAliveType) {
+        guard !current.activating else { return }
+        current.activating = true
+        current.attempts += 1
+        activateSession { [weak self] error in
+            guard let self else { return }
+            self.stateLock.lock()
+            defer { self.stateLock.unlock() }
+
+            // Foregrounding, changing source or mode, and expiration all invalidate pending work.
+            guard self.recovery === current else { return }
+            current.activating = false
+            guard self.applicationIsInBackground, let source = self.activeSource,
+                  self.selectedKeepAliveType() == mode else {
+                self.finishAudioRecovery()
+                return
+            }
+
+            do {
+                if let error { throw error }
+                let player = try self.audioPlayerFactory(ConstantsSuspensionPrevention.soundFileName)
+                if mode == .continuous {
+                    player.numberOfLoops = -1
+                }
+                guard player.play() else { throw FollowerBackgroundKeepAliveError.playbackFailed }
+                if mode == .continuous {
+                    self.continuousAudioPlayer = player
+                } else {
+                    self.oneShotAudioPlayer = player
+                }
+                self.finishAudioRecovery()
+                trace(
+                    "Recovered silent audio for %{public}@ in %{public}@ keep-alive",
+                    log: self.log,
+                    category: ConstantsLog.categoryFollowerBackgroundKeepAliveManager,
+                    type: .info,
+                    source.description,
+                    mode.description
+                )
+            } catch {
+                trace(
+                    "Silent audio recovery attempt %{public}@ failed for %{public}@ in %{public}@ keep-alive, error = %{public}@",
+                    log: self.log,
+                    category: ConstantsLog.categoryFollowerBackgroundKeepAliveManager,
+                    type: .error,
+                    current.attempts.description,
+                    source.description,
+                    mode.description,
+                    error.localizedDescription
+                )
+                if current.attempts >= 4 {
+                    self.finishAudioRecovery(exhausted: true)
+                }
+            }
+        }
+    }
+
+    private func finishAudioRecovery(exhausted: Bool = false) {
+        let token = recovery?.token
+        recovery = nil
+        recoveryExhausted = exhausted
+        if let token {
+            backgroundExecution.end(token)
+        }
     }
 
     /// Stops and rewinds only the player reserved for Continuous keep-alive.
@@ -512,24 +593,45 @@ final class FollowerBackgroundKeepAliveManager: NSObject, FollowerBackgroundKeep
         continuousAudioPlayer.currentTime = 0
     }
 
-    /// Restores Continuous playback after the system ends an audio-session interruption.
-    ///
-    /// iOS may interrupt audio for calls, alarms, Siri, or another non-mixing audio session. The
-    /// manager restarts only when an operational follower remains registered, the app is still in
-    /// the background, Continuous remains selected, and playback actually stopped. It does not
-    /// reconfigure `AVAudioSession` or request follower networking.
-    ///
-    /// - Parameter notification: The `AVAudioSession.interruptionNotification` to interpret.
+    /// Keep the app running briefly through an interruption and retry as soon as it ends.
     private func audioSessionWasInterrupted(_ notification: Notification) {
         stateLock.lock()
         defer { stateLock.unlock() }
 
+        let keepAliveType = selectedKeepAliveType()
         guard let typeValue = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-              AVAudioSession.InterruptionType(rawValue: typeValue) == .ended,
-              applicationIsInBackground,
-              selectedKeepAliveType() == .continuous,
+              let interruptionType = AVAudioSession.InterruptionType(rawValue: typeValue),
+              keepAliveInterval(for: keepAliveType) != nil,
               let activeSource else { return }
-        playContinuousAudioIfNeeded(source: activeSource)
+
+        let phase: String
+        switch interruptionType {
+        case .began:
+            phase = "began"
+        case .ended:
+            phase = "ended"
+        @unknown default:
+            return
+        }
+
+        if applicationIsInBackground {
+            beginAudioRecovery()
+        }
+
+        trace(
+            "Silent audio interruption %{public}@ for %{public}@ in %{public}@ keep-alive, background=%{public}@",
+            log: log,
+            category: ConstantsLog.categoryFollowerBackgroundKeepAliveManager,
+            type: .info,
+            phase,
+            activeSource.description,
+            keepAliveType.description,
+            applicationIsInBackground.description
+        )
+
+        if interruptionType == .ended, let recovery {
+            recoverAudio(recovery, mode: keepAliveType)
+        }
     }
 
     /// Creates the production `AVAudioPlayer` for the existing bundled silent-audio resource.
@@ -646,10 +748,7 @@ protocol FollowerBackgroundAudioPlaying: AnyObject {
     /// Only the dedicated Continuous player is rewound when its background run ends or restarts.
     var currentTime: TimeInterval { get set }
 
-    /// Starts one ordinary playback of the existing silent-audio resource.
-    ///
-    /// The shared engine calls this only after `isPlaying` is false. The return value preserves the
-    /// `AVAudioPlayer` contract but is intentionally not used to alter follower operation.
+    /// Starts playback of the existing silent-audio resource.
     ///
     /// - Returns: `true` when the player accepted the playback request.
     @discardableResult func play() -> Bool
@@ -702,10 +801,13 @@ protocol FollowerBackgroundApplicationManaging: AnyObject {
 extension ApplicationManager: FollowerBackgroundApplicationManaging {}
 
 private enum FollowerBackgroundKeepAliveError: LocalizedError {
+    case playbackFailed
     case missingSoundFile(String)
 
     var errorDescription: String? {
         switch self {
+        case .playbackFailed:
+            return "Silent audio failed to start"
         case let .missingSoundFile(resourceName):
             return "Missing background keep-alive sound file: \(resourceName)"
         }

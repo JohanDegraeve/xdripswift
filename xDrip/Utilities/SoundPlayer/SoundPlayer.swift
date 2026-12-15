@@ -55,7 +55,7 @@ class SoundPlayer: NSObject, AVAudioPlayerDelegate {
         })
     }
 
-    private static func activateAudioSession(completion: @escaping (Error?) -> Void) {
+    static func activateAudioSession(completion: @escaping (Error?) -> Void) {
         activationQueue.async {
             do {
                 let session = AVAudioSession.sharedInstance()
