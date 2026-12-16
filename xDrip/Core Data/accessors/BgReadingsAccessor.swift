@@ -153,6 +153,25 @@ class BgReadingsAccessor: ObservableObject {
         return returnValue
     }
 
+    /// Nightscout needs the latest downloaded reading even if the five-minute cadence hides it.
+    func latestCalculatedReadingTimestamp(after date: Date) -> Date? {
+        let context = coreDataManager.mainManagedObjectContext
+        return context.performAndWait {
+            let request: NSFetchRequest<BgReading> = BgReading.fetchRequest()
+            // Filter before limiting the fetch so a newer uncalculated reading cannot hide a valid one.
+            request.predicate = NSPredicate(format: "timeStamp > %@ AND calculatedValue != 0", date as NSDate)
+            request.sortDescriptors = [NSSortDescriptor(key: #keyPath(BgReading.timeStamp), ascending: false)]
+            request.fetchLimit = 1
+
+            do {
+                return try context.fetch(request).first?.timeStamp
+            } catch {
+                trace("Unable to fetch latest calculated reading timestamp: %{public}@", log: log, category: ConstantsLog.categoryApplicationDataBgReadings, type: .error, error.localizedDescription)
+                return nil
+            }
+        }
+    }
+
     /// Snapshot variant that returns value types (thread-safe, no Core Data objects escape)
     ///
     /// Gives readings for which calculatedValue != 0, rawdata != 0, matching sensorid if sensorid not nil, with timestamp higher than fromDate
