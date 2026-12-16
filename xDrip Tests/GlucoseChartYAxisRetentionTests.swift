@@ -185,7 +185,7 @@ final class GlucoseChartYAxisRetentionTests: XCTestCase {
         }
         XCTAssertTrue(initial.treatmentPoints.bgChecks.isEmpty)
 
-        try coreDataManager.saveTreatmentImport { context in
+        try coreDataManager.saveImport { context in
             for sequence in [1, 2] {
                 let treatment = TreatmentEntry(date: readingDate, value: 140, treatmentType: .BgCheck,
                                                nightscoutEventType: nil, enteredBy: CareSensDual.name, nsManagedObjectContext: context)

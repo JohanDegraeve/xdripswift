@@ -938,13 +938,14 @@ enum TroubleshootingLogKind: Codable, Equatable {
     /// historical sample time as the row time can falsely place a backfill before the login or
     /// connection that actually retrieved it.
     ///
-    /// The optional original value keeps existing persisted entries readable. New entries snapshot
-    /// both values after processing; later smoothing must not rewrite an earlier event.
+    /// Optional original glucose and backfill provenance keep existing persisted entries readable.
+    /// Snapshot values after processing so later smoothing cannot rewrite an earlier event.
     case glucoseAccepted(
         mgDl: Double,
         source: TroubleshootingLogSource,
         measuredAt: Date,
-        originalMgDl: Double? = nil
+        originalMgDl: Double? = nil,
+        isBackfill: Bool? = nil
     )
     case sensor(TroubleshootingSensorActivity)
     /// A user-initiated sensor-label scan outcome with its decoded label metadata when available.
@@ -1594,7 +1595,7 @@ final class TroubleshootingLogStore {
                     followerHealth[source] = .problem
                 }
 
-            case let .glucoseAccepted(_, source, _, _):
+            case let .glucoseAccepted(_, source, _, _, _):
                 // An accepted follower reading is stronger evidence of recovery than a successful HTTP
                 // status. Record that transition once, with a distinct row identity, then retain the
                 // reading itself without suppression. These are two facts derived from one event and
@@ -2237,10 +2238,11 @@ struct TroubleshootingLogReportBuilder {
             case .recovered: return "\(source.name) recovered and glucose information is being received again."
             }
 
-        case let .glucoseAccepted(mgDl, _, measuredAt, originalMgDl):
+        case let .glucoseAccepted(mgDl, _, measuredAt, originalMgDl, isBackfill):
             // The current CGM/follower type is already prominent in the copied/shared report header.
             // Keep it in the typed entry for recovery filtering, but do not repeat it on every row.
-            return "New reading: \(glucoseText(mgDl: mgDl, originalMgDl: originalMgDl, includeUnit: false)) at \(measurementTimeText(measuredAt, recordedAt: entry.timestamp))."
+            let label = isBackfill == true ? "Backfilled reading" : "New reading"
+            return "\(label): \(glucoseText(mgDl: mgDl, originalMgDl: originalMgDl, includeUnit: false)) at \(measurementTimeText(measuredAt, recordedAt: entry.timestamp))."
 
         case let .sensor(activity):
             switch activity {

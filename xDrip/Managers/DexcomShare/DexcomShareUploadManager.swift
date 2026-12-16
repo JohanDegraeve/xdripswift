@@ -103,14 +103,20 @@ struct DexcomShareBackfillReading {
             )
         }
 
+        func canUploadBehindCursor(_ reading: BgReading) -> Bool {
+            if reading.valueIsFromWatch { return reading.watchReceivedAt != nil }
+            return reading.backfilledAt != nil && reading.phoneCollectedLive?.boolValue == false
+                && DexcomProductNameResolver.title(transmitterType: .dexcomG7, transmitterID: nil,
+                                                    bluetoothName: reading.deviceName) != nil
+        }
+
         self.init(state: state, messageHandler: messageHandler, makeBackfill: { earliest, cursor, evaluated in
             // Core Data retains pending rows across launch and lets retries use the saved final glucose value.
             bgReadingsAccessor.getLatestBgReadings(
                 limit: nil, fromDate: earliest, forSensor: nil, ignoreRawData: true, ignoreCalculatedValue: false
             ).reversed().compactMap { reading in
                 guard reading.timeStamp <= cursor, !evaluated.contains(reading.timeStamp),
-                      reading.valueIsFromWatch, reading.watchReceivedAt != nil,
-                      !reading.watchDexcomShareOwned else { return nil }
+                      canUploadBehindCursor(reading), !reading.watchDexcomShareOwned else { return nil }
                 return DexcomShareBackfillReading(measuredAt: reading.timeStamp, payload: payload(for: reading))
             }
         }) { fromDate, lastConnectionChange in
@@ -137,7 +143,8 @@ struct DexcomShareBackfillReading {
             guard let latest = readings.first else { return nil }
             // Keep the normal cadence decision for rows already considered by the forward upload.
             let evaluated = eligibleReadings.compactMap { reading in
-                reading.valueIsFromWatch && reading.timeStamp <= latest.timeStamp ? reading.timeStamp : nil
+                (reading.valueIsFromWatch || canUploadBehindCursor(reading)) && reading.timeStamp <= latest.timeStamp
+                    ? reading.timeStamp : nil
             }
             return DexcomShareUploadBatch(readings: readings.map { payload(for: $0) },
                                          latestReading: latest.timeStamp, evaluatedWatchReadings: evaluated)
@@ -353,7 +360,7 @@ struct DexcomShareBackfillReading {
             }
             if backfilledCount > 0 {
                 recordUploadSuccess(count: backfilledCount)
-                trace("Dexcom Share accepted %{public}@ late Direct to Watch readings",
+                trace("Dexcom Share accepted %{public}@ recovered readings",
                       log: log, category: ConstantsLog.categoryDexcomShareUploadManager, type: .info, backfilledCount.description)
             }
         } catch {

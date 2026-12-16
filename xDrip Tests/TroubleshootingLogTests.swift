@@ -628,7 +628,7 @@ final class TroubleshootingLogTests: XCTestCase {
         }
 
         let values = fixture.store.snapshot().compactMap { entry -> Double? in
-            guard case let .glucoseAccepted(mgDl, _, _, _) = entry.kind else { return nil }
+            guard case let .glucoseAccepted(mgDl, _, _, _, _) = entry.kind else { return nil }
             return mgDl
         }
         XCTAssertEqual(values, [107, 106, 105])
@@ -1554,6 +1554,19 @@ final class TroubleshootingLogTests: XCTestCase {
             let report = makeReport(entries: [entry], usesMgDl: usesMgDl, timeZone: TimeZone(secondsFromGMT: 3_600)!)
             XCTAssertEqual(report.message(for: entry), "New reading: \(expected) at 09:00:00.")
         }
+    }
+
+    func testG7BackfillIsLabeledWithSeparateMeasurementAndAcceptanceTimes() throws {
+        let entry = TroubleshootingLogEntry.standard(
+            .glucoseAccepted(mgDl: 112, source: .dexcomG7, measuredAt: referenceDate, isBackfill: true),
+            timestamp: referenceDate.addingTimeInterval(600)
+        )
+        let stored = try JSONDecoder().decode(TroubleshootingLogEntry.self, from: JSONEncoder().encode(entry))
+        let report = makeReport(entries: [stored], usesMgDl: true, timeZone: TimeZone(secondsFromGMT: 3_600)!)
+
+        XCTAssertEqual(stored, entry)
+        XCTAssertEqual(report.message(for: stored), "Backfilled reading: 112 at 09:00:00.")
+        XCTAssertTrue(report.reportText.contains("09:10:00"))
     }
 
     func testReadingOriginalValueRoundTripsAndOlderEntriesStillDecode() throws {

@@ -142,10 +142,7 @@ struct DexcomWatchBackfill {
               let start = UInt32(exactly: window.lowerBound.timeIntervalSince(liveReading.sensorStartDate).rounded(.down)),
               let end = UInt32(exactly: window.upperBound.timeIntervalSince(liveReading.sensorStartDate).rounded(.up)),
               start < end else { return nil }
-        var request = Data([DexcomTransmitterOpCode.backfillFinished.rawValue])
-        request.append(start)
-        request.append(end)
-        return request
+        return DexcomG7BackfillRequest.encode(start: start, end: end)
     }
 
     func readings(fromG6 stream: DexcomBackfillStream) -> [DirectWatchBgReading] {

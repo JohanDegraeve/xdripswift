@@ -418,6 +418,134 @@ final class DexcomG7CalibrationTests: XCTestCase {
         XCTAssertEqual(first, repeated)
     }
 
+    func testG7BackfillRecordUsesPackedCounterAndRejectsUnusableHistory() throws {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let bytes: [UInt8] = [0x45, 0xA1, 0, 0xFF, 0x96, 0, 6, 0x0F, 0x7F]
+        func parse(_ bytes: [UInt8]) throws -> DexcomG7BackfillMessage {
+            try XCTUnwrap(DexcomG7BackfillMessage(data: Data(bytes), sensorStartDate: start))
+        }
+
+        let valid = try parse(bytes)
+        XCTAssertEqual(valid.timeStamp, start.addingTimeInterval(41_285))
+        XCTAssertTrue(valid.isUsable)
+
+        var displayOnly = bytes
+        displayOnly[7] |= 0x10
+        XCTAssertFalse(try parse(displayOnly).isUsable)
+
+        var unavailable = bytes
+        unavailable[4] = 0xFF
+        unavailable[5] = 0xFF
+        XCTAssertFalse(try parse(unavailable).isUsable)
+
+        var failed = bytes
+        failed[6] = 0x12
+        XCTAssertFalse(try parse(failed).isUsable)
+    }
+
+    func testG7BackfillFindsOlderHoleAfterLiveReadingsResume() throws {
+        let live = Date(timeIntervalSince1970: 1_800_000_000)
+        let stored = [-900.0, -603, 0].map { live.addingTimeInterval($0) }
+        let request = try XCTUnwrap(DexcomG7BackfillRequest.next(liveAge: 2_400, liveDate: live, historyStartAge: 1_200,
+                                                               storedDates: stored, coolingDown: []))
+        XCTAssertEqual(request.start, 2_010)
+        XCTAssertEqual(request.end, 2_190)
+
+        let laterGap = try XCTUnwrap(DexcomG7BackfillRequest.next(liveAge: 2_400, liveDate: live, historyStartAge: 1_200,
+                                                                storedDates: stored, coolingDown: Set(request.slots)))
+        XCTAssertEqual(laterGap.slots, [4])
+        XCTAssertEqual(laterGap.start, 1_200)
+        XCTAssertEqual(laterGap.end, 1_290)
+    }
+
+    func testG7BackfillDoesNotRequestAReadingStorageAlreadyConsidersPresent() {
+        let live = Date(timeIntervalSince1970: 1_800_000_000)
+        let stored = [live.addingTimeInterval(-420), live.addingTimeInterval(-610)]
+        XCTAssertNil(DexcomG7BackfillRequest.next(liveAge: 2_400, liveDate: live, historyStartAge: 1_800,
+                                                 storedDates: stored, coolingDown: []))
+    }
+
+    @MainActor
+    func testG7FailedBackfillLeavesGapRetryableAndPreservesUnrelatedChanges() throws {
+        let core = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+        let main = core.mainManagedObjectContext
+        let live = Date()
+        let sensor = Sensor(startDate: live.addingTimeInterval(-2400), nsManagedObjectContext: main)
+        sensor.noiseHistoryIsComplete = true
+        XCTAssertTrue(core.saveChangesSynchronously())
+        let unrelated = TreatmentEntry(date: live, value: 10, treatmentType: .Carbs, nightscoutEventType: nil,
+                                       enteredBy: "Test", nsManagedObjectContext: main)
+        let writer = core.privateManagedObjectContext
+        let store = try XCTUnwrap(writer.performAndWait { writer.persistentStoreCoordinator?.persistentStores.first })
+        let samples = [300, 600, 600].map {
+            GlucoseData(timeStamp: live.addingTimeInterval(-Double($0)), glucoseLevelRaw: 120, backfilledAt: live)
+        }
+        store.isReadOnly = true
+        defer { store.isReadOnly = false }
+        XCTAssertThrowsError(try RootApplicationCoordinator.saveG7Backfill(samples, sensor: sensor, deviceName: "DX1234", coreDataManager: core))
+        XCTAssertTrue(try main.fetch(BgReading.fetchRequest()).isEmpty)
+        XCTAssertFalse(writer.performAndWait { writer.hasChanges })
+        XCTAssertTrue(sensor.noiseHistoryIsComplete)
+        XCTAssertTrue(unrelated.isInserted)
+
+        store.isReadOnly = false
+        let saved = try RootApplicationCoordinator.saveG7Backfill(samples, sensor: sensor, deviceName: "DX1234", coreDataManager: core)
+        XCTAssertEqual(saved.map { $0.reading.timeStamp }, [samples[1].timeStamp, samples[0].timeStamp])
+        XCTAssertTrue(saved.allSatisfy { $0.reading.managedObjectContext === main && !$0.reading.objectID.isTemporaryID })
+        XCTAssertTrue(saved.allSatisfy { $0.reading.sensor === sensor })
+        XCTAssertFalse(sensor.noiseHistoryIsComplete)
+        XCTAssertTrue(unrelated.isInserted)
+        XCTAssertTrue(try RootApplicationCoordinator.saveG7Backfill(samples, sensor: sensor, deviceName: "DX1234", coreDataManager: core).isEmpty)
+        XCTAssertEqual(try main.count(for: BgReading.fetchRequest()), 2)
+    }
+
+    @MainActor
+    func testG7BackfillSurvivesReopeningAndRejectsRetiredSensor() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("history.sqlite")
+        let core = try CoreDataManager(testModelName: ConstantsCoreData.modelName, persistentStoreURL: url)
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let sensor = Sensor(startDate: start, nsManagedObjectContext: core.mainManagedObjectContext)
+        let samples = [GlucoseData(timeStamp: start.addingTimeInterval(1800), glucoseLevelRaw: 120, backfilledAt: start.addingTimeInterval(2400))]
+        XCTAssertThrowsError(try RootApplicationCoordinator.saveG7Backfill(samples, sensor: sensor, deviceName: nil, coreDataManager: core))
+        XCTAssertTrue(core.saveChangesSynchronously())
+        _ = try RootApplicationCoordinator.saveG7Backfill(samples, sensor: sensor, deviceName: nil, coreDataManager: core)
+        try core.disconnectPersistentStoresForTesting()
+
+        let reopened = try CoreDataManager(testModelName: ConstantsCoreData.modelName, persistentStoreURL: url)
+        defer { try? reopened.disconnectPersistentStoresForTesting() }
+        let main = reopened.mainManagedObjectContext
+        let stored = try XCTUnwrap(main.fetch(BgReading.fetchRequest()).first)
+        XCTAssertEqual(stored.backfilledAt, samples[0].backfilledAt)
+        XCTAssertEqual(stored.phoneCollectedLive?.boolValue, false)
+        let retired = try XCTUnwrap(stored.sensor)
+        retired.endDate = start.addingTimeInterval(2500)
+        XCTAssertTrue(reopened.saveChangesSynchronously())
+        XCTAssertThrowsError(try RootApplicationCoordinator.saveG7Backfill(samples, sensor: retired, deviceName: nil, coreDataManager: reopened))
+    }
+
+    func testG7BackfillPlansFromPersistedHistoryAndHonorsRetentionAndBatchSize() throws {
+        let live = Date(timeIntervalSince1970: 1_800_000_000)
+        let liveAge = 100_000
+        let first = try XCTUnwrap(DexcomG7BackfillRequest.next(liveAge: liveAge, liveDate: live, historyStartAge: 1_800,
+                                                             storedDates: [], coolingDown: []))
+        XCTAssertEqual(first.slots.count, 24)
+        XCTAssertEqual(first.start, UInt32(liveAge - 86_400))
+        XCTAssertEqual(first.end, UInt32(liveAge - 265 * 300 + 90))
+
+        let retained = (1..<288).map { live.addingTimeInterval(-Double($0 * 300)) }
+        let oldest = try XCTUnwrap(DexcomG7BackfillRequest.next(liveAge: liveAge, liveDate: live, historyStartAge: 1_800,
+                                                              storedDates: retained, coolingDown: [], sampleLimit: 1))
+        XCTAssertEqual(oldest.start, UInt32(liveAge - 86_400))
+        XCTAssertEqual(oldest.slots.count, 1)
+        XCTAssertNil(DexcomG7BackfillRequest.next(liveAge: liveAge, liveDate: live, historyStartAge: 1_800,
+                                                 storedDates: retained, coolingDown: Set(oldest.slots)))
+        XCTAssertEqual(DexcomG7BackfillRequest.encode(start: 1_200, end: 1_800),
+                       Data([0x59, 0xB0, 0x04, 0, 0, 0x08, 0x07, 0, 0]))
+    }
+
     @MainActor
     func testSensorDateCorrectionPreservesAdjustmentHistoryAndSettings() throws {
         let defaults = UserDefaults.standard

@@ -206,7 +206,7 @@ final class CareSensDualRegistration: NSManagedObject {
         guard let coreDataManager else { return }
         stopConnection()
         do {
-            try coreDataManager.saveTreatmentImport { context in
+            try coreDataManager.saveImport { context in
                 let request = NSFetchRequest<CareSensDualRegistration>(entityName: CareSensDualRegistration.entityName)
                 for record in try context.fetch(request) { context.delete(record) }
             }
@@ -482,7 +482,7 @@ final class CareSensDualRegistration: NSManagedObject {
             let recordIdentifier = sequence.flatMap { records.recordIdentifier(for: $0) }
             let previousIdentifier = registration?.sequence.flatMap { records.recordIdentifier(for: $0) }
             if registration == nil {
-                let saved = try coreDataManager.saveTreatmentImport { context in
+                let saved = try coreDataManager.saveImport { context in
                     let record = CareSensDualRegistration(context: context)
                     record.peripheralIdentifier = peripheralIdentifier
                     record.meterIdentifier = meterIdentifier
@@ -520,7 +520,7 @@ final class CareSensDualRegistration: NSManagedObject {
         guard let coreDataManager, let registration else { return }
         let syncDate = Date()
         do {
-            let (saved, summary, nightscout) = try coreDataManager.saveTreatmentImport { context in
+            let (saved, summary, nightscout) = try coreDataManager.saveImport { context in
                 let fetch = NSFetchRequest<CareSensDualRegistration>(entityName: CareSensDualRegistration.entityName)
                 guard let record = try context.fetch(fetch).first else { throw CareSensRecords.TransferError.incomplete }
                 let known = try recordedIdentifiers(for: readings, meterIdentifier: registration.meterIdentifier, in: context)

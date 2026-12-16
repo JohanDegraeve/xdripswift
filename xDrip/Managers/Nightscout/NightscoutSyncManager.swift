@@ -40,6 +40,8 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
     private struct BgReadingReplacementPayload {
         let timeStamp: Date
         let dictionaryRepresentationForNightscoutUpload: [String: Any]
+        let revision = UUID()
+        var obeysUploadSchedule = false
     }
     
     // MARK: - public properties
@@ -139,7 +141,8 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
         for entry in entries {
             guard let date = entry["timestamp"] as? Date,
                   let payload = entry["payload"] as? [String: Any] else { continue }
-            readings[date] = BgReadingReplacementPayload(timeStamp: date, dictionaryRepresentationForNightscoutUpload: payload)
+            readings[date] = BgReadingReplacementPayload(timeStamp: date, dictionaryRepresentationForNightscoutUpload: payload,
+                                                         obeysUploadSchedule: entry["obeysUploadSchedule"] as? Bool ?? false)
         }
         return readings
     }()
@@ -154,7 +157,8 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
             return
         }
         let entries = pendingHistoricalBgReplacements.values.map {
-            ["timestamp": $0.timeStamp, "payload": $0.dictionaryRepresentationForNightscoutUpload] as [String: Any]
+            ["timestamp": $0.timeStamp, "payload": $0.dictionaryRepresentationForNightscoutUpload,
+             "obeysUploadSchedule": $0.obeysUploadSchedule] as [String: Any]
         }
         UserDefaults.standard.set(["destination": destination, "entries": entries], forKey: Self.historicalBgQueueKey)
     }
@@ -479,6 +483,42 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
         enqueueBgReadingReplacements(bgReadingsToReplace, deletions: bgReadingTimeStampsToDelete, blocksDirectLiveUpload: blocksDirectLiveUpload)
     }
 
+    /// Recovered sensor readings can arrive after the normal upload cursor has passed them.
+    func uploadRecoveredDexcomReadings(_ readings: [BgReading]) {
+        guard UserDefaults.standard.nightscoutEnabled, UserDefaults.standard.nightscoutUrl != nil,
+              UserDefaults.standard.nightscoutAPIKey != nil || UserDefaults.standard.nightscoutToken != nil,
+              shouldAllowNightscoutBgWrites() else { return }
+        let formatter = Date.ISODateFormatter()
+        let payloads = readings.filter {
+            $0.calculatedValue > 0 && !$0.isSuppressedByFiveMinuteCadence && !$0.watchNightscoutOwned
+        }.map { reading in
+            let trend = bgReadingsAccessor.historicalUploadTrend(for: reading)
+            var payload = reading.dictionaryRepresentationForNightscoutUpload(
+                reuseDateFormatter: formatter, direction: BgReading.slopeName(slope: trend.slope, hidden: trend.hidden)
+            )
+            // Use the same timestamp and type upsert as historical replacements.
+            payload.removeValue(forKey: "_id")
+            return BgReadingReplacementPayload(timeStamp: reading.timeStamp, dictionaryRepresentationForNightscoutUpload: payload,
+                                               obeysUploadSchedule: true)
+        }
+        guard !payloads.isEmpty else { return }
+        trace("Nightscout queued %{public}d recovered G7 readings", log: oslog, category: ConstantsLog.categoryNightscoutSyncManager,
+              type: .info, payloads.count)
+        let destination = bgUploadDestination
+        if pendingHistoricalBgDestination != destination {
+            pendingHistoricalBgReplacements.removeAll()
+            pendingHistoricalBgDestination = destination
+        }
+        for payload in payloads { pendingHistoricalBgReplacements[payload.timeStamp] = payload }
+        saveHistoricalBgQueue()
+        if historicalBgUploadScheduleAllowsWrites { enqueueBgReadingReplacements([]) }
+    }
+
+    private var historicalBgUploadScheduleAllowsWrites: Bool {
+        let defaults = UserDefaults.standard
+        return !defaults.nightscoutUseSchedule || defaults.nightscoutSchedule?.indicatesOn(forWhen: Date()) != false
+    }
+
     private func enqueueBgReadingReplacements(_ readings: [BgReadingReplacementPayload], deletions: [Date] = [], blocksDirectLiveUpload: Bool = false) {
         let destination = bgUploadDestination
         guard !readings.isEmpty || !deletions.isEmpty ||
@@ -513,7 +553,10 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
                 self.pendingHistoricalBgReplacements.removeAll()
                 self.pendingHistoricalBgDestination = destination
             }
-            for reading in readings {
+            for var reading in readings {
+                if self.pendingHistoricalBgReplacements[reading.timeStamp]?.obeysUploadSchedule == true {
+                    reading.obeysUploadSchedule = true
+                }
                 self.pendingHistoricalBgReplacements[reading.timeStamp] = reading
             }
             for date in deletions {
@@ -525,10 +568,13 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
             // Wait for Nightscout to acknowledge a newer direct upload before changing its current reading.
             await self.deleteBgReadingEntriesAtNightscout(timeStamps: deletions)
             let latestUploaded = UserDefaults.standard.timeStampLatestNightscoutUploadedBgReading ?? .distantPast
-            let eligible = self.pendingHistoricalBgReplacements.values.filter { $0.timeStamp < latestUploaded }.sorted { $0.timeStamp < $1.timeStamp }
+            let scheduleAllowsWrites = self.historicalBgUploadScheduleAllowsWrites
+            let eligible = self.pendingHistoricalBgReplacements.values
+                .filter { $0.timeStamp < latestUploaded && (!$0.obeysUploadSchedule || scheduleAllowsWrites) }
+                .sorted { $0.timeStamp < $1.timeStamp }
             if await self.uploadBgReadingsReplacementChunksToNightscout(bgReadings: eligible, destination: destination),
                self.pendingHistoricalBgDestination == destination, self.bgUploadDestination == destination {
-                for reading in eligible {
+                for reading in eligible where self.pendingHistoricalBgReplacements[reading.timeStamp]?.revision == reading.revision {
                     self.pendingHistoricalBgReplacements.removeValue(forKey: reading.timeStamp)
                 }
                 self.saveHistoricalBgQueue()

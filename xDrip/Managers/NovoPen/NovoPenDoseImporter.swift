@@ -188,7 +188,7 @@ final class NovoPenDoseImporter {
             return Outcome(created: 0, purgeShotsIgnored: 0, outsideImportWindow: outsideImportWindow)
         }
 
-        let (created, matched, purgeShotsIgnored, exclusions) = try coreDataManager.saveTreatmentImport { context in
+        let (created, matched, purgeShotsIgnored, exclusions) = try coreDataManager.saveImport { context in
             var known = try Self.recordedIdentifiers((doses + excluded).map(identifier), in: context)
             // Confirmed selections were matched against the whole scan before entering this transaction.
             let matched = reviewed == nil ? try Self.matchRowsWithoutIdentifier(

@@ -25,6 +25,12 @@ protocol CGMTransmitterDelegate:AnyObject {
     ///     - sensorAge : only if transmitter can give that info, eg MiaoMiao, otherwise nil
     func cgmTransmitterInfoReceived(glucoseData:inout [GlucoseData], transmitterBatteryInfo:TransmitterBatteryInfo?, sensorAge: TimeInterval?)
     
+    #if os(iOS)
+    /// Main-queue callbacks for the active G7 session's stored history.
+    func dexcomG7StoredReadingDates(from transmitter: CGMG7Transmitter, sensorStartDate: Date, since: Date) -> [Date]?
+    func dexcomG7BackfillReceived(_ readings: [GlucoseData], sensorStartDate: Date, from transmitter: CGMG7Transmitter)
+    #endif
+
     /// to pass some text error message, delegate can decide to show to user, log, ...
     func errorOccurred(xDripError: XdripError)
 
@@ -59,5 +65,10 @@ extension CGMTransmitterDelegate {
     func sensorSessionConfirmed(startDate: Date) {}
     #if os(iOS)
     func dexcomG6CalibrationStateReceived(_ state: DexcomAlgorithmState, sensorStartDate: Date, from transmitter: CGMG5Transmitter) {}
+    func dexcomG7StoredReadingDates(from transmitter: CGMG7Transmitter, sensorStartDate: Date, since: Date) -> [Date]? { nil }
+    func dexcomG7BackfillReceived(_ readings: [GlucoseData], sensorStartDate: Date, from transmitter: CGMG7Transmitter) {
+        var history = readings
+        cgmTransmitterInfoReceived(glucoseData: &history, transmitterBatteryInfo: nil, sensorAge: nil)
+    }
     #endif
 }

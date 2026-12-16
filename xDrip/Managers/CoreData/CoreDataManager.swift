@@ -293,7 +293,7 @@ public final class CoreDataManager {
     
     /// Saves an import directly to the store before updating the app contexts.
     @MainActor
-    func saveTreatmentImport<Result>(_ changes: (NSManagedObjectContext) throws -> Result) throws -> Result {
+    func saveImport<Result>(_ changes: (NSManagedObjectContext) throws -> Result) throws -> Result {
         let context = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
         context.persistentStoreCoordinator = persistentStoreCoordinator
 
@@ -320,11 +320,11 @@ public final class CoreDataManager {
     }
 
     /// Child saves can leave retained objects with temporary IDs after the parent commits.
-    /// Peripheral history and treatment import merges use the permanent IDs.
+    /// Peripheral history, treatment imports and G7 backfill must resolve the same objects after a store save.
     private func obtainPermanentIDsForRetainedObjects() throws {
         let context = mainManagedObjectContext
         let objects = context.insertedObjects.filter {
-            $0.objectID.isTemporaryID && ($0 is BLEPeripheral || $0 is TreatmentEntry)
+            $0.objectID.isTemporaryID && ($0 is BLEPeripheral || $0 is TreatmentEntry || $0 is Sensor)
         }
         if !objects.isEmpty {
             try context.obtainPermanentIDs(for: Array(objects))
