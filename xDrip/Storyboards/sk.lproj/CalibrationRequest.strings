@@ -1,0 +1,7 @@
+"enter_calibration_value" = "Zadajte hodnotu kalibrácie";
+"calibration_title" = "Kalibrácia";
+"calibration_notification_title" = "Kalibrácia";
+"calibration_notification_body" = "Kliknite na upozornenie na kalibráciu";
+"singlePointCalibration" = "Štandardné";
+"multiPointCalibration" = "Viacbodové";
+"previousCalibrationPrefillMessage" = "Vaša predchádzajúca kalibrácia zo %@ je predvyplnená. Pred potvrdením ho skontrolujte oproti aktuálnemu stavu merača.";
