@@ -982,11 +982,7 @@ private struct RootHomeLandscapeChartView: View {
 
     var body: some View {
         LandscapeChartView(stateModel: stateModel)
-            .onChange(of: refreshRevision) { _ in
-                // A long-lived landscape presentation must replace both its chart snapshot and its
-                // selected-day statistics when Home reports that persisted glucose has changed.
-                stateModel.refresh()
-            }
+            .modifier(LandscapeChartRefresh(stateModel: stateModel, revision: refreshRevision))
     }
 }
 

@@ -6,10 +6,60 @@
 //  Copyright © 2026 Johan Degraeve. All rights reserved.
 //
 
+import SwiftUI
 import XCTest
 @testable import xdrip
 
 final class RootHomeInteractionTests: XCTestCase {
+
+    @MainActor
+    func testLandscapeChartDefersBackgroundReadingsAndReloadsSelectedDay() async {
+        let core = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+        let sync = NightscoutSyncManager(coreDataManager: core, messageHandler: nil)
+        let model = LandscapeChartStateModel(coreDataManager: core, nightscoutSyncManager: sync)
+        model.moveBackOneDay()
+        let yesterday = model.selectedDate
+        let date = yesterday.addingTimeInterval(.hours(12))
+
+        func chart(_ phase: ScenePhase, revision: Int) -> some View {
+            Color.clear
+                .modifier(LandscapeChartRefresh(stateModel: model, revision: revision))
+                .environment(\.scenePhase, phase)
+        }
+
+        let host = UIHostingController(rootView: chart(.active, revision: 0))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 874, height: 402))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        let loaded = expectation(description: "Selected day loaded")
+        let initial = model.$displayedDate.first { $0 == yesterday }.sink { _ in loaded.fulfill() }
+        await fulfillment(of: [loaded], timeout: 5)
+        initial.cancel()
+        host.rootView = chart(.background, revision: 0)
+        host.view.layoutIfNeeded()
+
+        let reading = BgReading(timeStamp: date, sensor: nil, calibration: nil, rawData: 125,
+                                deviceName: "Test", nsManagedObjectContext: core.mainManagedObjectContext)
+        reading.calculatedValue = 125
+        XCTAssertTrue(core.saveChangesSynchronously())
+        let deferred = expectation(description: "No background publication")
+        deferred.isInverted = true
+        let background = model.$chartState.dropFirst().sink { _ in deferred.fulfill() }
+        host.rootView = chart(.background, revision: 1)
+        await fulfillment(of: [deferred], timeout: 0.3)
+        background.cancel()
+
+        let refreshed = expectation(description: "Backfill visible on return")
+        let foreground = model.$chartState.first { $0.bgReadingDates.contains(date) }.sink { _ in refreshed.fulfill() }
+        host.rootView = chart(.inactive, revision: 1)
+        host.view.layoutIfNeeded()
+        host.rootView = chart(.active, revision: 1)
+        await fulfillment(of: [refreshed], timeout: 5)
+        foreground.cancel()
+        XCTAssertEqual(model.displayedDate, yesterday)
+    }
 
     func testOriginalChartPeekReplacesEveryPointWithoutChangingTheSourceState() {
         let latest = Date()

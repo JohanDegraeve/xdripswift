@@ -73,6 +73,7 @@ struct RootHomeView: View {
     @State private var selectedRange: RootHomeChartRange
     @State private var isLoadingChart = false
     @State private var isBackgroundLoadingChart = false
+    @State private var chartsPaused = false
     @State private var showOriginalBGReadingsOnly = false
     @State private var chartYAxisResetRevision = 0
     @State private var showsExpandedIPadChart = false
@@ -135,6 +136,7 @@ struct RootHomeView: View {
         }
         .colorScheme(.dark)
         .onAppear {
+            chartsPaused = scenePhase == .background
             scrollCoordinator.resetToNow()
             chartYAxisResetRevision &+= 1
             if state.usesScreenLockNightLayout {
@@ -161,15 +163,17 @@ struct RootHomeView: View {
             if state.dataSource.showsWatchCollectorIcon { stateModel.refreshWatchCollectorStatus() }
         }
         .onReceive(chartRefreshTimer) { _ in
+            guard !chartsPaused else { return }
             refreshCurrentTimeRangeIfNeeded(showsLoading: false)
             requestMiniChartState(forceReset: false)
         }
         .onReceive(clockRefreshTimer) { _ in
-            if state.visibility.showsClock {
+            if !chartsPaused && state.visibility.showsClock {
                 stateModel.updateClock()
             }
         }
         .onReceive(scrollCoordinator.$endDate.throttle(for: .milliseconds(120), scheduler: RunLoop.main, latest: true)) { endDate in
+            guard !chartsPaused else { return }
             requestChartStateIfNeeded()
             prepareHistoricalDataIfNeeded(at: endDate)
         }
@@ -249,6 +253,7 @@ struct RootHomeView: View {
             requestChartState(forceReset: false)
         }
         .onChange(of: state.chartRevision) { _ in
+            guard !chartsPaused else { return }
             refreshChartsForDataChange()
         }
         .onChange(of: state.meterImportRevision) { _ in
@@ -262,12 +267,19 @@ struct RootHomeView: View {
             requestMiniChartState(forceReset: true)
         }
         .onChange(of: state.chartResetToNowRevision) { _ in
+            guard !chartsPaused else { return }
             resetChartsToNow()
         }
         .onChange(of: scenePhase) { newPhase in
+            if newPhase == .background { chartsPaused = true }
             guard newPhase == .active else { return }
 
-            resetChartsToNow()
+            // Resume before requesting either chart as the view can still hold the previous scene phase.
+            // Backfill and deletions can affect readings outside the usual six-hour refresh.
+            let forceReset = chartsPaused
+            chartsPaused = false
+            resetChartsToNow(forceReset: forceReset)
+            if state.visibility.showsClock { stateModel.updateClock() }
         }
         .fullScreenCover(isPresented: $showsExpandedIPadChart) {
             expandedIPadChart
@@ -1158,7 +1170,7 @@ struct RootHomeView: View {
     }
 
     private func prepareHistoricalDataIfNeeded(at referenceDate: Date) {
-        guard !scrollCoordinator.isShowingCurrentTimeRange else { return }
+        guard !chartsPaused, !scrollCoordinator.isShowingCurrentTimeRange else { return }
 
         historicalDataCache.prepare(
             around: referenceDate,
@@ -1167,6 +1179,7 @@ struct RootHomeView: View {
     }
 
     private func requestChartState(forceReset: Bool, showsLoading: Bool = true, refreshCachedData: Bool = false) {
+        guard !chartsPaused else { return }
         if showsLoading {
             isLoadingChart = true
             isBackgroundLoadingChart = false
@@ -1183,6 +1196,7 @@ struct RootHomeView: View {
     }
 
     private func requestMiniChartState(forceReset: Bool, refreshCachedData: Bool = false) {
+        guard !chartsPaused else { return }
         let endDate = Date()
         let startDate = endDate.addingTimeInterval(.hours(-miniChartHoursToShowForChart))
 
@@ -1194,15 +1208,15 @@ struct RootHomeView: View {
         requestMiniChartState(forceReset: false, refreshCachedData: true)
     }
 
-    private func resetChartsToNow() {
-        resetMainChartToNow()
-        requestMiniChartState(forceReset: false, refreshCachedData: true)
+    private func resetChartsToNow(forceReset: Bool = false) {
+        resetMainChartToNow(forceReset: forceReset)
+        requestMiniChartState(forceReset: forceReset, refreshCachedData: true)
     }
 
-    private func resetMainChartToNow() {
+    private func resetMainChartToNow(forceReset: Bool = false) {
         scrollCoordinator.resetToNow()
         chartYAxisResetRevision &+= 1
-        requestChartState(forceReset: false, showsLoading: false, refreshCachedData: true)
+        requestChartState(forceReset: forceReset, showsLoading: false, refreshCachedData: true)
     }
 
     private func refreshMainChartForDataChange() {
@@ -1256,10 +1270,7 @@ private struct IPadExpandedLandscapeChartView: View {
 
     var body: some View {
         LandscapeChartView(stateModel: stateModel, presentation: .expandedIPad)
-            .onChange(of: refreshRevision) { _ in
-                // Keep an expanded iPad chart open safely while new glucose is being persisted.
-                stateModel.refresh()
-            }
+            .modifier(LandscapeChartRefresh(stateModel: stateModel, revision: refreshRevision))
     }
 }
 
