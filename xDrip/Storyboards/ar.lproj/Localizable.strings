@@ -93,3 +93,33 @@
 "directWatchBlockPhoneSyncAdvice" = "تعطيل مزامنة الساعة سيوقف مزامنة قراءات الساعة مع iPhone لتتمكن من اختبار الرفع من الساعة إذا كانت هذه الميزة ممكّنة.";
 "directWatchCloudUpload" = "السماح بالرفع إلى السحابة";
 "directWatchCloudUploadAdvice" = "عند التمكين، ستحاول الساعة رفع القراءات إلى كل خدمة سحابية تم إعدادها عند توفر اتصال بالإنترنت.";
+
+/* Syai invitation status */
+"SyaiInvitationConfirmed" = "مؤكدة";
+"SyaiInvitationPending" = "بانتظار التأكيد";
+"SyaiInvitationRejected" = "مرفوضة";
+"SyaiInvitationExpired" = "منتهية الصلاحية";
+
+/* Syai glucose reports */
+"SyaiReportsTitle" = "تقارير الغلوكوز من Syai";
+"SyaiReportsEmpty" = "لا توجد تقارير متاحة بعد.";
+"SyaiReportsMore" = "تحميل المزيد";
+"SyaiReportsRefresh" = "تحديث";
+"SyaiReportsAccount" = "سجّل الدخول إلى Syai مجددًا.";
+"SyaiReportsError" = "تعذر تحميل التقارير. حاول مجددًا.";
+"SyaiReportsUnavailable" = "ملف PDF هذا غير متاح.";
+
+/* Syai sensor history */
+"SyaiHistoryTitle" = "سجل المستشعرات";
+"SyaiHistoryStart" = "البداية";
+"SyaiHistoryEnd" = "النهاية";
+"SyaiHistoryDuration" = "مدة الاستخدام";
+"SyaiHistoryModel" = "الطراز";
+"SyaiHistoryBatch" = "رقم التشغيلة";
+"SyaiHistoryCurrent" = "المستشعر الحالي";
+"SyaiHistoryPrevious" = "المستشعرات السابقة";
+"SyaiHistoryEmpty" = "لا توجد مستشعرات سابقة.";
+"SyaiHistoryError" = "تعذر تحميل سجل المستشعرات. حاول مجددًا.";
+"SyaiHistoryCoefficients" = "معاملات المعايرة (C)";
+"SyaiHistoryLoadCoefficients" = "تحميل من Syai Cloud";
+"SyaiHistoryNoCoefficients" = "المعاملات غير متاحة.";

@@ -93,3 +93,33 @@
 "directWatchBlockPhoneSyncAdvice" = "Desativar sincronização do Watch interrompe a sincronização das leituras do Watch com o iPhone para poder testar o envio a partir do Watch, se esta funcionalidade estiver ativada.";
 "directWatchCloudUpload" = "Permitir o envio para a nuvem";
 "directWatchCloudUploadAdvice" = "Quando a opção está ativa, o Apple Watch tenta enviar as leituras para cada serviço na nuvem configurado quando há ligação à internet.";
+
+/* Syai invitation status */
+"SyaiInvitationConfirmed" = "Confirmado";
+"SyaiInvitationPending" = "A aguardar confirmação";
+"SyaiInvitationRejected" = "Recusado";
+"SyaiInvitationExpired" = "Expirado";
+
+/* Syai glucose reports */
+"SyaiReportsTitle" = "Relatórios de glicemia Syai";
+"SyaiReportsEmpty" = "Ainda não há relatórios disponíveis.";
+"SyaiReportsMore" = "Carregar mais";
+"SyaiReportsRefresh" = "Atualizar";
+"SyaiReportsAccount" = "Volte a iniciar sessão no Syai.";
+"SyaiReportsError" = "Não foi possível carregar os relatórios. Tente novamente.";
+"SyaiReportsUnavailable" = "Este PDF não está disponível.";
+
+/* Syai sensor history */
+"SyaiHistoryTitle" = "Histórico de sensores";
+"SyaiHistoryStart" = "Início";
+"SyaiHistoryEnd" = "Fim";
+"SyaiHistoryDuration" = "Tempo de utilização";
+"SyaiHistoryModel" = "Modelo";
+"SyaiHistoryBatch" = "Número de lote";
+"SyaiHistoryCurrent" = "Sensor atual";
+"SyaiHistoryPrevious" = "Sensores anteriores";
+"SyaiHistoryEmpty" = "Sem sensores anteriores.";
+"SyaiHistoryError" = "Não foi possível carregar o histórico de sensores. Tente novamente.";
+"SyaiHistoryCoefficients" = "Coeficientes de calibração (C)";
+"SyaiHistoryLoadCoefficients" = "Carregar do Syai Cloud";
+"SyaiHistoryNoCoefficients" = "Os coeficientes não estão disponíveis.";

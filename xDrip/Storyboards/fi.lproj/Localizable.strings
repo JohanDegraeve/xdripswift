@@ -93,3 +93,33 @@
 "directWatchBlockPhoneSyncAdvice" = "Poista Watch-synkronointi käytöstä lopettaa Watchin lukemien synkronoinnin iPhoneen, jotta voit testata lähettämistä Watchista, jos tämä toiminto on käytössä.";
 "directWatchCloudUpload" = "Salli lähetys pilveen";
 "directWatchCloudUploadAdvice" = "Kun toiminto on käytössä, kello yrittää lähettää mittaukset kuhunkin määritettyyn pilvipalveluun, kun internetyhteys on käytettävissä.";
+
+/* Syai invitation status */
+"SyaiInvitationConfirmed" = "Vahvistettu";
+"SyaiInvitationPending" = "Odottaa vahvistusta";
+"SyaiInvitationRejected" = "Hylätty";
+"SyaiInvitationExpired" = "Vanhentunut";
+
+/* Syai glucose reports */
+"SyaiReportsTitle" = "Syai-glukoosiraportit";
+"SyaiReportsEmpty" = "Ei vielä raportteja.";
+"SyaiReportsMore" = "Lataa lisää";
+"SyaiReportsRefresh" = "Päivitä";
+"SyaiReportsAccount" = "Kirjaudu uudelleen Syaihin.";
+"SyaiReportsError" = "Raporttien lataus epäonnistui. Yritä uudelleen.";
+"SyaiReportsUnavailable" = "Tämä PDF ei ole saatavilla.";
+
+/* Syai sensor history */
+"SyaiHistoryTitle" = "Sensorihistoria";
+"SyaiHistoryStart" = "Alku";
+"SyaiHistoryEnd" = "Loppu";
+"SyaiHistoryDuration" = "Käyttöaika";
+"SyaiHistoryModel" = "Malli";
+"SyaiHistoryBatch" = "Eränumero";
+"SyaiHistoryCurrent" = "Nykyinen sensori";
+"SyaiHistoryPrevious" = "Aiemmat sensorit";
+"SyaiHistoryEmpty" = "Ei aiempia sensoreita.";
+"SyaiHistoryError" = "Sensorihistorian lataus epäonnistui. Yritä uudelleen.";
+"SyaiHistoryCoefficients" = "Kalibrointikertoimet (C)";
+"SyaiHistoryLoadCoefficients" = "Lataa Syai Cloudista";
+"SyaiHistoryNoCoefficients" = "Kertoimia ei ole saatavilla.";

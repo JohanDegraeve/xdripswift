@@ -93,3 +93,33 @@
 "directWatchBlockPhoneSyncAdvice" = "Inaktivera Watch-synkronisering stoppar synkronisering av Watch-mätvärden till iPhone så att du kan testa uppladdning från Watch om funktionen är aktiverad.";
 "directWatchCloudUpload" = "Tillåt uppladdning till molnet";
 "directWatchCloudUploadAdvice" = "När funktionen är aktiverad försöker klockan ladda upp mätvärden till varje konfigurerad molntjänst när det finns en internetanslutning.";
+
+/* Syai invitation status */
+"SyaiInvitationConfirmed" = "Bekräftad";
+"SyaiInvitationPending" = "Väntar på bekräftelse";
+"SyaiInvitationRejected" = "Avböjd";
+"SyaiInvitationExpired" = "Utgången";
+
+/* Syai glucose reports */
+"SyaiReportsTitle" = "Glukosrapporter från Syai";
+"SyaiReportsEmpty" = "Inga rapporter tillgängliga ännu.";
+"SyaiReportsMore" = "Läs in fler";
+"SyaiReportsRefresh" = "Uppdatera";
+"SyaiReportsAccount" = "Logga in på Syai igen.";
+"SyaiReportsError" = "Det gick inte att läsa in rapporterna. Försök igen.";
+"SyaiReportsUnavailable" = "Den här PDF-filen är inte tillgänglig.";
+
+/* Syai sensor history */
+"SyaiHistoryTitle" = "Sensorhistorik";
+"SyaiHistoryStart" = "Start";
+"SyaiHistoryEnd" = "Slut";
+"SyaiHistoryDuration" = "Användningstid";
+"SyaiHistoryModel" = "Modell";
+"SyaiHistoryBatch" = "Partinummer";
+"SyaiHistoryCurrent" = "Aktuell sensor";
+"SyaiHistoryPrevious" = "Tidigare sensorer";
+"SyaiHistoryEmpty" = "Inga tidigare sensorer.";
+"SyaiHistoryError" = "Det gick inte att läsa in sensorhistoriken. Försök igen.";
+"SyaiHistoryCoefficients" = "Kalibreringskoefficienter (C)";
+"SyaiHistoryLoadCoefficients" = "Hämta från Syai Cloud";
+"SyaiHistoryNoCoefficients" = "Koefficienterna är inte tillgängliga.";

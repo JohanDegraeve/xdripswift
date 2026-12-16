@@ -1,0 +1,36 @@
+"alertsettingsview_screentitle" = "Alarmy";
+"alerts_snooze_high_title" = "Vysoká";
+"alerts_snooze_very_high_title" = "Veľmi vysoká";
+"alerts_snooze_low_title" = "Nízka";
+"alerts_snooze_very_low_title" = "Veľmi nízka";
+"alerts_snooze_fast_drop_title" = "Fast Drop";
+"alerts_snooze_fast_rise_title" = "Rýchly vzostup";
+"alertssettingsview_screentitle" = "Upraviť alarm";
+"alerts_highalerttitle" = "Vysoký alarm";
+"alerts_veryhighalerttitle" = "Veľmi vysoký alarm";
+"alerts_lowalerttitle" = "Nízky alarm";
+"alerts_verylowalerttitle" = "Veľmi nízky alarm";
+"alerts_snooze" = "Odložiť";
+"alerts_select_snooze_time" = "Vyberte Čas odloženia";
+"alerts_missedreadingalerttitle" = "Chýbajúce merania";
+"alerts_notloopingalerttitle" = "Nie Looping";
+"alerts_sensortransmitterfailure" = "Porucha senzora/vysielača";
+"alerts_calibrationneeded" = "Pripomienka kalibrácie";
+"alerts_batterylow" = "Batéria vysielača je nízka";
+"alertstart" = "Požiadať od";
+"alertvalue" = "Hodnota";
+"alerttype" = "Typ alarmu";
+"changealertvalue" = "Zmeniť hodnotu alarmu";
+"confirmdeletionalert" = "Odstrániť alarm?";
+"alerts_fastdrop" = "Alarm rýchleho poklesu";
+"alerts_fastrise" = "Alarm rýchleho vzostupu";
+"alertWhenBelowValue" = "Iba keď nižšie";
+"alertWhenAboveValue" = "Iba keď je vyššie";
+
+/* Optional one-off sensor expiry reminders. */
+"sensorExpiry.endingSoon" = "Senzor sa čoskoro skončí";
+"sensorExpiry.expectedExpiry" = "Očakávané uplynutie platnosti senzora";
+"sensorExpiry.hoursBefore" = "Hodiny pred vypršaním platnosti";
+"sensorExpiry.hoursHelp" = "Zadajte celé číslo od 1 do 48 hodín.";
+"sensorExpiry.endingSoonBody" = "Očakáva sa, že váš senzor dosiahne koniec svojej životnosti na %@.";
+"sensorExpiry.expectedExpiryBody" = "Váš senzor dosiahol očakávaný čas exspirácie (%@).";

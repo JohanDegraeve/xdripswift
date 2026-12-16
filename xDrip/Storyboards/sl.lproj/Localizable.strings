@@ -93,3 +93,33 @@
 "directWatchBlockPhoneSyncAdvice" = "Onemogoči sinhronizacijo Watch ustavi sinhronizacijo odčitkov z ure Watch na iPhone, da lahko preizkusite pošiljanje z ure Watch, če je ta funkcija omogočena.";
 "directWatchCloudUpload" = "Dovoli nalaganje v oblak";
 "directWatchCloudUploadAdvice" = "Ko je možnost vklopljena, bo ura poskusila naložiti meritve v vsako nastavljeno storitev v oblaku, ko je na voljo internetna povezava.";
+
+/* Syai invitation status */
+"SyaiInvitationConfirmed" = "Potrjeno";
+"SyaiInvitationPending" = "Čaka na potrditev";
+"SyaiInvitationRejected" = "Zavrnjeno";
+"SyaiInvitationExpired" = "Poteklo";
+
+/* Syai glucose reports */
+"SyaiReportsTitle" = "Poročila Syai o glukozi";
+"SyaiReportsEmpty" = "Poročila še niso na voljo.";
+"SyaiReportsMore" = "Naloži več";
+"SyaiReportsRefresh" = "Osveži";
+"SyaiReportsAccount" = "Znova se prijavite v Syai.";
+"SyaiReportsError" = "Poročil ni bilo mogoče naložiti. Poskusite znova.";
+"SyaiReportsUnavailable" = "Ta PDF ni na voljo.";
+
+/* Syai sensor history */
+"SyaiHistoryTitle" = "Zgodovina senzorjev";
+"SyaiHistoryStart" = "Začetek";
+"SyaiHistoryEnd" = "Konec";
+"SyaiHistoryDuration" = "Čas uporabe";
+"SyaiHistoryModel" = "Model";
+"SyaiHistoryBatch" = "Številka serije";
+"SyaiHistoryCurrent" = "Trenutni senzor";
+"SyaiHistoryPrevious" = "Prejšnji senzorji";
+"SyaiHistoryEmpty" = "Ni prejšnjih senzorjev.";
+"SyaiHistoryError" = "Zgodovine senzorjev ni bilo mogoče naložiti. Poskusite znova.";
+"SyaiHistoryCoefficients" = "Kalibracijski koeficienti (C)";
+"SyaiHistoryLoadCoefficients" = "Naloži iz Syai Cloud";
+"SyaiHistoryNoCoefficients" = "Koeficienti niso na voljo.";

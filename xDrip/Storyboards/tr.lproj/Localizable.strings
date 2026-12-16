@@ -93,3 +93,33 @@
 "directWatchBlockPhoneSyncAdvice" = "Watch eşzamanlamasını devre dışı bırak, Watch ölçümlerinin iPhone’a eşzamanlanmasını durdurur. Böylece bu özellik etkinse Watch üzerinden yüklemeyi test edebilirsiniz.";
 "directWatchCloudUpload" = "Buluta yüklemeye izin ver";
 "directWatchCloudUploadAdvice" = "Bu seçenek etkinleştirildiğinde Watch, internet bağlantısı varsa ölçümleri yapılandırılmış her bulut hizmetine yüklemeyi dener.";
+
+/* Syai invitation status */
+"SyaiInvitationConfirmed" = "Onaylandı";
+"SyaiInvitationPending" = "Onay bekleniyor";
+"SyaiInvitationRejected" = "Reddedildi";
+"SyaiInvitationExpired" = "Süresi doldu";
+
+/* Syai glucose reports */
+"SyaiReportsTitle" = "Syai glikoz raporları";
+"SyaiReportsEmpty" = "Henüz rapor yok.";
+"SyaiReportsMore" = "Daha fazla yükle";
+"SyaiReportsRefresh" = "Yenile";
+"SyaiReportsAccount" = "Syai hesabınıza tekrar giriş yapın.";
+"SyaiReportsError" = "Raporlar yüklenemedi. Tekrar deneyin.";
+"SyaiReportsUnavailable" = "Bu PDF kullanılamıyor.";
+
+/* Syai sensor history */
+"SyaiHistoryTitle" = "Sensör geçmişi";
+"SyaiHistoryStart" = "Başlangıç";
+"SyaiHistoryEnd" = "Bitiş";
+"SyaiHistoryDuration" = "Kullanım süresi";
+"SyaiHistoryModel" = "Model";
+"SyaiHistoryBatch" = "Parti numarası";
+"SyaiHistoryCurrent" = "Mevcut sensör";
+"SyaiHistoryPrevious" = "Önceki sensörler";
+"SyaiHistoryEmpty" = "Önceki sensör yok.";
+"SyaiHistoryError" = "Sensör geçmişi yüklenemedi. Tekrar deneyin.";
+"SyaiHistoryCoefficients" = "Kalibrasyon katsayıları (C)";
+"SyaiHistoryLoadCoefficients" = "Syai Cloud’dan yükle";
+"SyaiHistoryNoCoefficients" = "Katsayılar kullanılamıyor.";

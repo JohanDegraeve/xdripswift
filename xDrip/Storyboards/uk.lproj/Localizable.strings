@@ -93,3 +93,33 @@
 "directWatchBlockPhoneSyncAdvice" = "Вимкнути синхронізацію Watch зупинить передавання показників із Watch на iPhone, щоб можна було перевірити надсилання з Watch, якщо цю функцію ввімкнено.";
 "directWatchCloudUpload" = "Дозволити завантаження в хмару";
 "directWatchCloudUploadAdvice" = "Якщо цю опцію ввімкнено, годинник намагатиметься завантажувати показники до кожної налаштованої хмарної служби за наявності підключення до інтернету.";
+
+/* Syai invitation status */
+"SyaiInvitationConfirmed" = "Підтверджено";
+"SyaiInvitationPending" = "Очікує підтвердження";
+"SyaiInvitationRejected" = "Відхилено";
+"SyaiInvitationExpired" = "Термін дії минув";
+
+/* Syai glucose reports */
+"SyaiReportsTitle" = "Звіти Syai про рівень глюкози";
+"SyaiReportsEmpty" = "Поки немає доступних звітів.";
+"SyaiReportsMore" = "Завантажити ще";
+"SyaiReportsRefresh" = "Оновити";
+"SyaiReportsAccount" = "Увійдіть у Syai ще раз.";
+"SyaiReportsError" = "Не вдалося завантажити звіти. Спробуйте ще раз.";
+"SyaiReportsUnavailable" = "Цей PDF недоступний.";
+
+/* Syai sensor history */
+"SyaiHistoryTitle" = "Історія сенсорів";
+"SyaiHistoryStart" = "Початок";
+"SyaiHistoryEnd" = "Завершення";
+"SyaiHistoryDuration" = "Тривалість використання";
+"SyaiHistoryModel" = "Модель";
+"SyaiHistoryBatch" = "Номер партії";
+"SyaiHistoryCurrent" = "Поточний сенсор";
+"SyaiHistoryPrevious" = "Попередні сенсори";
+"SyaiHistoryEmpty" = "Немає попередніх сенсорів.";
+"SyaiHistoryError" = "Не вдалося завантажити історію сенсорів. Спробуйте ще раз.";
+"SyaiHistoryCoefficients" = "Коефіцієнти калібрування (C)";
+"SyaiHistoryLoadCoefficients" = "Завантажити із Syai Cloud";
+"SyaiHistoryNoCoefficients" = "Коефіцієнти недоступні.";
