@@ -57,6 +57,7 @@ import Foundation
     private var discoveryFallbackStartedAt: Date?
     private var discoveryFallbackTimeout: Timer?
     private var isForeground = false
+    private var loggedDiscoveryCandidates: Set<String> = []
 
     private let service = CBUUID(string: "F8083532-849E-531C-C594-30F1F86A4EA5")
     private let advertisement = CBUUID(string: "FEBC")
@@ -139,6 +140,7 @@ import Foundation
     }
 
     func stop() {
+        loggedDiscoveryCandidates.removeAll()
         clearBackfill()
         backfillCharacteristic = nil
         cancelTimer(&timeout)
@@ -218,7 +220,7 @@ import Foundation
             if known.state == .connected { centralManager(central, didConnect: known) }
             else { requestConnection(to: known) }
             log("Pending reconnect to saved Watch peripheral")
-        } else {
+        } else if !central.isScanning {
             central.scanForPeripherals(withServices: [advertisement])
             log("Scanning for transmitter, saved peripheral available=\(recovery.peripheralID != nil), isScanning=\(central.isScanning)")
         }
@@ -361,6 +363,7 @@ import Foundation
     // Automatic recovery keeps the saved target and authentication. This user-requested path
     // intentionally rediscovers the peripheral and, for G7, clears this slot's saved key.
     @discardableResult func resetBluetoothConnection() -> Bool {
+        loggedDiscoveryCandidates.removeAll()
         clearBackfill()
         backfillCharacteristic = nil
         lastBackfillReadingID = nil
@@ -444,23 +447,37 @@ import Foundation
         guard collectionIsEnabled, let configuration, self.peripheral == nil else { return }
         let expected = configuration.transmitterFamily == .g7
             ? configuration.transmitterID.uppercased()
-            : "DEXCOM" + configuration.transmitterID.suffix(2)
-        let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name
-        guard name?.uppercased() == expected else { return }
+            : "DEXCOM" + configuration.transmitterID.suffix(2).uppercased()
+        let advertisedName = advertisementData[CBAdvertisementDataLocalNameKey] as? String
+        let peripheralName = peripheral.name
+        let advertisedMatches = advertisedName?.uppercased() == expected
+        let peripheralMatches = peripheralName?.uppercased() == expected
+        let nameMatches = advertisedMatches || peripheralMatches
+        let connectable = (advertisementData[CBAdvertisementDataIsConnectable] as? NSNumber)?.boolValue
+        if recovery.peripheralID == nil {
+            let advertised = advertisedName.map { String(reflecting: $0) } ?? "nil"
+            let reported = peripheralName.map { String(reflecting: $0) } ?? "nil"
+            let names = "expected=\(String(reflecting: expected)), advertised=\(advertised), peripheral=\(reported)"
+            // Repeated scans can return the same candidates. Keep the issue report useful.
+            if nameMatches || (loggedDiscoveryCandidates.count < 16 && loggedDiscoveryCandidates.insert(names).inserted) {
+                log("Dexcom discovery candidate: \(names), advertisedMatches=\(advertisedMatches), peripheralMatches=\(peripheralMatches), nameMatches=\(nameMatches), RSSI=\(RSSI), connectable=\(connectable.map { $0 ? "true" : "false" } ?? "unknown")")
+            }
+        }
+        guard nameMatches else { return }
+        let previousPeripheralID = recovery.peripheralID
+        recovery.peripheralID = peripheral.identifier
+        guard save() else {
+            recovery.peripheralID = previousPeripheralID
+            return
+        }
         cancelTimer(&discoveryFallbackTimeout)
         discoveryFallbackStartedAt = nil
         savedPeripheralRetryCount = 0
         self.peripheral = peripheral
-        recovery.peripheralID = peripheral.identifier
         peripheral.delegate = self
-        guard save() else {
-            self.peripheral = nil
-            return
-        }
         central.stopScan()
         requestConnection(to: peripheral)
         status = TextsDirectWatch.connectingTransmitter
-        let connectable = (advertisementData[CBAdvertisementDataIsConnectable] as? NSNumber)?.boolValue
         log("Discovered transmitter, RSSI=\(RSSI), connectable=\(connectable.map { $0 ? "true" : "false" } ?? "unknown")")
     }
 

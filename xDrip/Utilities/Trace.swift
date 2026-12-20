@@ -796,7 +796,8 @@ class Trace {
                                     + String(format: "%02X", bluetoothSlot.rawValue)
                                     + ")"
                             )
-                            for line in DirectWatchSettings.diagnosticLines(transmitterID: blePeripheral.transmitterId, family: .g7,
+                            let watchTarget = DirectWatchDexcomPhone.transmitterID(for: blePeripheral) ?? blePeripheral.transmitterId
+                            for line in DirectWatchSettings.diagnosticLines(transmitterID: watchTarget, family: .g7,
                                                                            reachable: WCSession.isSupported() && WCSession.default.isReachable) {
                                 traceInfo.appendStringAndNewLine("        " + line)
                             }

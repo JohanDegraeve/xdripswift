@@ -536,7 +536,21 @@ enum DirectWatchSettings {
     }
 
     static func saveSetup(_ change: DirectWatchPolicyControls.SetupChange<DirectWatchConfiguration>) {
+        let migratedControl: DirectWatchCollectionControl?
+        // A spelling change creates a new binding even though it targets the same G7.
+        if let previous = configuration, previous.transmitterFamily == .g7,
+           let next = change.configuration, next.transmitterFamily == .g7, !next.needsG7NameMigration,
+           previous.needsG7NameMigration
+                || (previous.slot == next.slot
+                    && previous.transmitterID != next.transmitterID
+                    && previous.transmitterID.caseInsensitiveCompare(next.transmitterID) == .orderedSame) {
+            migratedControl = DirectWatchCollectionControl(connection: next.connectionIdentity, isPaused: watchIsPaused,
+                                                           previousRevision: controlState.clock)
+        } else {
+            migratedControl = nil
+        }
         persistSetup(change)
+        if let migratedControl, saveAcceptedControl(migratedControl) { return }
         notifyConfigurationChanged()
     }
 

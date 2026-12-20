@@ -170,7 +170,7 @@ class CGMG7Transmitter: BluetoothTransmitter, CGMTransmitter, DexcomG7AuthSessio
     private var pairingCode: String?
     private var watchCollectionObserver: NSObjectProtocol?
     private var phoneWasPaused = false
-    private var phoneCollectionIsPaused: Bool { DirectWatchSettings.phoneIsPaused(transmitterId ?? "") }
+    private var phoneCollectionIsPaused: Bool { DirectWatchSettings.phoneIsPaused(deviceName ?? transmitterId ?? "") }
 
     /// Owns the complete primary-only authentication state machine. The transport callbacks below
     /// are the only route by which it can touch Core Bluetooth or grant primary readiness.

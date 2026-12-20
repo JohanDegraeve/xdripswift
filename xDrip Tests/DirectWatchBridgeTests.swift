@@ -17,6 +17,68 @@ import SwiftUI
 
 final class DirectWatchBridgeTests: XCTestCase {
 
+    @MainActor func testLegacyG7WatchTargetMigratesAfterVerificationAndPreservesSlot() {
+        let defaults = UserDefaults.standard
+        let previousName = defaults.activeSensorTransmitterId
+        defer { defaults.activeSensorTransmitterId = previousName }
+        let core = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+        let context = core.mainManagedObjectContext
+        let peripheral = BLEPeripheral(context: context)
+        let g7 = DexcomG7(context: context)
+        peripheral.dexcomG7 = g7
+        peripheral.shouldconnect = true
+        peripheral.name = "DXCMZy"
+        peripheral.transmitterId = ConstantsBluetoothPairing.dummyDexcomG7TypeTransmitterId
+        g7.useOtherAppValue = false
+        g7.sensorStartDate = start
+        g7.sensorCode = "1234"
+        var setup = DirectWatchConfiguration(transmitterID: "DX0000", slot: 3, isAnubis: false,
+                                             sensorStartDate: start, isMgDl: true, low: 70, high: 180,
+                                             family: .g7, pairingCode: "1234", deviceName: "Saved G7")
+
+        defaults.activeSensorTransmitterId = "DXCMPj"
+        XCTAssertNotNil(DirectWatchDexcomPhone.refreshConfiguration(&setup, peripherals: [peripheral], activeSensorStart: start, isMaster: true))
+        XCTAssertTrue(setup.needsG7NameMigration)
+
+        defaults.activeSensorTransmitterId = "DXCMZY"
+        XCTAssertNil(DirectWatchDexcomPhone.refreshConfiguration(&setup, peripherals: [peripheral], activeSensorStart: start, isMaster: true))
+        XCTAssertEqual(setup.transmitterID, "DXCMZy")
+        XCTAssertEqual(setup.slot, 3)
+        XCTAssertEqual(setup.deviceName, "Saved G7")
+        XCTAssertEqual(setup.low, 70)
+        XCTAssertEqual(setup.high, 180)
+        XCTAssertNil(DirectWatchDexcomPhone.refreshConfiguration(&setup, peripherals: [peripheral], activeSensorStart: start, isMaster: true))
+    }
+
+    @MainActor func testG7WatchNameCaseRefreshPreservesPause() throws {
+        let defaults = UserDefaults.standard
+        let domain = try XCTUnwrap(Bundle.main.bundleIdentifier)
+        let savedDefaults = defaults.persistentDomain(forName: domain)
+        defer {
+            if let savedDefaults { defaults.setPersistentDomain(savedDefaults, forName: domain) }
+            else { defaults.removePersistentDomain(forName: domain) }
+        }
+
+        let saved = DirectWatchConfiguration(transmitterID: "DXCMZY", slot: 3, isAnubis: false,
+                                             sensorStartDate: start, isMgDl: true, low: 70, high: 180,
+                                             family: .g7, pairingCode: "1234")
+        defaults.set(try JSONEncoder().encode(saved), forKey: DirectWatchSettings.configurationKey)
+        DirectWatchSettings.pauseWatch(true)
+        XCTAssertTrue(DirectWatchSettings.watchIsPaused)
+        let previousControl = try XCTUnwrap(DirectWatchSettings.collectionControl)
+
+        var refreshed = saved
+        refreshed.transmitterID = "DXCMZy"
+        DirectWatchSettings.saveSetup(DirectWatchPolicyControls.update(from: saved, to: refreshed))
+
+        XCTAssertEqual(DirectWatchSettings.configuration?.transmitterID, "DXCMZy")
+        XCTAssertEqual(DirectWatchSettings.configuration?.slot, saved.slot)
+        XCTAssertTrue(DirectWatchSettings.watchIsPaused)
+        let migratedControl = try XCTUnwrap(DirectWatchSettings.collectionControl)
+        XCTAssertEqual(migratedControl.connection, refreshed.connectionIdentity)
+        XCTAssertGreaterThan(migratedControl.revision, previousControl.revision)
+    }
+
     func testPerServiceWatchOwnershipRoutesOnlyTheOwnedDestination() {
         XCTAssertTrue(DirectWatchUploadRouting.shouldOwnReading(enabled: true, configurationReady: true,
             queueHasCapacity: true, collectedAt: start, enabledSince: start))

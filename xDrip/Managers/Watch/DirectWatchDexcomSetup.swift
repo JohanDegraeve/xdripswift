@@ -44,7 +44,7 @@ struct DirectWatchDexcomSetup {
     static func readingStatus(for peripheral: BluetoothPeripheral, at date: Date) -> DirectWatchReadingStatus? {
         guard peripheral.blePeripheral.shouldconnect, let family = family(for: peripheral),
               let configuration = DirectWatchSettings.configuration,
-              configuration.matches(transmitterID: peripheral.blePeripheral.transmitterId, family: family) else { return nil }
+              configuration.matches(transmitterID: DirectWatchDexcomPhone.transmitterID(for: peripheral.blePeripheral), family: family) else { return nil }
         let status = DirectWatchSettings.readingStatus(at: date)
         return status == .off ? nil : status
     }
@@ -69,8 +69,7 @@ struct DirectWatchDexcomSetup {
         for peripheral: BluetoothPeripheral?, deviceName: @autoclosure () -> String,
         transmitterForG6: (DexcomG5) -> CGMG5Transmitter?
     ) -> Self? {
-        if let g7 = peripheral as? DexcomG7, let id = g7.blePeripheral.transmitterId,
-           g7.blePeripheral.shouldconnect, !g7.useOtherApp {
+        if let g7 = peripheral as? DexcomG7, let id = DirectWatchDexcomPhone.transmitterID(for: g7.blePeripheral) {
             let code = g7.sensorCode
             return Self(transmitterID: id, family: .g7, isAnubis: false, phoneSlot: g7.effectiveDexcomG7BluetoothSlot().rawValue,
                         nativeGlucose: DirectWatchDexcomProfile.isValidG7PairingCode(code),

@@ -152,6 +152,7 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
 
         // add observer to sync to the watch once the device status was updated
         UserDefaults.standard.addObserver(self, forKeyPath: UserDefaults.Key.nightscoutDeviceStatusWasUpdated.rawValue, options: .new, context: nil)
+        UserDefaults.standard.addObserver(self, forKeyPath: UserDefaults.Key.activeSensorTransmitterId.rawValue, options: .new, context: nil)
         for key in Self.directWatchUploadSettingsKeys {
             UserDefaults.standard.addObserver(self, forKeyPath: key.rawValue, options: .new, context: nil)
         }
@@ -480,6 +481,8 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
                 }
                 UserDefaults.standard.nightscoutDeviceStatusWasUpdated = false
             }
+        } else if key == .activeSensorTransmitterId {
+            sendDirectWatchConfiguration()
         } else if Self.directWatchUploadSettingsKeys.contains(key) {
             DispatchQueue.main.async { [weak self] in
                 DirectWatchSettings.advanceRevision()
@@ -869,6 +872,7 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
             UserDefaults.standard.removeObserver(self, forKeyPath: key.rawValue)
         }
         UserDefaults.standard.removeObserver(self, forKeyPath: UserDefaults.Key.nightscoutDeviceStatusWasUpdated.rawValue)
+        UserDefaults.standard.removeObserver(self, forKeyPath: UserDefaults.Key.activeSensorTransmitterId.rawValue)
     }
 }
 

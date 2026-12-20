@@ -23,7 +23,7 @@ enum DirectWatchTransmitterFamily: String, Codable {
 struct DirectWatchDexcomProfile: Codable, DirectWatchSetup {
     static let uploadServices: [DirectWatchUploadService] = [.nightscout, .dexcomShare]
 
-    let transmitterID: String
+    var transmitterID: String
     let slot: UInt8
     let isAnubis: Bool
     var sensorStartDate: Date
@@ -40,6 +40,9 @@ struct DirectWatchDexcomProfile: Codable, DirectWatchSetup {
     var lowSchedule: [DirectWatchAlertEntry]? = nil
 
     var transmitterFamily: DirectWatchTransmitterFamily { family ?? .g6 }
+    var needsG7NameMigration: Bool {
+        transmitterFamily == .g7 && transmitterID.uppercased() == ConstantsBluetoothPairing.dummyDexcomG7TypeTransmitterId
+    }
     var connectionIdentity: DirectWatchConnectionIdentity {
         DirectWatchConnectionIdentity(transmitterID: transmitterID, family: transmitterFamily, slot: slot)
     }

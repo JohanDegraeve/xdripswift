@@ -11,6 +11,24 @@
 import Foundation
 
 enum DirectWatchDexcomPhone {
+    /// Automatic G7 discovery stores a placeholder as the scan input. Bind the Watch to
+    /// the selected peripheral's actual name only once it agrees with the active sensor.
+    static func transmitterID(for peripheral: BLEPeripheral, activeSensorStart: Date? = UserDefaults.standard.activeSensorStartDate) -> String? {
+        guard let g7 = peripheral.dexcomG7 else { return peripheral.transmitterId }
+        guard peripheral.shouldconnect, !g7.useOtherApp,
+              let activeSensorStart, let deviceStart = g7.sensorStartDate,
+              abs(deviceStart.timeIntervalSince(activeSensorStart)) <= 120 else { return nil }
+        return verifiedG7Name(peripheral.name, activeName: UserDefaults.standard.activeSensorTransmitterId)
+    }
+
+    static func verifiedG7Name(_ name: String, activeName: String?) -> String? {
+        let normalized = name.uppercased()
+        guard normalized.hasPrefix("DX"), name.count >= 4,
+              normalized != ConstantsBluetoothPairing.dummyDexcomG7TypeTransmitterId,
+              activeName?.uppercased() == normalized else { return nil }
+        return name
+    }
+
     /// Nil means the iPhone could not verify a Dexcom source. A batch can verify the source and still admit no rows.
     @MainActor static func importableReadings(
         _ readings: [DirectWatchBgReading], calibrator: Calibrator?, configuration: DirectWatchDexcomProfile?,
@@ -37,7 +55,7 @@ enum DirectWatchDexcomPhone {
               let sensor = activeSensor,
               let transmitter = peripheralManager?.getCGMTransmitter() as? BluetoothTransmitter,
               let peripheral = peripheralManager?.getBluetoothPeripheral(for: transmitter),
-              peripheral.blePeripheral.transmitterId == configuration.transmitterID,
+              transmitterID(for: peripheral.blePeripheral, activeSensorStart: sensor.startDate) == configuration.transmitterID,
               abs(sensor.startDate.timeIntervalSince(configuration.sensorStartDate)) <= 120 else { return nil }
 
         let physicalSensorSessionId: String?
@@ -69,7 +87,7 @@ enum DirectWatchDexcomPhone {
               let transmitter = peripheralManager?.getCGMTransmitter() as? BluetoothTransmitter,
               let peripheral = peripheralManager?.getBluetoothPeripheral(for: transmitter)
         else { return false }
-        return peripheral.blePeripheral.shouldconnect && peripheral.blePeripheral.transmitterId == configuration.transmitterID
+        return peripheral.blePeripheral.shouldconnect && transmitterID(for: peripheral.blePeripheral, activeSensorStart: sensorStart) == configuration.transmitterID
             && (configuration.transmitterFamily == .g7 ? peripheral is DexcomG7 : peripheral is DexcomG5)
     }
 
@@ -87,7 +105,7 @@ enum DirectWatchDexcomPhone {
 
     static func selectedPhoneCollectionPaused(peripherals: [BLEPeripheral]) -> Bool? {
         let peripheral = peripherals.first { $0.shouldconnect && ($0.dexcomG5 != nil || $0.dexcomG7 != nil) }
-        return peripheral.map { DirectWatchSettings.phoneIsPaused($0.transmitterId ?? "") }
+        return peripheral.map { DirectWatchSettings.phoneIsPaused(transmitterID(for: $0) ?? "") }
     }
 
     static func configuredPhoneCollectionPaused() -> Bool {
@@ -99,7 +117,16 @@ enum DirectWatchDexcomPhone {
         _ configuration: inout DirectWatchDexcomProfile, peripherals: [BLEPeripheral],
         activeSensorStart: Date?, isMaster: @autoclosure () -> Bool
     ) -> String? {
-        let selected = peripherals.first { $0.shouldconnect && $0.transmitterId == configuration.transmitterID }
+        let selected = peripherals.first {
+            guard $0.shouldconnect else { return false }
+            if configuration.transmitterFamily == .g7 {
+                guard $0.dexcomG7 != nil else { return false }
+                return configuration.needsG7NameMigration
+                    || $0.name.caseInsensitiveCompare(configuration.transmitterID) == .orderedSame
+                    || $0.transmitterId == configuration.transmitterID
+            }
+            return $0.transmitterId == configuration.transmitterID
+        }
         let g6 = selected?.dexcomG5
         let g7 = selected?.dexcomG7
         var unavailableReason: String?
@@ -113,6 +140,16 @@ enum DirectWatchDexcomPhone {
         else if (g6?.effectiveDexcomG6BluetoothSlot().rawValue ?? g7?.effectiveDexcomG7BluetoothSlot().rawValue) == configuration.slot { unavailableReason = TextsDirectWatch.slotsConflict }
         else if configuration.slot == 3 && configuration.transmitterFamily == .g6 && g6?.isAnubis != true { unavailableReason = TextsDirectWatch.anubisRequired }
         else if activeSensorStart == nil { unavailableReason = TextsDirectWatch.noActiveSensor }
+        if unavailableReason == nil, configuration.transmitterFamily == .g7 {
+            guard let selected, let verifiedName = transmitterID(for: selected, activeSensorStart: activeSensorStart) else {
+                return TextsDirectWatch.waitingForSensorReading
+            }
+            guard configuration.needsG7NameMigration
+                || verifiedName.caseInsensitiveCompare(configuration.transmitterID) == .orderedSame else {
+                return TextsDirectWatch.g7Mismatch
+            }
+            configuration.transmitterID = verifiedName
+        }
         configuration.sensorStartDate = activeSensorStart ?? configuration.sensorStartDate
         if configuration.transmitterFamily == .g7 { configuration.pairingCode = g7?.sensorCode }
         return unavailableReason
