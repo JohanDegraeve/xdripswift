@@ -289,6 +289,8 @@ final class RootHomeStateModel: ObservableObject {
 
     /// Rebuilds the complete lightweight presentation state from the latest manager values.
     @MainActor func refresh(activeSensor: Sensor?, isScreenLocked: Bool, usesScreenLockNightLayout: Bool) {
+        // Bluetooth wakes still process readings, but Home can wait until activation.
+        guard UIApplication.shared.applicationState == .active else { return }
 
         let latestReadings = bgReadingsAccessor?.get2LatestBgReadings(minimumTimeIntervalInMinutes: 4) ?? []
         let latestSiteChangeDate = treatmentEntryAccessor?.latestSiteChangeDate()
@@ -353,6 +355,8 @@ final class RootHomeStateModel: ObservableObject {
 
             return
         }
+
+        guard UIApplication.shared.applicationState == .active else { return }
 
         let dataFlowPolicy = UserDefaults.standard.dataFlowPolicy
         let careLinkSnapshot = CareLinkAccountState.shared.snapshot
@@ -956,7 +960,7 @@ final class RootHomeStateModel: ObservableObject {
             let isMgDl = UserDefaults.standard.bloodGlucoseUnitIsMgDl
             let signedOffset = (adjustment.intercept < 0 ? "-" : "+") + abs(adjustment.intercept).mgDlToMmolAndToString(mgDl: isMgDl)
             dataSource.adjustmentOffsetText = signedOffset
-            dataSource.adjustmentSystemImage = postProcessingSystemImage(bgPostProcessingManager: manager)
+            dataSource.adjustmentSystemImage = postProcessingSystemImage(adjustment: adjustment)
             dataSource.adjustmentOffsetColor = ConstantsBgAdjustment.offsetNeedsWarning(adjustment.intercept) ? Color(.systemYellow) : Color(.colorTertiary)
             dataSource.adjustmentOffsetAccessibilityLabel = String(format: Texts_HomeView.postProcessingOffsetAccessibility, signedOffset + " " + (isMgDl ? Texts_Common.mgdl : Texts_Common.mmol))
         }
@@ -1080,23 +1084,24 @@ final class RootHomeStateModel: ObservableObject {
     }
 
     private func controlsState(alertManager: AlertManager?, bgPostProcessingManager: BgPostProcessingManager?) -> RootHomeControlsState {
-        RootHomeControlsState(
+        let adjustment = UserDefaults.standard.enableAdjustment ? bgPostProcessingManager?.latestActiveBgAdjustment() : nil
+        return RootHomeControlsState(
             statisticsDays: UserDefaults.standard.daysToUseStatistics,
             clockText: state.controls.clockText,
             sensorButtonEnabled: UserDefaults.standard.isMaster,
-            postProcessingSystemImage: postProcessingSystemImage(bgPostProcessingManager: bgPostProcessingManager),
+            postProcessingSystemImage: postProcessingSystemImage(adjustment: adjustment),
             postProcessingEnabled: UserDefaults.standard.enableAdjustment || UserDefaults.standard.enableSmoothing ||
                 UserDefaults.standard.enableLatestReadingSmoothing,
             snoozeSystemImage: snoozeSystemImage(alertManager: alertManager)
         )
     }
 
-    private func postProcessingSystemImage(bgPostProcessingManager: BgPostProcessingManager?) -> String {
+    private func postProcessingSystemImage(adjustment: BgAdjustment?) -> String {
         let symbolBaseName: String
 
         if !UserDefaults.standard.enableAdjustment {
             symbolBaseName = "dial.low"
-        } else if let adjustment = bgPostProcessingManager?.latestActiveBgAdjustment(), adjustment.slope.round(toDecimalPlaces: 2) != 1 {
+        } else if let adjustment, adjustment.slope.round(toDecimalPlaces: 2) != 1 {
             symbolBaseName = "dial.high"
         } else {
             symbolBaseName = "dial.medium"

@@ -244,7 +244,7 @@ import AppIntents
         updateDataSourceInfo()
         
         // update statistics related outlets
-        updateStatistics(animate: true, overrideApplicationState: true)
+        updateStatistics()
         
         watchManager?.updateWatchApp(forceComplicationUpdate: false)
         
@@ -381,9 +381,6 @@ import AppIntents
             
             // update data source info
             self.updateDataSourceInfo()
-            
-            // update statistics related outlets
-            self.updateStatistics(animate: true, overrideApplicationState: true)
             
             // create badge counter
             self.createBgReadingNotificationAndSetAppBadge(overrideShowReadingInNotification: true)
@@ -591,6 +588,8 @@ import AppIntents
         // a short visit to the app, leaving the old activity and its expiry warning in place.
         NotificationCenter.default.addObserver(self, selector: #selector(restartLiveActivityWhenActive), name: UIApplication.didBecomeActiveNotification, object: nil)
 
+        NotificationCenter.default.addObserver(self, selector: #selector(updateStatistics), name: UIApplication.didBecomeActiveNotification, object: nil)
+
         // update the home screen when returning to the foreground
         ApplicationManager.shared.addClosureToRunWhenAppWillEnterForeground(key: applicationManagerKeyUpdateLabelsAndChart, closure: {
             self.shouldRenewLiveActivityOnActivation = true
@@ -610,8 +609,6 @@ import AppIntents
                 self.updateLabelsAndChart(overrideApplicationState: true)
                 self.updateMiniChart()
                 self.updateDataSourceInfo()
-                // update statistics related outlets
-                self.updateStatistics(animate: true)
                 self.updateLiveActivityAndWidgets(forceRestart: false)
                 self.updatePumpAndAIDStatusViews()
             }
@@ -1517,7 +1514,7 @@ import AppIntents
                     updateMiniChart()
                     
                     // update statistics related outlets
-                    updateStatistics(animate: false)
+                    updateStatistics()
                     
                     // update data source info
                     updateDataSourceInfo()
@@ -1660,7 +1657,7 @@ import AppIntents
             updateMiniChart()
             
         case UserDefaults.Key.daysToUseStatistics, UserDefaults.Key.showStatistics, UserDefaults.Key.statisticsUseHbA1c, UserDefaults.Key.useIFCCA1C:
-            updateStatistics(animate: false, overrideApplicationState: false)
+            updateStatistics()
             
         case UserDefaults.Key.showTreatmentsOnChart:
             updateChartWithResetEndDate()
@@ -1786,7 +1783,7 @@ import AppIntents
             UserDefaults.standard.timeInRangeType = TimeInRangeType(rawValue: previousTimeInRangeType.rawValue + 1) ?? .tightRange
         }
 
-        updateStatistics(animate: false, overrideApplicationState: false)
+        updateStatistics()
         publishRootHomeState()
     }
 
@@ -2374,7 +2371,7 @@ import AppIntents
         
         guard UIApplication.shared.applicationState == .active || overrideApplicationState else {return}
 
-        refreshStatisticsEasterEgg(overrideApplicationState: overrideApplicationState)
+        refreshStatisticsEasterEgg()
 
         if forceReset {
             rootHomeStateModel.resetChartsToNow()
@@ -2456,30 +2453,26 @@ import AppIntents
     }
 
     /// use the existing foreground timer to check for 16:00, midnight and seasonal changes
-    private func refreshStatisticsEasterEgg(overrideApplicationState: Bool) {
+    private func refreshStatisticsEasterEgg() {
         guard UserDefaults.standard.showStatistics else { return }
         let now = Date()
         let calendar = Calendar.current
         let context = currentStatisticsContext(now: now, calendar: calendar)
         // a new day or changed settings needs fresh statistics. Otherwise, just recheck the emoji.
         if statisticsContext != context {
-            updateStatistics(overrideApplicationState: overrideApplicationState)
+            updateStatistics()
         } else {
             rootHomeStateModel.updateStatisticsEasterEgg(days: context.days, now: now, calendar: calendar)
         }
     }
 
-    /// helper function to calculate statistics and publish them into the SwiftUI home state
-    /// - Parameters:
-    ///   - animate: requests animation where the current statistics presentation supports it
-    ///   - overrideApplicationState: if true, it will update the statistics even if the app is, for example, in the background
-    private func updateStatistics(animate: Bool = false, overrideApplicationState: Bool = false) {
-        // don't calculate statis if app is not running in the foreground
-        guard UIApplication.shared.applicationState == .active || overrideApplicationState else {return}
-        
-        defer {
-            publishRootHomeState()
-        }
+    @objc private func updateStatistics() {
+        // Bluetooth can launch the app in the background. A full statistics fetch on the
+        // parent context can block the main thread while it reads the latest glucose values.
+        guard UIApplication.shared.applicationState == .active, let statisticsManager else { return }
+
+        // Refresh Home before the statistics job can occupy the parent context.
+        publishRootHomeState()
 
         // if the user doesn't want to see the statistics, then just return without doing anything
         if !UserDefaults.standard.showStatistics {
@@ -2504,7 +2497,7 @@ import AppIntents
         }
 
         rootHomeStateModel.setStatisticsLoading()
-        statisticsManager?.calculateStatistics(fromDate: fromDate, toDate: nil) { [weak self] statistics in
+        statisticsManager.calculateStatistics(fromDate: fromDate, toDate: nil) { [weak self] statistics in
             // don't let an older result bring back the emoji after changing periods or crossing midnight
             guard let self, UserDefaults.standard.showStatistics,
                   generation == self.statisticsRequestGeneration,
@@ -3669,7 +3662,7 @@ extension RootApplicationCoordinator: @preconcurrency FollowerDelegate {
         }
         rootHomeStateModel.invalidateCharts()
         updateMiniChart()
-        updateStatistics(animate: false)
+        updateStatistics()
         NotificationCenter.default.post(name: .nightscoutFollowerGapFillDidMergeHistory, object: nil)
     }
 
@@ -3843,7 +3836,7 @@ extension RootApplicationCoordinator: @preconcurrency FollowerDelegate {
                 updateMiniChart()
 
                 // update statistics related outlets
-                updateStatistics(animate: false)
+                updateStatistics()
 
                 // update data source info
                 updateDataSourceInfo()
