@@ -345,6 +345,67 @@ final class GlucoseAdjustmentTests: XCTestCase {
     }
 
     @MainActor
+    func testOneMinuteFollowerReadingsKeepTheirTrendWhenProcessedFromThePreviousReading() throws {
+        try withManager { manager, core, start in
+            UserDefaults.standard.isMaster = false
+            manager.refreshSourceContext()
+            UserDefaults.standard.postProcessingStartTimeStamp = start.addingTimeInterval(-1)
+            UserDefaults.standard.postProcessingApplyFromTimeStamp = start.addingTimeInterval(-1)
+
+            func reading(atMinute minute: Int) -> BgReading {
+                let value = 100.0 + 2.0 * Double(minute)
+                let reading = BgReading(timeStamp: start.addingTimeInterval(.minutes(Double(minute))), sensor: nil,
+                                        calibration: nil, rawData: value, deviceName: nil,
+                                        nsManagedObjectContext: core.mainManagedObjectContext)
+                reading.calculatedValue = value
+                return reading
+            }
+
+            let earlier = (0...9).map(reading(atMinute:))
+            XCTAssertTrue(core.saveChangesSynchronously())
+            _ = manager.processBgReadings(processingStartDateOverride: start)
+            let previous = try XCTUnwrap(earlier.last)
+            XCTAssertFalse(previous.hideSlope)
+
+            // A follower without background keep-alive processes each download from just before its previous latest reading.
+            let latest = reading(atMinute: 10)
+            XCTAssertTrue(core.saveChangesSynchronously())
+            _ = manager.processBgReadings(
+                processingStartDateOverride: previous.timeStamp.addingTimeInterval(-1),
+                downstreamGate: .newerVisibleReading(previousTimeStamp: previous.timeStamp)
+            )
+
+            XCTAssertFalse(latest.hideSlope)
+            XCTAssertEqual(latest.calculatedValueSlope * 60_000, 2, accuracy: 0.001)
+            XCTAssertFalse(previous.hideSlope)
+            XCTAssertEqual(previous.calculatedValueSlope * 60_000, 2, accuracy: 0.001)
+        }
+    }
+
+    @MainActor
+    func testAdjustmentAppliedFromAReadingTakesNoTrendFromEarlierReadings() throws {
+        try withManager { manager, core, start in
+            let sensor = SensorsAccessor(coreDataManager: core).fetchActiveSensor()
+            let readings = [100.0, 102, 104, 106, 108].enumerated().map { index, value in
+                let reading = BgReading(timeStamp: start.addingTimeInterval(.minutes(Double(index * 5))), sensor: sensor,
+                                        calibration: nil, rawData: value, deviceName: nil,
+                                        nsManagedObjectContext: core.mainManagedObjectContext)
+                reading.calculatedValue = value
+                return reading
+            }
+            XCTAssertTrue(core.saveChangesSynchronously())
+
+            XCTAssertTrue(apply(manager, at: readings[3].timeStamp, offset: 18))
+
+            // The reading before it is not adjusted, so a trend across the two would show the offset as a rise.
+            XCTAssertEqual(readings[3].finalValue, 124)
+            XCTAssertTrue(readings[3].hideSlope)
+            XCTAssertFalse(readings[4].hideSlope)
+            XCTAssertEqual(readings[4].calculatedValueSlope * 60_000, 0.4, accuracy: 0.001)
+        }
+    }
+
+    @MainActor
     func testTurningOffOneAdjustmentRetainsItsAppliedValueForThisSource() throws {
         try withManager { manager, _, start in
             XCTAssertTrue(apply(manager, at: start, offset: 18, slope: 1.10, curve: true))
