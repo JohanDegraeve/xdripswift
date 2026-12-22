@@ -150,10 +150,13 @@ public class OpenGlückManager: NSObject, OpenGluckSyncClientDelegate {
                     // we don't need to specifically upload instant glucose records as this will update the latest scan record,
                     // and all records uploaded here also end up in the instant glucose records
                     do {
-                        let timeStampLastReadingToUpload = glucoseRecordsToUpload.filter { $0.recordType == "historic" }.map { $0.timestamp }.max()!
+                        // nil when we only have scans, e.g. when all readings of the last day are more recent than historicScanTipoffInterval
+                        let timeStampLastReadingToUpload = glucoseRecordsToUpload.filter { $0.recordType == "historic" }.map { $0.timestamp }.max()
                         let device = OpenGluckDevice(modelName: modelName, deviceId: deviceId)
                         _ = try await openGlückClient.upload(currentCgmProperties: CgmCurrentDeviceProperties(hasRealTime: true, realTimeInterval: 60), device: device, glucoseRecords: glucoseRecordsToUpload)
                         await MainActor.run {
+                            // only historic records move the timestamp, scans will be uploaded again as historic later
+                            guard let timeStampLastReadingToUpload else { return }
                             let currentLatest = UserDefaults.standard.timeStampLatestOpenGlückBgReading
                             if currentLatest == nil || timeStampLastReadingToUpload > currentLatest! {
                                 UserDefaults.standard.timeStampLatestOpenGlückBgReading = timeStampLastReadingToUpload
