@@ -21,6 +21,7 @@ struct AlertNotificationDictionary: Codable {
     var highLimitInMgDl: Double?
     var urgentHighLimitInMgDl: Double?
     var alertUrgencyTypeRawValue: Int?
+    var highTextFromInMgDl: Double?
     
     var asDictionary: [String: Any]? {
         guard let data = try? JSONEncoder().encode(self) else { return nil }

@@ -32,6 +32,7 @@ extension XDripWatchComplication.Entry {
         var highLimitInMgDl: Double
         var urgentHighLimitInMgDl: Double
         var keepAliveIsDisabled: Bool
+        var highTextFromInMgDl: Double
         
         var bgUnitString: String
         var bgValueInMgDl: Double?
@@ -42,7 +43,7 @@ extension XDripWatchComplication.Entry {
             return bgReadingDate > Date().addingTimeInterval(-60 * 20)
         }
                 
-        init(bgReadingValues: [Double]? = nil, bgReadingDates: [Date]? = nil, isMgDl: Bool? = true, slopeOrdinal: Int? = 0, deltaValueInUserUnit: Double? = nil, urgentLowLimitInMgDl: Double? = 60, lowLimitInMgDl: Double? = 80, highLimitInMgDl: Double? = 180, urgentHighLimitInMgDl: Double? = 250, keepAliveIsDisabled: Bool? = false) {
+        init(bgReadingValues: [Double]? = nil, bgReadingDates: [Date]? = nil, isMgDl: Bool? = true, slopeOrdinal: Int? = 0, deltaValueInUserUnit: Double? = nil, urgentLowLimitInMgDl: Double? = 60, lowLimitInMgDl: Double? = 80, highLimitInMgDl: Double? = 180, urgentHighLimitInMgDl: Double? = 250, keepAliveIsDisabled: Bool? = false, highTextFromInMgDl: Double? = nil) {
             self.bgReadingValues = bgReadingValues
             self.bgReadingDates = bgReadingDates
             self.isMgDl = isMgDl ?? true
@@ -53,6 +54,7 @@ extension XDripWatchComplication.Entry {
             self.highLimitInMgDl = highLimitInMgDl ?? 180
             self.urgentHighLimitInMgDl = urgentHighLimitInMgDl ?? 250
             self.keepAliveIsDisabled = keepAliveIsDisabled ?? false
+            self.highTextFromInMgDl = highTextFromInMgDl ?? ConstantsBloodGlucose.highTextFromInMgDl
             
             self.bgValueInMgDl = (bgReadingValues?.count ?? 0) > 0 ? bgReadingValues?[0] : nil
             self.bgReadingDate = (bgReadingDates?.count ?? 0) > 0 ? bgReadingDates?[0] : nil
@@ -65,7 +67,7 @@ extension XDripWatchComplication.Entry {
             if let bgValueInMgDl = bgValueInMgDl, hasRecentReading {
                 var returnValue: String
                 
-                if bgValueInMgDl >= 400 {
+                if bgValueInMgDl >= highTextFromInMgDl {
                     returnValue = Texts_Common.HIGH
                 } else if bgValueInMgDl >= 40 {
                     returnValue = bgValueInMgDl.mgDlToMmolAndToString(mgDl: isMgDl)

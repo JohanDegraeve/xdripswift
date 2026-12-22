@@ -26,6 +26,7 @@ class NotificationViewController: UIViewController, UNNotificationContentExtensi
     var lowLimitInMgDl: Double?
     var highLimitInMgDl: Double?
     var urgentHighLimitInMgDl: Double?
+    var highTextFromInMgDl: Double?
     var alertUrgencyType: AlertUrgencyType?
     
     var bgUnitString: String?
@@ -55,6 +56,7 @@ class NotificationViewController: UIViewController, UNNotificationContentExtensi
         lowLimitInMgDl = userInfo["lowLimitInMgDl"] as? Double ?? 0
         highLimitInMgDl = userInfo["highLimitInMgDl"] as? Double ?? 0
         urgentHighLimitInMgDl = userInfo["urgentHighLimitInMgDl"] as? Double ?? 0
+        highTextFromInMgDl = userInfo["highTextFromInMgDl"] as? Double ?? ConstantsBloodGlucose.highTextFromInMgDl
         
         let bgReadingDatesFromDictionary: [Double] = userInfo["bgReadingDatesAsDouble"] as? [Double] ?? [0]
         bgReadingDates = bgReadingDatesFromDictionary.map { (bgReadingDateAsDouble) -> Date in
@@ -78,6 +80,7 @@ class NotificationViewController: UIViewController, UNNotificationContentExtensi
             lowLimitInMgDl: lowLimitInMgDl,
             highLimitInMgDl: highLimitInMgDl,
             urgentHighLimitInMgDl: urgentHighLimitInMgDl,
+            highTextFromInMgDl: highTextFromInMgDl,
             alertUrgencyType: alertUrgencyType,
             bgUnitString: bgUnitString,
             bgValueInMgDl: bgValueInMgDl,
@@ -110,7 +113,7 @@ class NotificationViewController: UIViewController, UNNotificationContentExtensi
         if let bgValueInMgDl = bgValueInMgDl, let isMgDl = isMgDl {
             var returnValue: String
             
-            if bgValueInMgDl >= 400 {
+            if bgValueInMgDl >= (highTextFromInMgDl ?? ConstantsBloodGlucose.highTextFromInMgDl) {
                 returnValue = Texts_Common.HIGH
             } else if bgValueInMgDl >= 40 {
                 returnValue = bgValueInMgDl.mgDlToMmolAndToString(mgDl: isMgDl)

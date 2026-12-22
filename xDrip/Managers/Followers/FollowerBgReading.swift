@@ -14,6 +14,9 @@ struct FollowerBgReading {
     
     var timeStamp: Date
     var sgv: Double
+
+    /// sensor type as named by the uploader in a Nightscout entry, nil if it's not named or not known
+    var sensorType: CGMSensorType?
     
     init(timeStamp:Date, sgv:Double) {
 
@@ -29,6 +32,7 @@ struct FollowerBgReading {
         
         self.sgv = sgv
         self.timeStamp = Date(timeIntervalSince1970: date/1000)
+        self.sensorType = (json["sensorType"] as? String).flatMap { CGMSensorType(rawValue: $0) }
         
     }
     

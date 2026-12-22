@@ -63,6 +63,8 @@ extension UserDefaults {
         case followerBackgroundKeepAliveType = "followerBackgroundKeepAliveType"
         /// patient name (optional) - useful for users who follow various people
         case followerPatientName = "followerPatientName"
+        /// sensor type that a Nightscout follower received with the latest readings
+        case nightscoutFollowerSensorType = "nightscoutFollowerSensorType"
         /// timestamp of last successful connection to follower service
         case timeStampOfLastFollowerConnection = "timeStampOfLastFollowerConnection"
 
@@ -3078,6 +3080,43 @@ extension UserDefaults {
         }
 
         return followerDataSourceType.osAidSharingPolicy
+    }
+
+    /// The sensor type that a Nightscout follower received with the latest readings.
+    /// Nil if the uploader doesn't name the sensor type.
+    var nightscoutFollowerSensorType: CGMSensorType? {
+        get {
+            return string(forKey: Key.nightscoutFollowerSensorType.rawValue).flatMap { CGMSensorType(rawValue: $0) }
+        }
+        set {
+            set(newValue?.rawValue, forKey: Key.nightscoutFollowerSensorType.rawValue)
+        }
+    }
+
+    /// The sensor type of the active direct or follower CGM source, nil if it's not known.
+    /// The transmitter type stays stored when the user changes to follower, so it's only used for master.
+    var activeSensorType: CGMSensorType? {
+        if isMaster {
+            return cgmTransmitterType?.sensorType()
+        }
+
+        switch followerDataSourceType {
+        case .libreLinkUp, .libreLinkUpRussia:
+            return .Libre
+        case .dexcomShare:
+            return .Dexcom
+        case .medtrumEasyView:
+            return .Medtrum
+        case .nightscout:
+            return nightscoutFollowerSensorType
+        case .calendar, .careLink:
+            return nil
+        }
+    }
+
+    /// Glucose value in mg/dl from which "HIGH" is shown instead of the value, for the active CGM source.
+    var activeHighTextFromInMgDl: Double {
+        activeSensorType?.highTextFromInMgDl ?? ConstantsBloodGlucose.highTextFromInMgDl
     }
 
     /// Whether the selected source may expose the OS-AID target controls.

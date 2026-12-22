@@ -1026,6 +1026,7 @@ public class AlertManager: NSObject {
                 alertNotificationDictionary.lowLimitInMgDl = UserDefaults.standard.lowMarkValue
                 alertNotificationDictionary.urgentHighLimitInMgDl = UserDefaults.standard.urgentHighMarkValue
                 alertNotificationDictionary.highLimitInMgDl = UserDefaults.standard.highMarkValue
+                alertNotificationDictionary.highTextFromInMgDl = UserDefaults.standard.activeHighTextFromInMgDl
                 
                 // add delta and slope if available
                 if bgReadings.count > 1 {

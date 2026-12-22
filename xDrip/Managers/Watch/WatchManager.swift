@@ -605,6 +605,7 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         status.lowLimitInMgDl = UserDefaults.standard.lowMarkValue
         status.highLimitInMgDl = UserDefaults.standard.highMarkValue
         status.urgentHighLimitInMgDl = UserDefaults.standard.urgentHighMarkValue
+        status.highTextFromInMgDl = UserDefaults.standard.activeHighTextFromInMgDl
         status.activeSensorDescription = UserDefaults.standard.activeSensorDescription
         if UserDefaults.standard.isMaster {
             coreDataManager.mainManagedObjectContext.performAndWait {

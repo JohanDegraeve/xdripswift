@@ -235,6 +235,11 @@ class NightscoutFollowManager: NSObject {
                 let localCopy = followGlucoseDataArray
                 DispatchQueue.main.async { [weak self] in
                     guard let self = self else { return }
+                    // the uploader can name the sensor type with each reading, the first reading is the youngest
+                    if let sensorType = localCopy.first.map({ $0.sensorType }), sensorType != UserDefaults.standard.nightscoutFollowerSensorType {
+                        trace("    sensor type received from Nightscout = %{public}@", log: self.log, category: ConstantsLog.categoryNightscoutFollowManager, type: .info, sensorType?.rawValue ?? "not named")
+                        UserDefaults.standard.nightscoutFollowerSensorType = sensorType
+                    }
                     // call delegate followerInfoReceived which will process the new readings
                     if let followerDelegate = self.followerDelegate {
                         var array = localCopy

@@ -19,6 +19,7 @@ struct NotificationView: View {
     var lowLimitInMgDl: Double?
     var highLimitInMgDl: Double?
     var urgentHighLimitInMgDl: Double?
+    var highTextFromInMgDl: Double?
     var alertUrgencyType: AlertUrgencyType?
     
     var bgUnitString: String?
@@ -90,7 +91,7 @@ struct NotificationView: View {
         if let bgValueInMgDl = bgValueInMgDl, let isMgDl = isMgDl {
             var returnValue: String
             
-            if bgValueInMgDl >= 400 {
+            if bgValueInMgDl >= (highTextFromInMgDl ?? ConstantsBloodGlucose.highTextFromInMgDl) {
                 returnValue = Texts_Common.HIGH
             } else if bgValueInMgDl >= 40 {
                 returnValue = bgValueInMgDl.mgDlToMmolAndToString(mgDl: isMgDl)

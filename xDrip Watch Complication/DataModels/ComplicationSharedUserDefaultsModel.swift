@@ -20,4 +20,6 @@ struct ComplicationSharedUserDefaultsModel: Codable {
     var highLimitInMgDl: Double
     var urgentHighLimitInMgDl: Double
     var keepAliveIsDisabled: Bool
+    // Optional so complication data stored before this value existed still decodes.
+    var highTextFromInMgDl: Double? = nil
 }

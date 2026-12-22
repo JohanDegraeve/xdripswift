@@ -117,6 +117,7 @@ private struct WatchAGPProfilePoint {
     @Published var lowLimitInMgDl: Double = 80
     @Published var highLimitInMgDl: Double = 170
     @Published var urgentHighLimitInMgDl: Double = 250
+    @Published var highTextFromInMgDl: Double = ConstantsBloodGlucose.highTextFromInMgDl
     @Published var updatedDate: Date = .now
     @Published var activeSensorDescription: String = ""
     @Published var watchCollectionConfigured = false
@@ -283,7 +284,7 @@ private struct WatchAGPProfilePoint {
         if let bgReadingDate = bgReadingDate(), let bgValueInMgDl = bgValueInMgDl(), bgReadingDate > Date().addingTimeInterval(-60 * 20) {
             var returnValue: String
 
-            if bgValueInMgDl >= 400 {
+            if bgValueInMgDl >= highTextFromInMgDl {
                 returnValue = Texts_Common.HIGH
             } else if bgValueInMgDl >= 40 {
                 returnValue = bgValueInMgDl.mgDlToMmolAndToString(mgDl: isMgDl)
@@ -977,6 +978,7 @@ private struct WatchAGPProfilePoint {
             dictionary["sensorAgeInMinutes"] as? Double ?? 0)
         urgentLowLimitInMgDl = dictionary["urgentLowLimitInMgDl"] as? Double ?? 60
         urgentHighLimitInMgDl = dictionary["urgentHighLimitInMgDl"] as? Double ?? 250
+        highTextFromInMgDl = dictionary["highTextFromInMgDl"] as? Double ?? ConstantsBloodGlucose.highTextFromInMgDl
         updatedDate = Date(timeIntervalSince1970: generatedAt)
         activeSensorDescription = dictionary["activeSensorDescription"] as? String ?? ""
         // Ordered configuration owns this flag. Older queued status must not override a pause.
@@ -1095,7 +1097,7 @@ private struct WatchAGPProfilePoint {
             date.timeIntervalSince1970
         }
 
-        let complicationSharedUserDefaultsModel = ComplicationSharedUserDefaultsModel(bgReadingValues: complicationBgReadingValues, bgReadingDatesAsDouble: bgReadingDatesAsDouble, isMgDl: isMgDl, slopeOrdinal: complicationSlopeOrdinal, deltaValueInUserUnit: complicationDeltaValueInUserUnit, urgentLowLimitInMgDl: urgentLowLimitInMgDl, lowLimitInMgDl: lowLimitInMgDl, highLimitInMgDl: highLimitInMgDl, urgentHighLimitInMgDl: urgentHighLimitInMgDl, keepAliveIsDisabled: keepAliveIsDisabled)
+        let complicationSharedUserDefaultsModel = ComplicationSharedUserDefaultsModel(bgReadingValues: complicationBgReadingValues, bgReadingDatesAsDouble: bgReadingDatesAsDouble, isMgDl: isMgDl, slopeOrdinal: complicationSlopeOrdinal, deltaValueInUserUnit: complicationDeltaValueInUserUnit, urgentLowLimitInMgDl: urgentLowLimitInMgDl, lowLimitInMgDl: lowLimitInMgDl, highLimitInMgDl: highLimitInMgDl, urgentHighLimitInMgDl: urgentHighLimitInMgDl, keepAliveIsDisabled: keepAliveIsDisabled, highTextFromInMgDl: highTextFromInMgDl)
 
         let key = "complicationSharedUserDefaults.\(Bundle.main.mainAppBundleIdentifier)"
         let encoder = JSONEncoder()

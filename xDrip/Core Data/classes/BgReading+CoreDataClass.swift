@@ -170,8 +170,10 @@ public class BgReading: NSManagedObject {
     }
     
     /// creates string with bg value in correct unit or "HIGH" or "LOW", or other like ???
-    func unitizedString(unitIsMgDl: Bool) -> String {
-        unitizedString(for: finalValue, unitIsMgDl: unitIsMgDl)
+    /// - parameters:
+    ///     - highTextFromInMgDl : value from which "HIGH" is returned, default the value for the active CGM source
+    func unitizedString(unitIsMgDl: Bool, highTextFromInMgDl: Double = UserDefaults.standard.activeHighTextFromInMgDl) -> String {
+        unitizedString(for: finalValue, unitIsMgDl: unitIsMgDl, highTextFromInMgDl: highTextFromInMgDl)
     }
 
     func latestSmoothingChangesDisplayedValue(unitIsMgDl: Bool) -> Bool {
@@ -179,10 +181,10 @@ public class BgReading: NSManagedObject {
         return unitizedString(for: smoothedValue, unitIsMgDl: unitIsMgDl) != unitizedString(for: baselineValue, unitIsMgDl: unitIsMgDl)
     }
 
-    private func unitizedString(for value: Double, unitIsMgDl: Bool) -> String {
+    private func unitizedString(for value: Double, unitIsMgDl: Bool, highTextFromInMgDl: Double = UserDefaults.standard.activeHighTextFromInMgDl) -> String {
         var returnValue: String
         
-        if (value >= 400) {
+        if (value >= highTextFromInMgDl) {
             returnValue = Texts_Common.HIGH
         } else if (value >= 40) {
             returnValue = value.mgDlToMmolAndToString(mgDl: unitIsMgDl)

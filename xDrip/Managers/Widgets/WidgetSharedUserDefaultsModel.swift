@@ -38,6 +38,8 @@ struct WidgetSharedUserDefaultsModel: Codable, Equatable {
     
     var allowStandByHighContrast: Bool
     var forceStandByBigNumbers: Bool
+    // Optional so widget data stored before this value existed still decodes.
+    var highTextFromInMgDl: Double? = nil
 
 }
 
