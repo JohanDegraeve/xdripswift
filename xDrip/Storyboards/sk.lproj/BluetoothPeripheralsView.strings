@@ -1,0 +1,9 @@
+"screenTitle" = "Zariadenia";
+"selectCategory" = "Vyberte Typ";
+"selectType" = "Vyberte Typ vysielača";
+"batteryLevel" = "Úroveň batérie";
+"heartbeatDeviceFooter" = "Zariadenie na meranie srdcového tepu neposkytuje hodnoty glukózy. Využíva aktivitu Bluetooth na prebudenie aplikácie na pozadí, takže aktualizácie sledovateľov, alarmy, odznaky a upozornenia môžu pokračovať.";
+"m5StackDeviceFooter" = "Zariadenia M5Stack sú malé externé displeje založené na ESP32. Môžu zobrazovať hodnoty glukózy odoslané z xDrip4iOS cez Bluetooth.";
+"noBluetoothPeripheralsConfigured" = "Nie sú nakonfigurované žiadne zariadenia Bluetooth";
+"noMultipleActiveCGMsAllowed" = "Jeden vysielač CGM už máte pripojený. \n\nOverte svoje ďalšie vysielače CGM a kliknite na „Zastaviť skenovanie“, „Odpojiť“ alebo ich v prípade potreby jednoducho odstráňte.";
+"noMultipleActiveCGMsAllowedFooter" = "Jeden CGM už máte pripojený.";

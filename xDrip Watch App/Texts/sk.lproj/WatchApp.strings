@@ -1,0 +1,119 @@
+/*
+  WatchApp.strings
+  xdrip
+
+  Created by Paul Plant on 27/4/24.
+  Copyright © 2024 Johan Degraeve. All rights reserved.
+*/
+"requestingData" = "Požadujú sa údaje...";
+"lastReading" = "Posledné meranie";
+"noSensorData" = "Žiadne údaje senzora";
+
+// Direct to Watch status and pairing guidance
+"directWatchTitle" = "Direct to Watch";
+"directWatchNoConnection" = "Nie je pridané žiadne pripojenie";
+"directWatchSuspended" = "Zber pozastavený";
+"directWatchWaiting" = "Čaká sa na čítanie hodiniek";
+"directWatchCollecting" = "Zber údajov";
+"directWatchOverdue" = "Meranie mešká";
+"directWatchDiagnosis" = "Diagnostika";
+"directWatchAdded" = "Pripojenie k hodinkám bolo pridané";
+
+// Direct to Watch collection control
+"directWatchPausedShort" = "Pozastavené";
+"directWatchPaused" = "Zbierka hodiniek je pozastavená";
+"directWatchPause" = "Pozastaviť zbierku";
+"directWatchResume" = "Obnoviť kolekciu";
+"directWatchPausedSinceFormat" = "Od %@";
+"directWatchConnecting" = "Čaká sa…";
+"directWatchCollectedReadings" = "Zozbierané merania";
+"directWatchReadingGapFormat" = "(%dm %ds)";
+"directWatchNoCollectedReadings" = "Zatiaľ neboli zhromaždené žiadne údaje zo sledovania";
+
+"directWatchSessionStarted" = "Začal na %@";
+"directWatchSessionResumed" = "Obnovené na %@";
+"directWatchSessionPaused" = "Pozastavené na %@";
+"directWatchSessionEnded" = "Skončilo na %@";
+
+"directWatchConnectionDetails" = "Podrobnosti pripojenia";
+"directWatchBluetoothSlot" = "Bluetooth slot";
+"directWatchSendLogs" = "Odoslať záznamy";
+"directWatchResetConnection" = "Resetovať pripojenie";
+"directWatchCancel" = "Zrušiť";
+"directWatchResetConnectionExplanation" = "Vymaže uložené podrobnosti o pripojení a znova vyhľadá vysielač. Možno budete musieť prijať žiadosť o spárovanie cez Bluetooth.";
+
+"directWatchCGMType" = "Typ CGM";
+
+// Direct to Watch setup and diagnosis
+"directWatchAcceptPairing" = "Prijmite párovanie Bluetooth na hodinkách";
+"directWatchAddOnPhone" = "Pridajte pripojenie Watch z obrazovky vysielača na vašom iPhone.";
+"directWatchAuthenticating" = "Overovací vysielač";
+"directWatchAway" = "Preč";
+"directWatchBackgroundLimit" = "Bol dosiahnutý limit na pozadí Bluetooth watchOS. Ak chcete obnoviť túto aplikáciu, otvorte ju.";
+"directWatchBlePaused" = "BLE sa pozastavil";
+"directWatchBluetoothErrorFormat" = "Vysielač Bluetooth: %@";
+"directWatchBluetoothRejected" = "Bluetooth odmietnuté pripojenie, použite %@";
+"directWatchBluetoothUnavailableFormat" = "Bluetooth hodinky sú nedostupné (%d)";
+"directWatchCgm" = "CGM";
+"directWatchCheckConnection" = "Otvorte %@ na hodinkách a skontrolujte pripojenie.";
+"directWatchCheckSensor" = "Skontrolujte aktívny senzor v %@ na vašom iPhone.";
+"directWatchChecking" = "Kontrola";
+"directWatchCheckingDiscovery" = "Kontrola nájdenia vysielača";
+"directWatchCollectionOff" = "Zbierka hodiniek je vypnutá";
+"directWatchConnected" = "Pripojené";
+"directWatchConnectingSaved" = "Pripája sa k uloženému vysielaču";
+"directWatchConnectingTransmitter" = "Pripojenie k vysielaču";
+"directWatchExportFailedFormat" = "Nedá sa exportovať denník sledovania: %@";
+"directWatchG6AuthRejected" = "Overenie G6 bolo odmietnuté";
+"directWatchG6StateFormat" = "Stav G6 %d, skontrolujte senzor na iPhone";
+"directWatchG7AuthFailed" = "Overenie G7 zlyhalo. Pozrite si denníky.";
+"directWatchG7Family" = "Rodina G7";
+"directWatchG7KeyRejected" = "G7 odmietol uložený kľúč Watch, skontrolujte vlastníctvo slotu";
+"directWatchG7Requesting" = "G7 overený, vyžaduje čítanie";
+"directWatchLowGlucose" = "%@: nízka hladina glukózy";
+"directWatchNoRecentReading" = "%@: žiadne nedávne čítanie";
+"directWatchOneReadingFormat" = "%d meranie";
+"directWatchReadingReceived" = "Prijaté čítanie hodiniek";
+"directWatchReadingsFormat" = "Počet meraní: %d";
+"directWatchReconnectingSaved" = "Opätovné pripojenie k uloženému vysielaču";
+"directWatchRetryingSaved" = "Opätovný pokus o uložený vysielač";
+"directWatchScanningRetained" = "Skenovanie, uložené pripojenie sa zachovalo";
+"directWatchScanningToPair" = "Hľadá sa vysielač na opätovné spárovanie";
+"directWatchStorageReadFailed" = "Nie je možné prečítať uložené údaje Watch. Zber zastavený.";
+"directWatchStorageSaveFailedFormat" = "Nie je možné uložiť údaje hodiniek: %@";
+"directWatchSuspendedCheckPhone" = "Zbierka pozastavená, skontrolujte iPhone";
+"directWatchSuspendedReasonFormat" = "Zbierka pozastavená: %@";
+"directWatchToSync" = "Na synchronizáciu";
+"directWatchTransmitterTimeout" = "Časový limit vysielača vypršal, čaká sa na ďalší cyklus";
+"directWatchWaitingCycle" = "Čaká sa na ďalší cyklus vysielača";
+"directWatchWaitingDiscovery" = "Čaká sa na opätovné objavenie vysielača";
+"directWatchWaitingNextReading" = "Čaká sa na ďalšie čítanie z vysielača";
+"directWatchWaitingTransmitter" = "Čaká sa na vysielač";
+
+/* Direct to Watch action feedback. */
+"directWatchLogsQueued" = "Denníky v rade";
+"directWatchResetStarted" = "Reset bol spustený";
+"directWatchTryAgain" = "Skúste to znova";
+
+/* Optional missed-reading notification, configured on this Watch. */
+"directWatchMissedReadings" = "Chýbajúce merania";
+"directWatchMissedReadingsExplanation" = "Keď je táto funkcia povolená, hodinky vás upozornia, keď nebudú prijaté žiadne údaje dlhšie ako 20 minút";
+
+/* Local Watch alerts use the daily alarm schedules supplied by the iPhone. */
+"directWatchAlerts" = "Upozornenia";
+"directWatchUrgentLow" = "Kriticky nízka glykémia";
+"directWatchLow" = "Nízka";
+"directWatchAlertExplanation" = "Prahové hodnoty sa riadia plánmi alarmov pre iPhone. Upozornenia na hodinky vyžadujú spustenie zberu a žiadnu komunikáciu s iPhonom dlhšie ako 60 sekúnd.";
+"directWatchScheduleUnavailable" = "Synchronizujte nastavenia alarmu z iPhone";
+"directWatchUrgentLowGlucose" = "%@: urgentná nízka hladina glukózy";
+
+"directWatchEnabled" = "Zapnuté";
+"directWatchDisabled" = "Vypnuté";
+"directWatchUploaded" = "Nahrané";
+"directWatchUploadPending" = "Čaká na spracovanie";
+"directWatchUploadError" = "Chyba";
+"directWatchUploadNotTracked" = "Nesledované";
+
+/* Direct to Watch cloud upload */
+"directWatchNightscoutUpload" = "Nightscout";
+"directWatchDexcomShareUpload" = "Dexcom Share";

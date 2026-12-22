@@ -1,0 +1,96 @@
+
+
+// Direct to Watch status and pairing guidance
+"directWatchTitle" = "Direct to Watch";
+"directWatchActivationAdvice" = "Ak chcete prijímať údaje pomocou kolekcie Direct to Watch, na hodinkách Apple Watch musí byť otvorená aplikácia %@ Watch. Ani potom nie je zber zaručený pri každom cykle. Používajte opatrne.";
+"directWatchNoConnection" = "Nie je pridané žiadne pripojenie";
+"directWatchSuspended" = "Zber pozastavený";
+"directWatchWaiting" = "Čaká sa na čítanie hodiniek";
+"directWatchCollecting" = "Zber údajov";
+"directWatchOverdue" = "Meranie mešká";
+"directWatchDiagnosis" = "Diagnostika";
+"directWatchAdded" = "Pripojenie k hodinkám bolo pridané";
+"directWatchPairingGuidance" = "Na hodinkách prejdite nadol na obrazovku Direct to Watch. Ak tento vysielač pridávate prvýkrát, prijmite žiadosť o spárovanie cez Bluetooth.\n\nPripojenie vysielača môže trvať až päť minút.";
+
+// Direct to Watch collection control
+"directWatchPausedShort" = "Pozastavené";
+"directWatchPaused" = "Zbierka hodiniek je pozastavená";
+"directWatchPause" = "Pozastaviť zbierku";
+"directWatchResume" = "Obnoviť kolekciu";
+"directWatchPausedSinceFormat" = "Od %@";
+"directWatchConnecting" = "Čaká sa…";
+"directWatchCollectedReadings" = "Zozbierané merania";
+"directWatchReadingGapFormat" = "(%dm %ds)";
+"directWatchNoCollectedReadings" = "Zatiaľ neboli zhromaždené žiadne údaje zo sledovania";
+
+"directWatchSessionStarted" = "Začal na %@";
+"directWatchSessionResumed" = "Obnovené na %@";
+"directWatchSessionPaused" = "Pozastavené na %@";
+"directWatchSessionEnded" = "Skončilo na %@";
+
+// Direct to Watch setup and diagnosis
+"directWatchBluetoothSlot" = "Bluetooth slot";
+"directWatchCancel" = "Zrušiť";
+"directWatchTestingLogs" = "Testovanie a protokoly";
+"directWatchAddConnection" = "Pridať pripojenie Watch";
+"directWatchRemoveConnection" = "Odstráňte pripojenie Watch";
+"directWatchMedicalSlot" = "Slot pre lekárske zariadenie";
+"directWatchWatchSlot" = "Slot na hodinky";
+"directWatchConfirmUnusedSlot" = "Slot nepoužitý: pridajte hodinky";
+"directWatchSlotMedical" = "Slot 1 (lekárske zariadenie)";
+"directWatchSlotMobile" = "Slot 2 (mobilná aplikácia)";
+"directWatchSlotWatch" = "Slot 3 (hodinky)";
+"directWatchSlotAnubis" = "Slot 3 (Anubis extra)";
+"directWatchUsedWatch" = "Používané týmito hodinkami";
+"directWatchUsedPhone" = "Používa tento iPhone";
+"directWatchSlotMedicalDetail" = "Iba ak ho nepoužíva žiadna pumpa ani prijímač";
+"directWatchSlotMobileDetail" = "Iba ak ho nepoužíva žiadna iná telefónna aplikácia";
+"directWatchRecommendedWatch" = "Odporúčané pre hodinky";
+"directWatchRecommendedTransmitter" = "Odporúčané pre tento vysielač";
+"directWatchAnubisOnly" = "Len vysielače Anubis";
+"directWatchWatchStatus" = "Stav sledovania";
+"directWatchTestingDiagnosis" = "Testovanie a diagnostika";
+"directWatchPausePhone" = "Zakázať kolekciu iPhone";
+"directWatchForTesting" = "Na testovanie kolekcie hodiniek";
+"directWatchGetLogs" = "Získajte denníky sledovania";
+"directWatchShareLogs" = "Zdieľať denníky sledovania";
+"directWatchPending" = "Čaká na spracovanie";
+"directWatchReceivedFormat" = "Prijaté %@";
+"directWatchSelectedFormat" = "%@, vybrané";
+"directWatchIntro" = "Vaše hodinky môžu zbierať údaje priamo, keď je váš iPhone preč. Senzorové ovládacie prvky zostávajú na vašom iPhone.";
+"directWatchBackgroundAdvice" = "Zbierka pozadia závisí od systému watchOS. Otestujte si to na hodinkách, než sa na ne spoľahnete mimo iPhone.";
+"directWatchSeparateSlots" = "Hodinky a iPhone potrebujú samostatné sloty. Slot 1 môže prerušiť pumpu alebo prijímač, ktorý ho už používa.";
+"directWatchNativeRequired" = "Zber Direct Watch vyžaduje natívne vypočítanú glukózu na tomto iPhone.";
+"directWatchStartSensor" = "Pred pridaním pripojenia Watch spustite na tomto iPhone senzor.";
+"directWatchNoSlot" = "Pre hodinky nie je k dispozícii žiadny kompatibilný slot.";
+"directWatchMedicalWarning" = "Hodinky budú používať slot 1, ktorý bežne používa pumpa alebo prijímač. Toto pripojenie nepridávajte, ak tento slot používa pumpa, prijímač alebo iné lekárske zariadenie. Pridanie Watch by mohlo prerušiť glukózové pripojenie tohto zariadenia.";
+"directWatchWatchSlotWarning" = "Hodinky budú používať slot 3. Toto pripojenie nepridávajte, ak sú k tomuto senzoru už spárované iné inteligentné hodinky. Pridanie týchto hodiniek by mohlo prerušiť ich pripojenie na glukózu.";
+"directWatchSlotConflict" = "Tento slot je priradený k hodinkám. Pred priradením k iPhone odpojte pripojenie Watch.";
+"directWatchOpenForStatus" = "Otvorte %@ na hodinkách a získajte jeho stav.";
+"directWatchCheckInstalled" = "Ak tento stav zostane neaktuálny, skontrolujte, či sa aplikácia zobrazuje v časti Nainštalované na Apple Watch v aplikácii Watch pre iPhone.";
+"directWatchMasterRequired" = "iPhone musí byť v hlavnom režime.";
+"directWatchG6Mismatch" = "Nakonfigurovaný G6 nie je aktívny vysielač iPhone.";
+"directWatchG7Mismatch" = "Nakonfigurovaný senzor rodiny G7 nie je aktívnym vysielačom iPhone.";
+"directWatchPrimaryRequired" = "Kolekcia Direct Watch vyžaduje primárne pripojenie iPhonu z rodiny G7.";
+"directWatchNativeG6Required" = "Povoľte natívnu glukózu G6 na iPhone.";
+"directWatchPairingCodeRequired" = "Na spárovanie hodiniek je potrebný štvormiestny kód senzora.";
+"directWatchSlotsConflict" = "Konflikt slotov Bluetooth pre hodinky a iPhone.";
+"directWatchAnubisRequired" = "Slot 3 vyžaduje vysielač Anubis.";
+"directWatchNoActiveSensor" = "Na iPhone nie je žiadny aktívny senzor.";
+
+/* Direct to Watch action feedback. */
+"directWatchTryAgain" = "Skúste to znova";
+"directWatchRequestQueued" = "Žiadosť zaradená do poradia";
+"directWatchLastLogsReceived" = "Naposledy prijaté";
+"directWatchWaitingForLogs" = "Čaká sa na nové denníky…";
+"directWatchLogsFailed" = "Nepodarilo sa získať denníky. Skúste to znova.";
+
+/* Watch diagnostic log actions and receipt time. */
+"directWatchLogs" = "Sledujte denníky";
+
+"directWatchPhoneCollectionAdvice" = "Disable iPhone Collection zastaví Bluetooth merania z tohto vysielača na iPhone, aby ste mohli testovať iba Watch kolekciu.";
+"directWatchBlockPhoneSync" = "Zakázať synchronizáciu hodiniek";
+"directWatchUploadReadings" = "Nahrať merania";
+"directWatchBlockPhoneSyncAdvice" = "Zakázať synchronizáciu hodiniek zastaví synchronizáciu hodnôt hodiniek späť do iPhonu, aby ste mohli otestovať nahrávanie z hodiniek, ak je táto funkcia povolená.";
+"directWatchCloudUpload" = "Povoliť nahrávanie do cloudu";
+"directWatchCloudUploadAdvice" = "Keď je táto možnosť povolená, hodinky sa pokúsia nahrať údaje do každej nakonfigurovanej cloudovej služby, keď bude k dispozícii internetové pripojenie.";

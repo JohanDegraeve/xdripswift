@@ -1,0 +1,6 @@
+"nightscouttestresult_verificationsuccessfulalerttitle" = "Overenie bolo úspešné";
+"nightscouttestresult_verificationsuccessfulalertbody" = "Vaša stránka Nightscout bola úspešne overená";
+"nightscouttestresult_verificationerroralerttitle" = "Chyba overenia";
+"warningAPIKeyOrURLIsnil" = "Pred spustením testu musí byť nastavená vaša adresa URL Nightscout (a voliteľne API_SECRET alebo Token).";
+"nightscoutAPIKeyAndURLStartedTitle" = "Overuje sa...";
+"nightscoutAPIKeyAndURLStartedBody" = "Overovací test Nightscout bol spustený\n\nTáto správa by mala čoskoro automaticky zmiznúť";

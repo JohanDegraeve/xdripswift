@@ -1,0 +1,8 @@
+"scanComplete" = "Skenovanie senzorom bolo úspešné";
+"holdTopOfIphoneNearSensor" = "Podržte hornú časť iPhonu v blízkosti senzora, kým neprestane vibrovať.";
+"deviceMustSupportNFC" = "Tento iPhone nepodporuje NFC";
+"deviceMustSupportIOS14" = "Ak sa chcete pripojiť k Libre 2, tento iPhone potrebuje inováciu na iOS14";
+"scanComplete" = "Skenovanie senzorom bolo úspešné";
+"holdTopOfIphoneNearSensor" = "Podržte hornú časť iPhonu v blízkosti senzora, kým neprestane vibrovať.";
+"donotusethelibrelinkapp" = "Pripojené k Libre 2.\n\nV nastaveniach iPhonu zakážte aplikácii Libre prístup k Bluetooth.\n\nInak skenovanie v aplikácii Libre preruší spojenie medzi aplikáciou %@ a Libre 2.\n\nPo spustení nového senzora Libre 2 sa prvé hodnoty zobrazia po zahriatí, ktoré trvá %@ min.";
+"connectedLibre2DoesNotMatchScannedLibre2" = "Naskenovali ste nový senzor Libre, ale aplikácia %@ sa pripojila k inému senzoru (pravdepodobne k predchádzajúcemu).\n\nStarý senzor zatiaľ NEODSTRAŇUJTE. Klepnite na „Odpojiť“ alebo „Zastaviť skenovanie“, vráťte sa na predchádzajúcu obrazovku, pridajte nové CGM typu Libre 2 a znova naskenujte senzor.\n\nAplikácia %@ by sa teraz mala pokúsiť pripojiť k novému senzoru.";

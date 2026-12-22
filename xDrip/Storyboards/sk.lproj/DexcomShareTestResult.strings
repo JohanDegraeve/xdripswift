@@ -1,0 +1,9 @@
+"dexcomsharetestresult_verificationsuccessfulalerttitle" = "Overenie bolo úspešné";
+"dexcomsharetestresult_verificationsuccessfulalertbody" = "Váš účet Dexcom Share bol úspešne overený";
+"dexcomsharetestresult_verificationerroralerttitle" = "Chyba overenia";
+"dexcomsharetestresult_SSO_AuthenticateMaxAttemptsExceeed" = "Bol prekročený maximálny počet pokusov o prihlásenie. Počkajte 10 minút a skúste to znova.";
+"dexcomsharetestresult_uploadErrorWarning" = "Chyba nahrávania zdieľania Dexcom";
+"dexcomsharetestresult_monitored_receiver_sn_doesnotmatch" = "Sériové číslo Dexcom Share sa nezhoduje so sériovým číslom tohto účtu. Overte sériové číslo v nastaveniach.";
+"dexcomsharetestresult_monitored_receiver_not_assigned_1" = "Zdá sa, že ide o ID vysielača alebo sériové číslo";
+"dexcomsharetestresult_monitored_receiver_not_assigned_2" = "nie je priradený";
+"dexcomsharetestresult_monitored_receiver_not_assigned_3" = "Na registráciu vysielača (G5) alebo zdieľaného prijímača (G4) použite oficiálnu aplikáciu Dexcom \r\n\r\nMožno len používate nesprávnu webovú adresu, overte nastavenie „Použiť US URL?“";
