@@ -29,6 +29,7 @@ struct RootHomeState {
     var usesScreenLockNightLayout = false
     var chartRevision = 0
     var chartResetToNowRevision = 0
+    var meterImportRevision = 0
 
 }
 
@@ -43,6 +44,7 @@ struct RootHomeGlucoseState {
     var deltaText = ""
     var deltaUnitText = ""
     var deltaColor = ConstantsAppColors.primaryText
+    var liveSmoothedReadingDate: Date?
 }
 
 /// Pump metrics displayed beside the current glucose reading.
@@ -260,6 +262,7 @@ final class RootHomeStateModel: ObservableObject {
     private var treatmentEntryAccessor: TreatmentEntryAccessor?
     private var nightscoutSyncManager: NightscoutSyncManager?
     private var bluetoothPeripheralManager: BluetoothPeripheralManager?
+    private weak var singleLinkCoordinator: DirectWatchSingleLinkPhoneCoordinator?
     private var alertManager: AlertManager?
     private var bgPostProcessingManager: BgPostProcessingManager?
 
@@ -271,6 +274,7 @@ final class RootHomeStateModel: ObservableObject {
         treatmentEntryAccessor: TreatmentEntryAccessor,
         nightscoutSyncManager: NightscoutSyncManager,
         bluetoothPeripheralManager: BluetoothPeripheralManager,
+        singleLinkCoordinator: DirectWatchSingleLinkPhoneCoordinator?,
         alertManager: AlertManager,
         bgPostProcessingManager: BgPostProcessingManager
     ) {
@@ -278,23 +282,15 @@ final class RootHomeStateModel: ObservableObject {
         self.treatmentEntryAccessor = treatmentEntryAccessor
         self.nightscoutSyncManager = nightscoutSyncManager
         self.bluetoothPeripheralManager = bluetoothPeripheralManager
+        self.singleLinkCoordinator = singleLinkCoordinator
         self.alertManager = alertManager
         self.bgPostProcessingManager = bgPostProcessingManager
     }
 
     /// Rebuilds the complete lightweight presentation state from the latest manager values.
-    func refresh(activeSensor: Sensor?, isScreenLocked: Bool, usesScreenLockNightLayout: Bool) {
-        guard Thread.isMainThread else {
-            DispatchQueue.main.async {
-                self.refresh(
-                    activeSensor: activeSensor,
-                    isScreenLocked: isScreenLocked,
-                    usesScreenLockNightLayout: usesScreenLockNightLayout
-                )
-            }
-
-            return
-        }
+    @MainActor func refresh(activeSensor: Sensor?, isScreenLocked: Bool, usesScreenLockNightLayout: Bool) {
+        // Bluetooth wakes still process readings, but Home can wait until activation.
+        guard UIApplication.shared.applicationState == .active else { return }
 
         let latestReadings = bgReadingsAccessor?.get2LatestBgReadings(minimumTimeIntervalInMinutes: 4) ?? []
         let latestSiteChangeDate = treatmentEntryAccessor?.latestSiteChangeDate()
@@ -360,6 +356,8 @@ final class RootHomeStateModel: ObservableObject {
             return
         }
 
+        guard UIApplication.shared.applicationState == .active else { return }
+
         let dataFlowPolicy = UserDefaults.standard.dataFlowPolicy
         let careLinkSnapshot = CareLinkAccountState.shared.snapshot
         let deviceStatus = dataFlowPolicy.importsTherapyFromCareLink
@@ -388,15 +386,21 @@ final class RootHomeStateModel: ObservableObject {
         }
     }
 
-    func refreshWatchCollectorStatus() {
-        let enabled = watchCollectorIsEnabled()
-        let health = enabled ? DirectWatchSettings.readingStatus() : .off
-        guard state.dataSource.showsWatchCollectorIcon != enabled
+    @MainActor func refreshWatchCollectorStatus() {
+        let health = watchCollectorStatus()
+        let isVisible = health != .off
+        guard state.dataSource.showsWatchCollectorIcon != isVisible
                 || state.dataSource.watchCollectorHealth != health else { return }
         updateState {
-            $0.dataSource.showsWatchCollectorIcon = enabled
+            $0.dataSource.showsWatchCollectorIcon = isVisible
             $0.dataSource.watchCollectorHealth = health
         }
+    }
+
+    @MainActor private func watchCollectorStatus() -> DirectWatchReadingStatus {
+        if let health = singleLinkCoordinator?.singleLinkReadingStatus(), health != .off { return health }
+        guard DirectWatchDexcomPhone.hasActiveWatchSource(peripheralManager: bluetoothPeripheralManager) else { return .off }
+        return DirectWatchSettings.readingStatus()
     }
 
     func applyTherapyMetrics(to loop: inout RootHomeLoopState, at date: Date = .now, external: AIDStatus? = nil, historical: Bool = false) {
@@ -490,6 +494,12 @@ final class RootHomeStateModel: ObservableObject {
         }
     }
 
+    func refreshChartAfterMeterImport() {
+        updateState { state in
+            state.meterImportRevision &+= 1
+        }
+    }
+
     func hideFollowerURL() {
         guard !UserDefaults.standard.isMaster,
               UserDefaults.standard.nightscoutEnabled,
@@ -571,7 +581,8 @@ final class RootHomeStateModel: ObservableObject {
             minutesColor: ConstantsAppColors.primaryText,
             deltaText: latestReading.unitizedDeltaString(previousBgReading: previousReading, showUnit: false, highGranularity: true, mgDl: isMgDl),
             deltaUnitText: isMgDl ? Texts_Common.mgdl : Texts_Common.mmol,
-            deltaColor: ConstantsAppColors.primaryText
+            deltaColor: ConstantsAppColors.primaryText,
+            liveSmoothedReadingDate: !isStale && latestReading.latestSmoothingChangesDisplayedValue(unitIsMgDl: isMgDl) ? latestReading.timeStamp : nil
         )
     }
 
@@ -802,7 +813,7 @@ final class RootHomeStateModel: ObservableObject {
         )
     }
 
-    private func dataSourceState(
+    @MainActor private func dataSourceState(
         sensorState: RootHomeSensorState,
         activeSensor: Sensor?,
         cgmTransmitter: CGMTransmitter?,
@@ -923,10 +934,11 @@ final class RootHomeStateModel: ObservableObject {
             }
         }
 
+        let watchHealth = isMaster && activeSensor != nil ? watchCollectorStatus() : .off
         var dataSource = RootHomeDataSourceState(
             title: title,
-            showsWatchCollectorIcon: isMaster && activeSensor != nil && watchCollectorIsEnabled(),
-            watchCollectorHealth: DirectWatchSettings.readingStatus(),
+            showsWatchCollectorIcon: watchHealth != .off,
+            watchCollectorHealth: watchHealth,
             dexcomConnectionMode: isMaster ? dexcomConnectionMode : nil,
             detail: detail,
             detailColor: detailColor,
@@ -948,24 +960,12 @@ final class RootHomeStateModel: ObservableObject {
             let isMgDl = UserDefaults.standard.bloodGlucoseUnitIsMgDl
             let signedOffset = (adjustment.intercept < 0 ? "-" : "+") + abs(adjustment.intercept).mgDlToMmolAndToString(mgDl: isMgDl)
             dataSource.adjustmentOffsetText = signedOffset
-            dataSource.adjustmentSystemImage = postProcessingSystemImage(bgPostProcessingManager: manager)
+            dataSource.adjustmentSystemImage = postProcessingSystemImage(adjustment: adjustment)
             dataSource.adjustmentOffsetColor = ConstantsBgAdjustment.offsetNeedsWarning(adjustment.intercept) ? Color(.systemYellow) : Color(.colorTertiary)
             dataSource.adjustmentOffsetAccessibilityLabel = String(format: Texts_HomeView.postProcessingOffsetAccessibility, signedOffset + " " + (isMgDl ? Texts_Common.mgdl : Texts_Common.mmol))
         }
 
         return dataSource
-    }
-
-    private func watchCollectorIsEnabled() -> Bool {
-        guard UserDefaults.standard.isMaster,
-              let configuration = DirectWatchSettings.configuration,
-              let sensorStart = UserDefaults.standard.activeSensorStartDate,
-              abs(sensorStart.timeIntervalSince(configuration.sensorStartDate)) <= 120,
-              let transmitter = bluetoothPeripheralManager?.getCGMTransmitter() as? BluetoothTransmitter,
-              let peripheral = bluetoothPeripheralManager?.getBluetoothPeripheral(for: transmitter)
-        else { return false }
-        return peripheral.blePeripheral.transmitterId == configuration.transmitterID
-            && (configuration.transmitterFamily == .g7 ? peripheral is DexcomG7 : peripheral is DexcomG5)
     }
 
     private func sensorAgeColor(timeLeftInMinutes: Double) -> Color {
@@ -1084,22 +1084,24 @@ final class RootHomeStateModel: ObservableObject {
     }
 
     private func controlsState(alertManager: AlertManager?, bgPostProcessingManager: BgPostProcessingManager?) -> RootHomeControlsState {
-        RootHomeControlsState(
+        let adjustment = UserDefaults.standard.enableAdjustment ? bgPostProcessingManager?.latestActiveBgAdjustment() : nil
+        return RootHomeControlsState(
             statisticsDays: UserDefaults.standard.daysToUseStatistics,
             clockText: state.controls.clockText,
             sensorButtonEnabled: UserDefaults.standard.isMaster,
-            postProcessingSystemImage: postProcessingSystemImage(bgPostProcessingManager: bgPostProcessingManager),
-            postProcessingEnabled: UserDefaults.standard.enableAdjustment || UserDefaults.standard.enableSmoothing,
+            postProcessingSystemImage: postProcessingSystemImage(adjustment: adjustment),
+            postProcessingEnabled: UserDefaults.standard.enableAdjustment || UserDefaults.standard.enableSmoothing ||
+                UserDefaults.standard.enableLatestReadingSmoothing,
             snoozeSystemImage: snoozeSystemImage(alertManager: alertManager)
         )
     }
 
-    private func postProcessingSystemImage(bgPostProcessingManager: BgPostProcessingManager?) -> String {
+    private func postProcessingSystemImage(adjustment: BgAdjustment?) -> String {
         let symbolBaseName: String
 
         if !UserDefaults.standard.enableAdjustment {
             symbolBaseName = "dial.low"
-        } else if let adjustment = bgPostProcessingManager?.latestActiveBgAdjustment(), adjustment.slope.round(toDecimalPlaces: 2) != 1 {
+        } else if let adjustment, adjustment.slope.round(toDecimalPlaces: 2) != 1 {
             symbolBaseName = "dial.high"
         } else {
             symbolBaseName = "dial.medium"

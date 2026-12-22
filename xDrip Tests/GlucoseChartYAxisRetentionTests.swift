@@ -168,6 +168,43 @@ final class GlucoseChartYAxisRetentionTests: XCTestCase {
         XCTAssertTrue(reopened.treatmentPoints.boluses.isEmpty)
     }
 
+    @MainActor
+    func testMeterHistoryReloadSurvivesQueuedChartRefresh() async throws {
+        let coreDataManager = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+        let syncManager = NightscoutSyncManager(coreDataManager: coreDataManager, messageHandler: nil)
+        let queue = OperationQueue()
+        let chart = GlucoseChartStateManager(coreDataManager: coreDataManager, nightscoutSyncManager: syncManager, operationQueue: queue)
+        let endDate = Date()
+        let startDate = endDate.addingTimeInterval(.hours(-12))
+        let readingDate = endDate.addingTimeInterval(.hours(-8))
+
+        let initial: GlucoseChartState = await withCheckedContinuation { continuation in
+            chart.updateState(endDate: endDate, startDate: startDate, showTreatments: true) {
+                continuation.resume(returning: $0)
+            }
+        }
+        XCTAssertTrue(initial.treatmentPoints.bgChecks.isEmpty)
+
+        try coreDataManager.saveImport { context in
+            for sequence in [1, 2] {
+                let treatment = TreatmentEntry(date: readingDate, value: 140, treatmentType: .BgCheck,
+                                               nightscoutEventType: nil, enteredBy: CareSensDual.name, nsManagedObjectContext: context)
+                treatment.meterReadingIdentifier = "meter|\(sequence)"
+            }
+        }
+
+        let refreshed: GlucoseChartState = await withCheckedContinuation { continuation in
+            queue.isSuspended = true
+            chart.updateState(endDate: endDate, startDate: startDate, forceReset: true, showTreatments: true)
+            chart.updateState(endDate: endDate, startDate: startDate, refreshCachedData: true, showTreatments: true) {
+                continuation.resume(returning: $0)
+            }
+            queue.isSuspended = false
+        }
+        XCTAssertEqual(refreshed.treatmentPoints.bgChecks.map(\.date), [readingDate, readingDate])
+        XCTAssertEqual(Set(refreshed.treatmentPoints.bgChecks.map(\.id)).count, 2)
+    }
+
     /// Repeated chart updates must not retain the owner through queued closures or old work items.
     @MainActor
     func testDelayedStateReleasesAfterHeavyRescheduling() {

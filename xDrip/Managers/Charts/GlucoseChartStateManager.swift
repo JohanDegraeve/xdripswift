@@ -71,6 +71,7 @@ final class GlucoseChartStateManager: ObservableObject, @unchecked Sendable {
     private var treatmentPointsMinimumChartValue: Double?
     private var treatmentPointsAutomaticBasalRenderingStyle: AutomaticBasalRenderingStyle?
     private let showsSensorNoiseBands: Bool
+    private let includesOriginalReadings: Bool
 
     // MARK: - Basal State
 
@@ -97,7 +98,7 @@ final class GlucoseChartStateManager: ObservableObject, @unchecked Sendable {
 
     // MARK: - Initialisation
 
-    init(coreDataManager: CoreDataManager, nightscoutSyncManager: NightscoutSyncManager, showsSensorNoiseBands: Bool = false, operationQueue: OperationQueue = OperationQueue()) {
+    init(coreDataManager: CoreDataManager, nightscoutSyncManager: NightscoutSyncManager, showsSensorNoiseBands: Bool = false, includesOriginalReadings: Bool = false, operationQueue: OperationQueue = OperationQueue()) {
         // Allow tests to control queue progress without changing the production loading path.
         self.operationQueue = operationQueue
         self.coreDataManager = coreDataManager
@@ -106,6 +107,7 @@ final class GlucoseChartStateManager: ObservableObject, @unchecked Sendable {
         self.calibrationsAccessor = CalibrationsAccessor(coreDataManager: coreDataManager)
         self.treatmentEntryAccessor = TreatmentEntryAccessor(coreDataManager: coreDataManager)
         self.showsSensorNoiseBands = showsSensorNoiseBands
+        self.includesOriginalReadings = includesOriginalReadings
 
         let endDate = Date()
         let startDate = endDate.addingTimeInterval(.hours(-UserDefaults.standard.chartWidthInHours))
@@ -129,17 +131,17 @@ final class GlucoseChartStateManager: ObservableObject, @unchecked Sendable {
     ///   - refreshCachedData: Replaces the recent cached tail before rebuilding state. This is used
     ///     when Core Data changes inside a date range that the manager has already loaded.
     ///   - showTreatments: Whether treatment and basal points should be included.
-    ///   - showOriginalReadingsOnly: Temporarily render original readings instead of processed readings.
     ///   - completionHandler: Called on the main queue unless cleanup has invalidated this request.
     @MainActor
-    func updateState(endDate: Date = Date(), startDate: Date? = nil, forceReset: Bool = false, refreshCachedData: Bool = false, showTreatments: Bool = UserDefaults.standard.showTreatmentsOnChart, showOriginalReadingsOnly: Bool = false, completionHandler: ((GlucoseChartState) -> Void)? = nil) {
+    func updateState(endDate: Date = Date(), startDate: Date? = nil, forceReset: Bool = false, refreshCachedData: Bool = false, showTreatments: Bool = UserDefaults.standard.showTreatmentsOnChart, completionHandler: ((GlucoseChartState) -> Void)? = nil) {
         let revision = cacheRevision
         let startDateToUse = startDate ?? endDate.addingTimeInterval(-state.endDate.timeIntervalSince(state.startDate))
 
         operationQueue.addOperation { [weak self] in
             guard let self = self else { return }
 
-            guard self.operationQueue.operations.count <= 1 else {
+            // A later range request can reuse the cache but cannot replace a pending reset.
+            guard forceReset || self.operationQueue.operations.count <= 1 else {
                 DispatchQueue.main.async {
                     // Coalesced requests belong to the same lifecycle as fully processed requests.
                     guard self.cacheRevision == revision else { return }
@@ -162,7 +164,7 @@ final class GlucoseChartStateManager: ObservableObject, @unchecked Sendable {
 
             self.trimCache(visibleStartDate: startDateToUse, visibleEndDate: endDate)
 
-            let chartState = self.makeState(startDate: startDateToUse, endDate: endDate, showTreatments: showTreatments, showOriginalReadingsOnly: showOriginalReadingsOnly)
+            let chartState = self.makeState(startDate: startDateToUse, endDate: endDate, showTreatments: showTreatments)
 
             DispatchQueue.main.async {
                 // Cleanup can happen after processing finishes but before this main-queue delivery.
@@ -357,10 +359,9 @@ final class GlucoseChartStateManager: ObservableObject, @unchecked Sendable {
     /// `GlucoseChartView` still filters the renderable arrays to the visible window. Passing the
     /// wider cached arrays through the state keeps the renderer stable while new leading/trailing
     /// points arrive, and lets step-based basal drawing synthesize clean visible edges.
-    private func makeState(startDate: Date, endDate: Date, showTreatments: Bool, showOriginalReadingsOnly: Bool) -> GlucoseChartState {
-        let cachedReadingsForTreatmentPositions = cachedReadings.filter { $0.finalValue > 0 }
-        let cachedReadingsToRender = showOriginalReadingsOnly ? [] : cachedReadingsForTreatmentPositions
-        let cachedOriginalReadingsToRender = shouldShowOriginalReadings || showOriginalReadingsOnly ? cachedOriginalReadings.filter { $0.calculatedValue > 0 } : []
+    private func makeState(startDate: Date, endDate: Date, showTreatments: Bool) -> GlucoseChartState {
+        let cachedReadingsToRender = cachedReadings.filter { $0.finalValue > 0 }
+        let cachedOriginalReadingsToRender = includesOriginalReadings || shouldShowOriginalReadings ? cachedOriginalReadings.filter { $0.calculatedValue > 0 } : []
         let cachedCalibrationsToRender = cachedCalibrations.filter { $0.value > 0 }
         let dataStartDate = cacheStartDate ?? startDate
         let dataEndDate = cacheEndDate ?? endDate
@@ -371,7 +372,7 @@ final class GlucoseChartStateManager: ObservableObject, @unchecked Sendable {
                 bgReadingDates: cachedOriginalReadingsToRender.map { $0.date },
                 seriesIdentifier: "original",
                 lineColor: nil,
-                pointColor: showOriginalReadingsOnly ? ConstantsGlucoseChart.glucoseOriginalPeekColor : ConstantsGlucoseChart.glucoseOriginalColor,
+                pointColor: ConstantsGlucoseChart.glucoseOriginalColor,
                 lineWidth: 0,
                 dash: [],
                 showLine: false,
@@ -386,7 +387,7 @@ final class GlucoseChartStateManager: ObservableObject, @unchecked Sendable {
         updateTreatmentPointCacheIfNeeded(
             startDate: dataStartDate,
             endDate: dataEndDate,
-            bgReadings: cachedReadingsForTreatmentPositions,
+            bgReadings: cachedReadingsToRender,
             minimumChartValue: minimumChartValue,
             showTreatments: showTreatments
         )
@@ -663,6 +664,8 @@ final class GlucoseChartStateManager: ObservableObject, @unchecked Sendable {
         }
 
         for treatment in bgCheckTreatments {
+            let fitsManualRange = (ConstantsGlucoseChart.absoluteMinimumChartValueInMgdl...ConstantsCalibrationAlgorithms.maximumBgReadingCalculatedValue)
+                .contains(treatment.value)
             treatmentPoints.bgChecks.append(
                 GlucoseChartTreatmentPoint(
                     date: treatment.date,
@@ -670,7 +673,8 @@ final class GlucoseChartStateManager: ObservableObject, @unchecked Sendable {
                     treatmentValue: treatment.value,
                     label: nil,
                     notes: treatment.notes,
-                    idPrefix: "bg-check"
+                    idPrefix: treatment.meterReadingIdentifier.map { "meter-bg-check-\($0)" } ?? "bg-check",
+                    includesInYAxis: fitsManualRange || treatment.meterReadingIdentifier == nil
                 )
             )
         }
@@ -1019,7 +1023,8 @@ final class GlucoseChartStateManager: ObservableObject, @unchecked Sendable {
                 valueSecondary: treatment.valueSecondary,
                 type: .Basal,
                 isDeleted: false,
-                notes: treatment.notes
+                notes: treatment.notes,
+                meterReadingIdentifier: nil
             )
         }.sorted { $0.date < $1.date }
     }
@@ -1147,8 +1152,8 @@ final class GlucoseChartStateManager: ObservableObject, @unchecked Sendable {
         var mapped = [CachedTreatment]()
 
         context.performAndWait {
-            mapped = treatments.map {
-                CachedTreatment(date: $0.date, value: $0.value, valueSecondary: $0.valueSecondary, type: $0.treatmentType, isDeleted: $0.treatmentdeleted, notes: $0.notes)
+            mapped = treatments.filter { $0.treatmentType != .Ketones && $0.meterReadingQualifier == nil }.map {
+                CachedTreatment(date: $0.date, value: $0.value, valueSecondary: $0.valueSecondary, type: $0.treatmentType, isDeleted: $0.treatmentdeleted, notes: $0.notes, meterReadingIdentifier: $0.meterReadingIdentifier)
             }.sorted { $0.date < $1.date }
         }
 
@@ -1208,6 +1213,7 @@ private struct CachedTreatment: Hashable {
     let type: TreatmentType
     let isDeleted: Bool
     let notes: String?
+    let meterReadingIdentifier: String?
 }
 
 private struct CachedSensorNoiseSample: Hashable {

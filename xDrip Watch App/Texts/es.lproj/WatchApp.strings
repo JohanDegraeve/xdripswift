@@ -18,6 +18,7 @@
 "directWatchOverdue" = "Lectura pendiente";
 "directWatchDiagnosis" = "Diagnóstico";
 "directWatchAdded" = "Conexión del Watch añadida";
+"directWatchReady" = "Listo";
 
 // Direct to Watch collection control
 "directWatchPausedShort" = "En pausa";
@@ -116,3 +117,26 @@
 /* Direct to Watch cloud upload */
 "directWatchNightscoutUpload" = "Nightscout";
 "directWatchDexcomShareUpload" = "Dexcom Share";
+
+// Direct to Watch setup, handoff and status
+"directWatchCollectionInactive" = "Recogida inactiva";
+"directWatchBluetoothUnavailable" = "Bluetooth no disponible";
+"directWatchWatchIsCurrentlyCollector" = "Watch recibe lecturas";
+"directWatchPhoneIsCurrentlyCollector" = "iPhone recibe lecturas";
+"directWatchLinkConnecting" = "Conectando…";
+"directWatchLinkNotScanning" = "Sin búsqueda";
+"directWatchLinkScanning" = "Buscando…";
+"directWatchLinkReconnecting" = "Reconectando…";
+"directWatchResetSingleLinkConnectionExplanation" = "Vuelve a conectar con el sensor actual y mantiene la recogida de lecturas en el Watch.";
+"directWatchSwitchToWatch" = "Cambiar al Watch";
+"directWatchHandoffRetry" = "Reintentar el cambio al Watch";
+"directWatchHandoffPending" = "Cambiando al Watch…";
+"directWatchSwitchToPhone" = "Cambiar al iPhone";
+"directWatchReturnUnconfirmed" = "No se pudo confirmar el cambio al iPhone. Vuelve a intentarlo cuando el Watch esté disponible.";
+"directWatchReturningToPhone" = "Cambiando al iPhone…";
+"directWatchHandoffUnconfirmed" = "No se pudo confirmar el cambio. Vuelve a intentarlo cuando ambos dispositivos estén disponibles.";
+"directWatchHandoffRequiresNativeAlgorithm" = "Para recibir lecturas en el Watch, selecciona Algoritmo nativo en Tipo de algoritmo en el iPhone.";
+"directWatchHandoffNeedsRecovery" = "Abre «Directo al Watch» en el iPhone para reintentar el cambio.";
+"directWatchPending" = "Pendientes";
+"directWatchKeepWatchAwakeForHandoff" = "Mantén esta pantalla encendida hasta que finalice el cambio.";
+"directWatchOpenPhoneForHandoff" = "Abre xDrip4iOS en el iPhone y mantén ambos dispositivos cerca.";

@@ -162,9 +162,8 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     }
 
     /// Synchronously enters the Core Bluetooth queue for the established APIs that must return an
-    /// immediate scan result. Keep this private so a subclass cannot expose Bluetooth-owned state
-    /// to the main thread and recreate a queue inversion.
-    private func runOnCentralQueueSync<T>(_ block: () -> T) -> T {
+    /// immediate scan result. Callbacks in the synchronous block must stay on the Bluetooth queue.
+    final func runOnCentralQueueSync<T>(_ block: () -> T) -> T {
         if DispatchQueue.getSpecific(key: centralQueueSpecificKey) != nil {
             return block()
         } else {
@@ -194,6 +193,7 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     
     /// peripheral, gets value during connect
     private var peripheral: CBPeripheral?
+    private var pendingKnownPeripheralRetry: (peripheralID: UUID, requestID: UUID, finish: (Bool) -> Void)?
     
     /// will be used to monitor progress
     private var timeStampLastStatusUpdate:Date
@@ -201,6 +201,8 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     /// if never connected before to the device, then possibily we expect a specific device name. For example for G5, if transmitter id is ABCDEF, we expect as devicename DexcomEF. For an xDrip bridge, we don't expect a specific devicename, in which case the value stays nil
     /// the value is only used during first time connection to a new device. Once we've connected at least once, we know the final name (eg xBridge) and will store this name in the name attribute, the expectedName value can then be ignored
     private var expectedName:String?
+    // Nearby setup captures the chosen UUID and the advertised name for the saved device record.
+    private let selectedPeripheral: (id: UUID, name: String)?
     
     /// the write Characteristic
     private var writeCharacteristic:CBCharacteristic?
@@ -233,6 +235,8 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         [CBConnectPeripheralOptionNotifyOnConnectionKey: true, CBConnectPeripheralOptionNotifyOnDisconnectionKey: true]
     }
     
+    private let restorationIdentifier: String?
+
     // MARK: - Initialization
     
     /// - parameters:
@@ -245,16 +249,22 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     ///     - CBUUID_ReceiveCharacteristic: receive characteristic uuid
     ///     - CBUUID_WriteCharacteristic: write characteristic uuid
     ///     - bluetoothTransmitterDelegate : a BluetoothTransmitterDelegate
-    init(addressAndName:BluetoothTransmitter.DeviceAddressAndName, CBUUID_Advertisement:String?, servicesCBUUIDs:[CBUUID]?, CBUUID_ReceiveCharacteristic:String, CBUUID_WriteCharacteristic:String, bluetoothTransmitterDelegate: BluetoothTransmitterDelegate) {
-        
+    init(addressAndName:BluetoothTransmitter.DeviceAddressAndName, CBUUID_Advertisement:String?, servicesCBUUIDs:[CBUUID]?, CBUUID_ReceiveCharacteristic:String, CBUUID_WriteCharacteristic:String, bluetoothTransmitterDelegate: BluetoothTransmitterDelegate, restorationIdentifier: String? = nil) {
+        self.restorationIdentifier = restorationIdentifier
+
         switch addressAndName {
             
         case .alreadyConnectedBefore(let address, let name):
             deviceAddress = address
             deviceName = name
+            selectedPeripheral = nil
             
         case .notYetConnected(let newexpectedName):
             expectedName = newexpectedName
+            selectedPeripheral = nil
+
+        case .selectedPeripheral(let id, let name):
+            selectedPeripheral = (id, name)
         }
         
         //assign uuid's
@@ -293,6 +303,7 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     /// Bluetooth queue from main because a callback may itself be completing main-thread work.
     @objc func prepareForRelease() {
         runOnCentralQueue {
+            self.cancelKnownPeripheralRetry()
             self.centralManager?.delegate = nil
             self.peripheral?.delegate = nil
         }
@@ -306,6 +317,69 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
                 _ = self.startScanning()
             }
         }
+    }
+
+    /// Retry a Watch collector's stalled connect without replacing its restoration manager.
+    final func retryKnownPeripheralConnection(
+        _ id: UUID, after delay: TimeInterval = 0, if stillNeeded: @escaping () -> Bool = { true }
+    ) async -> Bool {
+        await withCheckedContinuation { continuation in
+            let retry = {
+                guard stillNeeded(), self.pendingKnownPeripheralRetry == nil, let central = self.centralManager,
+                      central.state == .poweredOn, !central.isScanning, self.deviceAddress.flatMap(UUID.init(uuidString:)) == id,
+                      let peripheral = self.peripheral ?? central.retrievePeripherals(withIdentifiers: [id]).first,
+                      peripheral.identifier == id else {
+                    continuation.resume(returning: false)
+                    return
+                }
+                switch peripheral.state {
+                case .disconnected:
+                    self.connectKnownPeripheral(peripheral, using: central)
+                    continuation.resume(returning: true)
+                case .connecting:
+                    let requestID = UUID()
+                    self.pendingKnownPeripheralRetry = (id, requestID, { continuation.resume(returning: $0) })
+                    self.cancelConnectionTimer()
+                    central.cancelPeripheralConnection(peripheral)
+                    // A suspended app may miss the cancellation callback. Recheck the link before retrying.
+                    self.runOnCentralQueue(after: 3) {
+                        guard self.pendingKnownPeripheralRetry?.requestID == requestID else { return }
+                        _ = self.finishKnownPeripheralRetry(peripheral, using: central)
+                    }
+                default:
+                    continuation.resume(returning: false)
+                }
+            }
+            if delay > 0 {
+                // Let already queued connection callbacks run before inspecting the peripheral.
+                runOnCentralQueue(after: delay, retry)
+            } else {
+                runOnCentralQueue(retry)
+            }
+        }
+    }
+
+    private func connectKnownPeripheral(_ peripheral: CBPeripheral, using central: CBCentralManager) {
+        self.peripheral = peripheral
+        peripheral.delegate = self
+        if shouldTimeoutStalledConnectionSetup() { scheduleConnectTimeout(forgetDeviceOnTimeout: false) }
+        central.connect(peripheral, options: connectOptions)
+    }
+
+    @discardableResult private func finishKnownPeripheralRetry(_ peripheral: CBPeripheral, using central: CBCentralManager) -> Bool {
+        guard let retry = pendingKnownPeripheralRetry, retry.peripheralID == peripheral.identifier else { return false }
+        pendingKnownPeripheralRetry = nil
+        let canConnect = central === centralManager && central.state == .poweredOn && !central.isScanning
+            && deviceAddress.flatMap(UUID.init(uuidString:)) == retry.peripheralID && peripheral.state == .disconnected
+        if canConnect { connectKnownPeripheral(peripheral, using: central) }
+        retry.finish(canConnect)
+        return canConnect
+    }
+
+    private func cancelKnownPeripheralRetry() {
+        let retry = pendingKnownPeripheralRetry
+        pendingKnownPeripheralRetry = nil
+        retry?.finish(false)
     }
 
     /// Reconnect after an unexpected disconnect. Subclasses can override the
@@ -327,6 +401,17 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     func scanOptions() -> [String: Any]? {
         nil
     }
+
+    /// Libre 2 can resolve its advertisement filter after the NFC scan.
+    func advertisementServiceUUID() -> String? { CBUUID_Advertisement }
+
+    func matchesExpectedAdvertisement(_ peripheral: CBPeripheral, advertisementData: [String: Any], expectedName: String) -> Bool {
+        peripheral.name?.range(of: expectedName, options: .caseInsensitive) != nil
+    }
+
+    func connectionDisplayName(for peripheral: CBPeripheral) -> String? { peripheral.name ?? selectedPeripheral?.name }
+
+    func shouldReconnectRestoredPeripheral() -> Bool { false }
 
     /// Override for transmitters whose notification window cannot tolerate another centralQueue turn.
     func shouldSetNotifyValueInline() -> Bool {
@@ -431,7 +516,7 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
             
             /// list of uuid's to scan for, possibly nil, in which case scanning only if app is in foreground and scan for all devices
             var services:[CBUUID]?
-            if let CBUUID_Advertisement = CBUUID_Advertisement {
+            if let CBUUID_Advertisement = advertisementServiceUUID() {
                 services = [CBUUID(string: CBUUID_Advertisement)]
             }
             
@@ -599,7 +684,7 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         self.centralManager?.stopScan()
         let forgetDeviceOnTimeout = deviceAddress != peripheral.identifier.uuidString
         self.deviceAddress = peripheral.identifier.uuidString
-        self.deviceName = peripheral.name
+        self.deviceName = connectionDisplayName(for: peripheral)
         peripheral.delegate = self
         self.peripheral = peripheral
         
@@ -691,11 +776,7 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
                     peripheral = peripheralArr[0]
                     if let peripheral = peripheral {
                         trace("in retrievePeripherals, trying to connect", log: log, category: ConstantsLog.categoryBlueToothTransmitter, type: .info)
-                        peripheral.delegate = self
-                        if shouldTimeoutStalledConnectionSetup() {
-                            scheduleConnectTimeout(forgetDeviceOnTimeout: false)
-                        }
-                        central.connect(peripheral, options: connectOptions)
+                        connectKnownPeripheral(peripheral, using: central)
                         return true
                     } else {
                         trace("in retrievePeripherals, peripheral is nil", log: log, category: ConstantsLog.categoryBlueToothTransmitter, type: .info)
@@ -717,6 +798,12 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         
         timeStampLastStatusUpdate = Date()
         
+        // A device picked by UUID must stay selected even if another peripheral shares its name.
+        if let selectedPeripheral {
+            guard peripheral.identifier == selectedPeripheral.id,
+                  (advertisementData[CBAdvertisementDataIsConnectable] as? NSNumber)?.boolValue != false else { return }
+        }
+
         // devicename needed unwrapped for logging
         var deviceName = "unknown"
         if let temp = peripheral.name {
@@ -738,7 +825,7 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
             // do we expect a specific device name ?
             if let expectedName = expectedName {
                 // so it's a new device, we need to see if it matches the specifically expected device name
-                if (peripheral.name?.range(of: expectedName, options: .caseInsensitive)) != nil {
+                if matchesExpectedAdvertisement(peripheral, advertisementData: advertisementData, expectedName: expectedName) {
                     // peripheral.name is not nil and contains expectedName
                     trace("in didDiscover, new peripheral has expected device name, will try to connect", log: log, category: ConstantsLog.categoryBlueToothTransmitter, type: .info)
                     recordSignalStrength(RSSI.intValue)
@@ -758,6 +845,7 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     
     /// Shared connection bookkeeping for subclasses with custom discovery flows.
     func handleDidConnectCommon(_ peripheral: CBPeripheral) {
+        if pendingKnownPeripheralRetry?.peripheralID == peripheral.identifier { cancelKnownPeripheralRetry() }
         
         signalStrengthRequestStartedAt = nil
         readSignalStrength()
@@ -815,7 +903,7 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
                 deviceAddress = uuidString
                 didChange = true
             }
-            let newName = peripheral.name
+            let newName = connectionDisplayName(for: peripheral)
             if deviceName != newName {
                 deviceName = newName
                 didChange = true
@@ -848,11 +936,14 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
             trace("in didFailToConnect, failed to connect for peripheral with name %{public}@, will try again", log: log, category: ConstantsLog.categoryBlueToothTransmitter, type: .error, troubleshooting: .standard(.bluetooth(.connectionFailed)), deviceName ?? "'unknown'")
         }
         
-        centralManager?.connect(peripheral, options: connectOptions)
+        if !finishKnownPeripheralRetry(peripheral, using: central) {
+            centralManager?.connect(peripheral, options: connectOptions)
+        }
         
     }
     
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        if central.state != .poweredOn { cancelKnownPeripheralRetry() }
         updateSignalStrengthConnection()
         
         timeStampLastStatusUpdate = Date()
@@ -909,6 +1000,10 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         // Keep noisy reconnect intent at debug
         // if self.peripheral == nil, then a manual disconnect or something like that has occurred, no need to reconnect
         // otherwise disconnect occurred because of other (like out of range), so let's try to reconnect
+        if finishKnownPeripheralRetry(peripheral, using: central) {
+            shouldReconnectOnNextDisconnect = true
+            return
+        }
         if shouldReconnectOnNextDisconnect, self.peripheral != nil {
             trace("in didDisconnectPeripheral, will try to reconnect", log: log, category: ConstantsLog.categoryBlueToothTransmitter, type: .debug)
             reconnectAfterDisconnect(central)
@@ -1028,6 +1123,10 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
             
             switch restoredPeripheral.state {
             case .connected:
+                if shouldReconnectRestoredPeripheral() {
+                    central.cancelPeripheralConnection(restoredPeripheral)
+                    return
+                }
                 readSignalStrength()
                 // On restore while connected, always rediscover services so subclasses can resubscribe ALL required characteristics (not just the cached receive one).
                 trace("didUpdateValueFor, connected, rediscovering services for full resubscribe", log: log, category: ConstantsLog.categoryBlueToothTransmitter, type: .info)
@@ -1079,7 +1178,9 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         /// restore identifier key to use
         var cBCentralManagerOptionRestoreIdentifierKeyToUse: String?
         
-        if let deviceAddress = deviceAddress {
+        if let restorationIdentifier {
+            cBCentralManagerOptionRestoreIdentifierKeyToUse = restorationIdentifier
+        } else if let deviceAddress = deviceAddress {
             
             trace("in initialize, creating centralManager for peripheral with address %{public}@", log: log, category: ConstantsLog.categoryBlueToothTransmitter, type: .info, deviceAddress)
             
@@ -1184,6 +1285,9 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         ///     * example for G5, if transmitter id is ABCDEF, we expect as devicename DexcomEF.
         ///     * For an xDrip bridge, we don't expect a specific devicename, in which case the value stays nil
         case notYetConnected (expectedName:String?)
+
+        /// A nearby device selected before its first connection.
+        case selectedPeripheral(id: UUID, name: String)
         
     }
 }

@@ -16,6 +16,9 @@ public class GlucoseData {
     var watchCollectedAt: Date?
     var watchNightscoutOwned = false
     var watchDexcomShareOwned = false
+    #if os(iOS)
+    var watchAdjustment: WatchReadingAdjustment?
+    #endif
 
     init(timeStamp:Date, glucoseLevelRaw:Double, backfilledAt: Date? = nil) {
         
@@ -28,6 +31,13 @@ public class GlucoseData {
         
     }
     
+    func fillsHistoricalGap(for transmitterType: CGMTransmitterType, slotCutoff: Date) -> Bool {
+        if transmitterType == .Libre3 || (transmitterType == .Libre2 && valueIsFromWatch) {
+            return isHistoricalCollection
+        }
+        return timeStamp <= slotCutoff
+    }
+
     var description: String {
         
         return "timeStamp = " + timeStamp.description(with: .current) + ", glucoseLevelRaw = " + glucoseLevelRaw.description

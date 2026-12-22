@@ -10,6 +10,7 @@
 "directWatchOverdue" = "Lukema puuttuu";
 "directWatchDiagnosis" = "Diagnostiikka";
 "directWatchAdded" = "Watch-yhteys lisätty";
+"directWatchReady" = "Valmis";
 "directWatchPairingGuidance" = "Vieritä Watchissa alaspäin Suoraan Watchiin -näyttöön ja hyväksy Bluetooth-pariliitospyyntö, jos lisäät tämän lähettimen ensimmäistä kertaa.\n\nLähettimen yhdistäminen voi kestää enintään viisi minuuttia.";
 
 // Direct to Watch collection control
@@ -93,3 +94,73 @@
 "directWatchBlockPhoneSyncAdvice" = "Poista Watch-synkronointi käytöstä lopettaa Watchin lukemien synkronoinnin iPhoneen, jotta voit testata lähettämistä Watchista, jos tämä toiminto on käytössä.";
 "directWatchCloudUpload" = "Salli lähetys pilveen";
 "directWatchCloudUploadAdvice" = "Kun toiminto on käytössä, kello yrittää lähettää mittaukset kuhunkin määritettyyn pilvipalveluun, kun internetyhteys on käytettävissä.";
+
+// Direct to Watch setup, handoff and status
+"directWatchBluetoothUnavailable" = "Bluetooth ei ole käytettävissä";
+"directWatchLastReportedFormat" = "Viimeisin ilmoitus: %@";
+"directWatchConnectionReportStale" = "Kellon yhteystieto ei ole ajan tasalla.";
+"directWatchWatchIsCurrentlyCollector" = "Kello lukee anturia";
+"directWatchPhoneIsCurrentlyCollector" = "iPhone lukee anturia";
+"directWatchLinkConnecting" = "Yhdistetään…";
+"directWatchLinkNotScanning" = "Ei haeta";
+"directWatchLinkScanning" = "Haetaan…";
+"directWatchLinkReconnecting" = "Yhdistetään uudelleen…";
+"directWatchCollectingOnWatch" = "Kello kerää mittaustuloksia";
+"directWatchWatchReadingOverdue" = "Kellon mittaustulos on myöhässä";
+"directWatchConnectionQueued" = "Kellon yhteys jonossa";
+"directWatchQueuedConnectionAdvice" = "Viimeistele määritys avaamalla xDrip4iOS kellossa. iPhone vastaanottaa edelleen mittaustuloksia.";
+"directWatchAddConnectionUnconfirmed" = "Kellon yhteyttä ei voitu lisätä. Avaa xDrip4iOS kellossa ja yritä uudelleen.";
+"directWatchStandbyRemovalUnconfirmed" = "Yhteyden poistoa ei voitu vahvistaa. Avaa xDrip4iOS kellossa ja yritä uudelleen.";
+"directWatchSwitchToWatch" = "Siirrä kelloon";
+"directWatchHandoffRetry" = "Yritä siirtoa kelloon uudelleen";
+"directWatchHandoffPending" = "Siirretään kelloon…";
+"directWatchWatchHandoffAccepted" = "Siirto kelloon hyväksytty";
+"directWatchSwitchToPhone" = "Siirrä iPhoneen";
+"directWatchSwitchToPhoneForConnection" = "Kerää mittauksia tällä iPhonella valitsemalla ”Siirrä iPhoneen” kohdassa ”Suoraan Watchiin”.";
+"directWatchSwitchBackBeforeConnecting" = "Siirrä mittausten keruu iPhoneen kohdassa ”Suoraan Watchiin” ennen sensoriyhteyden muuttamista.";
+"directWatchSwitchBackBeforeChangingAlgorithm" = "Siirrä mittausten keruu iPhoneen kohdassa ”Suoraan Watchiin” ennen algoritmin vaihtamista.";
+"directWatchRetryReturnConfirmation" = "Yritä vahvistaa uudelleen";
+"directWatchReturnUnconfirmed" = "Paluuta iPhoneen ei voitu vahvistaa. Yritä uudelleen, kun kello on tavoitettavissa.";
+"directWatchReturningToPhone" = "Siirretään iPhoneen…";
+"directWatchReturnConfirmationPending" = "Keruu palautettu iPhoneen, odotetaan kellon vahvistusta";
+"directWatchReturnedToPhone" = "Keruu palautettu iPhoneen";
+"directWatchWatchRevocationPending" = "Kellon yhteyden poistamista käytöstä odotetaan";
+"directWatchHandoffUnconfirmed" = "Siirtoa ei voitu vahvistaa. Yritä uudelleen, kun molemmat laitteet ovat tavoitettavissa.";
+"directWatchHandoffRequiresNativeAlgorithm" = "Valitse iPhonessa Algoritmin tyypiksi Natiivi algoritmi, jotta kello voi kerätä mittauksia.";
+"directWatchBGAdjustmentsLocked" = "Glukoosisäädöt ovat poissa käytöstä, kun Watch kerää lukemia";
+"directWatchHandoffWatchAdjustmentUnavailable" = "Watch ei voinut vahvistaa glukoosisäätöä. Tarkista Watch-sovelluksen versio ja glukoosisäädöt ennen vaihtamista.";
+"directWatchAddWatchConnectionAdvice" = "iPhone vastaanottaa mittauksia, kunnes napautat ”Siirrä kelloon”.";
+"directWatchWaitingForSensorReading" = "Odotetaan sensorin mittaustulosta";
+"directWatchWaitForPhoneReading" = "Odota ensin tämän sensorin mittaustulosta iPhonessa, ennen kuin kokeilet keruuta kellolla.";
+"directWatchWaitForPhoneSensor" = "Odota, että iPhone muodostaa yhteyden aktiiviseen sensoriin ennen laitteen vaihtamista.";
+"directWatchCancelQueuedSwitch" = "Peruuta siirto";
+"directWatchQueuedSwitchAdvice" = "Siirto on jonossa. Avaa xDrip4iOS kellossa ja pidä näyttö päällä siirron loppuun asti.";
+"directWatchOpenWatchForHandoff" = "Siirto alkaa, kun kello on tavoitettavissa. Pidä xDrip4iOS auki ja kellon näyttö päällä siirron ajan.";
+"directWatchCheckWatchForStandby" = "Tarkista, että kello on paritettu ja xDrip4iOS asennettu siihen.";
+"directWatchChecking" = "Tarkistetaan";
+
+// Libre 2 setup and diagnostics
+"Add Libre 2 Type" = "Lisää Libre 2 -tyyppi";
+"Canada / Australia" = "Kanada / Australia";
+"Connect a running sensor" = "Yhdistä aktiivinen sensori";
+"Connect sensor" = "Yhdistä sensori";
+"Could not confirm the sensor started. Scan it again to check its state." = "Sensorin käynnistymistä ei voitu vahvistaa. Tarkista tila skannaamalla uudelleen.";
+"Europe" = "Eurooppa";
+"If you started the sensor with the Libre app, disable Bluetooth for that app in iPhone Settings." = "Jos käynnistit sensorin Libre-sovelluksella, poista Bluetooth käytöstä kyseiseltä sovellukselta iPhonen asetuksissa.";
+"Latin American variant" = "Latinalaisen Amerikan versio";
+"Libre 2 / 2 Plus" = "Libre 2 / 2 Plus";
+"Libre 2 pairing could not be saved or read. Unlock the iPhone and scan again." = "Libre 2 -pariliitosta ei voitu tallentaa tai lukea. Avaa iPhonen lukitus ja skannaa uudelleen.";
+"Rest of World" = "Muu maailma";
+"Scan a freshly applied sensor to start its wear period and warm-up." = "Skannaa juuri kiinnitetty sensori aloittaaksesi käyttöjakson ja lämpenemisen.";
+"Scan the sensor to connect and keep its existing start time." = "Skannaa sensori yhdistääksesi sen ja säilyttääksesi nykyisen aloitusajan.";
+"Security generation" = "Suojaussukupolvi";
+"Sensor region" = "Sensorin alue";
+"Sensor started. Scan again to finish connecting." = "Sensori käynnistyi. Viimeistele yhdistäminen skannaamalla uudelleen.";
+"The Libre 2 sensor data could not be verified. Scan again." = "Libre 2 -sensorin tietoja ei voitu vahvistaa. Skannaa uudelleen.";
+"This Libre 2 sensor already has a Bluetooth entry. Remove that entry before adding it again." = "Tällä Libre 2 -sensorilla on jo Bluetooth-merkintä. Poista se ennen sensorin lisäämistä uudelleen.";
+"This Libre 2 sensor uses an unsupported security variant." = "Tämä Libre 2 -sensori käyttää suojausversiota, jota ei tueta.";
+"This is a different sensor. Use Add CGM to pair a replacement." = "Tämä on eri sensori. Muodosta pariliitos korvaavaan sensoriin kohdassa Lisää CGM.";
+"This sensor is already started." = "Tämä sensori on jo käynnistetty.";
+"This sensor is not a supported Libre 2 or Libre 2 Plus." = "Tämä ei ole tuettu Libre 2- tai Libre 2 Plus -sensori.";
+"United States" = "Yhdysvallat";
+"Variant reported in Russia" = "Venäjällä raportoitu versio";

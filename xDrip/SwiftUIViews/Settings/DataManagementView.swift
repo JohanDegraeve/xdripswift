@@ -166,8 +166,9 @@ struct DataManagementView: View {
                 } else if viewModel.isWaitingForBackupPassword {
                     encryptedBackupNotice
                     lockedBackupSection
+                    restoreFileAction
                 } else if let inspection = viewModel.inspection {
-                    backupContentsSection(inspection.payload)
+                    backupContentsSection(inspection)
                     restoreOptionsSection
                 }
             case .storageInfo, .manageData, .importData:
@@ -369,8 +370,10 @@ struct DataManagementView: View {
         .listRowSeparator(.hidden)
     }
 
-    private func backupContentsSection(_ payload: BackupPayload) -> some View {
+    private func backupContentsSection(_ inspection: BackupInspection) -> some View {
+        let payload = inspection.payload
         let manifest = payload.manifest
+        let hasAccounts = !inspection.availableAccountCategories.isEmpty
         return Section {
             LabeledContent(Texts_SettingsView.backupCreatedAt, value: manifest.createdAt.formatted(date: .abbreviated, time: .shortened))
             LabeledContent(Texts_SettingsView.backupEarliestData, value: earliestDataDescription(payload))
@@ -381,11 +384,11 @@ struct DataManagementView: View {
             LabeledContent(Texts_SettingsView.backupSettings, value: manifest.includesSettings ? Texts_SettingsView.backupIncluded : Texts_SettingsView.backupNotIncluded)
             LabeledContent(Texts_SettingsView.backupAccountDetails) {
                 HStack(spacing: 5) {
-                    if manifest.includesAccounts {
+                    if hasAccounts {
                         Image(systemName: "lock.open.fill")
                             .foregroundStyle(Self.successColor)
                     }
-                    Text(manifest.includesAccounts ? Texts_SettingsView.backupIncluded : Texts_SettingsView.backupNotIncluded)
+                    Text(hasAccounts ? Texts_SettingsView.backupIncluded : Texts_SettingsView.backupNotIncluded)
                 }
             }
         } header: {
@@ -633,6 +636,7 @@ final class DataManagementViewModel: ObservableObject {
 
     var hasBackupContent: Bool {
         options.includesSettings || options.includesBgReadings || options.includesTreatments
+            || (passwordProtectsBackup && options.includesAccounts)
     }
 
     var canCreateBackup: Bool {
@@ -673,11 +677,7 @@ final class DataManagementViewModel: ObservableObject {
     }
 
     var availableAccountCategories: Set<BackupAccountCategory> {
-        guard let accounts = inspection?.payload.accounts else { return [] }
-        let accountKeys = Set(accounts.keys)
-        return Set(BackupAccountCategory.allCases.filter {
-            !$0.availabilityKeys.isDisjoint(with: accountKeys)
-        })
+        inspection?.availableAccountCategories ?? []
     }
 
     var hasRestorableAccounts: Bool {
@@ -795,6 +795,7 @@ final class DataManagementViewModel: ObservableObject {
                 setInspection(inspection)
                 finish()
             } catch {
+                if passphrase == nil { selectedBackupURL = nil }
                 fail(error, operation: "inspectBackup")
             }
         }

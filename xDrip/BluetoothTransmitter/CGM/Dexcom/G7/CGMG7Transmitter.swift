@@ -57,7 +57,7 @@ import os
  Repeated scan discoveries are not guaranteed in the background and cannot drive reconnection.
  subscribeForCoexistenceAuthentication() subscribes only to Receive_Authentication. When
  handleCoexistenceAuthentication() observes the paired and authenticated status created by
- the other app, xDrip4iOS enables Write_Control and passively receives the shared data stream.
+ the other app, xDrip4iOS enables Write_Control and Backfill to receive the shared data stream.
 
  Keeping primaryAuthenticated and coexistenceAuthenticated separate is essential. Every
  command guard checks the flag belonging to the active mode. The primary authentication state
@@ -73,11 +73,11 @@ import os
  safety checks before delivering the reading, sensor age, start date, and algorithm status to
  the common CGM delegates.
 
- A valid current reading also establishes the clock reference needed to date backfill packets
- and user calibrations. Backfill packets that arrive before that reference are held as raw bytes
- and parsed only after a trustworthy sensor age becomes available. The one-time 0x52 extended
- version request reports whether the sensor has a 10-day or 15-day session. That reported value
- includes the 12-hour grace period and is persisted through the G7 delegate.
+ A valid current reading also establishes the clock reference for backfill and calibration.
+ Primary mode uses stored readings to find gaps and sends one 0x59 history request per wake.
+ Coexistence receives the history sent to the other app. Frames received before the clock are
+ held until they can be dated. The one-time 0x52 extended version request reports the session
+ duration including the 12-hour grace period. The G7 delegate persists this duration.
 
  Battery and firmware diagnostics
 
@@ -170,7 +170,7 @@ class CGMG7Transmitter: BluetoothTransmitter, CGMTransmitter, DexcomG7AuthSessio
     private var pairingCode: String?
     private var watchCollectionObserver: NSObjectProtocol?
     private var phoneWasPaused = false
-    private var phoneCollectionIsPaused: Bool { DirectWatchSettings.phoneIsPaused(transmitterId ?? "") }
+    private var phoneCollectionIsPaused: Bool { DirectWatchSettings.phoneIsPaused(deviceName ?? transmitterId ?? "") }
 
     /// Owns the complete primary-only authentication state machine. The transport callbacks below
     /// are the only route by which it can touch Core Bluetooth or grant primary readiness.
@@ -293,10 +293,18 @@ class CGMG7Transmitter: BluetoothTransmitter, CGMTransmitter, DexcomG7AuthSessio
 
     /// Accumulates decoded historical readings until the connection finishes or the transmitter
     /// sends its explicit backfill-complete response.
-    private var backfill = [GlucoseData]()
+    private var backfill = [UInt32: GlucoseData]()
 
-    /// Tracks the newest reading already delivered so backfill ordering cannot move backwards.
-    private var timeStampLastReading: Date?
+    private var backfillLiveDate: Date?
+    private var awaitingBackfillPlan = false
+    private var backfillPlan: DexcomG7BackfillRequest?
+    private var backfillRequest: DexcomG7BackfillRequest?
+    private var backfillRequestInProgress = false
+    private var backfillRetryAfter = [Int: Date]()
+    private var backfillSampleLimit = DexcomG7BackfillRequest.maxSamplesPerRequest
+    private var backfillRetrySessionStart: Date?
+    private var backfillRetryPeripheral: UUID?
+    private var backfillFrameCount = 0
 
     /// Holds nine-byte historical frames that arrived before current glucose established time.
     private var pendingBackfillRawFrames = [Data]()
@@ -436,6 +444,7 @@ class CGMG7Transmitter: BluetoothTransmitter, CGMTransmitter, DexcomG7AuthSessio
             self.writeControlCharacteristic = nil
             self.receiveAuthenticationCharacteristic = nil
             self.communicationCharacteristic = nil
+            self.resetBackfillConnection()
             self.backfillCharacteristic = nil
             self.authStreamCharacteristic = nil
         }
@@ -639,9 +648,13 @@ class CGMG7Transmitter: BluetoothTransmitter, CGMTransmitter, DexcomG7AuthSessio
         // this window, so clear cached clocks, paired coexistence frames, notification readiness,
         // and partial calibration transport before discovering the new characteristic instances.
         cycleId += 1
-        sensorStartDate = nil
-        pendingBackfillRawFrames.removeAll(keepingCapacity: true)
-        backfill.removeAll(keepingCapacity: true)
+        resetBackfillConnection()
+        if backfillRetryPeripheral != peripheral.identifier {
+            backfillRetryPeripheral = peripheral.identifier
+            backfillRetryAfter.removeAll()
+            backfillRetrySessionStart = nil
+            backfillSampleLimit = DexcomG7BackfillRequest.maxSamplesPerRequest
+        }
         primaryAuthenticated = false
         primaryGlucoseRequestSent = false
         coexistenceAuthenticated = false
@@ -693,6 +706,7 @@ class CGMG7Transmitter: BluetoothTransmitter, CGMTransmitter, DexcomG7AuthSessio
         // batch, then discard anything that still cannot be dated safely.
         currentlyAuthenticatedDeviceName = nil
         processPendingBackfillFramesIfPossible()
+        finishPrimaryBackfill(reason: "disconnect", reduceWindow: backfillFrameCount == 0)
         flushBackfillDeliveringToDelegate()
         if !pendingBackfillRawFrames.isEmpty {
             trace("    discarded %{public}d backfill frame(s) without a fresh sensor age", log: log, category: ConstantsLog.categoryCGMG7, type: .info, pendingBackfillRawFrames.count)
@@ -700,8 +714,7 @@ class CGMG7Transmitter: BluetoothTransmitter, CGMTransmitter, DexcomG7AuthSessio
         // Do not retain mode readiness or CBCharacteristic objects across G7 wake cycles. Core
         // Bluetooth creates new characteristic instances after discovery and the sensor requires a
         // fresh authentication status on every connection.
-        sensorStartDate = nil
-        pendingBackfillRawFrames.removeAll(keepingCapacity: true)
+        resetBackfillConnection()
         primaryAuthenticated = false
         primaryGlucoseRequestSent = false
         coexistenceAuthenticated = false
@@ -741,6 +754,11 @@ class CGMG7Transmitter: BluetoothTransmitter, CGMTransmitter, DexcomG7AuthSessio
             case .authStream: authStreamCharacteristic = characteristic
             case nil: break
             }
+        }
+
+        if backfillCharacteristic == nil {
+            trace("G7 Backfill characteristic unavailable mode=%{public}@ cycle=%{public}d",
+                  log: log, category: ConstantsLog.categoryCGMG7, type: .info, backfillMode, cycleId)
         }
 
         if useOtherApp {
@@ -812,7 +830,12 @@ class CGMG7Transmitter: BluetoothTransmitter, CGMTransmitter, DexcomG7AuthSessio
                 if useOtherApp { sendCalibrationOrBoundsIfReady() }
                 else { sendPrimaryGlucoseRequestIfReady() }
             }
-        case .backfill, .communication, nil: break
+        case .backfill:
+            if characteristic.isNotifying {
+                trace("G7 Backfill subscribed mode=%{public}@ cycle=%{public}d", log: log, category: ConstantsLog.categoryCGMG7, type: .info, backfillMode, cycleId)
+                sendPrimaryBackfillIfReady()
+            }
+        case .communication, nil: break
         }
     }
 
@@ -822,7 +845,9 @@ class CGMG7Transmitter: BluetoothTransmitter, CGMTransmitter, DexcomG7AuthSessio
         guard error != nil,
               CharacteristicUUID(rawValue: characteristic.uuid.uuidString) == .writeControl else { return }
 
-        if calibrationWriteInFlight {
+        if backfillRequestInProgress {
+            finishPrimaryBackfill(reason: "write failed")
+        } else if calibrationWriteInFlight {
             // CoreBluetooth rejected the local write before the transmitter could answer. Keep the
             // Core Data calibration unsent and retry it from a clean connection cycle.
             calibrationWriteInFlight = false
@@ -1040,8 +1065,15 @@ class CGMG7Transmitter: BluetoothTransmitter, CGMTransmitter, DexcomG7AuthSessio
         case .calibrateGlucoseTx: handleCalibrationCommandResponse(value)
         case .calibrationDataTx: handleCalibrationBounds(value)
         case .backfillFinished:
+            trace("G7 Backfill control RX mode=%{public}@ cycle=%{public}d data=%{public}@",
+                  log: log, category: ConstantsLog.categoryCGMG7, type: .info, backfillMode, cycleId, value.hexEncodedString())
             processPendingBackfillFramesIfPossible()
-            flushBackfillDeliveringToDelegate()
+            if backfillRequestInProgress, value.count >= 3 {
+                let result = value[1] == 0 ? value[2] : nil
+                finishPrimaryBackfill(reason: "response", empty: result == 1, reduceWindow: result == 2)
+            } else {
+                flushBackfillDeliveringToDelegate()
+            }
         default:
             trace("G7 Write_Control RX %{public}@: %{public}@", log: log, category: ConstantsLog.categoryCGMG7, type: .debug, opCode.description, value.hexEncodedString())
         }
@@ -1153,10 +1185,7 @@ class CGMG7Transmitter: BluetoothTransmitter, CGMTransmitter, DexcomG7AuthSessio
         // A lifetime query is sent only after a valid glucose packet proves that authentication
         // and the selected display channel are working. The one-time query is intentionally kept
         // behind any queued calibration so it cannot delay a user-requested treatment action.
-        defer { sendPostGlucoseCommandIfReady() }
         let currentSensorAge = sensorAge
-        self.sensorStartDate = timeStamp.addingTimeInterval(-currentSensorAge)
-        processPendingBackfillFramesIfPossible()
 
         // Reject packets beyond the detected product lifetime plus its included 12-hour grace
         // period. This also prevents an old sensor still visible to Core Bluetooth from becoming
@@ -1165,6 +1194,7 @@ class CGMG7Transmitter: BluetoothTransmitter, CGMTransmitter, DexcomG7AuthSessio
         let sensorAgeInDays = round((ageAtReceipt / 3600 / 24) * 10) / 10
         guard sensorAgeInDays <= maximumSensorAgeInDays else {
             trace("G7 sensor is expired. Ignoring reading at age %{public}@ days", log: log, category: ConstantsLog.categoryCGMG7, type: .error, sensorAgeInDays.description)
+            sendPostGlucoseCommandIfReady()
             return
         }
 
@@ -1173,8 +1203,19 @@ class CGMG7Transmitter: BluetoothTransmitter, CGMTransmitter, DexcomG7AuthSessio
         addGlucoseValueToUserDefaults(Int(calculatedValue))
         guard !hasSixIdenticalValues() else {
             trace("received six equal G7 values. Ignoring %{public}@", log: log, category: ConstantsLog.categoryCGMG7, type: .info, calculatedValue.description)
+            sendPostGlucoseCommandIfReady()
             return
         }
+
+        let start = timeStamp.addingTimeInterval(-currentSensorAge)
+        if sensorStartDate == nil { sensorStartDate = start }
+        backfillLiveDate = max(backfillLiveDate ?? timeStamp, timeStamp)
+        let planBackfill = !useOtherApp && calculatedValue > 0 && backfillCharacteristic != nil
+            && !awaitingBackfillPlan && backfillRequest == nil
+            && !hasPendingCalibrationWork
+            && currentSensorAge >= (sensorWarmupDurationInMinutes() ?? ConstantsMaster.minimumSensorWarmUpRequiredInMinutesDexcomG7) * 60
+        let cycle = cycleId
+        if planBackfill { awaitingBackfillPlan = true }
 
         let glucose = GlucoseData(timeStamp: timeStamp, glucoseLevelRaw: calculatedValue)
         trace(
@@ -1194,19 +1235,27 @@ class CGMG7Transmitter: BluetoothTransmitter, CGMTransmitter, DexcomG7AuthSessio
             self.cgmTransmitterDelegate?.cgmTransmitterInfoReceived(glucoseData: &readings, transmitterBatteryInfo: nil, sensorAge: currentSensorAge)
             self.cGMG7TransmitterDelegate?.received(sensorStatus: algorithmStatus.description, cGMG7Transmitter: self)
             self.cgmTransmitterDelegate?.sensorHealthEventOccurred(algorithmStatus.sensorHealthEvent)
-            self.cGMG7TransmitterDelegate?.received(sensorStartDate: timeStamp.addingTimeInterval(-currentSensorAge), cGMG7Transmitter: self)
+            self.cGMG7TransmitterDelegate?.received(sensorStartDate: start, cGMG7Transmitter: self)
+            if planBackfill {
+                let lookback = DexcomG7BackfillRequest.historyDuration + Double(DexcomG7BackfillRequest.sampleInterval) / 2
+                let since = max(start, timeStamp.addingTimeInterval(-lookback))
+                let dates = self.cgmTransmitterDelegate?.dexcomG7StoredReadingDates(from: self, sensorStartDate: start, since: since)
+                self.runOnCentralQueue { [weak self] in
+                    self?.planPrimaryBackfill(cycle: cycle, liveDate: timeStamp, liveAge: Int(currentSensorAge), storedDates: dates)
+                }
+            }
         }
 
-        timeStampLastReading = timeStamp
-        if let backfillCharacteristic, !backfillCharacteristic.isNotifying {
-            trace(
-                "G7 %{public}@ glucose received. Arming Backfill",
-                log: log,
-                category: ConstantsLog.categoryCGMG7,
-                type: .info,
-                useOtherApp ? "coexistence" : "primary"
-            )
-            setNotifyValue(true, for: backfillCharacteristic)
+        armBackfillNotifications()
+        processPendingBackfillFramesIfPossible()
+        if planBackfill {
+            // Keep routine control work moving if Core Data or the subscription misses this wake.
+            runOnCentralQueue(after: 1.5) { [weak self] in
+                guard let self, self.cycleId == cycle, self.awaitingBackfillPlan else { return }
+                self.finishBackfillPlanning(reason: "history or notification readiness timed out")
+            }
+        } else if !awaitingBackfillPlan, !backfillRequestInProgress {
+            sendPostGlucoseCommandIfReady()
         }
     }
 
@@ -1214,11 +1263,13 @@ class CGMG7Transmitter: BluetoothTransmitter, CGMTransmitter, DexcomG7AuthSessio
     /// lifetime, firmware, and battery diagnostics are considered in that order. Only one
     /// diagnostic is selected during a sensor wake. This protects the short G7 connection window
     /// while allowing the existing calibration-bounds request to remain the final routine action.
+    private var hasPendingCalibrationWork: Bool {
+        calibrationToSendToTransmitter != nil || calibrationAwaitingBounds != nil
+    }
+
     private func sendPostGlucoseCommandIfReady() {
         let command = Self.postGlucoseCommand(
-            hasCalibrationWork: calibrationToSendToTransmitter != nil
-                || calibrationAwaitingBounds != nil
-                || transmitterCalibrationStatus() == .notPermitted,
+            hasCalibrationWork: hasPendingCalibrationWork || transmitterCalibrationStatus() == .notPermitted,
             lifetimeIsUnknown: sensorSessionLength == nil,
             firmwareIsUnknown: firmwareVersion == nil || firmwareBuildVersion == nil || firmwareVersionCode == nil,
             batteryIsDue: Self.batteryReadingIsDue(lastReadDate: batteryLastReadDate)
@@ -1602,21 +1653,126 @@ class CGMG7Transmitter: BluetoothTransmitter, CGMTransmitter, DexcomG7AuthSessio
         sendCalibrationOrBoundsIfReady()
     }
 
+    private var backfillMode: String { useOtherApp ? "coexistence" : "primary" }
+
+    private func armBackfillNotifications() {
+        guard let backfillCharacteristic, !backfillCharacteristic.isNotifying else { return }
+        trace("G7 Backfill subscribing mode=%{public}@ cycle=%{public}d",
+              log: log, category: ConstantsLog.categoryCGMG7, type: .info, backfillMode, cycleId)
+        setNotifyValue(true, for: backfillCharacteristic)
+    }
+
+    private func planPrimaryBackfill(cycle: Int, liveDate: Date, liveAge: Int, storedDates: [Date]?) {
+        guard cycleId == cycle, awaitingBackfillPlan, let sensorStartDate else { return }
+        guard let storedDates else {
+            finishBackfillPlanning(reason: "active sensor history unavailable")
+            return
+        }
+
+        if let priorStart = backfillRetrySessionStart, abs(priorStart.timeIntervalSince(sensorStartDate)) > 300 {
+            backfillRetryAfter.removeAll()
+            backfillSampleLimit = DexcomG7BackfillRequest.maxSamplesPerRequest
+        }
+        backfillRetrySessionStart = sensorStartDate
+        let now = Date()
+        backfillRetryAfter = backfillRetryAfter.filter { $0.value > now }
+        let warmup = Int((sensorWarmupDurationInMinutes() ?? ConstantsMaster.minimumSensorWarmUpRequiredInMinutesDexcomG7) * 60)
+        backfillPlan = DexcomG7BackfillRequest.next(liveAge: liveAge, liveDate: liveDate, historyStartAge: warmup,
+                                                  storedDates: storedDates, coolingDown: Set(backfillRetryAfter.keys),
+                                                  sampleLimit: backfillSampleLimit)
+        guard backfillPlan != nil else {
+            finishBackfillPlanning(reason: "no eligible gap", type: .debug)
+            return
+        }
+        sendPrimaryBackfillIfReady()
+    }
+
+    private func sendPrimaryBackfillIfReady() {
+        guard awaitingBackfillPlan, !useOtherApp, primaryAuthenticated,
+              let request = backfillPlan, let writeControlCharacteristic, writeControlCharacteristic.isNotifying,
+              backfillCharacteristic?.isNotifying == true else { return }
+
+        guard !hasPendingCalibrationWork else {
+            finishBackfillPlanning(reason: "calibration pending")
+            return
+        }
+        guard writeDataToPeripheral(data: request.data, characteristicToWriteTo: writeControlCharacteristic, type: .withResponse) else {
+            finishBackfillPlanning(reason: "control write unavailable")
+            return
+        }
+
+        awaitingBackfillPlan = false
+        backfillPlan = nil
+        backfillRequest = request
+        backfillRequestInProgress = true
+        backfillFrameCount = 0
+        for slot in request.slots { backfillRetryAfter[slot] = Date().addingTimeInterval(6 * 60) }
+        trace("G7 Backfill TX cycle=%{public}d slot=%{public}@ start=%{public}@ end=%{public}@ missing=%{public}d data=%{public}@",
+              log: log, category: ConstantsLog.categoryCGMG7, type: .info, cycleId,
+              TroubleshootingDexcomBluetoothChannel(bluetoothSlot).name, request.start.description, request.end.description,
+              request.slots.count, request.data.hexEncodedString())
+
+        let cycle = cycleId
+        runOnCentralQueue(after: 8) { [weak self] in
+            guard let self, self.cycleId == cycle else { return }
+            self.finishPrimaryBackfill(reason: "response timed out", reduceWindow: self.backfillFrameCount == 0)
+        }
+    }
+
+    private func finishBackfillPlanning(reason: String, type: OSLogType = .info) {
+        awaitingBackfillPlan = false
+        backfillPlan = nil
+        trace("G7 Backfill skipped cycle=%{public}d reason=%{public}@",
+              log: log, category: ConstantsLog.categoryCGMG7, type: type, cycleId, reason)
+        sendPostGlucoseCommandIfReady()
+    }
+
+    private func finishPrimaryBackfill(reason: String, empty: Bool = false, reduceWindow: Bool = false) {
+        guard backfillRequestInProgress, let backfillRequest else { return }
+        backfillRequestInProgress = false
+        if empty, backfill.isEmpty {
+            for slot in backfillRequest.slots { backfillRetryAfter[slot] = Date().addingTimeInterval(60 * 60) }
+        } else if reduceWindow, backfillRequest.slots.count > 1 {
+            backfillSampleLimit = max(1, backfillRequest.slots.count / 2)
+            for slot in backfillRequest.slots { backfillRetryAfter.removeValue(forKey: slot) }
+            trace("G7 Backfill reducing request to %{public}d readings", log: log, category: ConstantsLog.categoryCGMG7,
+                  type: .info, backfillSampleLimit)
+        }
+        trace("G7 Backfill finished cycle=%{public}d reason=%{public}@ empty=%{public}@ received=%{public}d accepted=%{public}d",
+              log: log, category: ConstantsLog.categoryCGMG7, type: .info, cycleId, reason, String(empty),
+              backfillFrameCount, backfill.count)
+        flushBackfillDeliveringToDelegate()
+    }
+
+    private func resetBackfillConnection() {
+        sensorStartDate = nil
+        backfillLiveDate = nil
+        awaitingBackfillPlan = false
+        backfillPlan = nil
+        backfillRequest = nil
+        backfillRequestInProgress = false
+        backfillFrameCount = 0
+        pendingBackfillRawFrames.removeAll(keepingCapacity: true)
+        backfill.removeAll(keepingCapacity: true)
+    }
+
     private func handleBackfillValue(_ value: Data) {
-        guard value.count == 9 else { return }
-        trace("G7 Backfill RX: %{public}@", log: log, category: ConstantsLog.categoryCGMG7, type: .debug, value.hexEncodedString())
-        // Backfill packets contain a relative age. Decode immediately only when this connection has
-        // already supplied a trustworthy sensor start date. Otherwise retain the raw nine bytes
-        // until the live glucose packet establishes the time reference.
-        if let sensorStartDate, Date().timeIntervalSince(sensorStartDate) < maximumSensorAgeInDays * 24 * 3600,
-           let message = DexcomG7BackfillMessage(data: value, sensorStartDate: sensorStartDate)
-        {
-            if appendBackfillMessage(message), timeStampLastReading.map({ message.timeStamp > $0 }) ?? true {
-                timeStampLastReading = message.timeStamp
+        trace("G7 Backfill RX mode=%{public}@ cycle=%{public}d data=%{public}@",
+              log: log, category: ConstantsLog.categoryCGMG7, type: .debug, backfillMode, cycleId, value.hexEncodedString())
+        let recordLength = 9
+        guard !value.isEmpty, value.count.isMultiple(of: recordLength) else {
+            trace("G7 Backfill malformed notification mode=%{public}@ cycle=%{public}d length=%{public}d",
+                  log: log, category: ConstantsLog.categoryCGMG7, type: .error, backfillMode, cycleId, value.count)
+            return
+        }
+        for offset in stride(from: 0, to: value.count, by: recordLength) {
+            let frame = Data(value.dropFirst(offset).prefix(recordLength))
+            backfillFrameCount += 1
+            if let sensorStartDate, let message = DexcomG7BackfillMessage(data: frame, sensorStartDate: sensorStartDate) {
+                appendBackfillMessage(message)
+            } else if pendingBackfillRawFrames.count < DexcomG7BackfillRequest.historySlotCount {
+                pendingBackfillRawFrames.append(frame)
             }
-        } else {
-            pendingBackfillRawFrames.append(value)
-            processPendingBackfillFramesIfPossible()
         }
     }
 
@@ -1632,6 +1788,7 @@ class CGMG7Transmitter: BluetoothTransmitter, CGMTransmitter, DexcomG7AuthSessio
             refreshMaximumSensorAgeSnapshot()
             updateActiveTransmitterIdIfNeeded()
             trace("G7 coexistence session is paired and authenticated", log: log, category: ConstantsLog.categoryCGMG7, type: .info)
+            armBackfillNotifications()
             if let writeControlCharacteristic, !writeControlCharacteristic.isNotifying {
                 trace("G7 coexistence authenticated session observed. Arming Write_Control", log: log, category: ConstantsLog.categoryCGMG7, type: .debug)
                 setNotifyValue(true, for: writeControlCharacteristic)
@@ -1678,6 +1835,7 @@ class CGMG7Transmitter: BluetoothTransmitter, CGMTransmitter, DexcomG7AuthSessio
     }
 
     private func sendCalibrationOrBoundsIfReady() {
+        guard !backfillRequestInProgress else { return }
         // Authentication and `Write_Control` notification readiness are common prerequisites for
         // both the calibration command and its later status query. The active mode decides which
         // readiness flag is authoritative.
@@ -2147,47 +2305,49 @@ class CGMG7Transmitter: BluetoothTransmitter, CGMTransmitter, DexcomG7AuthSessio
     }
 
     private func processPendingBackfillFramesIfPossible() {
-        // Decode all deferred frames against the current connection's fixed session date, then clear the
-        // raw queue even if an individual packet is malformed. A later connection must never reuse
-        // historical bytes with a different time reference.
-        guard let sensorStartDate,
-              Date().timeIntervalSince(sensorStartDate) < maximumSensorAgeInDays * 24 * 3600,
-              !pendingBackfillRawFrames.isEmpty
-        else { return }
-
+        guard let sensorStartDate, backfillLiveDate != nil else { return }
         for raw in pendingBackfillRawFrames {
-            if let message = DexcomG7BackfillMessage(data: raw, sensorStartDate: sensorStartDate) { appendBackfillMessage(message) }
-            else { trace("deferred G7 backfill parse failed: %{public}@", log: log, category: ConstantsLog.categoryCGMG7, type: .debug, raw.hexEncodedString()) }
+            if let message = DexcomG7BackfillMessage(data: raw, sensorStartDate: sensorStartDate) {
+                appendBackfillMessage(message)
+            }
         }
         pendingBackfillRawFrames.removeAll(keepingCapacity: true)
     }
 
-    @discardableResult
-    private func appendBackfillMessage(_ message: DexcomG7BackfillMessage) -> Bool {
-        // Reject clock corruption and exact duplicates before the reading enters the delivery
-        // batch. A one-minute tolerance allows small scheduling differences around the current time.
-        guard message.timeStamp <= Date().addingTimeInterval(60) else {
-            trace("ignored future-dated G7 backfill at %{public}@", log: log, category: ConstantsLog.categoryCGMG7, type: .error, message.timeStamp.description(with: .current))
-            return false
+    private func appendBackfillMessage(_ message: DexcomG7BackfillMessage) {
+        let warmup = (sensorWarmupDurationInMinutes() ?? ConstantsMaster.minimumSensorWarmUpRequiredInMinutesDexcomG7) * 60
+        guard message.isUsable, let backfillLiveDate,
+              TimeInterval(message.timeStampSincePairing) >= warmup,
+              message.timeStamp < backfillLiveDate,
+              backfillLiveDate.timeIntervalSince(message.timeStamp) <= DexcomG7BackfillRequest.historyDuration,
+              backfillRequest.map({ ($0.start...$0.end).contains(message.timeStampSincePairing) }) ?? true
+        else {
+            trace("G7 Backfill dropped mode=%{public}@ cycle=%{public}d age=%{public}@ state=%{public}@ displayOnly=%{public}@",
+                  log: log, category: ConstantsLog.categoryCGMG7, type: .debug, backfillMode, cycleId,
+                  message.timeStampSincePairing.description, message.state.description, String(message.glucoseIsDisplayOnly))
+            return
         }
-        guard !backfill.contains(where: { $0.timeStamp == message.timeStamp }) else { return false }
-        backfill.append(GlucoseData(timeStamp: message.timeStamp, glucoseLevelRaw: message.calculatedValue, backfilledAt: Date()))
-        return true
+        let counter = message.timeStampSincePairing
+        guard backfill[counter] == nil else { return }
+        guard backfill.count < DexcomG7BackfillRequest.historySlotCount else {
+            trace("G7 Backfill reached the history limit mode=%{public}@ cycle=%{public}d",
+                  log: log, category: ConstantsLog.categoryCGMG7, type: .debug, backfillMode, cycleId)
+            return
+        }
+        backfill[counter] = GlucoseData(timeStamp: message.timeStamp, glucoseLevelRaw: message.calculatedValue, backfilledAt: Date())
     }
 
     private func flushBackfillDeliveringToDelegate() {
-        guard !backfill.isEmpty else { return }
-
-        // The common delegate expects newest first. Empty the mutable connection buffer before the
-        // asynchronous delivery so a disconnect or new packet cannot alter the captured batch.
-        let batch = backfill.sorted(by: { $0.timeStamp > $1.timeStamp })
+        guard let sensorStartDate, !backfill.isEmpty else { return }
+        let batch = backfill.values.sorted { $0.timeStamp > $1.timeStamp }
         backfill.removeAll(keepingCapacity: true)
+        trace("G7 Backfill delivering mode=%{public}@ cycle=%{public}d count=%{public}d from=%{public}@ to=%{public}@",
+              log: log, category: ConstantsLog.categoryCGMG7, type: .info, backfillMode, cycleId, batch.count,
+              batch.last?.timeStamp.ISO8601Format() ?? "", batch.first?.timeStamp.ISO8601Format() ?? "")
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            var readings = batch
-            self.cgmTransmitterDelegate?.cgmTransmitterInfoReceived(glucoseData: &readings, transmitterBatteryInfo: nil, sensorAge: nil)
+            self.cgmTransmitterDelegate?.dexcomG7BackfillReceived(batch, sensorStartDate: sensorStartDate, from: self)
         }
-        timeStampLastReading = batch.first?.timeStamp
     }
 
     private func addGlucoseValueToUserDefaults(_ newValue: Int) {

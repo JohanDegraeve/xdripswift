@@ -82,9 +82,22 @@ final class Libre3CredentialStore {
         guard status == errSecSuccess, let data = result as? Data else { throw Libre3ConnectionError.storage }
         return data
     }
-    func write(_ data: Data, account: String) throws {
-        let attributes: [String: Any] = [kSecValueData as String: data,
+    // Read the payload and its provenance together, even if a download finishes during report generation.
+    func readWithMetadata(_ account: String) throws -> (data: Data, label: String?, modified: Date?)? {
+        var q = query(account)
+        q[kSecReturnData as String] = true
+        q[kSecReturnAttributes as String] = true
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(q as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let item = result as? [String: Any],
+              let data = item[kSecValueData as String] as? Data else { throw Libre3ConnectionError.storage }
+        return (data, item[kSecAttrLabel as String] as? String, item[kSecAttrModificationDate as String] as? Date)
+    }
+    func write(_ data: Data, account: String, label: String? = nil) throws {
+        var attributes: [String: Any] = [kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        if let label { attributes[kSecAttrLabel as String] = label }
         let q = query(account)
         let result = SecItemUpdate(q as CFDictionary, attributes as CFDictionary)
         if result == errSecItemNotFound {

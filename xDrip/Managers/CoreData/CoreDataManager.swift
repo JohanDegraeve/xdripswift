@@ -1,3 +1,4 @@
+import Combine
 import CoreData
 import os
 
@@ -211,12 +212,7 @@ public final class CoreDataManager {
         mainManagedObjectContext.performAndWait {
             do {
                 if self.mainManagedObjectContext.hasChanges {
-                    // A child-context save can leave new peripherals with temporary IDs even after
-                    // the parent commits. History callbacks retain these objects and require stable IDs.
-                    let peripherals = self.mainManagedObjectContext.insertedObjects.filter { $0 is BLEPeripheral && $0.objectID.isTemporaryID }
-                    if !peripherals.isEmpty {
-                        try self.mainManagedObjectContext.obtainPermanentIDs(for: Array(peripherals))
-                    }
+                    try self.obtainPermanentIDsForRetainedObjects()
                     try self.mainManagedObjectContext.save()
                 }
             } catch {
@@ -270,12 +266,7 @@ public final class CoreDataManager {
         mainManagedObjectContext.performAndWait {
             do {
                 if self.mainManagedObjectContext.hasChanges {
-                    // A child-context save can leave new peripherals with temporary IDs even after
-                    // the parent commits. History callbacks retain these objects and require stable IDs.
-                    let peripherals = self.mainManagedObjectContext.insertedObjects.filter { $0 is BLEPeripheral && $0.objectID.isTemporaryID }
-                    if !peripherals.isEmpty {
-                        try self.mainManagedObjectContext.obtainPermanentIDs(for: Array(peripherals))
-                    }
+                    try self.obtainPermanentIDsForRetainedObjects()
                     try self.mainManagedObjectContext.save()
                 }
             } catch {
@@ -300,6 +291,46 @@ public final class CoreDataManager {
         return saveSucceeded
     }
     
+    /// Saves an import directly to the store before updating the app contexts.
+    @MainActor
+    func saveImport<Result>(_ changes: (NSManagedObjectContext) throws -> Result) throws -> Result {
+        let context = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
+        context.persistentStoreCoordinator = persistentStoreCoordinator
+
+        let (result, save): (Result, Notification?) = try context.performAndWait {
+            let result = try changes(context)
+            guard context.hasChanges else { return (result, nil) }
+
+            var save: Notification?
+            let observation = NotificationCenter.default.publisher(for: .NSManagedObjectContextDidSave, object: context)
+                .sink { save = $0 }
+            try withExtendedLifetime(observation) { try context.save() }
+            return (result, save)
+        }
+
+        if let save {
+            // Merge into the parent first so the main context refreshes from the saved values.
+            // Core Data accepts this notification across queues. Only the merge API reads it.
+            nonisolated(unsafe) let notification = save
+            let writer = privateManagedObjectContext
+            writer.performAndWait { writer.mergeChanges(fromContextDidSave: notification) }
+            mainManagedObjectContext.mergeChanges(fromContextDidSave: save)
+        }
+        return result
+    }
+
+    /// Child saves can leave retained objects with temporary IDs after the parent commits.
+    /// Peripheral history, treatment imports and G7 backfill must resolve the same objects after a store save.
+    private func obtainPermanentIDsForRetainedObjects() throws {
+        let context = mainManagedObjectContext
+        let objects = context.insertedObjects.filter {
+            $0.objectID.isTemporaryID && ($0 is BLEPeripheral || $0 is TreatmentEntry || $0 is Sensor)
+        }
+        if !objects.isEmpty {
+            try context.obtainPermanentIDs(for: Array(objects))
+        }
+    }
+
     /// creates an NSManagedObjectContext with concurrencyType = privateQueueConcurrencyType and parent = mainManagedObjectContext
     public func privateChildManagedObjectContext() -> NSManagedObjectContext {
         // Initialize Managed Object Context

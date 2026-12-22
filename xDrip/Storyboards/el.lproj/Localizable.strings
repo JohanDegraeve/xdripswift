@@ -10,6 +10,7 @@
 "directWatchOverdue" = "Η μέτρηση εκκρεμεί";
 "directWatchDiagnosis" = "Διάγνωση";
 "directWatchAdded" = "Προστέθηκε σύνδεση Watch";
+"directWatchReady" = "Έτοιμο";
 "directWatchPairingGuidance" = "Κάντε κύλιση προς τα κάτω στην οθόνη Απευθείας στο Watch στο Watch και αποδεχτείτε το αίτημα ζευγοποίησης Bluetooth αν προσθέτετε αυτόν τον πομπό για πρώτη φορά.\n\nΗ σύνδεση του πομπού μπορεί να διαρκέσει έως πέντε λεπτά.";
 
 // Direct to Watch collection control
@@ -93,3 +94,73 @@
 "directWatchBlockPhoneSyncAdvice" = "Η απενεργοποίηση συγχρονισμού Watch σταματά τον συγχρονισμό μετρήσεων από το Watch στο iPhone, ώστε να δοκιμάσετε τη μεταφόρτωση από το Watch, αν αυτή η λειτουργία είναι ενεργή.";
 "directWatchCloudUpload" = "Να επιτρέπεται η μεταφόρτωση στο cloud";
 "directWatchCloudUploadAdvice" = "Όταν ενεργοποιηθεί, το Apple Watch θα προσπαθεί να ανεβάζει τις μετρήσεις σε κάθε διαμορφωμένη υπηρεσία cloud όταν υπάρχει σύνδεση στο διαδίκτυο.";
+
+// Direct to Watch setup, handoff and status
+"directWatchBluetoothUnavailable" = "Το Bluetooth δεν είναι διαθέσιμο";
+"directWatchLastReportedFormat" = "Τελευταία ενημέρωση: %@";
+"directWatchConnectionReportStale" = "Η κατάσταση σύνδεσης του Watch δεν είναι ενημερωμένη.";
+"directWatchWatchIsCurrentlyCollector" = "Το Watch συλλέγει τιμές";
+"directWatchPhoneIsCurrentlyCollector" = "Το iPhone συλλέγει τιμές";
+"directWatchLinkConnecting" = "Σύνδεση…";
+"directWatchLinkNotScanning" = "Σε αδράνεια";
+"directWatchLinkScanning" = "Αναζήτηση…";
+"directWatchLinkReconnecting" = "Επανασύνδεση…";
+"directWatchCollectingOnWatch" = "Συλλογή στο Watch";
+"directWatchWatchReadingOverdue" = "Η μέτρηση του Watch έχει καθυστερήσει";
+"directWatchConnectionQueued" = "Η σύνδεση του Watch είναι σε αναμονή";
+"directWatchQueuedConnectionAdvice" = "Ανοίξτε το xDrip4iOS στο Watch για να ολοκληρώσετε τη ρύθμιση. Το iPhone συνεχίζει να συλλέγει μετρήσεις.";
+"directWatchAddConnectionUnconfirmed" = "Δεν ήταν δυνατή η προσθήκη της σύνδεσης του Watch. Ανοίξτε το xDrip4iOS στο Watch και δοκιμάστε ξανά.";
+"directWatchStandbyRemovalUnconfirmed" = "Δεν επιβεβαιώθηκε η αφαίρεση της σύνδεσης. Ανοίξτε το xDrip4iOS στο Watch και δοκιμάστε ξανά.";
+"directWatchSwitchToWatch" = "Μετάβαση στο Watch";
+"directWatchHandoffRetry" = "Νέα προσπάθεια μετάβασης στο Watch";
+"directWatchHandoffPending" = "Μετάβαση στο Watch…";
+"directWatchWatchHandoffAccepted" = "Η μεταφορά στο Watch έγινε αποδεκτή";
+"directWatchSwitchToPhone" = "Μετάβαση στο iPhone";
+"directWatchSwitchToPhoneForConnection" = "Για να συλλέγετε μετρήσεις σε αυτό το iPhone, επιλέξτε «Μετάβαση στο iPhone» στο «Απευθείας στο Watch».";
+"directWatchSwitchBackBeforeConnecting" = "Στο «Απευθείας στο Watch», μεταφέρετε τη συλλογή στο iPhone πριν αλλάξετε τη σύνδεση του αισθητήρα.";
+"directWatchSwitchBackBeforeChangingAlgorithm" = "Στο «Απευθείας στο Watch», μεταφέρετε τη συλλογή μετρήσεων στο iPhone πριν αλλάξετε τον αλγόριθμο.";
+"directWatchRetryReturnConfirmation" = "Νέα προσπάθεια επιβεβαίωσης";
+"directWatchReturnUnconfirmed" = "Δεν επιβεβαιώθηκε η επιστροφή στο iPhone. Δοκιμάστε ξανά όταν το Watch είναι προσβάσιμο.";
+"directWatchReturningToPhone" = "Μετάβαση στο iPhone…";
+"directWatchReturnConfirmationPending" = "Η συλλογή επέστρεψε στο iPhone, εκκρεμεί επιβεβαίωση από το Watch";
+"directWatchReturnedToPhone" = "Η συλλογή επέστρεψε στο iPhone";
+"directWatchWatchRevocationPending" = "Εκκρεμεί η απενεργοποίηση της σύνδεσης του Watch";
+"directWatchHandoffUnconfirmed" = "Δεν επιβεβαιώθηκε η μεταφορά. Δοκιμάστε ξανά όταν είναι προσβάσιμες και οι δύο συσκευές.";
+"directWatchHandoffRequiresNativeAlgorithm" = "Στο iPhone, ορίστε τον Τύπο αλγορίθμου σε Εγγενή αλγόριθμο για συλλογή στο Watch.";
+"directWatchBGAdjustmentsLocked" = "Οι προσαρμογές γλυκόζης είναι απενεργοποιημένες όσο το Watch συλλέγει μετρήσεις";
+"directWatchHandoffWatchAdjustmentUnavailable" = "Το Watch δεν μπόρεσε να επιβεβαιώσει την προσαρμογή γλυκόζης. Ελέγξτε την έκδοση της εφαρμογής στο Watch και τις ρυθμίσεις προσαρμογής πριν από την εναλλαγή.";
+"directWatchAddWatchConnectionAdvice" = "Το iPhone συλλέγει μετρήσεις μέχρι να πατήσετε «Μετάβαση στο Watch».";
+"directWatchWaitingForSensorReading" = "Αναμονή μέτρησης από τον αισθητήρα";
+"directWatchWaitForPhoneReading" = "Περιμένετε μια μέτρηση από αυτόν τον αισθητήρα στο iPhone πριν δοκιμάσετε τη συλλογή στο Watch.";
+"directWatchWaitForPhoneSensor" = "Περιμένετε να συνδεθεί το iPhone στον ενεργό αισθητήρα πριν αλλάξετε συσκευή συλλογής.";
+"directWatchCancelQueuedSwitch" = "Ακύρωση μεταφοράς";
+"directWatchQueuedSwitchAdvice" = "Η μεταφορά αναμένει. Ανοίξτε το xDrip4iOS στο Watch και κρατήστε την οθόνη ενεργή μέχρι να ολοκληρωθεί.";
+"directWatchOpenWatchForHandoff" = "Η μεταφορά ξεκινά όταν το Watch είναι προσβάσιμο. Κρατήστε το xDrip4iOS ανοιχτό και την οθόνη ενεργή μέχρι να ολοκληρωθεί.";
+"directWatchCheckWatchForStandby" = "Ελέγξτε ότι το Watch είναι ζευγοποιημένο και ότι το xDrip4iOS είναι εγκατεστημένο.";
+"directWatchChecking" = "Έλεγχος";
+
+// Libre 2 setup and diagnostics
+"Add Libre 2 Type" = "Προσθήκη τύπου Libre 2";
+"Canada / Australia" = "Καναδάς / Αυστραλία";
+"Connect a running sensor" = "Σύνδεση ενεργού αισθητήρα";
+"Connect sensor" = "Σύνδεση αισθητήρα";
+"Could not confirm the sensor started. Scan it again to check its state." = "Δεν επιβεβαιώθηκε η έναρξη του αισθητήρα. Σαρώστε τον ξανά για να ελέγξετε την κατάστασή του.";
+"Europe" = "Ευρώπη";
+"If you started the sensor with the Libre app, disable Bluetooth for that app in iPhone Settings." = "Αν ξεκινήσατε τον αισθητήρα με την εφαρμογή Libre, απενεργοποιήστε το Bluetooth για αυτήν την εφαρμογή στις Ρυθμίσεις του iPhone.";
+"Latin American variant" = "Παραλλαγή για τη Λατινική Αμερική";
+"Libre 2 / 2 Plus" = "Libre 2 / 2 Plus";
+"Libre 2 pairing could not be saved or read. Unlock the iPhone and scan again." = "Δεν ήταν δυνατή η αποθήκευση ή η ανάγνωση της σύζευξης Libre 2. Ξεκλειδώστε το iPhone και σαρώστε ξανά.";
+"Rest of World" = "Υπόλοιπος κόσμος";
+"Scan a freshly applied sensor to start its wear period and warm-up." = "Σαρώστε έναν μόλις τοποθετημένο αισθητήρα για να ξεκινήσει η περίοδος χρήσης και η προθέρμανση.";
+"Scan the sensor to connect and keep its existing start time." = "Σαρώστε τον αισθητήρα για να συνδεθεί διατηρώντας την ώρα έναρξης.";
+"Security generation" = "Γενιά ασφάλειας";
+"Sensor region" = "Περιοχή αισθητήρα";
+"Sensor started. Scan again to finish connecting." = "Ο αισθητήρας ξεκίνησε. Σαρώστε ξανά για να ολοκληρώσετε τη σύνδεση.";
+"The Libre 2 sensor data could not be verified. Scan again." = "Δεν ήταν δυνατή η επαλήθευση των δεδομένων του αισθητήρα Libre 2. Σαρώστε ξανά.";
+"This Libre 2 sensor already has a Bluetooth entry. Remove that entry before adding it again." = "Υπάρχει ήδη καταχώριση Bluetooth για αυτόν τον αισθητήρα Libre 2. Καταργήστε την πριν τον προσθέσετε ξανά.";
+"This Libre 2 sensor uses an unsupported security variant." = "Αυτός ο αισθητήρας Libre 2 χρησιμοποιεί μη υποστηριζόμενη παραλλαγή ασφάλειας.";
+"This is a different sensor. Use Add CGM to pair a replacement." = "Πρόκειται για άλλον αισθητήρα. Χρησιμοποιήστε την Προσθήκη CGM για να συζεύξετε τον αντικαταστάτη.";
+"This sensor is already started." = "Ο αισθητήρας έχει ήδη ξεκινήσει.";
+"This sensor is not a supported Libre 2 or Libre 2 Plus." = "Ο αισθητήρας δεν είναι υποστηριζόμενος Libre 2 ή Libre 2 Plus.";
+"United States" = "Ηνωμένες Πολιτείες";
+"Variant reported in Russia" = "Παραλλαγή που αναφέρθηκε στη Ρωσία";

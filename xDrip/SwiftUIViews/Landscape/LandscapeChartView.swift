@@ -54,6 +54,7 @@ final class LandscapeChartStateModel: ObservableObject {
     private let nightscoutSyncManager: NightscoutSyncManager
     private let statisticsManager: StatisticsManager
     private var activeLoadID = UUID()
+    private var snapshotGeneration = 0
     private var cachedSnapshots: [LandscapeSnapshotCacheKey: LandscapeDaySnapshot] = [:]
     private var prefetchingSnapshots = Set<LandscapeSnapshotCacheKey>()
     // Each temporary manager must remain alive until its asynchronous chart request completes.
@@ -116,7 +117,14 @@ final class LandscapeChartStateModel: ObservableObject {
         }
     }
 
-    func refresh() {
+    func refresh(afterBackground: Bool = false) {
+        if afterBackground {
+            // Adjacent days may also have changed while the chart was in the background.
+            cachedSnapshots.removeAll()
+            prefetchingSnapshots.removeAll()
+            snapshotGeneration &+= 1
+        }
+
         startLoad(referenceDate: selectedDate, forceResetChart: true)
     }
 
@@ -184,12 +192,13 @@ final class LandscapeChartStateModel: ObservableObject {
     }
 
     private func buildSnapshot(cacheKey: LandscapeSnapshotCacheKey, forceResetChart: Bool, completion: @escaping (LandscapeDaySnapshot) -> Void) {
+        let generation = snapshotGeneration
         var loadedChartState: GlucoseChartState?
         var loadedAnalytics: StatisticsManager.LandscapeAnalytics?
 
         // Commit every visible series together so date navigation never shows mixed days.
         let completeIfReady: () -> Void = { [weak self] in
-            guard self != nil,
+            guard self?.snapshotGeneration == generation,
                   let loadedChartState,
                   let loadedAnalytics else { return }
 
@@ -640,6 +649,30 @@ struct LandscapeChartView: View {
 
 }
 
+/// Keep the selected day when returning to the landscape chart or either iPad chart.
+struct LandscapeChartRefresh: ViewModifier {
+    let stateModel: LandscapeChartStateModel
+    let revision: Int
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var reloadOnReturn = false
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { reloadOnReturn = scenePhase == .background }
+            .onChange(of: revision) { _ in
+                guard scenePhase != .background, !reloadOnReturn else { return }
+                stateModel.refresh()
+            }
+            .onChange(of: scenePhase) { phase in
+                if phase == .background { reloadOnReturn = true }
+                guard phase == .active, reloadOnReturn else { return }
+
+                reloadOnReturn = false
+                stateModel.refresh(afterBackground: true)
+            }
+    }
+}
+
 /// Full-width AGP insight card used at the end of the iPad Home dashboard. It shares the same
 /// state model and chart renderer as the dedicated landscape view, without its Loopalyzer column.
 struct IPadHomeAGPView: View {
@@ -671,9 +704,7 @@ struct IPadHomeAGPView: View {
         .padding(8)
         .background(ConstantsAppColors.homePanelBackground)
         .clipShape(RoundedRectangle(cornerRadius: ConstantsHomeView.standardCornerRadius + 8, style: .continuous))
-        .onChange(of: refreshRevision) { _ in
-            stateModel.refresh()
-        }
+        .modifier(LandscapeChartRefresh(stateModel: stateModel, revision: refreshRevision))
     }
 }
 

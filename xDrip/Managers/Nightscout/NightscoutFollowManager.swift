@@ -169,17 +169,11 @@ class NightscoutFollowManager: NSObject {
         // nightscout URl must be non-nil - could be that url is not valid, this is not checked here, the app will just retry every x minutes
         guard let nightscoutUrl = UserDefaults.standard.nightscoutUrl else {return}
         
-        // maximum timeStamp to download initially set to 1 day back
-        var timeStampOfFirstBgReadingToDowload = Date(timeIntervalSinceNow: TimeInterval(-Double(ConstantsFollower.maxiumDaysOfReadingsToDownload) * 24.0 * 3600.0))
-        
-        // check timestamp of lastest stored bgreading with calculated value, if more recent then use this as timeStampOfFirstBgReadingToDowload
-        let latestBgReadings = bgReadingsAccessor.getLatestBgReadings(limit: nil, howOld: 1, forSensor: nil, ignoreRawData: true, ignoreCalculatedValue: false, includingSuppressed: true)
-        if latestBgReadings.count > 0 {
-            timeStampOfFirstBgReadingToDowload = max(latestBgReadings[0].timeStamp, timeStampOfFirstBgReadingToDowload)
-        }
-        
+        let earliestDownloadDate = Date(timeIntervalSinceNow: -Double(ConstantsFollower.maxiumDaysOfReadingsToDownload) * 24 * 3600)
+        let downloadFrom = bgReadingsAccessor.latestCalculatedReadingTimestamp(after: earliestDownloadDate) ?? earliestDownloadDate
+
         // to handle case where a reading was already fetched by LoopFollowManger right before the call to this function. In that case there should already be a reading available, and it's not necessary to download from NS
-        guard abs(timeStampOfFirstBgReadingToDowload.timeIntervalSinceNow) > 30.0 else {
+        guard abs(downloadFrom.timeIntervalSinceNow) > 30.0 else {
             
             trace("    last reading is less than 30 seconds old, will not download now", log: self.log, category: ConstantsLog.categoryNightscoutFollowManager, type: .info)
             
@@ -196,11 +190,11 @@ class NightscoutFollowManager: NSObject {
         // use the fastest supported Nightscout upload cadence for the count upper bound so frequent Libre readings cannot be truncated
         // also use the last local timestamp as a server-side lower bound because the follower and uploader frequency settings may differ
         let minimumTimeBetweenTwoReadingsInSeconds = ConstantsNightscout.minimiumTimeBetweenTwoReadingsInMinutesFrequentUploads * 60.0
-        let backfillTimeInterval = max(0.0, -timeStampOfFirstBgReadingToDowload.timeIntervalSinceNow)
+        let backfillTimeInterval = max(0.0, -downloadFrom.timeIntervalSinceNow)
         let count = Int(ceil(backfillTimeInterval / minimumTimeBetweenTwoReadingsInSeconds)) + 1
         
         // ceate endpoint to get latest entries
-        guard let latestEntriesEndpoint = Endpoint.getEndpointForLatestNSEntries(hostAndScheme: nightscoutUrl, count: count, minimumTimeStamp: timeStampOfFirstBgReadingToDowload, token: UserDefaults.standard.nightscoutToken) else {
+        guard let latestEntriesEndpoint = Endpoint.getEndpointForLatestNSEntries(hostAndScheme: nightscoutUrl, count: count, minimumTimeStamp: downloadFrom, token: UserDefaults.standard.nightscoutToken) else {
             trace("    Nightscout URL does not use a supported scheme, no download will be started", log: self.log, category: ConstantsLog.categoryNightscoutFollowManager, type: .error, troubleshooting: .standard(.follower(source: .nightscout, activity: .downloadFailed)))
             return
         }

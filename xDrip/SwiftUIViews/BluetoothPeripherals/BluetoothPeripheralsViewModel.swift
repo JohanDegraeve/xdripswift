@@ -21,10 +21,10 @@ final class BluetoothPeripheralsRouter: ObservableObject {
         _ bluetoothPeripheral: BluetoothPeripheral?,
         type: BluetoothPeripheralType,
         dexcomConfiguration: DexcomAddConfiguration? = nil,
-        startLibre3AfterNFC: Bool = false
+        librePairing: LibreSetupPairing? = nil
     ) {
         // Return directly to the peripheral list when leaving this detail screen.
-        path = [BluetoothPeripheralsRoute(.peripheral(bluetoothPeripheral, type, dexcomConfiguration, startLibre3AfterNFC))]
+        path = [BluetoothPeripheralsRoute(.peripheral(bluetoothPeripheral, type, dexcomConfiguration, librePairing))]
     }
 
     func showDexcomConnectionMode(type: BluetoothPeripheralType) {
@@ -108,12 +108,18 @@ final class BluetoothPeripheralsRouter: ObservableObject {
 struct BluetoothPeripheralsRoute: Hashable {
     enum Destination {
         case categories
-        case libre3Setup(String?)
+        case glucoseMeterTypes
+        case addCareSens
+        case careSens
+        case novoPenTypes
+        case addNovoPen(NovoPenModel)
+        case novoPen(String)
+        case libreSetup(BluetoothPeripheralType, String?)
         case types(BluetoothPeripheralCategory)
         case dexcomConnectionMode(BluetoothPeripheralType)
         case sensorCodeCapture(DexcomSensorCodeCapture)
         case manualSensorCodeEntry(DexcomManualSensorCodeEntry)
-        case peripheral(BluetoothPeripheral?, BluetoothPeripheralType, DexcomAddConfiguration?, Bool = false)
+        case peripheral(BluetoothPeripheral?, BluetoothPeripheralType, DexcomAddConfiguration?, LibreSetupPairing? = nil)
         case textEntry(BluetoothPeripheralTextEntry)
         case selectionList(BluetoothPeripheralSelectionList)
         case readSuccess(TransmitterReadSuccessDisplay, String)
@@ -135,6 +141,11 @@ struct BluetoothPeripheralsRoute: Hashable {
     func hash(into hasher: inout Hasher) {
         hasher.combine(id)
     }
+}
+
+enum LibreSetupPairing {
+    case libre2(Libre2NFCSetupPairing)
+    case libre3
 }
 
 struct DexcomAddConfiguration {
@@ -169,10 +180,12 @@ struct DexcomManualSensorCodeEntry {
     @Published var pendingAlert: BluetoothPeripheralsAlert?
 
     private weak var bluetoothPeripheralManager: BluetoothPeripheralManaging?
+    private weak var watchManager: WatchManager?
     private var statusRefreshTimer: AnyCancellable?
 
-    init(bluetoothPeripheralManager: BluetoothPeripheralManaging) {
+    init(bluetoothPeripheralManager: BluetoothPeripheralManaging, watchManager: WatchManager? = nil) {
         self.bluetoothPeripheralManager = bluetoothPeripheralManager
+        self.watchManager = watchManager
 
         initializeBluetoothTransmitterDelegates()
         reload()
@@ -190,25 +203,36 @@ struct DexcomManualSensorCodeEntry {
             return
         }
 
-        sections = BluetoothPeripheralCategory.allCases.flatMap { category -> [BluetoothPeripheralsSection] in
+        sections = BluetoothPeripheralCategory.allCases.compactMap { category in
             let rows = bluetoothPeripheralManager.getBluetoothPeripherals()
                 .filter { $0.bluetoothPeripheralType().category() == category }
                 .enumerated()
                 .map { index, bluetoothPeripheral in
-                    (
+                    let now = Date()
+                    let watchStatus = BluetoothPeripheralListRow.watchStatus(for: bluetoothPeripheral, at: now, watchManager: watchManager)
+                    var connectionStatus = BluetoothPeripheralDisplayStatus(
+                        bluetoothTransmitter: bluetoothPeripheralManager.getBluetoothTransmitter(
+                            for: bluetoothPeripheral,
+                            createANewOneIfNecesssary: false
+                        ),
+                        bluetoothPeripheral: bluetoothPeripheral
+                    )
+                    if let sensor = bluetoothPeripheral as? DirectWatchSingleLinkSelection.Peripheral,
+                       (sensor is Libre2 || sensor is Libre3), let watchStatus {
+                        let report = watchManager?.singleLink.singleLinkConnectionReport(for: sensor.objectID)
+                        let watchConnection = report.flatMap {
+                            now.timeIntervalSince($0.reportedAt) <= ConstantsDirectWatch.connectionReportFreshness ? $0.connection : nil
+                        }
+                        connectionStatus = connectionStatus.includingWatchConnection(watchConnection, readingStatus: watchStatus)
+                    }
+                    return (
                         index: index,
                         row: BluetoothPeripheralListRow(
                             bluetoothPeripheral: bluetoothPeripheral,
                             title: bluetoothPeripheral.blePeripheral.alias ?? bluetoothPeripheral.blePeripheral.name,
                             shouldConnect: bluetoothPeripheral.blePeripheral.shouldconnect,
-                            connectionStatus: BluetoothPeripheralDisplayStatus(
-                                bluetoothTransmitter: bluetoothPeripheralManager.getBluetoothTransmitter(
-                                    for: bluetoothPeripheral,
-                                    createANewOneIfNecesssary: false
-                                ),
-                                bluetoothPeripheral: bluetoothPeripheral
-                            ),
-                            directWatchStatus: BluetoothPeripheralListRow.watchStatus(for: bluetoothPeripheral, at: .now)
+                            connectionStatus: connectionStatus,
+                            directWatchStatus: watchStatus
                         )
                     )
                 }
@@ -221,47 +245,10 @@ struct DexcomManualSensorCodeEntry {
                 }
                 .map(\.row)
 
-            guard !rows.isEmpty else { return [] }
+            guard !rows.isEmpty else { return nil }
 
-            return makeSections(for: category, rows: rows)
+            return BluetoothPeripheralsSection(category: category, rows: rows)
         }
-    }
-
-    private func makeSections(for category: BluetoothPeripheralCategory, rows: [BluetoothPeripheralListRow]) -> [BluetoothPeripheralsSection] {
-        let activeRows = rows.filter(\.isActive)
-        guard !activeRows.isEmpty else {
-            return [
-                BluetoothPeripheralsSection(
-                    id: category.rawValue,
-                    title: category.rawValue,
-                    category: category,
-                    rows: rows
-                )
-            ]
-        }
-
-        let inactiveRows = rows.filter { !$0.isActive }
-        var categorySections = [
-            BluetoothPeripheralsSection(
-                id: category.rawValue + "-active",
-                title: category.rawValue,
-                category: category,
-                rows: activeRows
-            )
-        ]
-
-        if !inactiveRows.isEmpty {
-            categorySections.append(
-                BluetoothPeripheralsSection(
-                    id: category.rawValue + "-inactive",
-                    title: nil,
-                    category: category,
-                    rows: inactiveRows
-                )
-            )
-        }
-
-        return categorySections
     }
 
     /// Starts the lightweight status refresh used while the Bluetooth list is visible.
@@ -286,9 +273,11 @@ struct DexcomManualSensorCodeEntry {
     }
 
     func bluetoothPeripheralTypes(for category: BluetoothPeripheralCategory) -> [BluetoothPeripheralType] {
-        let categoryTypes = BluetoothPeripheralType.allCases.filter { $0.category() == category }
+        let categoryTypes = BluetoothPeripheralType.allCases.filter {
+            $0.category() == category && $0 != .Libre2Gen2Type
+        }
 
-        guard let preferredOrder = BluetoothPeripheralType.addFlowPreferredOrder[category] else {
+        guard let preferredOrder = BluetoothPeripheralType.preferredSelectionOrder[category] else {
             return categoryTypes
         }
 
@@ -296,6 +285,18 @@ struct DexcomManualSensorCodeEntry {
         let remainingTypes = categoryTypes.filter { !preferredTypes.contains($0) }
 
         return preferredTypes + remainingTypes
+    }
+
+    func bluetoothPeripheralTypeSections(for category: BluetoothPeripheralCategory) -> [[BluetoothPeripheralType]] {
+        let types = bluetoothPeripheralTypes(for: category)
+        let sections = BluetoothPeripheralSelectionSection.allCases.map { section in
+            types.filter { $0.selectionSection == section }
+        }
+
+        // Keep devices without an assigned section available in a final group.
+        let ungroupedTypes = types.filter { $0.selectionSection == nil }
+
+        return (sections + [ungroupedTypes]).filter { !$0.isEmpty }
     }
 
     func validateCanAdd(category: BluetoothPeripheralCategory) -> Bool {
@@ -372,13 +373,19 @@ extension BluetoothPeripheralsViewModel: @preconcurrency BluetoothTransmitterDel
 
 /// One Bluetooth category and its currently configured peripherals.
 struct BluetoothPeripheralsSection: Identifiable {
-    let id: String
-    let title: String?
     let category: BluetoothPeripheralCategory
     let rows: [BluetoothPeripheralListRow]
 
-    var showsHeader: Bool {
-        title != nil
+    var id: BluetoothPeripheralCategory { category }
+
+    var canHideInactiveRows: Bool { category == .CGM || category == .HeartBeat }
+
+    var hasInactiveRows: Bool {
+        canHideInactiveRows && rows.contains { !$0.isEnabled }
+    }
+
+    func visibleRows(hidingInactive: Bool) -> [BluetoothPeripheralListRow] {
+        hidingInactive && canHideInactiveRows ? rows.filter(\.isEnabled) : rows
     }
 
     var systemImage: String {
@@ -395,49 +402,31 @@ struct BluetoothPeripheralListRow: Identifiable {
     let directWatchStatus: DirectWatchReadingStatus?
 
     // Capture Watch state in each refreshed row so SwiftUI also notices colour-only changes.
-    static func watchStatus(for peripheral: BluetoothPeripheral, at date: Date) -> DirectWatchReadingStatus? {
-        let family: DirectWatchTransmitterFamily
-        if peripheral is DexcomG7 { family = .g7 }
-        else if peripheral is DexcomG5 { family = .g6 }
-        else { return nil }
-        guard let configuration = DirectWatchSettings.configuration,
-              configuration.transmitterID == peripheral.blePeripheral.transmitterId,
-              configuration.transmitterFamily == family else { return nil }
-        return DirectWatchSettings.readingStatus(at: date)
+    @MainActor static func watchStatus(
+        for peripheral: BluetoothPeripheral, at date: Date, watchManager: WatchManager? = nil
+    ) -> DirectWatchReadingStatus? {
+        DirectWatchDetailSetup.listReadingStatus(for: peripheral, at: date, watchManager: watchManager)
+    }
+
+    var watchConnectionStatus: BluetoothPeripheralWatchStatus? {
+        guard bluetoothPeripheral is Libre2 || bluetoothPeripheral is Libre3, let directWatchStatus else { return nil }
+        return BluetoothPeripheralWatchStatus(directWatchStatus)
     }
 
     var id: String {
         bluetoothPeripheral.blePeripheral.address
     }
 
-    // Selected peripherals are promoted into the first category section.
-    // This keeps the active device visually separate from saved inactive devices.
-    var isActive: Bool {
-        if shouldConnect {
-            return true
-        }
-
-        switch connectionStatus {
-        case .connected:
-            return true
-        case .discovering, .connecting, .reconnecting, .waitingForNextReading:
-            return shouldConnect
-        case .notScanning:
-            return false
-        }
-    }
+    var isEnabled: Bool { shouldConnect || directWatchStatus != nil }
 
     // The selected transmitter belongs at the top even when Bluetooth is between
     // scanning and connected phases. The remaining rows keep the manager order.
     var sortPriority: Int {
-        if shouldConnect {
-            return 0
-        }
-
-        return connectionStatus.sortPriority
+        isEnabled ? 0 : connectionStatus.sortPriority
     }
 
     var typeTitle: String {
+        if let libre2 = bluetoothPeripheral as? Libre2 { return libre2.productName }
         if let libre3 = bluetoothPeripheral as? Libre3 { return libre3.productName }
         // Resolve configured Dexcom rows from their own transmitter ID. The global active sensor
         // can belong to another row and must not determine this device's product name.
@@ -472,6 +461,29 @@ struct BluetoothPeripheralListRow: Identifiable {
         return nil
     }
 
+}
+
+/// The single-link coordinator supplies status for the matching sensor and current handoff.
+struct BluetoothPeripheralWatchStatus {
+    let readingStatus: DirectWatchReadingStatus
+
+    init?(_ readingStatus: DirectWatchReadingStatus) {
+        switch readingStatus {
+        case .connecting, .waiting, .current, .delayed, .overdue:
+            self.readingStatus = readingStatus
+        case .off, .phoneCollecting, .paused, .suspended:
+            return nil
+        }
+    }
+
+    var fullStatusText: String {
+        switch readingStatus {
+        case .current: TextsDirectWatch.collectingOnWatch
+        case .overdue: TextsDirectWatch.watchReadingOverdue
+        case .waiting, .delayed: TextsDirectWatch.waiting
+        default: TextsDirectWatch.connecting
+        }
+    }
 }
 
 enum BluetoothPeripheralDisplayStatus: Equatable {
@@ -527,6 +539,28 @@ enum BluetoothPeripheralDisplayStatus: Equatable {
         self = usesIntermittentConnection
             ? .waitingForNextReading
             : .reconnecting
+    }
+
+    /// Use the same device status for either radio. Reading freshness is shown by the Watch badge.
+    func includingWatchConnection(
+        _ watchConnection: DirectWatchSingleLinkConnection?, readingStatus: DirectWatchReadingStatus
+    ) -> Self {
+        guard self != .connected, BluetoothPeripheralWatchStatus(readingStatus) != nil else { return self }
+
+        switch watchConnection?.state {
+        case .connected: return .connected
+        case .scanning: return .discovering
+        case .waiting: return .connecting
+        case .reconnecting: return .reconnecting
+        case .disconnected: return watchConnection?.lastConnectedAt == nil ? .connecting : .reconnecting
+        case .unavailable: return self
+        case nil:
+            switch readingStatus {
+            case .current: return .connected
+            case .delayed, .overdue: return .waitingForNextReading
+            default: return .connecting
+            }
+        }
     }
 
     // Active rows are handled by BluetoothPeripheralListRow. This only orders
@@ -595,11 +629,46 @@ struct BluetoothPeripheralsAlert: Identifiable {
     let message: String
 }
 
+enum BluetoothPeripheralSelectionSection: CaseIterable {
+    case libre, dexcom, transmitter, pump
+}
+
 extension BluetoothPeripheralType {
+    var selectionTitle: String {
+        switch self {
+        case .DexcomType: return "Dexcom G6"
+        case .DexcomG7Type: return "Dexcom G7"
+        case .BubbleType: return "Bubble"
+        default: return bluetoothPeripheralDisplayTitle
+        }
+    }
+
+    var selectionSubtitle: String? {
+        switch self {
+        case .DexcomType: return "G6/ONE/Anubis"
+        case .DexcomG7Type: return "G7/ONE+/Stelo"
+        case .MiaoMiaoType: return "MM1/MM2/MM3"
+        case .BubbleType: return "Bubble/Mini/Nano"
+        default: return nil
+        }
+    }
+
+    var selectionSection: BluetoothPeripheralSelectionSection? {
+        switch self {
+        case .Libre2Type, .Libre2Gen2Type, .Libre3Type: return .libre
+        case .DexcomType, .DexcomG7Type: return .dexcom
+        case .MiaoMiaoType, .BubbleType: return .transmitter
+        case .MedtrumTouchCareNanoType: return .pump
+        default: return nil
+        }
+    }
+
     // DexcomG7Type shares the same user-facing label as DexcomG7HeartBeatType,
     // but its synthesized raw value is the enum case name.
     var bluetoothPeripheralDisplayTitle: String {
         switch self {
+        case .Libre2Type, .Libre2Gen2Type:
+            return "Libre 2/2 Plus"
         case .DexcomG7Type:
             return BluetoothPeripheralType.DexcomG7HeartBeatType.rawValue
         case .BubbleType:
@@ -611,7 +680,7 @@ extension BluetoothPeripheralType {
         }
     }
 
-    static let addFlowPreferredOrder: [BluetoothPeripheralCategory: [BluetoothPeripheralType]] = [
+    static let preferredSelectionOrder: [BluetoothPeripheralCategory: [BluetoothPeripheralType]] = [
         .CGM: [
             .Libre2Type,
             .Libre3Type,

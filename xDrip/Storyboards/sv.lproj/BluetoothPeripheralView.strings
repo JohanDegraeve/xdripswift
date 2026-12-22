@@ -202,3 +202,15 @@
 "bluetoothAccessNotEnabled" = "Bluetooth-åtkomst är inte aktiverad";
 "bluetoothAccessInstructions" = "För att ansluta, öppna Inställningar → Integritet och säkerhet → Bluetooth och tillåt åtkomst för %@.";
 "bluetoothAccessRestrictedInstructions" = "Enhetens begränsningar förhindrar Bluetooth-åtkomst. Kontrollera Skärmtid eller kontakta enhetens administratör för att aktivera åtkomst.";
+
+/* Generic heartbeat setup */
+"addHeartbeat" = "Lägg till heartbeat";
+"nearbyDevices" = "Enheter i närheten";
+"nearbyLibreDevices" = "Libre-enheter";
+"nearbyOtherDevices" = "Andra enheter";
+"filterNearbyDevices" = "Filtrera efter enhetsnamn";
+"noMatchingNearbyDevices" = "Inga matchande enheter";
+"manualDeviceEntry" = "Manuell inmatning";
+"heartbeatPreparation" = "Tvångsavsluta källappen innan du ansluter. Du kan öppna den igen när anslutningen är klar.";
+"heartbeatManualPlaceholder" = "Namnet som visas i Bluetooth-inställningarna";
+"connectToNearbyDevice" = "Ansluta till %@?";

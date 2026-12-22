@@ -92,7 +92,7 @@ struct BgReadingsDetailView: View {
                 row(title: Texts_BgReadings.rawValue, data: displayBgValue(bgReading.rawData))
                 row(title: Texts_BgReadings.calibratedValue, data: displayBgValue(bgReading.calculatedValue))
                 row(title: Texts_BgReadings.adjustedValue, data: displayOptionalBgValue(bgReading.adjustedValue))
-                row(title: Texts_BgReadings.smoothedValue, data: displayOptionalBgValue(bgReading.smoothedValue))
+                row(title: Texts_BgReadings.smoothedValue, data: displayOptionalBgValue(bgReading.displayedSmoothedValue))
             }
 
             Section(header: Text(Texts_BgReadings.internalDataSectionHeader)) {

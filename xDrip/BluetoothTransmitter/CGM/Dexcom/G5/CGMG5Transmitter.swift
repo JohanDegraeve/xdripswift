@@ -17,9 +17,7 @@ class CGMG5Transmitter:BluetoothTransmitter, CGMTransmitter {
     /// created public because inheriting classes need it
     var transmitterStartDate: Date?
     
-    /// - if true then xDrip4iOS will not send anything to the transmitter, it will only listen
-    /// - sending should be done by other app (eg official Dexcom app)
-    /// - exception could be sending calibration request or start sensor request, because if user is calibrating or starting the sensor via xDrip4iOS then it would need to be send to the transmitter by xDrip4iOS
+    /// In Coexistence Mode the other app controls the connection and writes are normally suppressed.
     public var useOtherApp = false
 
     /// Authentication role requested on the next active G6 connection.
@@ -78,6 +76,9 @@ class CGMG5Transmitter:BluetoothTransmitter, CGMTransmitter {
     
     /// the write and control Characteristic
     private var writeControlCharacteristic:CBCharacteristic?
+
+    /// Keep this across reconnects so a version request with no reply is only sent once.
+    private var didRequestCoexistenceVersion = false
     
     /// the receive and authentication Characteristic
     private var receiveAuthenticationCharacteristic:CBCharacteristic?
@@ -810,6 +811,7 @@ class CGMG5Transmitter:BluetoothTransmitter, CGMTransmitter {
                                 trace("in didUpdateValueFor characteristic, glucoseRx, coexistence mode will set notifyValue for backfillCharacteristic to true", log: log, category: ConstantsLog.categoryCGMG5, type: .debug)
                                 setNotifyValue(true, for: backfillCharacteristic)
                             }
+                            requestCoexistenceVersionIfNeeded(after: value)
                             // if firefly continue with the firefly message flow
                             if !useOtherApp && useFireFlyFlow() { fireflyMessageFlow() }
                             
@@ -824,6 +826,7 @@ class CGMG5Transmitter:BluetoothTransmitter, CGMTransmitter {
                                 trace("in didUpdateValueFor characteristic, glucoseG6Rx, coexistence mode will set notifyValue for backfillCharacteristic to true", log: log, category: ConstantsLog.categoryCGMG5, type: .debug)
                                 setNotifyValue(true, for: backfillCharacteristic)
                             }
+                            requestCoexistenceVersionIfNeeded(after: value)
                             // if firefly continue with the firefly message flow
                             if !useOtherApp && useFireFlyFlow() { fireflyMessageFlow() }
                             
@@ -1367,6 +1370,23 @@ class CGMG5Transmitter:BluetoothTransmitter, CGMTransmitter {
         }
     }
     
+    private func requestCoexistenceVersionIfNeeded(after glucoseFrame: Data) {
+        guard useOtherApp, transmitterId.isFireFly(), firmware == nil, !isAnubis,
+              !didRequestCoexistenceVersion, let writeControlCharacteristic,
+              glucoseFrame.count >= 16, glucoseFrame.isCRCValid else { return }
+
+        // Wait for the primary app's live glucose response before requesting the version on its connection.
+        // Bypass the Coexistence write guard for this command only.
+        didRequestCoexistenceVersion = super.writeDataToPeripheral(
+            data: TransmitterVersionTxMessage().data,
+            characteristicToWriteTo: writeControlCharacteristic,
+            type: .withResponse
+        )
+        if didRequestCoexistenceVersion {
+            trace("in requestCoexistenceVersionIfNeeded, queued one transmitter version request after live glucose response", log: log, category: ConstantsLog.categoryCGMG5, type: .info)
+        }
+    }
+
     private func sendTransmitterVersionTxMessage() {
         
         let transmitterVersionTxMessage = TransmitterVersionTxMessage()

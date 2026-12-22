@@ -51,6 +51,7 @@ final class CareLinkTests: XCTestCase {
     func testBackupTreatmentPreservesCareLinkIdentityAndDecodesLegacyRecords() throws {
         let treatment = BackupTreatment(
             careLinkSourceIdentifier: "patient|AUTO_BASAL_DELIVERY|marker-1",
+            penDoseIdentifier: nil,
             date: now,
             enteredBy: "CareLink",
             id: "",
@@ -1802,7 +1803,7 @@ final class CareLinkTests: XCTestCase {
         defaults.followerBackgroundKeepAliveType = .heartbeat
         defaults.therapyDataSourceType = .automatic
         defaults.careLinkRegion = CareLinkRegion.outsideUnitedStates.rawValue
-        defaults.careLinkSelectedPatientID = nil
+        defaults.careLinkSelectedPatientID = "self"
 
         let delegate = FollowerDelegateSpy()
         let state = CareLinkAccountState()

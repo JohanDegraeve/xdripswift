@@ -1,6 +1,6 @@
 //
 //  ConstantsDirectWatch.swift
-//  xDrip
+//  xdripswift
 //
 //  Created by Paul Plant on 13/10/26.
 //  Copyright © 2026 Johan Degraeve. All rights reserved.
@@ -19,6 +19,7 @@ enum ConstantsDirectWatch {
     // Keep this independent of the shorter orange/red presentation thresholds above.
     static let missedReadingNotificationDelay: TimeInterval = 21 * 60
     static let lastPhoneContactKey = "directWatch.lastLivePhoneContact"
+    static let confirmedLibreStandbyKey = "directWatch.confirmedLibreStandbyGeneration"
     static let lastUrgentLowAlertKey = "directWatch.lastUrgentLowAlert"
     static let lastLowAlertKey = "directWatch.lastLowAlert"
     static let glucoseAlertRepeatInterval: TimeInterval = 15 * 60
@@ -44,19 +45,15 @@ enum ConstantsDirectWatch {
     static let resumeSymbol = "play.circle"
     static let buttonBackground = Color(.sRGB, red: 20 / 255, green: 52 / 255, blue: 74 / 255, opacity: 1)
 
-    static func watchSymbol(for status: DirectWatchReadingStatus) -> String {
-        switch status {
-        case .paused: "applewatch.slash"
-        default: "applewatch"
-        }
-    }
+    static let watchSymbol = "applewatch"
+    static let connectionReportFreshness: TimeInterval = 2 * 60
 
     static func statusColor(for status: DirectWatchReadingStatus) -> Color {
         switch status {
         case .current: .green
-        case .connecting, .delayed, .suspended: .orange
-        case .waiting, .overdue: .red
-        case .off, .paused: Color("colorSecondary")
+        case .connecting, .waiting, .delayed, .suspended: .orange
+        case .overdue: .red
+        case .off, .phoneCollecting, .paused: Color("colorSecondary")
         }
     }
 }

@@ -10,6 +10,7 @@
 "directWatchOverdue" = "Показник прострочено";
 "directWatchDiagnosis" = "Діагностика";
 "directWatchAdded" = "З’єднання з Watch додано";
+"directWatchReady" = "Готово";
 "directWatchPairingGuidance" = "Прокрутіть униз до екрана «Безпосередньо на Watch» на годиннику Watch і прийміть запит на сполучення Bluetooth, якщо додаєте цей передавач уперше.\n\nПідключення передавача може тривати до п’яти хвилин.";
 
 // Direct to Watch collection control
@@ -93,3 +94,73 @@
 "directWatchBlockPhoneSyncAdvice" = "Вимкнути синхронізацію Watch зупинить передавання показників із Watch на iPhone, щоб можна було перевірити надсилання з Watch, якщо цю функцію ввімкнено.";
 "directWatchCloudUpload" = "Дозволити завантаження в хмару";
 "directWatchCloudUploadAdvice" = "Якщо цю опцію ввімкнено, годинник намагатиметься завантажувати показники до кожної налаштованої хмарної служби за наявності підключення до інтернету.";
+
+// Direct to Watch setup, handoff and status
+"directWatchBluetoothUnavailable" = "Bluetooth недоступний";
+"directWatchLastReportedFormat" = "Останнє оновлення: %@";
+"directWatchConnectionReportStale" = "Стан підключення годинника застарів.";
+"directWatchWatchIsCurrentlyCollector" = "Watch отримує дані";
+"directWatchPhoneIsCurrentlyCollector" = "iPhone отримує дані";
+"directWatchLinkConnecting" = "Підключення…";
+"directWatchLinkNotScanning" = "Пошук не виконується";
+"directWatchLinkScanning" = "Пошук…";
+"directWatchLinkReconnecting" = "Повторне підключення…";
+"directWatchCollectingOnWatch" = "Збір показників на Apple Watch";
+"directWatchWatchReadingOverdue" = "Показник із годинника затримується";
+"directWatchConnectionQueued" = "Підключення годинника в черзі";
+"directWatchQueuedConnectionAdvice" = "Відкрийте xDrip4iOS на годиннику, щоб завершити налаштування. iPhone продовжує отримувати показники.";
+"directWatchAddConnectionUnconfirmed" = "Не вдалося додати підключення годинника. Відкрийте xDrip4iOS на годиннику й повторіть спробу.";
+"directWatchStandbyRemovalUnconfirmed" = "Не вдалося підтвердити видалення підключення. Відкрийте xDrip4iOS на годиннику й повторіть спробу.";
+"directWatchSwitchToWatch" = "Перемкнути на годинник";
+"directWatchHandoffRetry" = "Повторити перемикання на годинник";
+"directWatchHandoffPending" = "Перемикання на годинник…";
+"directWatchWatchHandoffAccepted" = "Перемикання на годинник прийнято";
+"directWatchSwitchToPhone" = "Перемкнути на iPhone";
+"directWatchSwitchToPhoneForConnection" = "Щоб збирати показники на цьому iPhone, виберіть «Перемкнути на iPhone» у розділі «Безпосередньо на Watch».";
+"directWatchSwitchBackBeforeConnecting" = "У розділі «Безпосередньо на Watch» перемкніть збір на iPhone, перш ніж змінювати підключення сенсора.";
+"directWatchSwitchBackBeforeChangingAlgorithm" = "У розділі «Безпосередньо на Watch» перемкніть збір показників на iPhone, перш ніж змінювати алгоритм.";
+"directWatchRetryReturnConfirmation" = "Повторити підтвердження";
+"directWatchReturnUnconfirmed" = "Не вдалося підтвердити повернення на iPhone. Повторіть спробу, коли годинник буде доступний.";
+"directWatchReturningToPhone" = "Перемикання на iPhone…";
+"directWatchReturnConfirmationPending" = "Збір повернено на iPhone, очікується підтвердження від годинника";
+"directWatchReturnedToPhone" = "Збір повернено на iPhone";
+"directWatchWatchRevocationPending" = "Очікується відключення годинника";
+"directWatchHandoffUnconfirmed" = "Не вдалося підтвердити перемикання. Повторіть спробу, коли обидва пристрої будуть доступні.";
+"directWatchHandoffRequiresNativeAlgorithm" = "Щоб збирати показники на годиннику, виберіть нативний алгоритм у налаштуванні «Тип алгоритму» на iPhone.";
+"directWatchBGAdjustmentsLocked" = "Коригування глюкози вимкнено, поки Watch збирає показники";
+"directWatchHandoffWatchAdjustmentUnavailable" = "Watch не зміг підтвердити коригування глюкози. Перед перемиканням перевірте версію застосунку на Watch і налаштування коригування глюкози.";
+"directWatchAddWatchConnectionAdvice" = "iPhone отримує показники, доки ви не натиснете «Перемкнути на годинник».";
+"directWatchWaitingForSensorReading" = "Очікування показника сенсора";
+"directWatchWaitForPhoneReading" = "Дочекайтеся показника цього сенсора на iPhone, перш ніж перевіряти збір на годиннику.";
+"directWatchWaitForPhoneSensor" = "Дочекайтеся підключення iPhone до активного сенсора перед перемиканням збору.";
+"directWatchCancelQueuedSwitch" = "Скасувати перемикання";
+"directWatchQueuedSwitchAdvice" = "Перемикання в черзі. Відкрийте xDrip4iOS на годиннику й тримайте екран увімкненим до завершення.";
+"directWatchOpenWatchForHandoff" = "Перемикання почнеться, коли годинник буде доступний. Залиште xDrip4iOS відкритим і екран годинника ввімкненим до завершення.";
+"directWatchCheckWatchForStandby" = "Перевірте, чи годинник спарено та чи встановлено на ньому xDrip4iOS.";
+"directWatchChecking" = "Перевірка";
+
+// Libre 2 setup and diagnostics
+"Add Libre 2 Type" = "Додати тип Libre 2";
+"Canada / Australia" = "Канада / Австралія";
+"Connect a running sensor" = "Підключити активний сенсор";
+"Connect sensor" = "Підключити сенсор";
+"Could not confirm the sensor started. Scan it again to check its state." = "Не вдалося підтвердити запуск сенсора. Відскануйте його ще раз, щоб перевірити стан.";
+"Europe" = "Європа";
+"If you started the sensor with the Libre app, disable Bluetooth for that app in iPhone Settings." = "Якщо ви запустили сенсор у застосунку Libre, вимкніть Bluetooth для цього застосунку в параметрах iPhone.";
+"Latin American variant" = "Латиноамериканський варіант";
+"Libre 2 / 2 Plus" = "Libre 2 / 2 Plus";
+"Libre 2 pairing could not be saved or read. Unlock the iPhone and scan again." = "Не вдалося зберегти або зчитати дані спарювання Libre 2. Розблокуйте iPhone і відскануйте ще раз.";
+"Rest of World" = "Решта світу";
+"Scan a freshly applied sensor to start its wear period and warm-up." = "Відскануйте щойно встановлений сенсор, щоб почати період носіння та прогрів.";
+"Scan the sensor to connect and keep its existing start time." = "Відскануйте сенсор, щоб підключити його та зберегти наявний час запуску.";
+"Security generation" = "Покоління захисту";
+"Sensor region" = "Регіон сенсора";
+"Sensor started. Scan again to finish connecting." = "Сенсор запущено. Відскануйте ще раз, щоб завершити підключення.";
+"The Libre 2 sensor data could not be verified. Scan again." = "Не вдалося перевірити дані сенсора Libre 2. Відскануйте ще раз.";
+"This Libre 2 sensor already has a Bluetooth entry. Remove that entry before adding it again." = "Цей сенсор Libre 2 вже має запис Bluetooth. Видаліть його перед повторним додаванням.";
+"This Libre 2 sensor uses an unsupported security variant." = "Цей сенсор Libre 2 використовує непідтримуваний варіант захисту.";
+"This is a different sensor. Use Add CGM to pair a replacement." = "Це інший сенсор. Скористайтеся дією «Додати CGM», щоб спарувати сенсор на заміну.";
+"This sensor is already started." = "Цей сенсор уже запущено.";
+"This sensor is not a supported Libre 2 or Libre 2 Plus." = "Цей сенсор не є підтримуваним Libre 2 або Libre 2 Plus.";
+"United States" = "США";
+"Variant reported in Russia" = "Варіант, про який повідомили в Росії";

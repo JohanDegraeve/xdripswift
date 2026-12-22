@@ -378,6 +378,7 @@
 "settingsviews_backupEarliestData" = "أقدم البيانات";
 "settingsviews_backupSettingsAndAlerts" = "الإعدادات والتنبيهات";
 "settingsviews_backupAccountDetails" = "تفاصيل الحساب";
+"settingsviews_backupLibreCredentialURLs" = "عناوين URL لتنزيل بيانات اعتماد Libre";
 "settingsviews_backupIncluded" = "متضمنة";
 "settingsviews_backupNotIncluded" = "غير متضمنة";
 "settingsviews_backupNotEnabled" = "غير ممكّن";

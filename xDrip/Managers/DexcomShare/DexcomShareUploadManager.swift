@@ -23,6 +23,12 @@ final class DexcomShareUploadState: ObservableObject {
 struct DexcomShareUploadBatch {
     let readings: [[String: Any]]
     let latestReading: Date
+    var evaluatedWatchReadings: [Date] = []
+}
+
+struct DexcomShareBackfillReading {
+    let measuredAt: Date
+    let payload: [String: Any]
 }
 
 /// Owns automatic uploading and the read-only account check used by Settings.
@@ -36,6 +42,8 @@ struct DexcomShareUploadBatch {
     private let session: URLSession
     private let messageHandler: ((String, String) -> Void)?
     private let activityHandler: (TroubleshootingLogEntry) -> Void
+    private static let backfillReceiptKey = "dexcomShareDirectWatchBackfillReceipts"
+    private let makeBackfill: (Date, Date, Set<Date>) -> [DexcomShareBackfillReading]
     private let makeBatch: (Date, Date?) -> DexcomShareUploadBatch?
     private let log = OSLog(subsystem: ConstantsLog.subSystem, category: ConstantsLog.categoryDexcomShareUploadManager)
     private var sessionId: String?
@@ -43,6 +51,7 @@ struct DexcomShareUploadBatch {
     private var loginTask: Task<String, Error>?
     private var loginTaskID: UUID?
     private var uploadTask: Task<Void, Never>?
+    private var needsAnotherUploadPass = false
     /// Invalidates responses started before the account, mode or enable setting changed.
     private var generation = UUID()
     private var configuration: Configuration
@@ -73,6 +82,11 @@ struct DexcomShareUploadBatch {
             enabled && master && username?.isEmpty == false && password?.isEmpty == false
         }
 
+        var backfillDestination: String {
+            [baseURL.absoluteString, username ?? "", serialNumber ?? ""]
+                .map { $0.sha256() }.joined()
+        }
+
         var baseURL: URL {
             URL(string: useUS ? ConstantsDexcomShare.usBaseShareUrl : ConstantsDexcomShare.globalBaseShareUrl)!
         }
@@ -81,36 +95,59 @@ struct DexcomShareUploadBatch {
     // MARK: - Initializers
 
     convenience init(bgReadingsAccessor: BgReadingsAccessor, state: DexcomShareUploadState? = nil, messageHandler: ((String, String) -> Void)?) {
-        self.init(state: state, messageHandler: messageHandler) { fromDate, lastConnectionChange in
+        func payload(for reading: BgReading) -> [String: Any] {
+            let trend = bgReadingsAccessor.historicalUploadTrend(for: reading)
+            return reading.dictionaryRepresentationForDexcomShareUpload(
+                trend: BgReading.slopeOrdinal(slope: trend.slope, hidden: trend.hidden),
+                direction: BgReading.slopeName(slope: trend.slope, hidden: trend.hidden)
+            )
+        }
+
+        func canUploadBehindCursor(_ reading: BgReading) -> Bool {
+            if reading.valueIsFromWatch { return reading.watchReceivedAt != nil }
+            return reading.backfilledAt != nil && reading.phoneCollectedLive?.boolValue == false
+                && DexcomProductNameResolver.title(transmitterType: .dexcomG7, transmitterID: nil,
+                                                    bluetoothName: reading.deviceName) != nil
+        }
+
+        self.init(state: state, messageHandler: messageHandler, makeBackfill: { earliest, cursor, evaluated in
+            // Core Data retains pending rows across launch and lets retries use the saved final glucose value.
+            bgReadingsAccessor.getLatestBgReadings(
+                limit: nil, fromDate: earliest, forSensor: nil, ignoreRawData: true, ignoreCalculatedValue: false
+            ).reversed().compactMap { reading in
+                guard reading.timeStamp <= cursor, !evaluated.contains(reading.timeStamp),
+                      canUploadBehindCursor(reading), !reading.watchDexcomShareOwned else { return nil }
+                return DexcomShareBackfillReading(measuredAt: reading.timeStamp, payload: payload(for: reading))
+            }
+        }) { fromDate, lastConnectionChange in
             var watchOwnedCount = 0
-            let readings = bgReadingsAccessor.getLatestBgReadings(
+            let eligibleReadings = bgReadingsAccessor.getLatestBgReadings(
                 limit: nil, fromDate: fromDate, forSensor: nil, ignoreRawData: true, ignoreCalculatedValue: false
             ).filter {
+                guard !$0.isLibre2Gen2 else { return false }
                 let eligible = DirectWatchUploadRouting.shouldUploadFromPhone(service: .dexcomShare,
                     watchNightscoutOwned: $0.watchNightscoutOwned,
                     watchDexcomShareOwned: $0.watchDexcomShareOwned)
                 if !eligible { watchOwnedCount += 1 }
                 return eligible
-            }.filter(
-                minimumTimeBetweenTwoReadingsInMinutes: ConstantsDexcomShare.minimiumTimeBetweenTwoReadingsInMinutes,
-                lastConnectionStatusChangeTimeStamp: lastConnectionChange,
-                timeStampLastProcessedBgReading: fromDate
-            )
+            }
             if watchOwnedCount > 0 {
                 let category = ConstantsLog.categoryDexcomShareUploadManager
                 trace("iPhone Dexcom Share upload skipped %{public}@ Watch-owned readings", log: OSLog(subsystem: ConstantsLog.subSystem, category: category), category: category, type: .debug, watchOwnedCount.description)
             }
-            guard let latest = readings.first else { return nil }
-            return DexcomShareUploadBatch(
-                readings: readings.map { reading in
-                    let trend = bgReadingsAccessor.historicalUploadTrend(for: reading)
-                    return reading.dictionaryRepresentationForDexcomShareUpload(
-                        trend: BgReading.slopeOrdinal(slope: trend.slope, hidden: trend.hidden),
-                        direction: BgReading.slopeName(slope: trend.slope, hidden: trend.hidden)
-                    )
-                },
-                latestReading: latest.timeStamp
+            let readings = eligibleReadings.filter(
+                minimumTimeBetweenTwoReadingsInMinutes: ConstantsDexcomShare.minimiumTimeBetweenTwoReadingsInMinutes,
+                lastConnectionStatusChangeTimeStamp: lastConnectionChange,
+                timeStampLastProcessedBgReading: fromDate
             )
+            guard let latest = readings.first else { return nil }
+            // Keep the normal cadence decision for rows already considered by the forward upload.
+            let evaluated = eligibleReadings.compactMap { reading in
+                (reading.valueIsFromWatch || canUploadBehindCursor(reading)) && reading.timeStamp <= latest.timeStamp
+                    ? reading.timeStamp : nil
+            }
+            return DexcomShareUploadBatch(readings: readings.map { payload(for: $0) },
+                                         latestReading: latest.timeStamp, evaluatedWatchReadings: evaluated)
         }
     }
 
@@ -121,6 +158,7 @@ struct DexcomShareUploadBatch {
         state: DexcomShareUploadState? = nil,
         messageHandler: ((String, String) -> Void)? = nil,
         activityHandler: @escaping (TroubleshootingLogEntry) -> Void = { TroubleshootingLogStore.shared.record($0) },
+        makeBackfill: @escaping (Date, Date, Set<Date>) -> [DexcomShareBackfillReading] = { _, _, _ in [] },
         makeBatch: @escaping (Date, Date?) -> DexcomShareUploadBatch?
     ) {
         self.defaults = defaults
@@ -128,6 +166,7 @@ struct DexcomShareUploadBatch {
         self.state = state ?? DexcomShareUploadState()
         self.messageHandler = messageHandler
         self.makeBatch = makeBatch
+        self.makeBackfill = makeBackfill
         self.activityHandler = activityHandler
         configuration = Configuration(defaults)
         super.init()
@@ -176,12 +215,21 @@ struct DexcomShareUploadBatch {
 
     func uploadLatestBgReadings(lastConnectionStatusChangeTimeStamp: Date?) {
         reconcileConfiguration()
-        guard uploadTask == nil, canUpload else { return }
+        guard canUpload else { return }
+        guard uploadTask == nil else {
+            needsAnotherUploadPass = true
+            return
+        }
         let currentGeneration = generation
         uploadTask = Task { [weak self] in
             guard let self else { return }
             await self.uploadIfNeeded(lastConnectionStatusChangeTimeStamp: lastConnectionStatusChangeTimeStamp)
-            if self.generation == currentGeneration { self.uploadTask = nil }
+            guard self.generation == currentGeneration else { return }
+            self.uploadTask = nil
+            if self.needsAnotherUploadPass {
+                self.needsAnotherUploadPass = false
+                self.uploadLatestBgReadings(lastConnectionStatusChangeTimeStamp: lastConnectionStatusChangeTimeStamp)
+            }
         }
     }
 
@@ -207,6 +255,7 @@ struct DexcomShareUploadBatch {
         loginTaskID = nil
         uploadTask?.cancel()
         uploadTask = nil
+        needsAnotherUploadPass = false
         state.reset()
         return true
     }
@@ -280,57 +329,40 @@ struct DexcomShareUploadBatch {
             // thousands of readings (HTTP 413). Keep the stored cursor until an upload is accepted.
             let earliest = Date(timeIntervalSinceNow: -8 * 60 * 60)
             let fromDate = max(defaults.timeStampLatestDexcomShareUploadedBgReading ?? earliest, earliest)
-            guard let batch = makeBatch(fromDate, lastConnectionStatusChangeTimeStamp), !batch.readings.isEmpty else { return }
-            let body: [String: Any] = ["Egvs": batch.readings, "SN": config.serialNumber!, "TA": -5]
-            let uploadStartedAt = Date()
-            var retriedSession = false
-            var restartedMonitoring = false
-            while true {
-                try requireCurrent(config, generation: currentGeneration)
-                guard scheduleIsOn else { return }
-                do {
-                    _ = try await request(
-                        config, path: ConstantsDexcomShare.dexcomShareUploadPostReceiverEgvRecordsPath,
-                        body: body, query: [.init(name: "sessionId", value: token)], generation: currentGeneration
-                    )
-                    break
-                } catch let error as ShareError {
-                    if error.code == "DuplicateEgvPosted" { break }
-                    if ["SessionNotValid", "SessionIdNotFound"].contains(error.code), !retriedSession {
-                        retriedSession = true
-                        trace("Dexcom Share upload retry: renewing expired session", log: log,
-                              category: ConstantsLog.categoryDexcomShareUploadManager, type: .debug)
-                        sessionId = nil
-                        do {
-                            token = try await authenticate(config, generation: currentGeneration, force: true)
-                        } catch {
-                            recordAuthenticationError(error, generation: currentGeneration)
-                            return
-                        }
-                    } else if error.code == "MonitoringSessionNotActive", !restartedMonitoring {
-                        restartedMonitoring = true
-                        trace("Dexcom Share upload recovery: starting monitoring session", log: log,
-                              category: ConstantsLog.categoryDexcomShareUploadManager, type: .debug)
-                        _ = try await request(
-                            config, path: ConstantsDexcomShare.dexcomShareUploadStartRemoteMonitoringSessionPath,
-                            query: [.init(name: "sessionId", value: token), .init(name: "serialNumber", value: config.serialNumber!)],
-                            generation: currentGeneration
-                        )
-                    } else {
-                        throw error
-                    }
+            let destination = config.backfillDestination
+            var delivered = backfillReceipts(for: destination, since: earliest)
+            var cursor = defaults.timeStampLatestDexcomShareUploadedBgReading
+            if let batch = makeBatch(fromDate, lastConnectionStatusChangeTimeStamp), !batch.readings.isEmpty {
+                let uploadStartedAt = Date()
+                try await postReadings(batch.readings, configuration: config, generation: currentGeneration, token: &token)
+                // Persist the dispositions before advancing the cursor to avoid replaying normal rows as backfill.
+                if !batch.evaluatedWatchReadings.isEmpty {
+                    delivered.formUnion(batch.evaluatedWatchReadings)
+                    saveBackfillReceipts(delivered, for: destination, since: earliest)
                 }
+                cursor = batch.latestReading
+                defaults.timeStampLatestDexcomShareUploadedBgReading = cursor
+                recordUploadSuccess(count: batch.readings.count)
+                trace("Dexcom Share upload accepted: readings=%{public}@ newest=%{public}@ elapsedMs=%{public}@", log: log,
+                      category: ConstantsLog.categoryDexcomShareUploadManager, type: .info,
+                      batch.readings.count.description, batch.latestReading.ISO8601Format(),
+                      Int(Date().timeIntervalSince(uploadStartedAt) * 1_000).description)
             }
-            try requireCurrent(config, generation: currentGeneration)
-            defaults.timeStampLatestDexcomShareUploadedBgReading = batch.latestReading
-            state.lastConnection = Date()
-            state.lastUpload = state.lastConnection
-            state.uploadError = nil
-            activityHandler(.detailed(.integration(name: .dexcomShareUpload, activity: .succeeded(itemCount: batch.readings.count))))
-            trace("Dexcom Share upload accepted: readings=%{public}@ newest=%{public}@ elapsedMs=%{public}@", log: log,
-                  category: ConstantsLog.categoryDexcomShareUploadManager, type: .info,
-                  batch.readings.count.description, batch.latestReading.ISO8601Format(),
-                  Int(Date().timeIntervalSince(uploadStartedAt) * 1_000).description)
+
+            guard let cursor, cursor >= earliest else { return }
+            var backfilledCount = 0
+            for reading in makeBackfill(earliest, cursor, delivered) where !delivered.contains(reading.measuredAt) {
+                // A duplicate response can only confirm the one historical value in this request.
+                try await postReadings([reading.payload], configuration: config, generation: currentGeneration, token: &token)
+                delivered.insert(reading.measuredAt)
+                saveBackfillReceipts(delivered, for: destination, since: earliest)
+                backfilledCount += 1
+            }
+            if backfilledCount > 0 {
+                recordUploadSuccess(count: backfilledCount)
+                trace("Dexcom Share accepted %{public}@ recovered readings",
+                      log: log, category: ConstantsLog.categoryDexcomShareUploadManager, type: .info, backfilledCount.description)
+            }
         } catch {
             guard isCurrent(currentGeneration), !(error is CancellationError) else { return }
             state.uploadError = errorMessage(error)
@@ -342,6 +374,70 @@ struct DexcomShareUploadBatch {
                 messageHandler?(Texts_DexcomShareTestResult.uploadErrorWarning, errorMessage(error))
             }
         }
+    }
+
+    private func postReadings(_ readings: [[String: Any]], configuration config: Configuration,
+                              generation currentGeneration: UUID, token: inout String) async throws {
+        guard let serialNumber = config.serialNumber else { throw CancellationError() }
+        let body: [String: Any] = ["Egvs": readings, "SN": serialNumber, "TA": -5]
+        var retriedSession = false
+        var restartedMonitoring = false
+        while true {
+            try requireCurrent(config, generation: currentGeneration)
+            guard scheduleIsOn else { throw CancellationError() }
+            do {
+                _ = try await request(
+                    config, path: ConstantsDexcomShare.dexcomShareUploadPostReceiverEgvRecordsPath,
+                    body: body, query: [.init(name: "sessionId", value: token)], generation: currentGeneration
+                )
+                break
+            } catch let error as ShareError {
+                if error.code == "DuplicateEgvPosted" { break }
+                if ["SessionNotValid", "SessionIdNotFound"].contains(error.code), !retriedSession {
+                    retriedSession = true
+                    trace("Dexcom Share upload retry: renewing expired session", log: log,
+                          category: ConstantsLog.categoryDexcomShareUploadManager, type: .debug)
+                    sessionId = nil
+                    do {
+                        token = try await authenticate(config, generation: currentGeneration, force: true)
+                    } catch {
+                        recordAuthenticationError(error, generation: currentGeneration)
+                        throw CancellationError()
+                    }
+                } else if error.code == "MonitoringSessionNotActive", !restartedMonitoring {
+                    restartedMonitoring = true
+                    trace("Dexcom Share upload recovery: starting monitoring session", log: log,
+                          category: ConstantsLog.categoryDexcomShareUploadManager, type: .debug)
+                    _ = try await request(
+                        config, path: ConstantsDexcomShare.dexcomShareUploadStartRemoteMonitoringSessionPath,
+                        query: [.init(name: "sessionId", value: token), .init(name: "serialNumber", value: config.serialNumber!)],
+                        generation: currentGeneration
+                    )
+                } else {
+                    throw error
+                }
+            }
+        }
+        try requireCurrent(config, generation: currentGeneration)
+    }
+
+    private func recordUploadSuccess(count: Int) {
+        state.lastConnection = Date()
+        state.lastUpload = state.lastConnection
+        state.uploadError = nil
+        activityHandler(.detailed(.integration(name: .dexcomShareUpload, activity: .succeeded(itemCount: count))))
+    }
+
+    private func backfillReceipts(for destination: String, since earliest: Date) -> Set<Date> {
+        let saved = defaults.dictionary(forKey: Self.backfillReceiptKey)
+        return Set((saved?[destination] as? [Date] ?? []).filter { $0 >= earliest })
+    }
+
+    private func saveBackfillReceipts(_ receipts: Set<Date>, for destination: String, since earliest: Date) {
+        var saved = defaults.dictionary(forKey: Self.backfillReceiptKey) as? [String: [Date]] ?? [:]
+        saved[destination] = receipts.sorted()
+        saved = saved.mapValues { $0.filter { $0 >= earliest } }.filter { !$0.value.isEmpty }
+        defaults.set(saved, forKey: Self.backfillReceiptKey)
     }
 
     private func isCurrent(_ generation: UUID) -> Bool {

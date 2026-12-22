@@ -347,6 +347,7 @@
 "settingsviews_backupEarliestData" = "Самые ранние данные";
 "settingsviews_backupSettingsAndAlerts" = "Настройки и оповещения";
 "settingsviews_backupAccountDetails" = "Детали учетной записи";
+"settingsviews_backupLibreCredentialURLs" = "URL для скачивания учётных данных Libre";
 "settingsviews_backupIncluded" = "Включено";
 "settingsviews_backupNotIncluded" = "Не включено";
 "settingsviews_backupNotEnabled" = "Не включено";

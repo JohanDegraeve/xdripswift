@@ -1,6 +1,6 @@
 //
 //  DirectWatchCompatibility.swift
-//  xDrip
+//  xdripswift
 //
 //  Created by Paul Plant on 13/10/26.
 //  Copyright © 2026 Johan Degraeve. All rights reserved.
@@ -80,6 +80,21 @@ enum DirectWatchLogReply {
     static let offsetKey = "directWatchLogOffset"
     static let totalBytesKey = "directWatchLogTotalBytes"
     static let dataKey = "directWatchLogData"
+
+    /// Keep the most recent complete UTF-8 lines within the attachment size limit.
+    static func snapshot(lines: [String], limit: Int = maximumBytes) -> Data {
+        var remaining = limit
+        var recent: [String] = []
+        for line in lines.reversed() {
+            let bytes = line.utf8.count + 1
+            if bytes > limit { continue }
+            guard bytes <= remaining else { break }
+            recent.append(line)
+            remaining -= bytes
+        }
+        guard !recent.isEmpty else { return Data() }
+        return Data((recent.reversed().joined(separator: "\n") + "\n").utf8)
+    }
 
     static func payload(data: Data, requestID: String, offset: Int) -> [String: Any]? {
         guard !data.isEmpty, data.count <= maximumBytes, offset >= 0, offset < data.count else { return nil }

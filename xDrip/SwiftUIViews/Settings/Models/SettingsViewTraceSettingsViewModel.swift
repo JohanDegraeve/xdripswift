@@ -55,8 +55,7 @@ extension SettingsViewTraceSettingsViewModel {
             SettingsSectionModel(id: 2) {
                 SettingsSection(footer: Texts_SettingsView.reportWatchFooter, rows: [
                     SettingsRow(id: "trace.includeWatchLogs", title: Texts_SettingsView.includeWatchLogs,
-                                control: .custom { AnyView(IssueReportWatchLogsRow(presenter: presenter)) },
-                                isEnabled: presenter.traceWatchLogsAvailable)
+                                control: .custom { AnyView(IssueReportWatchLogsRow(presenter: presenter)) })
                 ])
             },
             SettingsSectionModel(id: 3) {

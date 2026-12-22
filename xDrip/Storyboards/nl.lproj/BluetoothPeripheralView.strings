@@ -199,3 +199,15 @@
 "bluetoothAccessNotEnabled" = "Bluetooth-toegang is niet ingeschakeld";
 "bluetoothAccessInstructions" = "Open Instellingen → Privacy en beveiliging → Bluetooth en geef %@ toegang om verbinding te maken.";
 "bluetoothAccessRestrictedInstructions" = "Apparaatbeperkingen verhinderen Bluetooth-toegang. Controleer Schermtijd of neem contact op met de apparaatbeheerder om toegang in te schakelen.";
+
+/* Generic heartbeat setup */
+"addHeartbeat" = "Heartbeat toevoegen";
+"nearbyDevices" = "Apparaten in de buurt";
+"nearbyLibreDevices" = "Libre-apparaten";
+"nearbyOtherDevices" = "Andere apparaten";
+"filterNearbyDevices" = "Filter op apparaatnaam";
+"noMatchingNearbyDevices" = "Geen overeenkomende apparaten";
+"manualDeviceEntry" = "Handmatige invoer";
+"heartbeatPreparation" = "Sluit de bronapp geforceerd af voordat je verbinding maakt. Zodra de verbinding tot stand is gebracht, kun je de app weer openen.";
+"heartbeatManualPlaceholder" = "Naam in de Bluetooth-instellingen";
+"connectToNearbyDevice" = "Verbinden met %@?";

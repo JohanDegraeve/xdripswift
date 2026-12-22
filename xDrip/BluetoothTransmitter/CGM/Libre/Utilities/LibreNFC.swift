@@ -94,6 +94,21 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
     
     /// will be used to pass back info like sensorUid , patchInfo to delegate
     private(set) weak var libreNFCDelegate: LibreNFCDelegate?
+
+    private var expectedUsesGen2: Bool?
+    private var expectedSerial: String?
+    private var setupCompletion: ((Result<Libre2NFCSetupPairing, Error>) -> Void)?
+    private var setupResult: Result<Libre2NFCSetupPairing, Error>?
+    private var setupSource: TroubleshootingLogSource = .libre2
+    private var startNewSensor = false
+    private var activationAttempt: (uid: Data, date: Date)?
+    private var activationConfirmed = false
+
+    // Core NFC callbacks and the pairing task use main. Keep the session identity
+    // so an invalidation from a dismissed scan cannot finish a later scan.
+    private var activeSession: NFCTagReaderSession?
+    private var activeScanTask: Task<Void, Never>?
+    private var scanFailed = false
     
     /// fixed unlock code to use
     private let unlockCode: UInt32 = 42
@@ -109,27 +124,70 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
     
     // MARK: - initalizer
     
-    init(libreNFCDelegate: LibreNFCDelegate) {
+    init(libreNFCDelegate: LibreNFCDelegate? = nil, expectedUsesGen2: Bool? = nil, expectedSerial: String? = nil) {
         self.libreNFCDelegate = libreNFCDelegate
+        self.expectedUsesGen2 = expectedUsesGen2
+        self.expectedSerial = expectedSerial
     }
     
     // MARK: - public functions
     
-    public func startSession() {
+    func scan(startNewSensor: Bool, expectedUsesGen2: Bool?, expectedSerial: String?,
+              completion: @escaping (Result<Libre2NFCSetupPairing, Error>) -> Void) {
+        guard activeSession == nil else { return }
         guard NFCTagReaderSession.readingAvailable else {
-            xdrip.trace("NFC: NFC is not available@", log: self.log, category: ConstantsLog.categoryLibreNFC, type: .info)
-            
+            completion(.failure(SetupError(message: TextsLibreNFC.deviceMustSupportNFC)))
             return
         }
-        
-        if let tagSession = NFCTagReaderSession(pollingOption: [.iso15693], delegate: self, queue: .main) {
-            // make sure the this is (re)set to false before we start scanning
-            self.nfcScanSuccessful = false
-            
-            tagSession.alertMessage = TextsLibreNFC.holdTopOfIphoneNearSensor
-            
-            tagSession.begin()
+        self.startNewSensor = startNewSensor
+        self.expectedUsesGen2 = expectedUsesGen2
+        self.expectedSerial = expectedSerial
+        setupCompletion = completion
+        startSession()
+        if activeSession == nil {
+            setupCompletion = nil
+            completion(.failure(SetupError(message: TextsLibreNFC.nfcErrorMessageScanFailed)))
         }
+    }
+
+    private struct SetupError: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    public func startSession() {
+        guard NFCTagReaderSession.readingAvailable,
+              let session = NFCTagReaderSession(pollingOption: [.iso15693], delegate: self, queue: .main) else {
+            libreNFCDelegate?.nfcScanResult(.failed)
+            return
+        }
+
+        activeSession = session
+        nfcScanSuccessful = false
+        scanFailed = false
+        setupResult = nil
+        activationConfirmed = false
+        setupSource = .libre2
+        if setupCompletion != nil { logSetupScan(.nfcScanStarted) }
+        session.alertMessage = TextsLibreNFC.holdTopOfIphoneNearSensor
+        session.begin()
+    }
+
+    func cancelSession() {
+        let session = activeSession
+        activeSession = nil
+        activeScanTask?.cancel()
+        activeScanTask = nil
+        if session != nil, setupCompletion != nil { logSetupScan(.nfcScanCancelled) }
+        setupCompletion = nil
+        setupResult = nil
+        session?.invalidate()
+    }
+
+    private func failScan(_ session: NFCTagReaderSession, message: String, error: Error? = nil) {
+        scanFailed = true
+        if setupCompletion != nil { setupResult = .failure(error ?? SetupError(message: message)) }
+        session.invalidate(errorMessage: message)
     }
     
     // MARK: - NFCTagReaderSessionDelegate functions
@@ -139,6 +197,51 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
     }
     
     func tagReaderSession(_ session: NFCTagReaderSession, didInvalidateWithError error: Error) {
+        guard session === activeSession else { return }
+        activeSession = nil
+        activeScanTask?.cancel()
+        activeScanTask = nil
+
+        if let completion = setupCompletion {
+            let code = (error as? NFCReaderError)?.code
+            let result: Result<Libre2NFCSetupPairing, Error>
+            if let setupResult {
+                result = setupResult
+            } else if activationConfirmed {
+                result = .failure(SetupError(message: String(localized: "Sensor started. Scan again to finish connecting.")))
+            } else if code == .readerSessionInvalidationErrorUserCanceled {
+                result = .failure(CancellationError())
+            } else {
+                result = .failure(error)
+            }
+            setupCompletion = nil
+            setupResult = nil
+
+            switch result {
+            case .success: logSetupScan(.nfcScanSucceeded)
+            case .failure(is CancellationError): logSetupScan(.nfcScanCancelled)
+            case .failure:
+                logSetupScan(code == .readerSessionInvalidationErrorSessionTimeout ? .nfcScanTimedOut : .nfcScanFailed)
+            }
+            completion(result)
+            return
+        }
+
+        // Core NFC reports invalidation even when the app ends a successful scan.
+        if nfcScanSuccessful {
+            xdrip.trace("NFC: passing NFC scan successful to the delegate and starting BLE scanning", log: log, category: ConstantsLog.categoryLibreNFC, type: .info)
+            libreNFCDelegate?.nfcScanExpectedDevice(serialNumber: serialNumber, macAddress: macAddress)
+            libreNFCDelegate?.nfcScanResult(.succeeded)
+            libreNFCDelegate?.startBLEScanning()
+            return
+        }
+
+        if scanFailed {
+            AudioServicesPlaySystemSound(1107)
+            libreNFCDelegate?.nfcScanResult(.failed)
+            return
+        }
+
         if let readerError = error as? NFCReaderError {
             let unsuccessfulResult: LibreNFCScanResult
             switch readerError.code {
@@ -162,24 +265,9 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
                 xdrip.trace("%{public}@", log: self.log, category: ConstantsLog.categoryLibreNFC, type: .info, debugInfo)
             }
             
-            // if we have generated a successful NFC scan and been able to correctly parse out the needed data, then inform the user and start BLE scanning. If not, inform the user and offer to scan again
-            if self.nfcScanSuccessful {
-                xdrip.trace("NFC: passing NFC scan successful to the delegate and starting BLE scanning", log: self.log, category: ConstantsLog.categoryLibreNFC, type: .info)
-                
-                self.libreNFCDelegate?.nfcScanResult(.succeeded)
-                
-                self.libreNFCDelegate?.nfcScanExpectedDevice(serialNumber: self.serialNumber, macAddress: self.macAddress)
-                
-                self.libreNFCDelegate?.startBLEScanning()
-                
-            } else {
-                xdrip.trace("NFC: passing NFC scan error to the delegate", log: self.log, category: ConstantsLog.categoryLibreNFC, type: .info)
-                
-                // play "failed" vibration
-                AudioServicesPlaySystemSound(1107)
-                
-                self.libreNFCDelegate?.nfcScanResult(unsuccessfulResult)
-            }
+            xdrip.trace("NFC: passing NFC scan error to the delegate", log: log, category: ConstantsLog.categoryLibreNFC, type: .info)
+            AudioServicesPlaySystemSound(1107)
+            libreNFCDelegate?.nfcScanResult(unsuccessfulResult)
         } else {
             // Core NFC normally supplies `NFCReaderError`, but do not leave an unusual system error
             // without a user-level outcome. The raw error remains developer-only. The delegate gets
@@ -194,16 +282,17 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
 
         guard let firstTag = tags.first else { return }
         guard case .iso15693(let tag) = firstTag else { return }
+        guard session === activeSession, activeScanTask == nil else { return }
 
-        Task { @MainActor in
-            let blocks = 43
-            let requestBlocks = 3
-            let requests = Int(ceil(Double(blocks) / Double(requestBlocks)))
-            let remainder = blocks % requestBlocks
-            var dataArray = [Data](repeating: Data(), count: blocks)
+        let scanTask = Task { @MainActor in
 
-            var patchInfo = Data()
-            var systemInfo: NFCISO15693SystemInfo!
+            let sensorUID = Data(tag.identifier.reversed())
+            guard sensorUID.count == 8 else {
+                self.failScan(session, message: Libre2Gen2PairingError.unsupportedSensor.localizedDescription)
+                return
+            }
+            var identification: Libre2SensorIdentification?
+            var systemInfo: NFCISO15693SystemInfo?
 
             let retries = ConstantsLibre.retryAttemptsForLibre2NFCScans
             var requestedRetry = 0
@@ -227,13 +316,14 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
                     try await session.connect(to: firstTag)
                     break
                 } catch {
+                    guard !Task.isCancelled else { return }
                     xdrip.trace("NFC:       error: %{public}@", log: self.log, category: ConstantsLog.categoryLibreNFC, type: .info, error.localizedDescription)
 
                     if requestedRetry >= retries {
                         let debugInfo = "NFC:       fatal error: stopped trying to connect after \(requestedRetry) attempts: \(error.localizedDescription)"
                         xdrip.trace("%{public}@", log: self.log, category: ConstantsLog.categoryLibreNFC, type: .info, debugInfo)
 
-                        session.invalidate(errorMessage: TextsLibreNFC.nfcErrorMessageScanFailed)
+                        self.failScan(session, message: TextsLibreNFC.nfcErrorMessageScanFailed)
                         return
                     }
 
@@ -241,20 +331,30 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
                 }
             }
 
+            guard !Task.isCancelled else { return }
             xdrip.trace("NFC:     - tag response OK, now let's get systemInfo and patchInfo", log: self.log, category: ConstantsLog.categoryLibreNFC, type: .info)
             requestedRetry = 0
 
             // Get systemInfo + patchInfo with retries
             while true {
                 do {
-                    // Libre 3 workaround: call A1 before systemInfo
-                    patchInfo = try await customCommandAsync(tag: tag, code: 0xA1, params: Data())
-                    if requestedRetry == 0 {
-                        xdrip.trace("NFC:     calling 0xA1 before getting sytemInfo", log: self.log, category: ConstantsLog.categoryLibreNFC, type: .info)
-                    } else {
-                        let debugInfo = "NFC:     calling 0xA1 before getting sytemInfo - retry attempt # \(requestedRetry)/\(retries)"
-                        xdrip.trace("%{public}@", log: self.log, category: ConstantsLog.categoryLibreNFC, type: .info, debugInfo)
+                    // Resolve the protocol before using commands specific to either generation.
+                    let patchInfo = try await customCommandAsync(tag: tag, code: 0xA1, params: Data())
+                    guard !Task.isCancelled else { return }
+                    guard let detected = Libre2SensorIdentification(patchInfo: patchInfo) else {
+                        xdrip.trace("NFC: unsupported Libre 2 patch prefix %{public}@", log: self.log,
+                                    category: ConstantsLog.categoryLibreNFC, type: .error,
+                                    Data(patchInfo.prefix(4)).hexEncodedString())
+                        self.failScan(session, message: String(localized: "This sensor is not a supported Libre 2 or Libre 2 Plus."))
+                        return
                     }
+                    guard self.expectedUsesGen2 == nil || self.expectedUsesGen2 == detected.usesGen2,
+                          self.expectedSerial == nil || self.expectedSerial == detected.serialNumber(uid: sensorUID) else {
+                        self.failScan(session, message: Libre2Gen2PairingError.wrongSensor.localizedDescription)
+                        return
+                    }
+                    identification = detected
+                    if detected.usesGen2 { break }
 
                     systemInfo = try await tag.systemInfo(requestFlags: .highDataRate)
                     if requestedRetry == 0 {
@@ -267,6 +367,7 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
                     self.scanRepeatHapticFeedback()
                     break
                 } catch {
+                    guard !Task.isCancelled else { return }
                     let debugInfo = "NFC:     - error while getting tag info: \(error.localizedDescription)"
                     xdrip.trace("%{public}@", log: self.log, category: ConstantsLog.categoryLibreNFC, type: .info, debugInfo)
 
@@ -274,7 +375,7 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
                         let debugInfo = "NFC:     fatal error: stopped retrying to get tag systemInfo after \(requestedRetry) attempts"
                         xdrip.trace("%{public}@", log: self.log, category: ConstantsLog.categoryLibreNFC, type: .info, debugInfo)
 
-                        session.invalidate(errorMessage: TextsLibreNFC.nfcErrorMessageScanFailed)
+                        self.failScan(session, message: TextsLibreNFC.nfcErrorMessageScanFailed)
                         return
                     }
 
@@ -282,43 +383,111 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
                 }
             }
 
-            // Best-effort refresh
+            guard !Task.isCancelled, let identification else { return }
+            self.setupSource = identification.troubleshootingSource
+            xdrip.trace("NFC: detected %{public}@", log: self.log, category: ConstantsLog.categoryLibreNFC,
+                        type: .info, identification.logDescription)
+
+            let activation: Libre2NFCActivation?
             do {
-                patchInfo = try await customCommandAsync(tag: tag, code: 0xA1, params: Data())
+                if self.startNewSensor && !identification.usesGen2 && !identification.supportsGen1Activation {
+                    throw Libre2Gen2PairingError.unsupportedSensor
+                }
+                activation = try self.activation(for: sensorUID)
             } catch {
-                // keep previous patchInfo if this fails
+                self.failScan(session, message: error.localizedDescription, error: error)
+                return
             }
+
+            if identification.usesGen2 {
+                do {
+                    // Only Gen 2 needs the downloaded roots. Do this before sending any pairing or activation command.
+                    let roots = try await Libre2Gen2CredentialStore.shared.ensureAvailable(for: .nfc)
+                    try Task.checkCancellation()
+                    let pairing = try await Libre2Gen2Pairing.pair(uid: sensorUID, patchInfo: identification.patchInfo,
+                                                                  expectedSerial: self.expectedSerial, roots: roots,
+                                                                  activation: activation) { parameters in
+                        if parameters.first == Libre2Gen2.cmdActivate {
+                            return try await self.sendActivation(tag: tag, code: 0xA1, parameters: parameters)
+                        }
+                        return try await customCommandAsync(tag: tag, code: 0xA1, params: parameters)
+                    }
+                    try Task.checkCancellation()
+                    try Libre2Gen2PairingStore.save(pairing)
+                    if self.setupCompletion != nil {
+                        self.setupResult = .success(.gen2(pairing))
+                        self.activationAttempt = nil
+                    } else {
+                        self.libreNFCDelegate?.received(gen2Pairing: pairing)
+                    }
+                    self.serialNumber = pairing.serial
+                    self.macAddress = pairing.addressName
+                    self.nfcScanSuccessful = true
+                    session.alertMessage = TextsLibreNFC.scanComplete
+                    session.invalidate()
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    xdrip.trace("Libre 2 Gen 2 NFC pairing failed: %{public}@", log: self.log, category: ConstantsLog.categoryLibreNFC, type: .error, error.localizedDescription)
+                    self.failSetupOrPairing(session, error: error)
+                }
+                return
+            }
+
+            guard let systemInfo else {
+                self.failScan(session, message: TextsLibreNFC.nfcErrorMessageScanFailed)
+                return
+            }
+
+            // Legacy streaming uses the current patch bytes. Keep the first read
+            // if a refresh fails or doesn't match the identified sensor variant.
+            var patchInfo = identification.patchInfo
+            if let refreshed = try? await customCommandAsync(tag: tag, code: 0xA1, params: Data()),
+               refreshed.prefix(4) == patchInfo.prefix(4), refreshed.count == patchInfo.count {
+                patchInfo = refreshed
+            }
+            guard !Task.isCancelled else { return }
 
             xdrip.trace("NFC:     systemInfo and patchInfo retrieved. Let's try and process them.", log: self.log, category: ConstantsLog.categoryLibreNFC, type: .info)
 
-            // Read FRAM blocks
-            for i in 0 ..< requests {
-                let start = UInt8(i * requestBlocks)
-                let end = UInt8(i * requestBlocks + (i == requests - 1 ? (remainder == 0 ? requestBlocks : remainder) : requestBlocks) - (requestBlocks > 1 ? 1 : 0))
-                do {
-                    let blocks = try await readMultipleBlocksAsync(tag: tag, blockRange: NSRange(start ... end))
-                    for j in 0 ..< blocks.count {
-                        dataArray[i * requestBlocks + j] = blocks[j]
+            let fram: Data
+            var sensorStartDate: Date?
+            do {
+                if let activation {
+                    try await activation.perform {
+                        let refreshed = try await customCommandAsync(tag: tag, code: 0xA1, params: Data())
+                        guard refreshed.prefix(4) == patchInfo.prefix(4), refreshed.count == patchInfo.count else {
+                            throw Libre2Gen2PairingError.invalidMemory
+                        }
+                        patchInfo = refreshed
+                        let header = try await self.readLegacyFRAM(tag: tag, blocks: 3)
+                        return try Libre2LegacyNFCSnapshot(fram: header, uid: sensorUID, patchInfo: patchInfo).state
+                    } sendStart: {
+                        let command = self.nfcCommand(.activate, unlockCode: self.unlockCode, patchInfo: patchInfo, sensorUID: sensorUID)
+                        try Task.checkCancellation()
+                        activation.willSend()
+                        _ = try await self.sendActivation(tag: tag, code: Int(command.code), parameters: command.parameters)
                     }
-                } catch {
-                    let debugInfo = "NFC: error while reading multiple blocks (#\(i * requestBlocks) - #\(i * requestBlocks + (i == requests - 1 ? (remainder == 0 ? requestBlocks : remainder) : requestBlocks) - (requestBlocks > 1 ? 1 : 0))): " + error.localizedDescription
-                    xdrip.trace("%{public}@", log: self.log, category: ConstantsLog.categoryLibreNFC, type: .info, debugInfo)
-
-                    session.invalidate(errorMessage: TextsLibreNFC.nfcErrorMessageScanFailed)
-                    if i != requests - 1 { return }
                 }
-            }
-
-            var fram = Data()
-            var msg = ""
-            for (n, data) in dataArray.enumerated() {
-                if data.count > 0 {
-                    fram.append(data)
-                    msg += "NFC: block #\(String(format: "%02d", n))  \(data.reduce("") { $0 + String(format: "%02X", $1) + " " }.dropLast())\n"
+                let rawFRAM = try await self.readLegacyFRAM(tag: tag, blocks: 43)
+                if self.setupCompletion != nil || identification.needsFullLegacyCRC {
+                    let snapshot = try Libre2LegacyNFCSnapshot(fram: rawFRAM, uid: sensorUID, patchInfo: patchInfo)
+                    // An unfamiliar batch byte is accepted only after the entire legacy FRAM checks out.
+                    if identification.needsFullLegacyCRC, !snapshot.hasValidFullFRAM {
+                        throw Libre2Gen2PairingError.invalidMemory
+                    }
+                    guard snapshot.canConnect else {
+                        throw Libre2Gen2PairingError.sensorState(snapshot.state)
+                    }
+                    fram = snapshot.fram
+                    let activationAttemptDate = self.activationAttempt?.uid == sensorUID ? self.activationAttempt?.date : nil
+                    sensorStartDate = snapshot.sensorStartDate(readAt: Date(), activationAttemptDate: activationAttemptDate)
+                } else {
+                    fram = rawFRAM
                 }
-            }
-            if !msg.isEmpty {
-                xdrip.trace("%{public}@", log: self.log, category: ConstantsLog.categoryLibreNFC, type: .info, String(msg.dropLast()))
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.failSetupOrPairing(session, error: error)
+                return
             }
 
             self.traceICIdentifier(tag: tag)
@@ -331,17 +500,11 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
             self.traceMemorySize(systemInfo: systemInfo)
             self.traceBlockSize(systemInfo: systemInfo)
 
-            let sensorUID = Data(tag.identifier.reversed())
-            guard patchInfo.count >= 6 else {
-                xdrip.trace("NFC: received patchInfo has length < 6", log: self.log, category: ConstantsLog.categoryLibreNFC, type: .info)
-                session.invalidate(errorMessage: TextsLibreNFC.nfcErrorMessageScanFailed)
+            guard !Task.isCancelled else { return }
+            guard let serial = identification.serialNumber(uid: sensorUID) else {
+                self.failScan(session, message: TextsLibreNFC.nfcErrorMessageScanFailed)
                 return
             }
-
-            self.libreNFCDelegate?.received(sensorUID: sensorUID, patchInfo: patchInfo)
-            self.traceSensorUID(sensorUID: sensorUID)
-            self.tracePatchInfo(patchInfo: patchInfo)
-            self.libreNFCDelegate?.received(fram: fram)
 
             // Enable streaming
             let subCmd: Subcommand = .enableStreaming
@@ -354,29 +517,95 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
                 let respLog = "NFC: '" + subCmd.description + " command response " + response.count.description + " bytes : 0x" + response.hexEncodedString() + ", error: nil"
                 xdrip.trace("%{public}@", log: self.log, category: ConstantsLog.categoryLibreNFC, type: .info, respLog)
 
-                if subCmd == .enableStreaming && response.count == 6 {
-                    self.serialNumber = LibreSensorSerialNumber(withUID: sensorUID, with: LibreSensorType.type(patchInfo: patchInfo.hexEncodedString()))?.serialNumber ?? "unknown"
+                guard !Task.isCancelled else { return }
+                if response.count == 6 {
+                    // Publish the legacy inputs only after the sensor enables streaming.
+                    self.serialNumber = serial
                     self.macAddress = Data(response.reversed()).hexEncodedString().uppercased()
+                    if self.setupCompletion != nil {
+                        self.setupResult = .success(.legacy(uid: sensorUID, patchInfo: patchInfo, decryptedFRAM: fram,
+                                                           serial: serial, macAddress: self.macAddress,
+                                                           sensorStartDate: sensorStartDate))
+                        self.activationAttempt = nil
+                    } else {
+                        self.libreNFCDelegate?.received(sensorUID: sensorUID, patchInfo: patchInfo, fram: fram)
+                    }
 
                     let ok = "NFC: successfully enabled BLE streaming on Libre 2 " + self.serialNumber + " unlock code: " + self.unlockCode.description + " MAC address: " + self.macAddress
                     xdrip.trace("%{public}@", log: self.log, category: ConstantsLog.categoryLibreNFC, type: .info, ok)
 
                     session.alertMessage = TextsLibreNFC.scanComplete
                     self.nfcScanSuccessful = true
-                    self.libreNFCDelegate?.streamingEnabled(successful: true)
                 } else {
-                    self.libreNFCDelegate?.streamingEnabled(successful: false)
+                    self.failSetupOrPairing(session, error: nil)
+                    return
                 }
             } catch {
+                guard !Task.isCancelled else { return }
                 let respLog = "NFC: '" + subCmd.description + " command error: " + error.localizedDescription
                 xdrip.trace("%{public}@", log: self.log, category: ConstantsLog.categoryLibreNFC, type: .info, respLog)
-                self.libreNFCDelegate?.streamingEnabled(successful: false)
+                self.failSetupOrPairing(session, error: error)
+                return
             }
 
             session.invalidate()
         }
+        activeScanTask = scanTask
     }
     
+    private func activation(for uid: Data) throws -> Libre2NFCActivation? {
+        guard startNewSensor else { return nil }
+        if let activationAttempt, activationAttempt.uid != uid {
+            throw Libre2Gen2PairingError.wrongSensor
+        }
+        return Libre2NFCActivation(resuming: activationAttempt?.uid == uid, willSend: {
+            self.activationAttempt = (uid, Date())
+        }, didConfirm: {
+            self.activationConfirmed = true
+        })
+    }
+
+    private func sendActivation(tag: NFCISO15693Tag, code: Int, parameters: Data) async throws -> Data {
+        xdrip.trace("NFC: sending sensor activation", log: log, category: ConstantsLog.categoryLibreNFC, type: .info)
+        do {
+            return try await customCommandAsync(tag: tag, code: code, params: parameters)
+        } catch {
+            let nfcError = error as NSError
+            let tagCode = nfcError.userInfo[NFCISO15693TagResponseErrorKey].map { String(describing: $0) } ?? "unavailable"
+            xdrip.trace("NFC: activation response error %{public}@/%{public}d, tag code %{public}@",
+                        log: log, category: ConstantsLog.categoryLibreNFC, type: .error, nfcError.domain, nfcError.code, tagCode)
+            throw error
+        }
+    }
+
+    private func logSetupScan(_ activity: TroubleshootingCGMActivity) {
+        xdrip.trace("Libre 2 setup NFC scan: %{public}@", log: log, category: ConstantsLog.categoryLibreNFC, type: .info,
+                    troubleshooting: .standard(.cgm(source: setupSource, activity: activity)), activity.rawValue)
+    }
+
+    private func failSetupOrPairing(_ session: NFCTagReaderSession, error: Error?) {
+        if activationConfirmed {
+            failScan(session, message: String(localized: "Sensor started. Scan again to finish connecting."))
+        } else {
+            let message = (error as? LocalizedError)?.errorDescription ?? TextsLibreNFC.nfcErrorMessageScanFailed
+            failScan(session, message: message, error: error)
+        }
+    }
+
+    private func readLegacyFRAM(tag: NFCISO15693Tag, blocks: Int) async throws -> Data {
+        var fram = Data()
+        for first in stride(from: 0, to: blocks, by: 3) {
+            try Task.checkCancellation()
+            let count = min(3, blocks - first)
+            let reply = try await readMultipleBlocksAsync(tag: tag, blockRange: NSRange(location: first, length: count))
+            guard reply.count == count, reply.allSatisfy({ $0.count == 8 }) else {
+                throw Libre2Gen2PairingError.invalidMemory
+            }
+            reply.forEach { fram.append($0) }
+        }
+        return fram
+    }
+
     // MARK: - helper functions
 
     func readRaw(_ address: UInt16, _ bytes: Int, buffer: Data = Data(), tag: NFCISO15693Tag, handler: @escaping (UInt16, Data, Error?) -> Void) {
@@ -613,14 +842,6 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
     
     private func traceBlockSize(systemInfo: NFCISO15693SystemInfo) {
         xdrip.trace("NFC: block size: %{public}@", log: self.log, category: ConstantsLog.categoryLibreNFC, type: .info, systemInfo.blockSize.description)
-    }
-    
-    private func traceSensorUID(sensorUID: Data) {
-        xdrip.trace("NFC: sensorUID: %{public}@", log: self.log, category: ConstantsLog.categoryLibreNFC, type: .info, sensorUID.hexEncodedString())
-    }
-    
-    private func tracePatchInfo(patchInfo: Data) {
-        xdrip.trace("NFC: patchInfo: %{public}@", log: self.log, category: ConstantsLog.categoryLibreNFC, type: .info, patchInfo.hexEncodedString())
     }
     
     private func nfcCommand(_ code: Subcommand, unlockCode: UInt32, patchInfo: Data, sensorUID: Data) -> NFCCommand {

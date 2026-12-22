@@ -18,6 +18,7 @@
 "directWatchOverdue" = "Messwert überfällig";
 "directWatchDiagnosis" = "Diagnose";
 "directWatchAdded" = "Watch-Verbindung hinzugefügt";
+"directWatchReady" = "Bereit";
 
 // Direct to Watch collection control
 "directWatchPausedShort" = "Pausiert";
@@ -116,3 +117,26 @@
 /* Direct to Watch cloud upload */
 "directWatchNightscoutUpload" = "Nightscout";
 "directWatchDexcomShareUpload" = "Dexcom Share";
+
+// Direct to Watch setup, handoff and status
+"directWatchCollectionInactive" = "Erfassung inaktiv";
+"directWatchBluetoothUnavailable" = "Bluetooth nicht verfügbar";
+"directWatchWatchIsCurrentlyCollector" = "Watch erfasst Werte";
+"directWatchPhoneIsCurrentlyCollector" = "iPhone erfasst Werte";
+"directWatchLinkConnecting" = "Verbindung wird hergestellt…";
+"directWatchLinkNotScanning" = "Keine Suche";
+"directWatchLinkScanning" = "Suche läuft…";
+"directWatchLinkReconnecting" = "Verbindung wird wiederhergestellt…";
+"directWatchResetSingleLinkConnectionExplanation" = "Stellt die Verbindung zum aktuellen Sensor wieder her. Die Watch bleibt für die Erfassung zuständig.";
+"directWatchSwitchToWatch" = "Zur Watch wechseln";
+"directWatchHandoffRetry" = "Wechsel zur Watch wiederholen";
+"directWatchHandoffPending" = "Wechsel zur Watch läuft…";
+"directWatchSwitchToPhone" = "Zum iPhone wechseln";
+"directWatchReturnUnconfirmed" = "Der Wechsel zum iPhone konnte nicht bestätigt werden. Versuche es erneut, sobald die Watch erreichbar ist.";
+"directWatchReturningToPhone" = "Wechsel zum iPhone läuft…";
+"directWatchHandoffUnconfirmed" = "Der Wechsel konnte nicht bestätigt werden. Versuche es erneut, wenn beide Geräte erreichbar sind.";
+"directWatchHandoffRequiresNativeAlgorithm" = "Wähle auf dem iPhone unter Algorithmustyp den nativen Algorithmus, um Messwerte auf der Watch zu erfassen.";
+"directWatchHandoffNeedsRecovery" = "Öffne „Direkt zur Watch“ auf dem iPhone, um den Wechsel erneut zu versuchen.";
+"directWatchPending" = "Ausstehend";
+"directWatchKeepWatchAwakeForHandoff" = "Lass dieses Display bis zum Ende des Wechsels eingeschaltet.";
+"directWatchOpenPhoneForHandoff" = "Öffne xDrip4iOS auf dem iPhone und halte beide Geräte in der Nähe.";

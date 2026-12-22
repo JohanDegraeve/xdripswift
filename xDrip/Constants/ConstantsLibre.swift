@@ -12,5 +12,7 @@ enum ConstantsLibre {
     
     /// how many times should the app repeat the NFC scan whilst trying to get a tag response and systemInfo/patchInfo
     static let retryAttemptsForLibre2NFCScans = 10
+
+    static let libre2WarmupMinutes = 60
     
 }

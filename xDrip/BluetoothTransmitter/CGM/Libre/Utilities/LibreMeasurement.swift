@@ -144,46 +144,59 @@ class LibreMeasurement {
     func roundedGlucoseValueFromRaw2(libreCalibrationInfo: LibreCalibrationInfo) -> Double{
         round(glucoseValueFromRaw(libreCalibrationInfo: libreCalibrationInfo))
     }
+
+    static func hasValidFactoryCalibration(_ calibration: LibreCalibrationInfo) -> Bool {
+        guard calibration.i2 > 0 else { return false }
+        let index = calibration.i2 - 1
+        return t1.indices.contains(index) && t2.indices.contains(index)
+            && calibration.i3.isFinite && calibration.i4.isFinite && calibration.i4 > calibration.i3
+            && calibration.i6.isFinite && calibration.i6 > 0
+    }
+
+    /// Gen 2 frames use the factory calculation with the measured temperature of each record.
+    func validatedFactoryGlucose(calibration: LibreCalibrationInfo) -> Double? {
+        guard Self.hasValidFactoryCalibration(calibration), rawGlucose > 0 else { return nil }
+        let temperature = compensatedTemperature(calibration: calibration)
+        guard (10...45).contains(temperature) else { return nil }
+        let glucose = factoryGlucose(calibration: calibration, temperature: temperature)
+        guard glucose.isFinite, glucose > 0, glucose <= 3000 else { return nil }
+        return min(500, max(40, glucose))
+    }
     
     func glucoseValueFromRaw(libreCalibrationInfo: LibreCalibrationInfo) -> Double {
-        let x : Double = 1000 + 71500;
-        let y : Double = 1000;
+        factoryGlucose(calibration: libreCalibrationInfo, temperature: compensatedTemperature(calibration: libreCalibrationInfo))
+    }
+
+    private func compensatedTemperature(calibration: LibreCalibrationInfo) -> Double {
+        let x: Double = 1000 + 71500
+        let y: Double = 1000
         
-        let ca = 0.0009180023;
-        let cb = 0.0001964561;
-        let cc = 0.0000007061775;
-        let cd = 0.00000005283566;
+        let ca = 0.0009180023
+        let cb = 0.0001964561
+        let cc = 0.0000007061775
+        let cd = 0.00000005283566
         
         let rawTemperature = Double(self.rawTemperature)
         let rawTemperatureAdjustment = Double(self.rawTemperatureAdjustment)
-        let rawGlucose = Double(self.rawGlucose)
-        
         let rLeft = rawTemperature * x
-        let rRight = rawTemperatureAdjustment + libreCalibrationInfo.i6
+        let rRight = rawTemperatureAdjustment + calibration.i6
         
         
-        let R  = ( rLeft / rRight ) - y; 
+        let R = rLeft / rRight - y
         
         
         let logR  = log(R)
         
         let d  = pow(logR, 3) * cd + pow(logR, 2) * cc + logR * cb + ca
         
-        let temperature = 1 / d - 273.15;
-        
-        let g1 = 65.0 * (rawGlucose - libreCalibrationInfo.i3) / (libreCalibrationInfo.i4 - libreCalibrationInfo.i3);
-        let g2 = pow(1.045, 32.5 - temperature);
-        
-        
-        let g3 = g1 * g2
-        
-        let v1 = t1[libreCalibrationInfo.i2 - 1]
-        let v2 = t2[libreCalibrationInfo.i2 - 1]
-        
-        let res = (g3 - v1) / v2;
-        
-        return  res
-        
+        return 1 / d - 273.15
+    }
+
+    private func factoryGlucose(calibration: LibreCalibrationInfo, temperature: Double) -> Double {
+        let raw = 65.0 * (Double(rawGlucose) - calibration.i3) / (calibration.i4 - calibration.i3)
+        let sensitivity = pow(1.045, 32.5 - temperature)
+        let index = calibration.i2 - 1
+        return (raw * sensitivity - t1[index]) / t2[index]
     }
     
 }

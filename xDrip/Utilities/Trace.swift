@@ -1,3 +1,4 @@
+import CoreData
 import Foundation
 import os
 import WatchConnectivity
@@ -361,8 +362,26 @@ class Trace {
     // MARK: - public static functions
     
     /// creates file on disk with app info, and returns the file as Data and the filename
-    static func getAppInfoFileAsData() -> (Data?, String) {
-        
+    @MainActor static func getAppInfoFileAsData() -> (Data?, String) {
+        let blePeripherals = coreDataManager.map { BLEPeripheralAccessor(coreDataManager: $0).getBLEPeripherals() } ?? []
+        let activeTransmitterType = UserDefaults.standard.cgmTransmitterType
+        let activeLibre2: Libre2?
+        if UserDefaults.standard.isMaster, activeTransmitterType == .Libre2 || activeTransmitterType == .Libre2Gen2 {
+            let candidates = blePeripherals.filter {
+                $0.shouldconnect && $0.libre2?.usesGen2 == (activeTransmitterType == .Libre2Gen2)
+            }
+            // Resolve the selected record, so an old Libre 2 in the device list
+            // cannot supply the product or region for the active sensor.
+            activeLibre2 = candidates.first { $0.address == bluetoothPeripheralManager?.currentCgmTransmitterAddress }?.libre2
+                ?? (candidates.count == 1 ? candidates.first?.libre2 : nil)
+        } else {
+            activeLibre2 = nil
+        }
+        let activeLibre2Identification = activeLibre2?.identificationForDiagnostics()
+        let activeLibre2TypeName = activeLibre2Identification?.diagnosticType ?? activeLibre2.map {
+            "Libre 2/2 Plus Gen \($0.usesGen2 ? 2 : 1)"
+        }
+
         var traceInfo = ""
         
         traceInfo.appendStringAndNewLine("\nDate & Timezone: " + Date().toStringForTrace(timeStyle: .full, dateStyle: .medium))
@@ -393,8 +412,8 @@ class Trace {
         if UserDefaults.standard.isMaster {
             traceInfo.appendStringAndNewLine("    Upload master values to Nightscout: " + UserDefaults.standard.masterUploadDataToNightscout.description)
             
-            if let cgmTransmitterTypeAsString = UserDefaults.standard.cgmTransmitterTypeAsString {
-                traceInfo.appendStringAndNewLine("    Active transmitter type: " + cgmTransmitterTypeAsString)
+            if let transmitterName = activeLibre2TypeName ?? activeTransmitterType?.displayName ?? UserDefaults.standard.cgmTransmitterTypeAsString {
+                traceInfo.appendStringAndNewLine("    Active transmitter type: " + transmitterName)
             }
             
         } else {
@@ -549,7 +568,10 @@ class Trace {
         traceInfo.appendStringAndNewLine(paragraphSeperator)
         traceInfo.appendStringAndNewLine("Active Sensor Information (from UserDefaults):\n")
         if !(!UserDefaults.standard.isMaster && UserDefaults.standard.followerDataSourceType == .nightscout) {
-            traceInfo.appendStringAndNewLine("    Description: " + (UserDefaults.standard.activeSensorDescription?.description ?? "nil"))
+            let description = activeLibre2Identification?.logDescription
+                ?? activeLibre2TypeName.map { $0 + ", region unavailable" }
+                ?? UserDefaults.standard.activeSensorDescription ?? "nil"
+            traceInfo.appendStringAndNewLine("    Description: " + description)
             if let startDate = UserDefaults.standard.activeSensorStartDate {
                 traceInfo.appendStringAndNewLine("    Sensor start date: " + startDate.toStringForTrace(timeStyle: .short, dateStyle: .medium) + " (" + startDate.daysAndHoursAgo(appendAgo: true, forTrace: true) + ")")
             } else {
@@ -562,6 +584,15 @@ class Trace {
         }
         
         
+        traceInfo.appendStringAndNewLine(paragraphSeperator)
+        traceInfo.appendStringAndNewLine("Libre 2 Gen 2 credentials: " + Libre2Gen2CredentialStore.report())
+        traceInfo.appendStringAndNewLine("Libre 3 credentials: " + Libre3IdentityStore.report())
+        traceInfo.appendStringAndNewLine(paragraphSeperator)
+        traceInfo.appendStringAndNewLine(Texts_NovoPen.nfcDevices + ":")
+        for line in novoPenDeviceInfo(in: .standard) {
+            traceInfo.appendStringAndNewLine(line)
+        }
+
         // Info from coredata
         
         if let coreDataManager = coreDataManager {
@@ -569,14 +600,13 @@ class Trace {
             traceInfo.appendStringAndNewLine(paragraphSeperator)
 
             // accessors
-            let bLEPeripheralAccessor = BLEPeripheralAccessor(coreDataManager: coreDataManager)
             let alertEntriesAccessor = AlertEntriesAccessor(coreDataManager: coreDataManager)
             let alertTypesAccessor = AlertTypesAccessor(coreDataManager: coreDataManager)
 
             // all bluetooth transmitters
             traceInfo.appendStringAndNewLine("List of Bluetooth Peripherals:")
             
-            for blePeripheral in bLEPeripheralAccessor.getBLEPeripherals() {
+            for blePeripheral in blePeripherals {
                 // Mark the peripheral currently selected for connection directly in the list. The
                 // following sentence already exposes `shouldconnect`, but the suffix makes the
                 // active CGM device immediately visible when an issue report contains several old
@@ -671,15 +701,29 @@ class Trace {
                             
                         }
                         
-                    case .Libre3Type:
-                        traceInfo.appendStringAndNewLine("        Type: " + (blePeripheral.libre3?.productName ?? "Libre 3/3 Plus"))
-                    case .Libre2Type:
-                        if blePeripheral.libre2 != nil {
-                            
-                            traceInfo.appendStringAndNewLine("        Type: " + bluetoothPeripheralType.rawValue)
-                            
+                    case .Libre3Type, .Libre2Type, .Libre2Gen2Type:
+                        let peripheral: NSManagedObject? = bluetoothPeripheralType == .Libre3Type
+                            ? blePeripheral.libre3 : blePeripheral.libre2
+                        if bluetoothPeripheralType == .Libre3Type, let libre3 = blePeripheral.libre3 {
+                            traceInfo.appendStringAndNewLine("        Type: " + libre3.productName)
                         }
-                        
+                        if bluetoothPeripheralType != .Libre3Type, let libre2 = blePeripheral.libre2, libre2.bluetoothPeripheralType() == bluetoothPeripheralType {
+                            let identification = libre2 === activeLibre2 ? activeLibre2Identification : libre2.identificationForDiagnostics()
+                            let generation = libre2.usesGen2 ? 2 : 1
+                            traceInfo.appendStringAndNewLine("        Type: " + (identification?.diagnosticType ?? "Libre 2/2 Plus Gen \(generation)"))
+                            traceInfo.appendStringAndNewLine("        Sensor identification: " + (identification?.logDescription ?? "Gen \(generation), region unavailable"))
+                        }
+                        if let peripheral, bluetoothPeripheralType != .Libre2Gen2Type {
+                            let session = WCSession.isSupported() ? WCSession.default : nil
+                            let watchID = session.flatMap { DirectWatchSingleLinkPhoneCoordinator.selectedWatchID(for: $0) }
+                            for line in DirectWatchSettings.libreDiagnosticLines(
+                                serialNumber: blePeripheral.sensorSerialNumber, peripheralID: peripheral.objectID.uriRepresentation(),
+                                selectedWatchID: watchID, reachable: session?.isReachable == true
+                            ) {
+                                traceInfo.appendStringAndNewLine("        " + line)
+                            }
+                        }
+
                     case .Libre3HeartBeatType:
                         if blePeripheral.libre2heartbeat != nil {
                             
@@ -752,7 +796,8 @@ class Trace {
                                     + String(format: "%02X", bluetoothSlot.rawValue)
                                     + ")"
                             )
-                            for line in DirectWatchSettings.diagnosticLines(transmitterID: blePeripheral.transmitterId, family: .g7,
+                            let watchTarget = DirectWatchDexcomPhone.transmitterID(for: blePeripheral) ?? blePeripheral.transmitterId
+                            for line in DirectWatchSettings.diagnosticLines(transmitterID: watchTarget, family: .g7,
                                                                            reachable: WCSession.isSupported() && WCSession.default.isReachable) {
                                 traceInfo.appendStringAndNewLine("        " + line)
                             }
@@ -828,6 +873,42 @@ class Trace {
         
     }
     
+    /// NovoPen registrations are stored in settings and are available without Core Data.
+    static func novoPenDeviceInfo(in defaults: UserDefaults) -> [String] {
+        let pens = defaults.registeredNovoPens.sorted { $0.key < $1.key }
+        guard !pens.isEmpty else { return ["", "    " + Texts_NovoPen.noPens] }
+
+        let history = NovoPenScanHistory(defaults: defaults)
+        var lines: [String] = []
+        for (serial, pen) in pens {
+            let insulinName = pen.insulinName?.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            lines.append(contentsOf: [
+                "",
+                "    \(Texts_NovoPen.penModel): \(pen.model?.title ?? Texts_Common.unknown)",
+                "        \(Texts_NovoPen.serialNumber): \(serial)",
+                "        \(Texts_NovoPen.penColour): \(pen.colour?.title ?? Texts_Common.unknown)",
+                "        \(Texts_NovoPen.treatmentType): \(pen.kind.title)",
+                "        \(Texts_NovoPen.insulinName): \(insulinName ?? Texts_NovoPen.notSet)",
+                "        \(Texts_NovoPen.importMode): \(pen.importMode.title)",
+                "        \(Texts_NovoPen.purgeLimit): \(pen.purgeLimit.title)"
+            ])
+            if let model = pen.model {
+                lines.append("        \(Texts_NovoPen.doseIncrement): \(model.doseIncrement.formatted()) U")
+                lines.append("        \(Texts_NovoPen.maximumDose): \(model.maximumDose.formatted()) U")
+            }
+            if let scan = history.scans(for: serial).first {
+                let timestamp = scan.scannedAt.toStringForTrace(timeStyle: .medium, dateStyle: .medium)
+                lines.append("        \(Texts_NovoPen.lastScan): \(timestamp) (\(scan.status.title))")
+                if let diagnostic = scan.diagnostic {
+                    lines.append("        \(Texts_NovoPen.lastScanDiagnostic): \(diagnostic.title) [\(diagnostic.rawValue)]")
+                }
+            } else {
+                lines.append("        \(Texts_NovoPen.lastScan): \(Texts_NovoPen.noneRecorded)")
+            }
+        }
+        return lines
+    }
+
     /// returns tuple, first type is an array of Data, each element is a tracefile converted to Data, second type is String, each element is the name of the tracefile
     static func getTraceFilesInData() -> ([Data], [String]) {
         

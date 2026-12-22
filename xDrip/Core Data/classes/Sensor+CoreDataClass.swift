@@ -25,6 +25,14 @@ public class Sensor: NSManagedObject {
         
     }
 
+    /// Once the serial is known, only that sensor can resume this session.
+    func bindLibre2Gen2Session(serialNumber: String, adoptUnidentifiedSession: @autoclosure () -> Bool) -> Bool {
+        if let sensorSerialNumber { return sensorSerialNumber == serialNumber }
+        guard adoptUnidentifiedSession() else { return false }
+        sensorSerialNumber = serialNumber
+        return true
+    }
+
     /// log the contents to a string
     public func log(indentation:String) -> String {
         var r:String = "sensor = ";

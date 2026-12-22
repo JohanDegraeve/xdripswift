@@ -1,5 +1,7 @@
 import Foundation
+#if os(iOS)
 import UIKit
+#endif
 
 // Consumer-log pipeline:
 //
@@ -38,6 +40,8 @@ enum TroubleshootingLogSource: String, Codable {
     case miaoMiao
     case bubble
     case libre2
+    case libre2Gen2
+    case libre2PlusGen2
     case libre3
     case libre2EU
     case libre2PlusEU
@@ -93,6 +97,7 @@ enum TroubleshootingLogSource: String, Codable {
         case .Bubble:
             self = .bubble
         case .Libre3: self = .libre3
+        case .Libre2Gen2: self = .libre2Gen2
         case .Libre2:
             self = description == "Libre 2 Plus EU" ? .libre2PlusEU : .libre2EU
         case .medtrumTouchCareNano:
@@ -100,6 +105,7 @@ enum TroubleshootingLogSource: String, Codable {
         }
     }
 
+    #if os(iOS)
     /// Converts a setup-screen Bluetooth choice into a safe CGM name before a device exists.
     ///
     /// The setup flow knows only a controlled peripheral type and, for Dexcom, the entered family
@@ -129,6 +135,7 @@ enum TroubleshootingLogSource: String, Codable {
         case .BubbleType:
             self = .bubble
         case .Libre3Type: self = .libre3
+        case .Libre2Gen2Type: self = .libre2Gen2
         case .Libre2Type:
             self = .libre2
         case .MedtrumTouchCareNanoType:
@@ -138,6 +145,7 @@ enum TroubleshootingLogSource: String, Codable {
             return nil
         }
     }
+    #endif
 
     /// Stable English wording used by both the on-screen rows and exported plain text.
     var name: String {
@@ -152,7 +160,9 @@ enum TroubleshootingLogSource: String, Codable {
         case .miaoMiao: return "MiaoMiao"
         case .bubble: return "Bubble"
         case .libre3: return "Libre 3/3 Plus"
-        case .libre2: return "Libre 2/2+ EU"
+        case .libre2Gen2: return "Libre 2 Gen 2"
+        case .libre2PlusGen2: return "Libre 2 Plus Gen 2"
+        case .libre2: return "Libre 2/2 Plus"
         case .libre2EU: return "Libre 2 EU"
         case .libre2PlusEU: return "Libre 2 Plus EU"
         case .medtrumNano: return "Medtrum Nano Pump CGM"
@@ -166,6 +176,13 @@ enum TroubleshootingLogSource: String, Codable {
         }
     }
 
+    var isLibre2: Bool {
+        switch self {
+        case .libre2, .libre2EU, .libre2PlusEU, .libre2Gen2, .libre2PlusGen2: return true
+        default: return false
+        }
+    }
+
     /// Only follower sources participate in download-failure recovery tracking. Direct CGMs have
     /// their connection and sensor health represented by the Bluetooth and sensor entry families.
     var isFollowerSource: Bool {
@@ -174,7 +191,7 @@ enum TroubleshootingLogSource: String, Codable {
              .medtrumEasyView, .calendar, .careLink:
             return true
         case .dexcom, .dexcomG5, .dexcomG6, .dexcomOne, .dexcomG7, .dexcomOnePlus,
-             .dexcomStelo, .miaoMiao, .bubble, .libre3, .libre2, .libre2EU, .libre2PlusEU,
+             .dexcomStelo, .miaoMiao, .bubble, .libre3, .libre2, .libre2Gen2, .libre2PlusGen2, .libre2EU, .libre2PlusEU,
              .medtrumNano:
             return false
         }
@@ -391,18 +408,31 @@ enum TroubleshootingDexcomBluetoothChannel: String, Codable {
     }
 
     var name: String {
+        #if os(watchOS)
+        // Keep the numeric channel name used by Watch G7 authentication logging.
+        let slot: UInt8
+        switch self {
+        case .mobileApp: slot = DexcomG7BluetoothSlot.mobileApp.rawValue
+        case .receiverOrPump, .medicalDevice: slot = DexcomG7BluetoothSlot.medicalDevice.rawValue
+        case .anubisExperimental: slot = DexcomG6BluetoothSlot.anubisExperimental.rawValue
+        case .smartWatch: slot = DexcomG7BluetoothSlot.smartWatch.rawValue
+        }
+        return "Slot \(slot)"
+        #else
         switch self {
         case .mobileApp: return "Slot 2: Mobile App (Default)"
         case .receiverOrPump, .medicalDevice: return "Slot 1: Receiver or Pump"
         case .anubisExperimental: return "Slot 3: Anubis Extra"
         case .smartWatch: return "Slot 3: Smart Watch"
         }
+        #endif
     }
 }
 
 enum TroubleshootingTherapySource: String, Codable {
     case automatic, none, nightscout, careLink
 
+    #if os(iOS)
     init(_ value: TherapyDataSourceType) {
         switch value {
         case .automatic: self = .automatic
@@ -411,6 +441,7 @@ enum TroubleshootingTherapySource: String, Codable {
         case .careLink: self = .careLink
         }
     }
+    #endif
 
     var name: String {
         switch self {
@@ -440,6 +471,7 @@ enum TroubleshootingLiveActivityMode: String, Codable {
 enum TroubleshootingAIDFollowerMode: String, Codable {
     case none, loop, openAPS
 
+    #if os(iOS)
     init(_ value: NightscoutFollowType) {
         switch value {
         case .none: self = .none
@@ -447,6 +479,7 @@ enum TroubleshootingAIDFollowerMode: String, Codable {
         case .openAPS: self = .openAPS
         }
     }
+    #endif
 
     var name: String {
         switch self {
@@ -465,9 +498,11 @@ enum TroubleshootingCredentialField: String, Codable {
 enum TroubleshootingSmoothingAlgorithm: String, Codable {
     case savitzkyGolay, exponential, kalman, loess, hampelSavitzkyGolay
 
+    #if os(iOS)
     init(_ value: BgSmoothingAlgorithm) {
         self = TroubleshootingSmoothingAlgorithm(rawValue: value.rawValue) ?? .savitzkyGolay
     }
+    #endif
 
     var name: String {
         switch self {
@@ -488,6 +523,7 @@ enum TroubleshootingSmoothingAlgorithm: String, Codable {
 enum TroubleshootingAdjustmentEmphasis: String, Codable {
     case highs, normal, lows
 
+    #if os(iOS)
     init(_ value: BgAdjustmentShapeType) {
         switch value {
         case .softerLows: self = .highs
@@ -495,6 +531,7 @@ enum TroubleshootingAdjustmentEmphasis: String, Codable {
         case .softerHighs: self = .lows
         }
     }
+    #endif
 
     var name: String {
         switch self {
@@ -613,6 +650,7 @@ enum TroubleshootingTreatmentKind: String, Codable {
     case carbohydrates
     case exercise
     case bgCheck
+    case ketones
     case basal
     case automaticBasal
     case basalInjection
@@ -621,12 +659,14 @@ enum TroubleshootingTreatmentKind: String, Codable {
     case pumpBatteryChange
     case note
 
+    #if os(iOS)
     init(_ treatmentType: TreatmentType) {
         switch treatmentType {
         case .Insulin: self = .insulin
         case .Carbs: self = .carbohydrates
         case .Exercise: self = .exercise
         case .BgCheck: self = .bgCheck
+        case .Ketones: self = .ketones
         case .Basal: self = .basal
         case .AutomaticBasal: self = .automaticBasal
         case .BasalInjection: self = .basalInjection
@@ -636,6 +676,7 @@ enum TroubleshootingTreatmentKind: String, Codable {
         case .Note: self = .note
         }
     }
+    #endif
 
     var name: String {
         switch self {
@@ -643,6 +684,7 @@ enum TroubleshootingTreatmentKind: String, Codable {
         case .carbohydrates: return "Carbohydrate"
         case .exercise: return "Exercise"
         case .bgCheck: return "BG check"
+        case .ketones: return "Blood ketones"
         case .basal: return "Basal"
         case .automaticBasal: return "Automatic basal"
         case .basalInjection: return "Basal injection"
@@ -661,10 +703,55 @@ enum TroubleshootingTreatmentActivity: Codable, Equatable {
     case deleted(kind: TroubleshootingTreatmentKind, treatmentAt: Date)
 }
 
+#if os(iOS)
+/// The pen identity shown only for explicit registration changes.
+struct TroubleshootingNovoPenIdentity: Codable, Equatable {
+    let model: NovoPenModel?
+    let serial: String
+    let colour: NovoPenBodyColour?
+
+    init(serial: String, pen: NovoPenRegistration) {
+        model = pen.model
+        self.serial = String(serial.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(16))
+        colour = pen.colour
+    }
+
+    var description: String {
+        let title = model?.title ?? "NovoPen"
+        let details = [serial.isEmpty ? nil : serial, colour?.title].compactMap { $0 }.joined(separator: "/")
+        return details.isEmpty ? title : "\(title) (\(details))"
+    }
+}
+
+/// A short, single-line insulin label for an explicit name edit.
+struct TroubleshootingNovoPenInsulinName: Codable, Equatable {
+    let value: String
+
+    init?(_ name: String?) {
+        guard let name else { return nil }
+        let singleLine = name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard !singleLine.isEmpty else { return nil }
+        value = String(singleLine.prefix(24))
+    }
+}
+
+enum TroubleshootingNovoPenActivity: Codable, Equatable {
+    case scan(model: NovoPenModel?, kind: NovoPenPenKind, completed: Bool, imported: Int, purgeShots: Int)
+    case scanFailed(NovoPenScanDiagnostic)
+    case penNotRegistered
+    case added(TroubleshootingNovoPenIdentity, kind: NovoPenPenKind)
+    case forgotten(TroubleshootingNovoPenIdentity)
+    case typeChanged(TroubleshootingNovoPenIdentity, kind: NovoPenPenKind)
+    case insulinChanged(TroubleshootingNovoPenIdentity, previous: TroubleshootingNovoPenInsulinName?, current: TroubleshootingNovoPenInsulinName?)
+}
+
+#endif
+
 /// Controlled English status paired with the hourly sensor-noise measurements.
 enum TroubleshootingSensorNoiseStatus: String, Codable {
     case collecting, low, elevated, veryHigh, extreme, flatlineSuspected
 
+    #if os(iOS)
     init(_ value: SensorNoiseState) {
         switch value {
         case .collecting: self = .collecting
@@ -675,6 +762,7 @@ enum TroubleshootingSensorNoiseStatus: String, Codable {
         case .flatlineSuspected: self = .flatlineSuspected
         }
     }
+    #endif
 
     var name: String {
         switch self {
@@ -829,9 +917,9 @@ enum TroubleshootingIntegrationActivity: Codable, Equatable {
 
 /// A deliberately small, typed description of information that is safe to show to an end user.
 ///
-/// This type does not accept raw trace text or unbounded strings. The one deliberate device-name
-/// payload is normalized and length-limited above. That typed boundary keeps developer messages,
-/// hardware addresses and server responses out of reports that may be shared publicly.
+/// This type does not accept raw trace text or unbounded strings. Bounded names and the pen
+/// identity are deliberate payloads. Developer messages and server responses stay out of reports
+/// that may be shared publicly.
 enum TroubleshootingLogKind: Codable, Equatable {
     /// App lifecycle only. No scene, window or process diagnostics are retained.
     case app(TroubleshootingAppActivity)
@@ -850,13 +938,14 @@ enum TroubleshootingLogKind: Codable, Equatable {
     /// historical sample time as the row time can falsely place a backfill before the login or
     /// connection that actually retrieved it.
     ///
-    /// The optional original value keeps existing persisted entries readable. New entries snapshot
-    /// both values after processing; later smoothing must not rewrite an earlier event.
+    /// Optional original glucose and backfill provenance keep existing persisted entries readable.
+    /// Snapshot values after processing so later smoothing cannot rewrite an earlier event.
     case glucoseAccepted(
         mgDl: Double,
         source: TroubleshootingLogSource,
         measuredAt: Date,
-        originalMgDl: Double? = nil
+        originalMgDl: Double? = nil,
+        isBackfill: Bool? = nil
     )
     case sensor(TroubleshootingSensorActivity)
     /// A user-initiated sensor-label scan outcome with its decoded label metadata when available.
@@ -895,6 +984,9 @@ enum TroubleshootingLogKind: Codable, Equatable {
     case glucoseManagement(TroubleshootingGlucoseManagementActivity)
     /// A completed treatment change with no dose, note, account name or server identifier.
     case treatment(TroubleshootingTreatmentActivity)
+    #if os(iOS)
+    case novoPen(TroubleshootingNovoPenActivity)
+    #endif
 }
 
 enum TroubleshootingCalibrationRejectionReason: String, Codable, Equatable {
@@ -1004,6 +1096,7 @@ struct TroubleshootingLogEntry: Codable, Equatable, Identifiable {
     }
 }
 
+#if os(iOS)
 extension Notification.Name {
     /// Posted on the main queue after the useful history changes so an open viewer can refresh.
     static let troubleshootingLogDidChange = Notification.Name("troubleshootingLogDidChange")
@@ -1384,7 +1477,7 @@ final class TroubleshootingLogStore {
                     // it proves recovery from a previously retained Bluetooth failure. Use the pending
                     // source for the first case because it was derived from the user's exact setup
                     // choice before a new transmitter had enough data to describe itself.
-                    if let pendingSource = pendingCGMConnection {
+                    if let pendingSource = pendingCGMConnection, !pendingSource.isLibre2 || source.isLibre2 {
                         result.append(entry.replacingKind(.cgm(source: pendingSource, activity: .connected)))
                         pendingCGMConnection = nil
                         bluetoothHealth = .healthy
@@ -1407,6 +1500,11 @@ final class TroubleshootingLogStore {
                     // are useful when explaining why Libre Bluetooth streaming never began.
                     result.append(entry)
                     if activity == .nfcScanStarted { pendingCGMConnection = source }
+                    // The single Libre 2 picker learns its source during NFC.
+                    // Carry that source to the existing Add CGM completion row.
+                    if activity == .nfcScanSucceeded, pendingCGMConnection == .libre2, source.isLibre2 {
+                        pendingCGMConnection = source
+                    }
                 case .nfcScanFailed, .nfcScanCancelled, .nfcScanTimedOut, .nfcUnavailable:
                     // An unsuccessful NFC session ends this Add/Connect attempt. Clearing the pending
                     // source is essential: a later connection from some other configured CGM must not
@@ -1497,7 +1595,7 @@ final class TroubleshootingLogStore {
                     followerHealth[source] = .problem
                 }
 
-            case let .glucoseAccepted(_, source, _, _):
+            case let .glucoseAccepted(_, source, _, _, _):
                 // An accepted follower reading is stronger evidence of recovery than a successful HTTP
                 // status. Record that transition once, with a distinct row identity, then retain the
                 // reading itself without suppression. These are two facts derived from one event and
@@ -1702,7 +1800,7 @@ final class TroubleshootingLogStore {
                 // Keep the user's submission and each deduplicated transmitter transition visible.
                 result.append(entry)
 
-            case .heartbeatReceived, .configuration, .dataManagement, .glucoseManagement, .treatment:
+            case .heartbeatReceived, .configuration, .dataManagement, .glucoseManagement, .treatment, .novoPen:
                 // Each heartbeat is evidence that the transmitter/app link was alive at that moment.
                 // Configuration, reading-management and treatment rows are explicit user changes.
                 // None is timer-derived polling noise, so every occurrence is meaningful and retained
@@ -1856,7 +1954,7 @@ struct TroubleshootingLogAppInfo: Equatable {
 
         if defaults.isMaster {
             modeDescription = "Master"
-            dataSourceDescription = defaults.activeSensorDescription ?? defaults.cgmTransmitterTypeAsString ?? "Direct sensor"
+            dataSourceDescription = defaults.activeSensorDescription ?? defaults.cgmTransmitterType?.displayName ?? defaults.cgmTransmitterTypeAsString ?? "Direct sensor"
             keepAliveDescription = nil
         } else {
             modeDescription = "Follower"
@@ -2055,7 +2153,7 @@ struct TroubleshootingLogReportBuilder {
         return lines.joined(separator: "\n")
     }
 
-    /// Maps only typed, bounded values to stable English sentences.
+    /// Maps typed, bounded values to report text.
     ///
     /// Never accept a fallback developer message here. Exhaustively handling the enum ensures a new
     /// payload cannot become shareable until its privacy and wording have been considered explicitly.
@@ -2140,10 +2238,11 @@ struct TroubleshootingLogReportBuilder {
             case .recovered: return "\(source.name) recovered and glucose information is being received again."
             }
 
-        case let .glucoseAccepted(mgDl, _, measuredAt, originalMgDl):
+        case let .glucoseAccepted(mgDl, _, measuredAt, originalMgDl, isBackfill):
             // The current CGM/follower type is already prominent in the copied/shared report header.
             // Keep it in the typed entry for recovery filtering, but do not repeat it on every row.
-            return "New reading: \(glucoseText(mgDl: mgDl, originalMgDl: originalMgDl, includeUnit: false)) at \(measurementTimeText(measuredAt, recordedAt: entry.timestamp))."
+            let label = isBackfill == true ? "Backfilled reading" : "New reading"
+            return "\(label): \(glucoseText(mgDl: mgDl, originalMgDl: originalMgDl, includeUnit: false)) at \(measurementTimeText(measuredAt, recordedAt: entry.timestamp))."
 
         case let .sensor(activity):
             switch activity {
@@ -2374,6 +2473,32 @@ struct TroubleshootingLogReportBuilder {
                 return "Reading deleted: \(glucoseText(mgDl: mgDl)) at \(measurementTimeText(measuredAt, recordedAt: entry.timestamp))."
             }
 
+        case let .novoPen(activity):
+            switch activity {
+            case let .scan(model, kind, completed, imported, purgeShots):
+                let title = model?.title ?? Texts_NovoPen.scanResultTitle
+                let status = completed ? Texts_NovoPen.scanComplete : Texts_NovoPen.scanPartial
+                let importFormat = kind == .bolus ? Texts_NovoPen.importedBoluses : Texts_NovoPen.importedBasal
+                let importedText = String.localizedStringWithFormat(importFormat, imported)
+                let purgeText = String.localizedStringWithFormat(Texts_NovoPen.ignoredPurgeShots, purgeShots)
+                return "\(title) (\(kind.title)): \(status)\n\(importedText)\n\(purgeText)"
+            case let .scanFailed(diagnostic):
+                return "\(Texts_NovoPen.scanResultTitle): \(diagnostic.title)"
+            case .penNotRegistered:
+                return Texts_NovoPen.unregisteredPen
+            case let .added(pen, kind):
+                return "\(pen.description): " + String.localizedStringWithFormat(Texts_NovoPen.activityAdded, kind.title)
+            case let .forgotten(pen):
+                return "\(pen.description): \(Texts_NovoPen.activityForgotten)"
+            case let .typeChanged(pen, kind):
+                return "\(pen.description): " + String.localizedStringWithFormat(Texts_NovoPen.activityType, kind.title)
+            case let .insulinChanged(pen, previous, current):
+                let change = String.localizedStringWithFormat(Texts_NovoPen.activityInsulin,
+                                                               previous?.value ?? Texts_NovoPen.notSet, current?.value ?? Texts_NovoPen.notSet)
+                let name = pen.serial.isEmpty ? Texts_NovoPen.scanResultTitle : "\(Texts_NovoPen.scanResultTitle) (\(pen.serial))"
+                return "\(name): \(change)"
+            }
+
         case let .treatment(activity):
             // The leading row timestamp is when the user performed the action. `treatmentAt` is the
             // date assigned to the treatment, which may legitimately be earlier or later that day.
@@ -2494,3 +2619,4 @@ struct TroubleshootingLogReportBuilder {
         return formatter
     }
 }
+#endif

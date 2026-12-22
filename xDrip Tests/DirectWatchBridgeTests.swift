@@ -10,11 +10,74 @@ import XCTest
 import CoreData
 import Security
 import CryptoKit
+import SwiftUI
 #if canImport(xdrip)
 @testable import xdrip
 #endif
 
 final class DirectWatchBridgeTests: XCTestCase {
+
+    @MainActor func testLegacyG7WatchTargetMigratesAfterVerificationAndPreservesSlot() {
+        let defaults = UserDefaults.standard
+        let previousName = defaults.activeSensorTransmitterId
+        defer { defaults.activeSensorTransmitterId = previousName }
+        let core = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+        let context = core.mainManagedObjectContext
+        let peripheral = BLEPeripheral(context: context)
+        let g7 = DexcomG7(context: context)
+        peripheral.dexcomG7 = g7
+        peripheral.shouldconnect = true
+        peripheral.name = "DXCMZy"
+        peripheral.transmitterId = ConstantsBluetoothPairing.dummyDexcomG7TypeTransmitterId
+        g7.useOtherAppValue = false
+        g7.sensorStartDate = start
+        g7.sensorCode = "1234"
+        var setup = DirectWatchConfiguration(transmitterID: "DX0000", slot: 3, isAnubis: false,
+                                             sensorStartDate: start, isMgDl: true, low: 70, high: 180,
+                                             family: .g7, pairingCode: "1234", deviceName: "Saved G7")
+
+        defaults.activeSensorTransmitterId = "DXCMPj"
+        XCTAssertNotNil(DirectWatchDexcomPhone.refreshConfiguration(&setup, peripherals: [peripheral], activeSensorStart: start, isMaster: true))
+        XCTAssertTrue(setup.needsG7NameMigration)
+
+        defaults.activeSensorTransmitterId = "DXCMZY"
+        XCTAssertNil(DirectWatchDexcomPhone.refreshConfiguration(&setup, peripherals: [peripheral], activeSensorStart: start, isMaster: true))
+        XCTAssertEqual(setup.transmitterID, "DXCMZy")
+        XCTAssertEqual(setup.slot, 3)
+        XCTAssertEqual(setup.deviceName, "Saved G7")
+        XCTAssertEqual(setup.low, 70)
+        XCTAssertEqual(setup.high, 180)
+        XCTAssertNil(DirectWatchDexcomPhone.refreshConfiguration(&setup, peripherals: [peripheral], activeSensorStart: start, isMaster: true))
+    }
+
+    @MainActor func testG7WatchNameCaseRefreshPreservesPause() throws {
+        let defaults = UserDefaults.standard
+        let domain = try XCTUnwrap(Bundle.main.bundleIdentifier)
+        let savedDefaults = defaults.persistentDomain(forName: domain)
+        defer {
+            if let savedDefaults { defaults.setPersistentDomain(savedDefaults, forName: domain) }
+            else { defaults.removePersistentDomain(forName: domain) }
+        }
+
+        let saved = DirectWatchConfiguration(transmitterID: "DXCMZY", slot: 3, isAnubis: false,
+                                             sensorStartDate: start, isMgDl: true, low: 70, high: 180,
+                                             family: .g7, pairingCode: "1234")
+        defaults.set(try JSONEncoder().encode(saved), forKey: DirectWatchSettings.configurationKey)
+        DirectWatchSettings.pauseWatch(true)
+        XCTAssertTrue(DirectWatchSettings.watchIsPaused)
+        let previousControl = try XCTUnwrap(DirectWatchSettings.collectionControl)
+
+        var refreshed = saved
+        refreshed.transmitterID = "DXCMZy"
+        DirectWatchSettings.saveSetup(DirectWatchPolicyControls.update(from: saved, to: refreshed))
+
+        XCTAssertEqual(DirectWatchSettings.configuration?.transmitterID, "DXCMZy")
+        XCTAssertEqual(DirectWatchSettings.configuration?.slot, saved.slot)
+        XCTAssertTrue(DirectWatchSettings.watchIsPaused)
+        let migratedControl = try XCTUnwrap(DirectWatchSettings.collectionControl)
+        XCTAssertEqual(migratedControl.connection, refreshed.connectionIdentity)
+        XCTAssertGreaterThan(migratedControl.revision, previousControl.revision)
+    }
 
     func testPerServiceWatchOwnershipRoutesOnlyTheOwnedDestination() {
         XCTAssertTrue(DirectWatchUploadRouting.shouldOwnReading(enabled: true, configurationReady: true,
@@ -56,13 +119,11 @@ final class DirectWatchBridgeTests: XCTestCase {
         XCTAssertTrue(first.scheduleIsOn(at: morning, calendar: calendar))
         XCTAssertFalse(first.scheduleIsOn(at: morning.addingTimeInterval(60), calendar: calendar))
 
-        let reading = DirectWatchReading(transmitterID: "8ABCDE", sensorStartCounter: 1,
-            sensorStartDate: start, transmitterSeconds: 600, measuredAt: start,
-            mgDl: 120, state: 6, family: .g6, collectedAt: start)
+        let reading = watchUploadReading(at: start)
         let encoded = try JSONEncoder().encode(reading)
         var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
         legacy.removeValue(forKey: "watchNightscoutOwned")
-        let decoded = try JSONDecoder().decode(DirectWatchReading.self, from: JSONSerialization.data(withJSONObject: legacy))
+        let decoded = try JSONDecoder().decode(DirectWatchBgReading.self, from: JSONSerialization.data(withJSONObject: legacy))
         XCTAssertNil(decoded.watchNightscoutOwned)
         XCTAssertTrue(DirectWatchUploadRouting.shouldUploadFromPhone(service: .nightscout, watchNightscoutOwned: decoded.watchNightscoutOwned == true, watchDexcomShareOwned: decoded.watchDexcomShareOwned == true))
     }
@@ -84,15 +145,77 @@ final class DirectWatchBridgeTests: XCTestCase {
         XCTAssertEqual(payload[DirectWatchUploadSettings.nightscoutCredentialsKey] as? Data, credentialsData)
     }
 
+    func testLibreWatchAdjustmentUsesEffectiveDatesAndKeepsTheNativeValueForSync() throws {
+        var sample = DirectWatchBgReading(id: "sample", physicalSensorSessionId: "libre", timeStamp: start, mgDl: 75, overlapWindow: 30)
+        let offset = GlucoseAdjustmentParameters(effectiveFrom: start, slope: 1, offsetInMgDl: -10, curveCenterInMgDl: 100)
+        let curve = GlucoseAdjustmentParameters(effectiveFrom: start.addingTimeInterval(60), slope: 1.2, offsetInMgDl: 0, curveCenterInMgDl: 100)
+        let snapshot = WatchCollectionAdjustment(adjustments: [offset, curve])
+        XCTAssertTrue(snapshot.isValid)
+        XCTAssertFalse(WatchCollectionAdjustment(adjustments: [curve, offset]).isValid)
+        let earlier = DirectWatchBgReading(id: "backfill", physicalSensorSessionId: "libre", timeStamp: start.addingTimeInterval(-60), mgDl: 75, overlapWindow: 30)
+        XCTAssertNil(snapshot.result(for: earlier).adjustedValue)
+        let later = DirectWatchBgReading(id: "later", physicalSensorSessionId: "libre", timeStamp: start.addingTimeInterval(60), mgDl: 75, overlapWindow: 30)
+        XCTAssertEqual(snapshot.result(for: later).adjustedValue, 70)
+        sample.watchAdjustment = snapshot.result(for: sample)
+        XCTAssertEqual(sample.effectiveGlucoseInMgDl, 65)
+        XCTAssertEqual(DirectWatchAlertPolicy.glucoseAlert(value: sample.effectiveGlucoseInMgDl, measuredAt: start, now: start,
+            urgent: nil, low: .init(startMinute: 0, threshold: 70), urgentEnabled: false, lowEnabled: true,
+            lastUrgent: nil, lastLow: nil), .low)
+        let payload = try XCTUnwrap(DirectWatchBgReading.encodeSyncBatch([sample]))
+        let restored = try XCTUnwrap(JSONDecoder().decode([DirectWatchBgReading].self, from: payload).first)
+        XCTAssertEqual(restored.mgDl, 75)
+        XCTAssertEqual(restored.watchAdjustment, sample.watchAdjustment)
+        XCTAssertEqual(restored.effectiveGlucoseInMgDl, 65)
+        let combined = GlucoseAdjustmentParameters(effectiveFrom: start, slope: 1.75, offsetInMgDl: -50, curveCenterInMgDl: 100)
+        XCTAssertEqual(combined.adjustedGlucose(75, boundsToLibreRange: true), 39)
+        XCTAssertEqual(combined.adjustedGlucose(600, boundsToLibreRange: true), 600)
+        XCTAssertEqual(combined.adjustedGlucose(150, boundsToLibreRange: true), 137.5)
+    }
+
+    private func adjustedLibreUploadReading() -> DirectWatchBgReading {
+        .init(id: "libre-reading", physicalSensorSessionId: "libre", timeStamp: start, mgDl: 75,
+              overlapWindow: 30, watchCollectedAt: start, watchAdjustment: .init(adjustedValue: 65, offsetInMgDl: -10))
+    }
+
+    func testLibreWatchAdjustmentNeedsValidStartSettingsAndAdvertisesSupportOnReady() throws {
+        typealias Request = DirectWatchMessages.GrantRequest
+        let id = libreShareGrant()
+        let ready = try Request(action: .ready, id: id, profile: Data([1]))
+        let readyReply = ready.reply(after: .ready(id))
+        XCTAssertTrue(ready.confirmsWatchAdjustmentSupport(in: readyReply))
+        let (key, data) = try XCTUnwrap(readyReply.first)
+        var legacyReceipt = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(data as? Data)) as? [String: Any])
+        legacyReceipt.removeValue(forKey: "watchAdjustmentVersion")
+        let legacyReply = [key: try JSONSerialization.data(withJSONObject: legacyReceipt)]
+        XCTAssertEqual(ready.receipt(in: legacyReply), .ready(id))
+        XCTAssertFalse(ready.confirmsWatchAdjustmentSupport(in: legacyReply))
+
+        let snapshot = WatchCollectionAdjustment(adjustments: [
+            .init(effectiveFrom: start, slope: 1, offsetInMgDl: -12, curveCenterInMgDl: 100)
+        ])
+        let settings = Request.Settings(alerts: .init(isMgDl: true, urgentLowSchedule: nil, lowSchedule: nil),
+            nightscout: .init(version: 1, revision: 1, enabled: false, destination: nil, schedule: nil, enabledSince: start),
+            credentials: nil, watchCollectionAdjustment: snapshot)
+        let start = try Request(action: .start, id: id, profile: Data([1]), settings: settings)
+        XCTAssertEqual(Request(payload: start.payload)?.settings?.watchCollectionAdjustment, snapshot)
+        XCTAssertEqual(Request(payload: start.payload)?.profile, Data([1]))
+        XCTAssertNil(Request(payload: start.payload.filter { $0.key != "directWatchGrantSettings" }))
+        XCTAssertThrowsError(try Request(action: .settings, id: id, settings: settings))
+    }
+
     func testCurrentCoreDataModelInfersMigrationFromV38OwnershipDefaults() throws {
         let bundle = Bundle.main
         let momd = try XCTUnwrap(bundle.url(forResource: "xdrip", withExtension: "momd"))
         let oldModelURL = momd.appendingPathComponent("xdrip v38.mom")
         let oldModel = try XCTUnwrap(NSManagedObjectModel(contentsOf: oldModelURL))
         let currentModel = try XCTUnwrap(NSManagedObjectModel(contentsOf: momd))
+        let previousModel = try XCTUnwrap(NSManagedObjectModel(contentsOf: momd.appendingPathComponent("xdrip v42.mom")))
+        XCTAssertNotNil(try NSMappingModel.inferredMappingModel(forSourceModel: previousModel, destinationModel: currentModel))
         let mapping = try NSMappingModel.inferredMappingModel(forSourceModel: oldModel, destinationModel: currentModel)
         XCTAssertNotNil(mapping, "Expected Core Data to infer the Watch Dexcom Share ownership migration")
         let entity = try XCTUnwrap(currentModel.entitiesByName["BgReading"])
+        XCTAssertEqual(entity.attributesByName["usesWatchCollectedAdjustment"]?.isOptional, true)
+        XCTAssertEqual(entity.attributesByName["watchAdjustedValue"]?.isOptional, true)
         for key in ["watchNightscoutOwned", "watchDexcomShareOwned"] {
             let ownership = try XCTUnwrap(entity.attributesByName[key])
             XCTAssertEqual(ownership.attributeType, .booleanAttributeType)
@@ -137,8 +260,7 @@ final class DirectWatchBridgeTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let destination = "https://\(UUID().uuidString.lowercased()).example"
         defer { deleteWatchUploadTestCredentials(destination: destination) }
-        let reading = DirectWatchReading(transmitterID: "8ABCDE", sensorStartCounter: 1,
-            sensorStartDate: start, transmitterSeconds: 600, measuredAt: start, mgDl: 120, state: 6, collectedAt: start)
+        let reading = adjustedLibreUploadReading()
         var methods: [String] = []
         var acceptedEntry: Data?
         var canReadBack = false
@@ -152,6 +274,7 @@ final class DirectWatchBridgeTests: XCTestCase {
                 let entries = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [[String: Any]])
                 XCTAssertNil(entries.first?["filtered"])
                 XCTAssertNil(entries.first?["noise"])
+                XCTAssertEqual(entries.first?["sgv"] as? Int, 65)
                 throw URLError(.networkConnectionLost)
             }
             guard canReadBack else { throw URLError(.notConnectedToInternet) }
@@ -161,7 +284,7 @@ final class DirectWatchBridgeTests: XCTestCase {
         original.receiveConfiguration(try watchUploadTestConfiguration(destination: destination, revision: 1, enabled: true))
         XCTAssertTrue(original.shouldOwnNewReading(collectedAt: start, phoneReachable: true, phoneSyncDisabled: true))
         XCTAssertFalse(original.shouldOwnNewReading(collectedAt: start, phoneReachable: true, phoneSyncDisabled: false))
-        XCTAssertTrue(original.stageReading(reading, alongside: []))
+        XCTAssertTrue(original.stageReading(reading) { nil })
 
         let restored = DirectWatchNightscoutUploader(directory: directory, send: send)
         XCTAssertEqual(restored.pendingCount, 0)
@@ -170,7 +293,7 @@ final class DirectWatchBridgeTests: XCTestCase {
         restored.retryPendingUploads()
         try await waitForWatchUpload(restored)
         XCTAssertEqual(methods, ["POST", "GET"])
-        XCTAssertEqual(restored.readingStatus(for: reading), .error)
+        XCTAssertEqual(restored.readingStatus(forId: reading.id), .error)
 
         restored.receiveConfiguration(try watchUploadTestConfiguration(destination: destination, revision: 2, enabled: false))
         restored.retryPendingUploads()
@@ -181,7 +304,7 @@ final class DirectWatchBridgeTests: XCTestCase {
         restored.receiveConfiguration(try watchUploadTestConfiguration(destination: destination, revision: 3, enabled: true))
         try await waitForWatchUpload(restored)
         XCTAssertEqual(methods, ["POST", "GET", "GET"])
-        XCTAssertEqual(restored.readingStatus(for: reading), .uploaded)
+        XCTAssertEqual(restored.readingStatus(forId: reading.id), .uploaded)
     }
 
     @MainActor func testWatchUploadAuthenticationFailureKeepsOriginalDestinationAndUnblocksOnCredentialChange() async throws {
@@ -202,14 +325,13 @@ final class DirectWatchBridgeTests: XCTestCase {
             let body = request.httpBody ?? Data("[]".utf8)
             return (body, try XCTUnwrap(HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: nil)))
         }
-        let reading = DirectWatchReading(transmitterID: "8ABCDE", sensorStartCounter: 1,
-            sensorStartDate: start, transmitterSeconds: 600, measuredAt: start, mgDl: 120, state: 6, collectedAt: start)
+        let reading = watchUploadReading(at: start)
         uploader.receiveConfiguration(try watchUploadTestConfiguration(destination: first, revision: 1, enabled: true))
-        XCTAssertTrue(uploader.stageReading(reading, alongside: []))
+        XCTAssertTrue(uploader.stageReading(id: reading.id, timeStamp: reading.timeStamp, mgDl: reading.mgDl) { nil })
         uploader.reconcileStagedReadings(committedIDs: [reading.id])
         uploader.retryPendingUploads()
         try await waitForWatchUpload(uploader)
-        XCTAssertEqual(uploader.readingStatus(for: reading), .error)
+        XCTAssertEqual(uploader.readingStatus(forId: reading.id), .error)
 
         uploader.receiveConfiguration(try watchUploadTestConfiguration(destination: second, revision: 2, enabled: true))
         XCTAssertFalse(uploader.isUploading)
@@ -218,7 +340,7 @@ final class DirectWatchBridgeTests: XCTestCase {
         try await waitForWatchUpload(uploader)
         XCTAssertEqual(requests.map(\.httpMethod), ["POST", "GET", "POST"])
         XCTAssertEqual(Set(requests.compactMap { $0.url?.host }), [try XCTUnwrap(URL(string: first)?.host)])
-        XCTAssertEqual(uploader.readingStatus(for: reading), .uploaded)
+        XCTAssertEqual(uploader.readingStatus(forId: reading.id), .uploaded)
     }
 
     private func watchUploadTestConfiguration(destination: String, revision: Double, enabled: Bool, token: String = "test") throws -> [String: Any] {
@@ -301,6 +423,15 @@ final class DirectWatchBridgeTests: XCTestCase {
         XCTAssertNil(DirectWatchAlertEntry.current(in: [DirectWatchAlertEntry(startMinute: 1500, threshold: 70)], at: midnight))
     }
 
+    func testRecentWatchBackfillDoesNotTriggerALiveAlert() {
+        let threshold = DirectWatchAlertEntry(startMinute: 0, threshold: 70)
+        let alert = DirectWatchAlertPolicy.glucoseAlert(
+            value: 55, measuredAt: start, now: start.addingTimeInterval(60), isBackfill: true,
+            urgent: threshold, low: nil, urgentEnabled: true, lowEnabled: false, lastUrgent: nil, lastLow: nil
+        )
+        XCTAssertNil(alert)
+    }
+
     func testUrgentLowEscalatesImmediatelyAfterLowWithoutDuplicateLowAlert() {
         let now = Date(timeIntervalSince1970: 10000)
         let urgent = DirectWatchAlertEntry(startMinute: 0, threshold: 55)
@@ -333,6 +464,59 @@ final class DirectWatchBridgeTests: XCTestCase {
         XCTAssertEqual(DirectWatchAlertPolicy.missedReadingDeadline(collectedAt: reading, lastPhoneContact: contact), contact.addingTimeInterval(61))
         XCTAssertEqual(DirectWatchAlertPolicy.missedReadingDeadline(collectedAt: reading, lastPhoneContact: reading), reading.addingTimeInterval(21 * 60))
     }
+    func testBackgroundGlucoseSkipsRepeatedReadingsButKeepsCorrectionsAndStatus() {
+        for interval in [60.0, 300.0] {
+            var updates = WatchBackgroundUpdates()
+            var status = WatchStatus(generatedAt: 1000)
+            status.therapyMetrics = .external(nil, at: start)
+            var readings = WatchBgReadings(generatedAt: 1000, bgReadingValues: [110, 108],
+                                           bgReadingDatesAsDouble: [1000, 1000 - interval])
+            XCTAssertEqual(updates.update(readings, status: status), .glucose)
+            readings.generatedAt += 1
+            status.generatedAt += 1
+            status.therapyMetrics = .external(nil, at: start.addingTimeInterval(1))
+            XCTAssertEqual(updates.update(readings, status: status), .unchanged)
+            status.phoneBLECollectionPaused = true
+            XCTAssertEqual(updates.update(readings, status: status), .statusOnly)
+            readings.bgReadingValues[1] = 109
+            XCTAssertEqual(updates.update(readings, status: status), .glucose)
+            readings.bgReadingDatesAsDouble[0] += interval
+            XCTAssertEqual(updates.update(readings, status: status), interval == 60 ? .unchanged : .glucose)
+            if interval == 60 {
+                status.phoneBLECollectionPaused = false
+                XCTAssertEqual(updates.update(readings, status: status), .statusOnly)
+                readings.bgReadingDatesAsDouble[0] += 240
+                XCTAssertEqual(updates.update(readings, status: status), .glucose)
+            }
+        }
+    }
+
+    func testBackgroundGlucoseWindowKeepsNewestReadingAtFiveMinuteSpacing() {
+        let dates = (0...300).map { 20_000.0 - Double($0 * 60) }
+        let readings = WatchBgReadings(bgReadingValues: dates, bgReadingDatesAsDouble: dates)
+        for (lookback, count) in [(0.0, 1), (1800.0, 7), (18_000.0, 61)] {
+            let window = readings.backgroundWindow(lookback: lookback)
+            XCTAssertEqual(window.bgReadingDatesAsDouble.count, count)
+            XCTAssertEqual(window.bgReadingDatesAsDouble.first, dates.first)
+            XCTAssertEqual(window.bgReadingDatesAsDouble.last, dates[0] - lookback)
+            XCTAssertEqual(window.bgReadingValues, window.bgReadingDatesAsDouble)
+        }
+    }
+
+    func testBackgroundGlucoseRetriesOnlyTheFailedCurrentSubmission() {
+        var updates = WatchBackgroundUpdates()
+        let status = WatchStatus()
+        var readings = WatchBgReadings(generatedAt: 1000, bgReadingValues: [110], bgReadingDatesAsDouble: [1000])
+        XCTAssertEqual(updates.update(readings, status: status), .glucose)
+        readings.generatedAt = 1300
+        readings.bgReadingDatesAsDouble = [1300]
+        XCTAssertEqual(updates.update(readings, status: status), .glucose)
+        updates.failed(generatedAt: 1000)
+        XCTAssertEqual(updates.update(readings, status: status), .unchanged)
+        updates.failed(generatedAt: 1300)
+        XCTAssertEqual(updates.update(readings, status: status), .glucose)
+    }
+
     @MainActor
     func testConfigurationDeliveryNeverBlocksMainAndCoalescesWaitingSnapshots() async {
         let started = expectation(description: "First transfer started")
@@ -437,13 +621,13 @@ final class DirectWatchBridgeTests: XCTestCase {
     func testSessionHistoryDoesNotInventResumeGapAfterFirstReadingWasPruned() throws {
         var session = DirectWatchCollectionSession(id: UUID(), connection: configuration().connectionIdentity,
                                                   startedAt: start, isResume: true)
-        var first = reading(seconds: 4900)
-        first.collectionSessionID = session.id
-        first.collectedAt = start.addingTimeInterval(324)
+        var first = try XCTUnwrap(reading(seconds: 4900).asDirectWatchBgReading())
+        first.collectionSessionId = session.id
+        first.watchCollectedAt = start.addingTimeInterval(324)
         session.firstReadingID = first.id
-        var later = reading(seconds: 5200)
-        later.collectionSessionID = session.id
-        later.collectedAt = start.addingTimeInterval(650)
+        var later = try XCTUnwrap(reading(seconds: 5200).asDirectWatchBgReading())
+        later.collectionSessionId = session.id
+        later.watchCollectedAt = start.addingTimeInterval(650)
         XCTAssertEqual(session.intervalBefore(first, in: [first, later]), 324)
         XCTAssertEqual(session.intervalBefore(later, in: [first, later]), 326)
         XCTAssertNil(session.intervalBefore(later, in: [later]))
@@ -455,24 +639,152 @@ final class DirectWatchBridgeTests: XCTestCase {
         XCTAssertNil(legacySession.firstReadingID)
     }
 
-    func testCollectionIntervalsUseResumeAndPreviousAcquisitionWithinTheSameSession() {
+    func testCollectionIntervalsUseResumeAndPreviousAcquisitionWithinTheSameSession() throws {
         let session = DirectWatchCollectionSession(id: UUID(), connection: configuration().connectionIdentity,
                                                   startedAt: start, isResume: true)
-        var first = reading(seconds: 4900)
-        first.collectionSessionID = session.id
-        first.collectedAt = start.addingTimeInterval(324)
-        var next = reading(seconds: 5200)
-        next.collectionSessionID = session.id
-        next.collectedAt = start.addingTimeInterval(650)
+        var first = try XCTUnwrap(reading(seconds: 4900).asDirectWatchBgReading())
+        first.collectionSessionId = session.id
+        first.watchCollectedAt = start.addingTimeInterval(324)
+        var next = try XCTUnwrap(reading(seconds: 5200).asDirectWatchBgReading())
+        next.collectionSessionId = session.id
+        next.watchCollectedAt = start.addingTimeInterval(650)
         // Another session cannot become this session's previous reading.
-        var other = reading(seconds: 5000)
-        other.collectionSessionID = UUID()
-        other.collectedAt = start.addingTimeInterval(640)
+        var other = try XCTUnwrap(reading(seconds: 5000).asDirectWatchBgReading())
+        other.collectionSessionId = UUID()
+        other.watchCollectedAt = start.addingTimeInterval(640)
         XCTAssertEqual(session.intervalBefore(first, in: [first, next, other]), 324)
         XCTAssertEqual(session.intervalBefore(next, in: [first, next, other]), 326)
         XCTAssertNil(session.intervalBefore(other, in: [first, next, other]))
-        next.collectionSessionID = nil
+        next.collectionSessionId = nil
         XCTAssertNil(session.intervalBefore(next, in: [first, next, other]))
+    }
+
+    func testCollectedDexcomReadingsShowTheGapForDelayedLiveResponses() throws {
+        let session = DirectWatchCollectionSession(id: UUID(), connection: configuration().connectionIdentity,
+                                                   startedAt: start, isResume: true)
+        var first = try XCTUnwrap(reading(seconds: 4900).asDirectWatchBgReading())
+        first.collectionSessionId = session.id
+        first.watchCollectedAt = start.addingTimeInterval(3600)
+        var latest = try XCTUnwrap(reading(seconds: 5500).asDirectWatchBgReading())
+        latest.collectionSessionId = session.id
+        latest.watchCollectedAt = start.addingTimeInterval(4205)
+        var history = try XCTUnwrap(reading(seconds: 5200).asDirectWatchBgReading())
+        history.collectionSessionId = session.id
+        history.watchCollectedAt = start.addingTimeInterval(4200)
+        history.watchBackfilled = true
+
+        XCTAssertTrue(latest.isWatchBackfill)
+        XCTAssertFalse(latest.isBackfilledInCollectedReadings)
+        XCTAssertTrue(history.isBackfilledInCollectedReadings)
+        XCTAssertEqual(session.intervalBefore(latest, in: [latest, history, first]), 605)
+    }
+
+    func testLibreCollectionIntervalIgnoresHistoryAcquiredBetweenLiveReadings() {
+        let session = DirectWatchCollectionSession(id: UUID(), connection: nil, startedAt: start, isResume: false)
+        func sample(_ minute: Int, collectedAt: TimeInterval, backfilled: Bool = false) -> DirectWatchBgReading {
+            DirectWatchBgReading(id: "libre:\(minute)", physicalSensorSessionId: "libre",
+                                 timeStamp: start.addingTimeInterval(Double(minute) * 60), mgDl: 100, overlapWindow: 30,
+                                 watchCollectedAt: start.addingTimeInterval(collectedAt), watchBackfilled: backfilled,
+                                 collectionSessionId: session.id)
+        }
+        let readings = [sample(5, collectedAt: 310), sample(2, collectedAt: 180, backfilled: true), sample(1, collectedAt: 70)]
+        XCTAssertEqual(session.intervalBefore(readings[0], in: readings), 240)
+    }
+
+    func testG6WatchBackfillDecodesSplitFramesAndKeepsHistoryProvenance() throws {
+        let live = reading(seconds: 4600)
+        let previous = live.measuredAt.addingTimeInterval(-900)
+        let history = try XCTUnwrap(DexcomWatchBackfill(liveReading: live, collectionStartedAt: previous, storedReadingTimes: [previous]))
+        let stream = DexcomBackfillStream()
+        var records = Data(repeating: 0, count: 4)
+        for seconds in [UInt32(4000), 4300, 4600] {
+            records.append(seconds)
+            records.append(UInt16(100))
+            records.append(contentsOf: [6, 0])
+        }
+        stream.push(Data([1, 0]) + records.prefix(11))
+        stream.push(Data([2, 0]) + records.dropFirst(11))
+
+        let recovered = history.readings(fromG6: stream)
+        XCTAssertEqual(recovered.map(\.timeStamp), [previous.addingTimeInterval(300), previous.addingTimeInterval(600)])
+        XCTAssertTrue(recovered.allSatisfy(\.isBackfilledInCollectedReadings))
+        let encoded = try XCTUnwrap(DirectWatchBgReading.encodeSyncBatch(recovered))
+        XCTAssertEqual(try JSONDecoder().decode([DirectWatchBgReading].self, from: encoded), recovered)
+    }
+
+    func testG6BackfillStreamCanResumeDecodingAfterAnIncompleteRecord() {
+        let stream = DexcomBackfillStream()
+        var records = Data(repeating: 0, count: 4)
+        for (seconds, state) in [(UInt32(300), UInt8(6)), (600, 0x12), (900, 6)] {
+            records.append(seconds)
+            records.append(UInt16(100))
+            records.append(contentsOf: [state, 0])
+        }
+
+        stream.push(Data([1, 0]) + records.prefix(9))
+        XCTAssertTrue(stream.decode().isEmpty)
+        stream.push(Data([2, 0]) + records[9..<17])
+        XCTAssertEqual(stream.decode().map(\.dexTime), [300])
+        XCTAssertTrue(stream.decode().isEmpty)
+        let thirdFrame = Data([0, 0, 3, 0]) + records.dropFirst(17)
+        stream.push(thirdFrame.dropFirst(2))
+        XCTAssertEqual(stream.decode().map(\.dexTime), [900])
+        XCTAssertTrue(stream.decode().isEmpty)
+    }
+
+    func testG7WatchBackfillUsesLiveSensorClockAndRejectsOutOfWindowSamples() throws {
+        let live = DirectWatchReading(transmitterID: "DXCM1234", sensorStartCounter: 1, sensorStartDate: start,
+            transmitterSeconds: 1800, measuredAt: start.addingTimeInterval(1800), mgDl: 105, state: 6, family: .g7)
+        let previous = start.addingTimeInterval(1200)
+        let history = try XCTUnwrap(DexcomWatchBackfill(liveReading: live, collectionStartedAt: previous, storedReadingTimes: [previous]))
+        XCTAssertEqual(history.g7Request(), Data([0x59, 0xB0, 0x04, 0, 0, 0x08, 0x07, 0, 0]))
+        var packet = Data()
+        packet.append(UInt32(1500))
+        packet.append(contentsOf: [100, 0, 6, 0, 0])
+
+        let recovered = try XCTUnwrap(history.reading(fromG7: packet))
+        XCTAssertEqual(recovered.timeStamp, start.addingTimeInterval(1500))
+        XCTAssertEqual(recovered.physicalSensorSessionId, live.asDirectWatchBgReading()?.physicalSensorSessionId)
+        XCTAssertTrue(recovered.isBackfilledInCollectedReadings)
+        XCTAssertNil(history.reading(seconds: 1100, glucose: 100, state: 6))
+        XCTAssertNil(history.reading(seconds: 1800, glucose: 100, state: 6))
+        packet[6] = 0x12
+        XCTAssertNil(history.reading(fromG7: packet))
+        XCTAssertNil(DexcomWatchBackfill(liveReading: live, collectionStartedAt: previous,
+                                       storedReadingTimes: [recovered.timeStamp, previous]))
+    }
+
+    func testWatchHistoryStartsAtTheCurrentCollectionSessionAndRetriesAnUnfilledGap() throws {
+        let live = reading(seconds: 4600)
+        let sessionStart = live.measuredAt.addingTimeInterval(-550)
+        let previousRun = live.measuredAt.addingTimeInterval(-28_800)
+        let first = try XCTUnwrap(DexcomWatchBackfill(liveReading: live, collectionStartedAt: sessionStart,
+                                                    storedReadingTimes: [previousRun]))
+        XCTAssertEqual(first.window, sessionStart...live.measuredAt)
+        XCTAssertNil(first.reading(seconds: 4000, glucose: 100, state: 6))
+        let recovered = try XCTUnwrap(first.reading(seconds: 4300, glucose: 100, state: 6))
+        var oldHistory = recovered
+        let lateStart = recovered.timeStamp.addingTimeInterval(1)
+        oldHistory.collectionSessionId = UUID()
+        let session = DirectWatchCollectionSession(id: try XCTUnwrap(oldHistory.collectionSessionId),
+                                                   connection: nil, startedAt: lateStart, isResume: false)
+        XCTAssertTrue(DirectWatchCollectionSession.readingsWithinSessions([oldHistory], sessions: [session]).isEmpty)
+
+        let next = DirectWatchReading(transmitterID: live.transmitterID, sensorStartCounter: live.sensorStartCounter,
+            sensorStartDate: live.sensorStartDate, transmitterSeconds: 5200,
+            measuredAt: live.measuredAt.addingTimeInterval(600), mgDl: 105, state: 6)
+        let newestGap = try XCTUnwrap(DexcomWatchBackfill(liveReading: next, collectionStartedAt: sessionStart,
+                                                        storedReadingTimes: [live.measuredAt, previousRun]))
+        let missing = try XCTUnwrap(newestGap.reading(seconds: 4900, glucose: 100, state: 6))
+        XCTAssertEqual(missing.timeStamp, live.measuredAt.addingTimeInterval(300))
+        let retry = try XCTUnwrap(DexcomWatchBackfill(liveReading: next, collectionStartedAt: sessionStart,
+                                                    storedReadingTimes: [missing.timeStamp, live.measuredAt, previousRun]))
+        XCTAssertEqual(retry.window.upperBound, live.measuredAt)
+        let olderGap = try XCTUnwrap(DexcomWatchBackfill(liveReading: next, collectionStartedAt: sessionStart,
+            storedReadingTimes: [live.measuredAt, previousRun], deferredWindows: [newestGap.window]))
+        XCTAssertEqual(olderGap.window, first.window)
+        XCTAssertNil(DexcomWatchBackfill(liveReading: next, collectionStartedAt: sessionStart,
+            storedReadingTimes: [live.measuredAt, previousRun], deferredWindows: [newestGap.window, first.window]))
     }
 
     func testSecondaryWatchConfirmationPersistsWithoutChangingReadingProvenance() throws {
@@ -503,6 +815,32 @@ final class DirectWatchBridgeTests: XCTestCase {
             restored.recordWatchCollection(at: confirmation.addingTimeInterval(120))
             XCTAssertTrue(restored.valueIsFromWatch)
             XCTAssertEqual(restored.watchReceivedAt, confirmation)
+        }
+    }
+
+    func testSingleLinkOverlapPreservesOneLiveCollector() throws {
+        let modelDirectory = try XCTUnwrap(Bundle.main.url(forResource: "xdrip", withExtension: "momd"))
+        let model = try XCTUnwrap(NSManagedObjectModel(contentsOf: modelDirectory.appendingPathComponent("xdrip v36.mom")))
+        let coordinator = NSPersistentStoreCoordinator(managedObjectModel: model)
+        try coordinator.addPersistentStore(ofType: NSInMemoryStoreType, configurationName: nil, at: nil)
+        let context = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
+        context.persistentStoreCoordinator = coordinator
+
+        context.performAndWait {
+            let reading = BgReading(timeStamp: start, sensor: nil, calibration: nil, rawData: 100,
+                                    deviceName: "Libre 3", nsManagedObjectContext: context)
+            let receivedAt = start.addingTimeInterval(60)
+            reading.phoneCollectedLive = true
+            reading.recordWatchCollection(at: receivedAt, allowsSharedCollection: false)
+            XCTAssertFalse(reading.valueIsFromWatch)
+            XCTAssertFalse(reading.wasAlsoCollectedByWatch)
+
+            reading.phoneCollectedLive = false
+            reading.backfilledAt = receivedAt
+            reading.recordWatchCollection(at: receivedAt, allowsSharedCollection: false)
+            XCTAssertTrue(reading.valueIsFromWatch)
+            XCTAssertFalse(reading.wasAlsoCollectedByWatch)
+            XCTAssertNil(reading.backfilledAt)
         }
     }
 
@@ -646,15 +984,15 @@ final class DirectWatchBridgeTests: XCTestCase {
     }
 
     func testBackfilledReadingRetainsItsCollectionSessionThroughEncoding() throws {
-        var value = reading()
-        value.collectedAt = value.measuredAt.addingTimeInterval(900)
-        value.collectionSessionID = UUID()
-        let restored = try JSONDecoder().decode(DirectWatchReading.self, from: JSONEncoder().encode(value))
-        XCTAssertEqual(restored.collectionSessionID, value.collectionSessionID)
-        XCTAssertEqual(restored.measuredAt, value.measuredAt)
+        var value = try XCTUnwrap(reading().asDirectWatchBgReading())
+        value.watchCollectedAt = value.timeStamp.addingTimeInterval(900)
+        value.collectionSessionId = UUID()
+        let restored = try JSONDecoder().decode(DirectWatchBgReading.self, from: JSONEncoder().encode(value))
+        XCTAssertEqual(restored.collectionSessionId, value.collectionSessionId)
+        XCTAssertEqual(restored.timeStamp, value.timeStamp)
         var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? [String: Any])
-        legacy.removeValue(forKey: "collectionSessionID")
-        XCTAssertNil(try JSONDecoder().decode(DirectWatchReading.self, from: JSONSerialization.data(withJSONObject: legacy)).collectionSessionID)
+        legacy.removeValue(forKey: "collectionSessionId")
+        XCTAssertNil(try JSONDecoder().decode(DirectWatchBgReading.self, from: JSONSerialization.data(withJSONObject: legacy)).collectionSessionId)
     }
 
     @MainActor func testDexcomShareOutboxPausesAndResumesWithoutLosingReading() async throws {
@@ -686,13 +1024,11 @@ final class DirectWatchBridgeTests: XCTestCase {
             let body = Data(#"{"Code":"DuplicateEgvPosted"}"#.utf8)
             return (body, try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 500, httpVersion: nil, headerFields: nil)))
         }
-        let reading = DirectWatchReading(transmitterID: "8ABCDE", sensorStartCounter: 1,
-            sensorStartDate: start, transmitterSeconds: 600, measuredAt: start,
-            mgDl: 120, state: 6, family: .g6, collectedAt: start)
+        let reading = adjustedLibreUploadReading()
         uploader.receiveConfiguration(try shareUploadTestConfiguration(username: username, revision: 1, enabled: true))
         XCTAssertTrue(uploader.shouldOwnNewReading(collectedAt: start, phoneReachable: true, phoneSyncDisabled: true))
         XCTAssertFalse(uploader.shouldOwnNewReading(collectedAt: start, phoneReachable: true, phoneSyncDisabled: false))
-        XCTAssertTrue(uploader.stageReading(reading, alongside: []))
+        XCTAssertTrue(uploader.stageReading(reading) { nil })
         uploader.reconcileStagedReadings(committedIDs: [reading.id])
         uploader.retryPendingUploads()
         try await waitForShareUpload(uploader)
@@ -707,15 +1043,15 @@ final class DirectWatchBridgeTests: XCTestCase {
         try await waitForShareUpload(uploader)
         XCTAssertEqual(postAttempts, 2)
         XCTAssertEqual(uploader.pendingCount, 0)
-        XCTAssertEqual(uploader.readingStatus(for: reading), .uploaded)
+        XCTAssertEqual(uploader.readingStatus(forId: reading.id), .uploaded)
         XCTAssertTrue(requestURLs.allSatisfy { $0.host == URL(string: ConstantsDexcomShare.usBaseShareUrl)?.host })
         XCTAssertEqual(requestURLs.first?.path, "/ShareWebServices/Services/General/AuthenticatePublisherAccount")
         let entries = try XCTUnwrap(uploadedPayload?["Egvs"] as? [[String: Any]])
-        XCTAssertEqual(entries.first?["Value"] as? Int, 120)
+        XCTAssertEqual(entries.first?["Value"] as? Int, 65)
         XCTAssertEqual(entries.first?["ST"] as? String, "/Date(1790000000000)/")
         XCTAssertEqual(uploadedPayload?["SN"] as? String, "SM12345678")
         let restored = DirectWatchDexcomShareUploader(directory: directory)
-        XCTAssertEqual(restored.readingStatus(for: reading), .uploaded)
+        XCTAssertEqual(restored.readingStatus(forId: reading.id), .uploaded)
     }
 
     @MainActor func testShareAccountChangeDuringLoginKeepsQueuedDeliveriesOnTheirOriginalAccounts() async throws {
@@ -731,11 +1067,9 @@ final class DirectWatchBridgeTests: XCTestCase {
                                kSecAttrAccount: account] as CFDictionary)
             }
         }
-        let firstReading = DirectWatchReading(transmitterID: "8ABCDE", sensorStartCounter: 1,
-            sensorStartDate: start, transmitterSeconds: 600, measuredAt: start, mgDl: 120, state: 6, collectedAt: start)
+        let firstReading = watchUploadReading(at: start)
         let secondDate = start.addingTimeInterval(300)
-        let secondReading = DirectWatchReading(transmitterID: "8ABCDE", sensorStartCounter: 1,
-            sensorStartDate: start, transmitterSeconds: 900, measuredAt: secondDate, mgDl: 125, state: 6, collectedAt: secondDate)
+        let secondReading = watchUploadReading(at: secondDate, transmitterSeconds: 900, mgDl: 125)
         let firstSession = UUID().uuidString
         let secondSession = UUID().uuidString
         let nextConfiguration = try shareUploadTestConfiguration(username: secondAccount, revision: 2, enabled: true)
@@ -751,7 +1085,8 @@ final class DirectWatchBridgeTests: XCTestCase {
                 if authenticationAccounts.count == 1 {
                     let receiver = try XCTUnwrap(receivingUploader)
                     receiver.receiveConfiguration(nextConfiguration)
-                    XCTAssertTrue(receiver.stageReading(secondReading, alongside: [firstReading]))
+                    XCTAssertTrue(receiver.stageReading(id: secondReading.id, timeStamp: secondReading.timeStamp,
+                        mgDl: secondReading.mgDl, collectedAt: secondReading.watchCollectedAt) { (firstReading.timeStamp, firstReading.mgDl) })
                     receiver.reconcileStagedReadings(committedIDs: [secondReading.id])
                 }
                 return (try JSONEncoder().encode(UUID().uuidString), response)
@@ -766,7 +1101,8 @@ final class DirectWatchBridgeTests: XCTestCase {
         }
         receivingUploader = uploader
         uploader.receiveConfiguration(try shareUploadTestConfiguration(username: firstAccount, revision: 1, enabled: true))
-        XCTAssertTrue(uploader.stageReading(firstReading, alongside: []))
+        XCTAssertTrue(uploader.stageReading(id: firstReading.id, timeStamp: firstReading.timeStamp,
+            mgDl: firstReading.mgDl, collectedAt: firstReading.watchCollectedAt) { nil })
         uploader.reconcileStagedReadings(committedIDs: [firstReading.id])
         uploader.retryPendingUploads()
         try await waitForShareUpload(uploader)
@@ -796,6 +1132,12 @@ final class DirectWatchBridgeTests: XCTestCase {
     }
     private func reading(state: UInt8 = 6, mgDl: Double = 100, startOffset: Double = 0, seconds: UInt32 = 4600) -> DirectWatchReading {
         DirectWatchReading(transmitterID: "8ABCDE", sensorStartCounter: 1000, sensorStartDate: start.addingTimeInterval(startOffset), transmitterSeconds: seconds, measuredAt: start.addingTimeInterval(3600), mgDl: mgDl, state: state)
+    }
+
+    private func watchUploadReading(at timeStamp: Date, transmitterSeconds: UInt32 = 600, mgDl: Double = 120) -> DirectWatchBgReading {
+        DirectWatchBgReading(id: "8ABCDE:1:\(transmitterSeconds)", physicalSensorSessionId: "physical-session:g5g6:8ABCDE:1",
+                             timeStamp: timeStamp, mgDl: mgDl, overlapWindow: ConstantsDirectWatch.nativeReadingDuplicateWindow,
+                             watchCollectedAt: timeStamp)
     }
 
     func testCollectionControlRejectsOlderOfflineChoicesAndOrdersConcurrentChoices() throws {
@@ -884,6 +1226,57 @@ final class DirectWatchBridgeTests: XCTestCase {
                                                now: start, resumedAt: start, lastConnectedAt: start), .current)
     }
 
+    func testSingleLinkIndicatorUsesConnectionUntilFirstReadingAndThenUsesReadingAge() {
+        let connecting = DirectWatchSingleLinkConnection(state: .scanning)
+        let connected = DirectWatchSingleLinkConnection(state: .connected)
+        XCTAssertEqual(DirectWatchReadingStatus(singleLinkConnection: connecting, latestReadingAt: nil, now: start), .connecting)
+        XCTAssertEqual(DirectWatchReadingStatus(singleLinkConnection: connected, latestReadingAt: nil, now: start), .waiting)
+        XCTAssertEqual(DirectWatchReadingStatus(singleLinkConnection: connecting, latestReadingAt: start, now: start), .current)
+
+        let overdue = start.addingTimeInterval(ConstantsDirectWatch.readingOverdueAfter + 1)
+        XCTAssertEqual(DirectWatchReadingStatus(singleLinkConnection: connected, latestReadingAt: start, now: overdue), .overdue)
+    }
+
+    func testSingleLinkReadingStatusIgnoresQueuedReadingsFromAnEarlierCollection() {
+        let generation = UUID()
+        var reading = watchUploadReading(at: start)
+        XCTAssertFalse(reading.belongsToSingleLinkCollection(generation, physicalSensorSessionID: reading.physicalSensorSessionId))
+
+        reading.collectionSessionId = UUID()
+        XCTAssertFalse(reading.belongsToSingleLinkCollection(generation, physicalSensorSessionID: reading.physicalSensorSessionId))
+
+        reading.collectionSessionId = generation
+        XCTAssertFalse(reading.belongsToSingleLinkCollection(generation, physicalSensorSessionID: "different sensor"))
+        XCTAssertTrue(reading.belongsToSingleLinkCollection(generation, physicalSensorSessionID: reading.physicalSensorSessionId))
+    }
+
+    func testLibreSyncPreservesTheCurrentHandoffForReadingStatus() throws {
+        let generation = UUID()
+        let earlier = DirectWatchBgReading(id: "sensor:5", physicalSensorSessionId: "sensor", timeStamp: start,
+                                           mgDl: 120, overlapWindow: 30, collectionSessionId: UUID())
+        let latest = DirectWatchBgReading(id: "sensor:6", physicalSensorSessionId: "sensor", timeStamp: start.addingTimeInterval(60),
+                                          mgDl: 123, overlapWindow: 30, collectionSessionId: generation)
+        let batch = [earlier, latest]
+        for outgoing in [batch.suffix(1), batch.suffix(2)] {
+            let payload = try XCTUnwrap(DirectWatchBgReading.encodeSyncBatch(outgoing))
+            let received = try JSONDecoder().decode([DirectWatchBgReading].self, from: payload)
+            XCTAssertEqual(received, Array(outgoing))
+            let confirmed = received.filter { $0.belongsToSingleLinkCollection(generation, physicalSensorSessionID: "sensor") }
+            XCTAssertEqual(confirmed, [latest])
+        }
+    }
+
+    func testWaitingForFirstWatchReadingUsesTheSameOrangeAsConnecting() {
+        let iphone = DirectWatchReadingStatus(singleLinkConnection: nil, latestReadingAt: nil, now: start)
+        let watch = DirectWatchReadingStatus(singleLinkConnection: .init(state: .scanning), latestReadingAt: nil, now: start)
+        let dexcom = DirectWatchReadingStatus(isConfigured: true, isSuspended: false, latestReadingAt: nil, now: start)
+
+        XCTAssertEqual(ConstantsDirectWatch.statusColor(for: iphone), Color.orange)
+        XCTAssertEqual(ConstantsDirectWatch.statusColor(for: watch), Color.orange)
+        XCTAssertEqual(ConstantsDirectWatch.statusColor(for: dexcom), Color.orange)
+        XCTAssertEqual(ConstantsDirectWatch.statusColor(for: .overdue), Color.red)
+    }
+
     func testSharedBannerUsesReadingAgeAndSetupState() {
         func status(_ seconds: Double, configured: Bool = true, suspended: Bool = false) -> DirectWatchReadingStatus {
             DirectWatchReadingStatus(isConfigured: configured, isSuspended: suspended,
@@ -908,7 +1301,7 @@ final class DirectWatchBridgeTests: XCTestCase {
     }
 
     func testPendingRecoveryRetriesKnownPeripheralBeforeForegroundDiscovery() {
-        let policy = DirectWatchCollectionPolicy.self
+        let policy = DirectWatchDexcomCollectionPolicy.self
         XCTAssertEqual(policy.pendingRecovery(startedAt: nil, now: start, isForeground: true, savedRetryCount: 0), .wait)
         XCTAssertEqual(policy.pendingRecovery(startedAt: start, now: start.addingTimeInterval(60), isForeground: true, savedRetryCount: 0), .wait)
         XCTAssertEqual(policy.pendingRecovery(startedAt: start, now: start.addingTimeInterval(2 * 60), isForeground: true, savedRetryCount: 0), .retrySavedPeripheral)
@@ -918,7 +1311,7 @@ final class DirectWatchBridgeTests: XCTestCase {
     }
 
     func testBackgroundWakeRetriesStalledRequestsAndNeverStartsDiscovery() {
-        let policy = DirectWatchCollectionPolicy.self
+        let policy = DirectWatchDexcomCollectionPolicy.self
         let retryAt = start.addingTimeInterval(policy.pendingConnectionLimit)
         XCTAssertEqual(policy.pendingRecovery(startedAt: nil, now: retryAt, isForeground: false, savedRetryCount: 0), .wait)
         XCTAssertEqual(policy.pendingRecovery(startedAt: start, now: retryAt.addingTimeInterval(-1), isForeground: false, savedRetryCount: 0), .wait)
@@ -936,16 +1329,16 @@ final class DirectWatchBridgeTests: XCTestCase {
         updated.low = 80
         updated.high = 200
         updated.deviceName = "Anubis G6"
-        XCTAssertFalse(DirectWatchCollectionPolicy.requiresBluetoothRestart(previous: original, next: updated))
-        XCTAssertTrue(DirectWatchCollectionPolicy.requiresBluetoothRestart(previous: original, next: nil))
-        XCTAssertTrue(DirectWatchCollectionPolicy.requiresBluetoothRestart(previous: nil, next: original))
+        XCTAssertFalse(DirectWatchDexcomCollectionPolicy.requiresBluetoothRestart(previous: original, next: updated))
+        XCTAssertTrue(DirectWatchDexcomCollectionPolicy.requiresBluetoothRestart(previous: original, next: nil))
+        XCTAssertTrue(DirectWatchDexcomCollectionPolicy.requiresBluetoothRestart(previous: nil, next: original))
         updated.sensorStartDate = start.addingTimeInterval(3600)
-        XCTAssertTrue(DirectWatchCollectionPolicy.requiresBluetoothRestart(previous: original, next: updated))
-        XCTAssertTrue(DirectWatchCollectionPolicy.requiresBluetoothRestart(previous: original, next: configuration(slot: 2)))
+        XCTAssertTrue(DirectWatchDexcomCollectionPolicy.requiresBluetoothRestart(previous: original, next: updated))
+        XCTAssertTrue(DirectWatchDexcomCollectionPolicy.requiresBluetoothRestart(previous: original, next: configuration(slot: 2)))
     }
 
     func testG6ReconnectWaitsOutCompletedCycleWithoutMissingNextCycle() {
-        let policy = DirectWatchCollectionPolicy.self
+        let policy = DirectWatchDexcomCollectionPolicy.self
         XCTAssertEqual(policy.reconnectDelay(family: .g6, completedAt: nil, failedAttempts: 0, now: start), 0)
         XCTAssertEqual(policy.reconnectDelay(family: .g6, completedAt: start, failedAttempts: 0, now: start), 60)
         XCTAssertEqual(policy.reconnectDelay(family: .g6, completedAt: start, failedAttempts: 0, now: start.addingTimeInterval(20)), 40)
@@ -957,7 +1350,7 @@ final class DirectWatchBridgeTests: XCTestCase {
     }
 
     func testFailedConnectionsBackOffWithoutUnboundedDelay() {
-        let policy = DirectWatchCollectionPolicy.self
+        let policy = DirectWatchDexcomCollectionPolicy.self
         for (attempt, expected) in [(1, 2.0), (2, 4.0), (3, 8.0), (4, 16.0), (5, 30.0), (100, 30.0)] {
             XCTAssertEqual(policy.reconnectDelay(family: .g6, completedAt: nil, failedAttempts: attempt, now: start), expected)
         }
@@ -966,11 +1359,11 @@ final class DirectWatchBridgeTests: XCTestCase {
     }
 
     func testInvalidDelayedRequestFallsBackOnlyOnceAndNeverLoops() {
-        XCTAssertEqual(DirectWatchCollectionPolicy.invalidConnectionRecovery(usedDelayOption: true), .retryWithoutOptions)
+        XCTAssertEqual(DirectWatchDexcomCollectionPolicy.invalidConnectionRecovery(usedDelayOption: true), .retryWithoutOptions)
         // The fallback sends no options. Rejection of that request must stop, rather than
         // generating the thousands of invalid-parameter retries seen on the physical Watch.
         for _ in 0..<10 {
-            XCTAssertEqual(DirectWatchCollectionPolicy.invalidConnectionRecovery(usedDelayOption: false), .stopInvalidRequest)
+            XCTAssertEqual(DirectWatchDexcomCollectionPolicy.invalidConnectionRecovery(usedDelayOption: false), .stopInvalidRequest)
         }
     }
     func testAnubisAllowsExtraSlotButRejectsPhoneConflict() {
@@ -1020,24 +1413,70 @@ final class DirectWatchBridgeTests: XCTestCase {
         XCTAssertNotEqual(reading().id, reading(seconds: 4900).id)
     }
     func testRecordsRoundTripWithoutLosingMeasurementIdentity() throws {
-        let source = [reading(), reading(seconds: 4900)]
-        let restored = try JSONDecoder().decode([DirectWatchReading].self, from: JSONEncoder().encode(source))
+        let source = try [reading(), reading(seconds: 4900)].map { try XCTUnwrap($0.asDirectWatchBgReading()) }
+        let restored = try JSONDecoder().decode([DirectWatchBgReading].self, from: JSONEncoder().encode(source))
         XCTAssertEqual(restored, source)
         XCTAssertEqual(Set(restored.map(\.id)).count, 2)
     }
 
+    func testLibre3LivePacketDoesNotFillAnInferredFiveMinuteGap() {
+        let cutoff = start.addingTimeInterval(4 * 60 + 50)
+        let live = GlucoseData(timeStamp: start.addingTimeInterval(60), glucoseLevelRaw: 100)
+        XCTAssertFalse(live.fillsHistoricalGap(for: .Libre3, slotCutoff: cutoff))
+        XCTAssertTrue(live.fillsHistoricalGap(for: .dexcomG7, slotCutoff: cutoff))
+
+        let historical = GlucoseData(timeStamp: start, glucoseLevelRaw: 100, backfilledAt: start.addingTimeInterval(120))
+        XCTAssertTrue(historical.fillsHistoricalGap(for: .Libre3, slotCutoff: cutoff))
+    }
+
+    func testLibre2WatchHistoryCanFillARecentGapWithoutChangingPhoneBackfill() {
+        let measuredAt = start.addingTimeInterval(60)
+        let cutoff = start
+        let historical = GlucoseData(timeStamp: measuredAt, glucoseLevelRaw: 100, backfilledAt: start.addingTimeInterval(120))
+        XCTAssertFalse(historical.fillsHistoricalGap(for: .Libre2, slotCutoff: cutoff))
+        historical.valueIsFromWatch = true
+        XCTAssertTrue(historical.fillsHistoricalGap(for: .Libre2, slotCutoff: cutoff))
+
+        let live = GlucoseData(timeStamp: start, glucoseLevelRaw: 100)
+        live.valueIsFromWatch = true
+        XCTAssertFalse(live.fillsHistoricalGap(for: .Libre2, slotCutoff: cutoff))
+    }
+
+    func testLibre3WatchPacketUsesNativeHistoryFlagAcrossSync() throws {
+        let sampled = start
+        let arrival = sampled.addingTimeInterval(60)
+        let reading = DirectWatchBgReading(id: "libre3:1", physicalSensorSessionId: "libre3",
+                                           timeStamp: sampled, mgDl: 100, overlapWindow: 30,
+                                           watchCollectedAt: arrival, watchBackfilled: true)
+        let decoded = try JSONDecoder().decode(DirectWatchBgReading.self, from: JSONEncoder().encode(reading))
+        XCTAssertTrue(decoded.isWatchBackfill)
+        XCTAssertEqual(decoded.timeStamp, sampled)
+        XCTAssertEqual(decoded.watchCollectedAt, arrival)
+
+        var live = decoded
+        live.watchBackfilled = false
+        live.watchCollectedAt = sampled.addingTimeInterval(600)
+        XCTAssertFalse(live.isWatchBackfill)
+    }
+
+    func testWatchLogSnapshotPreservesRecentCompleteUTF8Lines() {
+        let data = DirectWatchLogReply.snapshot(lines: ["old entry", "café", "new"], limit: 10)
+        XCTAssertEqual(String(decoding: data, as: UTF8.self), "café\nnew\n")
+        XCTAssertEqual(data.count, 10)
+    }
+
     func testWatchBackfillUsesWatchCollectionTimeRatherThanPhoneSyncTime() throws {
-        var collected = reading()
-        collected.collectedAt = collected.measuredAt.addingTimeInterval(5 * 60 - 1)
+        var collected = try XCTUnwrap(reading().asDirectWatchBgReading())
+        collected.watchCollectedAt = collected.timeStamp.addingTimeInterval(5 * 60 - 1)
         XCTAssertFalse(collected.isWatchBackfill)
-        collected.collectedAt = collected.measuredAt.addingTimeInterval(5 * 60)
+        collected.watchCollectedAt = collected.timeStamp.addingTimeInterval(5 * 60)
         XCTAssertTrue(collected.isWatchBackfill)
-        let restored = try JSONDecoder().decode(DirectWatchReading.self, from: JSONEncoder().encode(collected))
-        XCTAssertEqual(restored.collectedAt, collected.collectedAt)
+        let restored = try JSONDecoder().decode(DirectWatchBgReading.self, from: JSONEncoder().encode(collected))
+        XCTAssertEqual(restored.watchCollectedAt, collected.watchCollectedAt)
         var legacyPayload = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(collected)) as? [String: Any])
-        legacyPayload.removeValue(forKey: "collectedAt") // Earlier Watch builds did not send this timestamp.
-        let legacy = try JSONDecoder().decode(DirectWatchReading.self, from: JSONSerialization.data(withJSONObject: legacyPayload))
-        XCTAssertNil(legacy.collectedAt)
+        legacyPayload.removeValue(forKey: "watchCollectedAt")
+        let legacy = try JSONDecoder().decode(DirectWatchBgReading.self, from: JSONSerialization.data(withJSONObject: legacyPayload))
+        XCTAssertNil(legacy.watchCollectedAt)
         XCTAssertFalse(legacy.isWatchBackfill)
     }
 
@@ -1123,14 +1562,14 @@ final class DirectWatchBridgeTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let pending = try JSONEncoder().encode([reading()])
+        let pending = try JSONEncoder().encode([XCTUnwrap(reading().asDirectWatchBgReading())])
         let legacy = directory.appendingPathComponent("G6WatchCollector.json")
         try pending.write(to: legacy)
         let migrated = DirectWatchCompatibility.collectorStoreURL(in: directory)
         XCTAssertEqual(migrated.lastPathComponent, "DirectWatchCollector.json")
         XCTAssertEqual(try Data(contentsOf: migrated), pending)
         XCTAssertEqual(try Data(contentsOf: legacy), pending)
-        let current = try JSONEncoder().encode([reading(seconds: 4900)])
+        let current = try JSONEncoder().encode([XCTUnwrap(reading(seconds: 4900).asDirectWatchBgReading())])
         try current.write(to: migrated)
         XCTAssertEqual(try Data(contentsOf: DirectWatchCompatibility.collectorStoreURL(in: directory)), current)
     }
@@ -1321,5 +1760,423 @@ extension DirectWatchBridgeTests {
         XCTAssertEqual(g7Lines.first, "Direct to Watch: configured")
         XCTAssertTrue(g7Lines.contains("Watch collection paused: false"))
         XCTAssertTrue(g7Lines.contains("Watch reachable now: false"))
+    }
+}
+
+extension DirectWatchBridgeTests {
+    func testLibre3GrantProfileContainsNoReconnectSecretsAndRejectsChangedPairing() throws {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let binding = DirectWatchPolicyControls.Binding(watchID: "watch", deviceID: "sensor", sensorSessionID: "session")
+        var record = Libre3PairingRecord(
+            serial: "sensor", receiverID: 42, blePIN: Data([1, 2, 3, 4]),
+            phase5Key: Data(repeating: 0xA7, count: 16), cryptoVersion: 1, bleAddress: "01:02:03:04:05:06",
+            firmware: "test", generation: 1, wearMinutes: 20_160, warmupMinutes: 60,
+            startedAt: start, nfcCompleted: true, authenticated: true
+        )
+        let profile = try XCTUnwrap(DirectWatchLibre3Profile(binding: binding, record: record))
+        let encoded = try JSONEncoder().encode(profile)
+        let keys = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        XCTAssertEqual(Set(keys.keys), ["binding", "sensorStartDate", "credentialID"])
+        XCTAssertTrue(profile.matches(record))
+        XCTAssertEqual(DirectWatchLibre3Profile.decode(encoded, binding: binding), profile)
+        XCTAssertNil(DirectWatchLibre3Profile.decode(encoded, binding: .init(watchID: "other", deviceID: "sensor", sensorSessionID: "session")))
+        record.lastLifeCount = 100
+        XCTAssertTrue(profile.matches(record))
+        record.blePIN = Data([4, 3, 2, 1])
+        XCTAssertFalse(profile.matches(record))
+        record.phase5Key = nil
+        XCTAssertNil(DirectWatchLibre3Profile(binding: binding, record: record))
+    }
+
+    func testLegacyDexcomReadingRetainsItsWireIdentityAndUploadFlags() throws {
+        let original = DirectWatchReading(
+            transmitterID: "8ABCDEF", sensorStartCounter: 100, sensorStartDate: start,
+            transmitterSeconds: 400, measuredAt: start.addingTimeInterval(300), mgDl: 109, state: 6,
+            collectedAt: start.addingTimeInterval(330), collectionSessionID: UUID(), watchNightscoutOwned: true
+        )
+        var reading = try JSONDecoder().decode(DirectWatchBgReading.self, from: JSONEncoder().encode(original))
+        XCTAssertEqual(reading.id, original.id)
+        XCTAssertEqual(reading.watchCollectedAt, original.collectedAt)
+        XCTAssertEqual(reading.collectionSessionId, original.collectionSessionID)
+        XCTAssertEqual(reading.watchNightscoutOwned, true)
+        reading.watchDexcomShareOwned = true
+        let legacy = try JSONDecoder().decode(DirectWatchReading.self, from: JSONEncoder().encode(reading))
+        XCTAssertEqual(legacy.id, original.id)
+        XCTAssertEqual(legacy.watchDexcomShareOwned, true)
+    }
+}
+
+extension DirectWatchBridgeTests {
+    private func libreShareGrant() -> DirectWatchPolicyControls.Grant.ID {
+        .init(standby: .init(binding: .init(watchID: "test-watch", deviceID: "libre-sensor", sensorSessionID: "sensor-session"),
+                             generation: UUID(), revision: 1), generation: UUID(), sequence: 1)
+    }
+
+    func testLibreStalledReconnectWaitsFiveMinutesAndRearmsOnlyForFreshWatchGlucose() {
+        let collectedAt = start.addingTimeInterval(60)
+        for sensor in ["libre2", "libre3"] {
+            let first = DirectWatchBgReading(id: "\(sensor):100", physicalSensorSessionId: sensor,
+                                            timeStamp: start, mgDl: 100, overlapWindow: 30,
+                                            watchCollectedAt: collectedAt, watchBackfilled: false)
+            let nextCollection = collectedAt.addingTimeInterval(360)
+            let backfill = DirectWatchBgReading(id: "\(sensor):99", physicalSensorSessionId: sensor,
+                                               timeStamp: start.addingTimeInterval(-60), mgDl: 100, overlapWindow: 30,
+                                               watchCollectedAt: nextCollection, watchBackfilled: true)
+            let next = DirectWatchBgReading(id: "\(sensor):106", physicalSensorSessionId: sensor,
+                                           timeStamp: start.addingTimeInterval(360), mgDl: 100, overlapWindow: 30,
+                                           watchCollectedAt: nextCollection, watchBackfilled: false)
+            XCTAssertNil(DirectWatchSingleLinkPolicy.stalledReconnectDeadline(
+                isReconnecting: false, lastFreshReading: first, attemptedForReadingID: nil))
+            XCTAssertEqual(DirectWatchSingleLinkPolicy.stalledReconnectDeadline(
+                isReconnecting: true, lastFreshReading: first, attemptedForReadingID: nil), collectedAt.addingTimeInterval(300))
+            XCTAssertNil(DirectWatchSingleLinkPolicy.stalledReconnectDeadline(
+                isReconnecting: true, lastFreshReading: first, attemptedForReadingID: first.id))
+            XCTAssertNil(DirectWatchSingleLinkPolicy.stalledReconnectDeadline(
+                isReconnecting: true, lastFreshReading: backfill, attemptedForReadingID: first.id))
+            XCTAssertEqual(DirectWatchSingleLinkPolicy.stalledReconnectDeadline(
+                isReconnecting: true, lastFreshReading: next, attemptedForReadingID: first.id), nextCollection.addingTimeInterval(300))
+        }
+    }
+
+    func testLibreSyncPrefersCurrentSensorAndSkipsUnacknowledgedRowsUntilRetry() {
+        let oldSensorReadings = (0..<ConstantsDirectWatch.maximumSyncBatchReadings).map { index in
+            DirectWatchBgReading(id: "old:\(index)", physicalSensorSessionId: "old", timeStamp: start.addingTimeInterval(-Double(index + 1) * 60),
+                                 mgDl: 100, overlapWindow: 30)
+        }
+        let live = DirectWatchBgReading(id: "current:2", physicalSensorSessionId: "current", timeStamp: start,
+                                        mgDl: 100, overlapWindow: 30)
+        let backfill = DirectWatchBgReading(id: "current:1", physicalSensorSessionId: "current", timeStamp: start.addingTimeInterval(-60),
+                                            mgDl: 101, overlapWindow: 30, watchBackfilled: true)
+        let readings = [live, backfill] + oldSensorReadings
+        let pending = Set(readings.map(\.id))
+
+        XCTAssertEqual(DirectWatchSingleLinkPolicy.pendingSyncBatch(
+            readings, pendingIDs: pending, deferredIDs: [], preferredSensorID: "current", now: start
+        ).map(\.id), [live.id, backfill.id])
+        XCTAssertEqual(DirectWatchSingleLinkPolicy.pendingSyncBatch(
+            readings, pendingIDs: pending, deferredIDs: [live.id], preferredSensorID: "current", now: start
+        ).map(\.id), [backfill.id])
+        XCTAssertEqual(DirectWatchSingleLinkPolicy.pendingSyncBatch(
+            readings, pendingIDs: pending, deferredIDs: Set([live.id, backfill.id]), preferredSensorID: "current", now: start
+        ).map(\.id), oldSensorReadings.map(\.id))
+    }
+
+    @MainActor func testLibreResetRequiresReleaseAndTheSameWatchGrant() async {
+        let id = libreShareGrant()
+        var grant: DirectWatchPolicyControls.Grant? = .watch(id, .collecting)
+        var discoveryStarts = 0
+
+        let unconfirmed = await DirectWatchSingleLinkPolicy.resetWatchConnection(
+            id, current: { grant }, hasCurrentRadio: { true }, prepare: { false },
+            startDiscovery: {
+                discoveryStarts += 1
+                return true
+            }
+        )
+        XCTAssertFalse(unconfirmed)
+        XCTAssertEqual(discoveryStarts, 0)
+
+        let superseded = await DirectWatchSingleLinkPolicy.resetWatchConnection(
+            id, current: { grant }, hasCurrentRadio: { true },
+            prepare: {
+                grant = nil
+                return true
+            },
+            startDiscovery: {
+                discoveryStarts += 1
+                return true
+            }
+        )
+        XCTAssertFalse(superseded)
+        XCTAssertEqual(discoveryStarts, 0)
+
+        grant = .watch(id, .collecting)
+        let confirmed = await DirectWatchSingleLinkPolicy.resetWatchConnection(
+            id, current: { grant }, hasCurrentRadio: { true }, prepare: { true },
+            startDiscovery: {
+                discoveryStarts += 1
+                return true
+            }
+        )
+        XCTAssertTrue(confirmed)
+        XCTAssertEqual(discoveryStarts, 1)
+    }
+
+    @MainActor func testQueuedStandbyWaitsForMatchingWatchReceipt() async throws {
+        let id = libreShareGrant().standby
+        let request = try DirectWatchMessages.StandbyRequest(action: .prepare, id: id)
+        var saved: DirectWatchPolicyControls.Standby?
+
+        let queued = try await DirectWatchSingleLinkPolicy.updateWatchStandby(
+            .prepare, candidate: id, current: nil, phoneGrant: nil, canExchange: true,
+            readSelection: { (id.binding, id.generation) },
+            save: { saved = $0 },
+            exchange: { action, requestedID in
+                XCTAssertEqual(action, .prepare)
+                XCTAssertEqual(requestedID, id)
+                XCTAssertEqual(saved?.state, .pending)
+                return .queued
+            }
+        )
+
+        XCTAssertTrue(queued)
+        let pending = try XCTUnwrap(saved)
+        XCTAssertEqual(pending.state, .pending)
+        let stale = try DirectWatchMessages.StandbyRequest(action: .prepare, id: libreShareGrant().standby)
+        XCTAssertNil(request.receipt(in: stale.payload))
+        let receipt = try XCTUnwrap(request.receipt(in: request.reply(after: .standbySaved(id))))
+        XCTAssertNil(DirectWatchPolicyControls.recordReadiness(receipt, for: pending, selectedBinding: nil))
+        XCTAssertEqual(DirectWatchPolicyControls.recordReadiness(receipt, for: pending, selectedBinding: id.binding)?.state, .ready)
+    }
+
+    @MainActor func testRemovingStandbyStillRequiresLiveConfirmation() async throws {
+        let id = libreShareGrant().standby
+        let ready = DirectWatchPolicyControls.Standby(id: id, state: .ready)
+        do {
+            _ = try await DirectWatchSingleLinkPolicy.updateWatchStandby(
+                .remove, candidate: nil, current: ready, phoneGrant: nil, canExchange: true,
+                readSelection: { (id.binding, id.generation) },
+                save: { _ in XCTFail("Should not save a removal without a receipt") },
+                exchange: { _, _ in .queued }
+            )
+            XCTFail("Expected unconfirmed removal")
+        } catch DirectWatchSingleLinkPolicy.StandbyError.unconfirmed {}
+    }
+
+    func testReturningLibreCollectionKeepsTheWatchConnectionPrepared() {
+        let id = libreShareGrant()
+        let standby = DirectWatchPolicyControls.Standby(id: id.standby, state: .ready)
+        let watch = DirectWatchSingleLinkPolicy.watchStatus(
+            standby: standby, watchGrant: .watch(id, .returned(resumeData: Data([1]))), pending: nil,
+            hasCompetingConfiguredBinding: false, hasConfiguration: false, configuredDeviceID: nil,
+            hasMatchingRadio: false, canRetryColdReturn: false, storageFailed: false,
+            confirmedStandbyGeneration: id.standby.generation
+        )
+        let phone = DirectWatchSingleLinkPolicy.phoneStatus(
+            selectedBinding: id.standby.binding, standby: standby, phoneGrant: .phone(id, .returned(confirmed: true)),
+            canPrepareBinding: true, isBusy: false
+        )
+
+        XCTAssertTrue(watch.showsSingleLinkControls)
+        XCTAssertTrue(watch.isInStandby)
+        XCTAssertFalse(watch.canCollect)
+        XCTAssertTrue(phone.isPrepared)
+        XCTAssertEqual(phone.phase, .returned)
+    }
+
+    func testDisconnectedLibreStandbyHidesTheWatchPageAndSwitchControls() {
+        let id = libreShareGrant()
+        let standby = DirectWatchPolicyControls.Standby(id: id.standby, state: .ready)
+        let phone = DirectWatchSingleLinkPolicy.phoneStatus(
+            selectedBinding: nil, standby: standby, phoneGrant: nil,
+            canPrepareBinding: false, isBusy: false, matchesSavedDevice: true
+        )
+        XCTAssertTrue(phone.isPrepared)
+        XCTAssertEqual(phone.phase, .suspended)
+        XCTAssertFalse(phone.canPrepare)
+        XCTAssertTrue(phone.canRemove)
+        XCTAssertFalse(phone.handoff.enabled)
+
+        func watchStatus(confirmedGeneration: UUID?) -> DirectWatchSingleLinkPolicy.WatchStatus {
+            DirectWatchSingleLinkPolicy.watchStatus(
+                standby: standby, watchGrant: nil, pending: nil, hasCompetingConfiguredBinding: false,
+                hasConfiguration: false, configuredDeviceID: nil, hasMatchingRadio: false,
+                canRetryColdReturn: false, storageFailed: false, confirmedStandbyGeneration: confirmedGeneration
+            )
+        }
+        let disconnected = watchStatus(confirmedGeneration: nil)
+        XCTAssertFalse(disconnected.showsSingleLinkControls)
+        XCTAssertFalse(disconnected.isInStandby)
+        XCTAssertNil(disconnected.handoffRequest)
+        XCTAssertFalse(watchStatus(confirmedGeneration: UUID()).showsSingleLinkControls)
+        let reconnected = watchStatus(confirmedGeneration: id.standby.generation)
+        XCTAssertTrue(reconnected.showsSingleLinkControls)
+        XCTAssertTrue(reconnected.isInStandby)
+        XCTAssertNotNil(reconnected.handoffRequest)
+    }
+
+    func testLibreWatchConnectionRemainsVisibleWhenTheWatchOwnsTheLink() {
+        let id = libreShareGrant()
+        let ready = DirectWatchPolicyControls.Standby(id: id.standby, state: .ready)
+        let removed = DirectWatchPolicyControls.Standby(id: id.standby, state: .removed)
+
+        XCTAssertTrue(DirectWatchSingleLinkPolicy.showsWatchConnection(
+            standby: ready, watchGrant: .watch(id, .collecting), confirmedStandbyGeneration: nil
+        ))
+        XCTAssertFalse(DirectWatchSingleLinkPolicy.showsWatchConnection(
+            standby: removed, watchGrant: nil, confirmedStandbyGeneration: id.standby.generation
+        ))
+    }
+
+    func testLibreStandbyRequiresTheActiveSensorAndSelectedWatchForPresentation() {
+        let id = libreShareGrant()
+        let binding = id.standby.binding
+        let ready = DirectWatchPolicyControls.Standby(id: id.standby, state: .ready)
+        func confirmed(_ standby: DirectWatchPolicyControls.Standby, grant: DirectWatchPolicyControls.Grant? = nil,
+                       sensorID: String? = binding.sensorSessionID, watchID: String? = binding.watchID) -> Bool {
+            DirectWatchSingleLinkPolicy.confirmedStandby(
+                standby, phoneGrant: grant, activeSensorID: sensorID, selectedWatchID: watchID
+            ) != nil
+        }
+
+        XCTAssertTrue(confirmed(ready))
+        XCTAssertTrue(confirmed(ready, grant: .phone(id, .returned(confirmed: true))))
+        XCTAssertFalse(confirmed(ready, sensorID: nil))
+        XCTAssertFalse(confirmed(ready, sensorID: "different sensor"))
+        XCTAssertFalse(confirmed(ready, watchID: "different watch"))
+        XCTAssertFalse(confirmed(.init(id: id.standby, state: .pending)))
+        XCTAssertFalse(confirmed(.init(id: id.standby, state: .removed)))
+        XCTAssertFalse(confirmed(ready, grant: .phone(id, .revoking)))
+        XCTAssertFalse(confirmed(ready, grant: .phone(id, .revoked)))
+    }
+
+    @MainActor func testSwitchKeepsPhoneCollectingUntilWatchReady() async throws {
+        let id = libreShareGrant()
+        let standby = DirectWatchPolicyControls.Standby(id: id.standby, state: .ready)
+        let request = try XCTUnwrap(DirectWatchSingleLinkPolicy.phoneOutboundRequest(for: standby, current: nil))
+        var saved: DirectWatchPolicyControls.Grant?
+
+        do {
+            _ = try await DirectWatchSingleLinkPolicy.phoneHandoff(
+                request, admission: .newGrant, fromWatch: false, preparation: standby, current: nil,
+                generation: id.generation, effects: .init(
+                    isCurrent: { $0 == saved }, saveNewGrant: { saved = $0 }, saveGrant: { saved = $0 },
+                    requestReady: { readyID in
+                        XCTAssertEqual(readyID, id)
+                        return nil
+                    },
+                    releasePhone: { _, _ in
+                        XCTFail("The iPhone must keep collecting before the Watch says it is ready")
+                        return Data()
+                    },
+                    sendStart: { _, _ in
+                        XCTFail("The Watch must not start without a confirmed iPhone release")
+                        return nil
+                    },
+                    requestRelease: { _ in nil }, confirmReturn: { _ in nil }, resumePhone: { _, _ in false }
+                )
+            )
+            XCTFail("Expected an unconfirmed switch")
+        } catch DirectWatchSingleLinkPolicy.HandoffError.unconfirmed {}
+
+        XCTAssertEqual(saved, .phone(id, .releasingPhone(resumeData: nil)))
+        XCTAssertEqual(DirectWatchSingleLinkPolicy.phoneOutboundRequest(for: standby, current: saved), request)
+    }
+
+    @MainActor func testWatchSwitchRetriesDoNotReplayCommittedFeedback() {
+        let id = libreShareGrant()
+        let standby = DirectWatchPolicyControls.Standby(id: id.standby, state: .ready)
+        let release = DirectWatchPolicyControls.Receipt.released(id, by: .phone, resumeData: Data([1]))
+        var grant: DirectWatchPolicyControls.Grant?
+        var starts = 0
+
+        func startWatch() -> DirectWatchPolicyControls.Receipt? {
+            DirectWatchSingleLinkPolicy.receiveStart(
+                id, release: release, standby: standby, current: grant, canReceiveStart: true, radioIsLive: starts > 0,
+                prepareAdapter: { _ in (attach: {}, start: { starts += 1 }) },
+                save: {
+                    grant = $0
+                    return true
+                }, refreshSettings: {}
+            )
+        }
+
+        XCTAssertEqual(startWatch(), .started(id))
+        XCTAssertEqual(startWatch(), .started(id))
+        XCTAssertEqual(starts, 1)
+
+        var returned = DirectWatchPolicyControls.Grant.watch(id, .returning(resumeData: Data([1])))
+        var returnCommits = 0
+        func confirmReturn() -> DirectWatchPolicyControls.Receipt? {
+            DirectWatchSingleLinkPolicy.receiveReturnConfirmation(.returnConfirmed(id), current: returned, save: {
+                returned = $0
+                returnCommits += 1
+                return true
+            })
+        }
+
+        XCTAssertEqual(confirmReturn(), .returnConfirmed(id))
+        XCTAssertEqual(confirmReturn(), .returnConfirmed(id))
+        XCTAssertEqual(returnCommits, 1)
+    }
+
+    func testLibre3ReadyMessageAcceptsProvisioningOnlyOnReady() throws {
+        let id = libreShareGrant()
+        let ready = try DirectWatchMessages.GrantRequest(action: .ready, id: id, profile: Data([1]))
+        var payload = ready.payload
+        payload[DirectWatchLibre3Profile.credentialMessageKey] = Data([2])
+        XCTAssertEqual(DirectWatchMessages.GrantRequest(payload: payload)?.id, id)
+        payload[DirectWatchLibre3Profile.credentialMessageKey] = Data(repeating: 2, count: DirectWatchLibre3Profile.maximumProvisioningBytes + 1)
+        XCTAssertNil(DirectWatchMessages.GrantRequest(payload: payload))
+
+        var release = try DirectWatchMessages.GrantRequest(action: .release, id: id).payload
+        release[DirectWatchLibre3Profile.credentialMessageKey] = Data([2])
+        XCTAssertNil(DirectWatchMessages.GrantRequest(payload: release))
+    }
+
+    func testLibreGrantCarriesShareSettingsForAnyMasterSensor() throws {
+        let suite = "libre-share-settings-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.isMaster = true
+        defaults.uploadReadingstoDexcomShare = true
+        defaults.dexcomShareAccountName = "test-user"
+        defaults.dexcomSharePassword = "test-password"
+        defaults.dexcomShareUploadSerialNumber = "SM12345678"
+        defaults.set(1.0, forKey: DirectWatchSettings.revisionKey)
+        let (share, credentials) = DirectWatchPhoneSettings.dexcomShareConfiguration(defaults, cloudUploadEnabled: true)
+        XCTAssertTrue(share.enabled)
+        XCTAssertEqual(credentials?.username, "test-user")
+        let (nightscout, nightscoutCredentials) = DirectWatchPhoneSettings.nightscoutConfiguration(defaults, cloudUploadEnabled: true)
+        XCTAssertFalse(nightscout.enabled)
+        let settings = DirectWatchMessages.GrantRequest.Settings(
+            alerts: .init(isMgDl: true, urgentLowSchedule: nil, lowSchedule: nil),
+            nightscout: nightscout, credentials: nightscout.enabled ? nightscoutCredentials : nil,
+            dexcomShare: share, dexcomShareCredentials: credentials
+        )
+        let request = try DirectWatchMessages.GrantRequest(action: .settings, id: libreShareGrant(), settings: settings)
+        XCTAssertEqual(DirectWatchMessages.GrantRequest(payload: request.payload)?.settings?.dexcomShare, share)
+        defaults.isMaster = false
+        let (disabled, omitted) = DirectWatchPhoneSettings.dexcomShareConfiguration(defaults, cloudUploadEnabled: true)
+        XCTAssertFalse(disabled.enabled)
+        XCTAssertNil(omitted)
+    }
+
+    @MainActor func testReturnedLibreGrantFinishesOnlyItsOwnedShareReadings() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let username = "test-\(UUID().uuidString)"
+        let baseURL = ConstantsDexcomShare.usBaseShareUrl
+        let account = SHA256.hash(data: Data("\(baseURL)|\(username)".utf8))
+            .map { String(format: "%02x", $0) }.joined()
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+            SecItemDelete([kSecClass: kSecClassGenericPassword, kSecAttrService: "xdrip.directWatch.dexcomShare",
+                           kSecAttrAccount: account] as CFDictionary)
+        }
+        let uploader = DirectWatchDexcomShareUploader(directory: directory) { request in
+            let url = try XCTUnwrap(request.url)
+            let body = url.path.contains("Account") ? Data("\"\(UUID().uuidString)\"".utf8) : Data()
+            return (body, try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+        }
+        uploader.collectionAllowsUpload = { false }
+        let current = try shareUploadTestConfiguration(username: username, revision: 1, enabled: true)
+        uploader.receiveConfiguration(current)
+        for id in ["other", "returned"] {
+            XCTAssertTrue(uploader.stageReading(id: id, timeStamp: start, mgDl: 120, collectedAt: start) { nil })
+        }
+        uploader.reconcileStagedReadings(committedIDs: ["other", "returned"])
+
+        let grant = libreShareGrant()
+        uploader.returnedGrantReadingIDs = { id, revision in id == grant && revision == 2 ? ["returned"] : nil }
+        var returned = try shareUploadTestConfiguration(username: username, revision: 2, enabled: true)
+        let encoded = try XCTUnwrap(returned[DirectWatchUploadSettings.dexcomShareConfigurationKey] as? Data)
+        var configuration = try JSONDecoder().decode(DirectWatchDexcomShareConfiguration.self, from: encoded)
+        configuration.returnedGrantID = grant
+        returned[DirectWatchUploadSettings.dexcomShareConfigurationKey] = try JSONEncoder().encode(configuration)
+        XCTAssertTrue(uploader.receiveConfiguration(returned, requirePersistence: true))
+        try await waitForShareUpload(uploader)
+        XCTAssertEqual(uploader.readingStatus(forId: "returned"), .uploaded)
+        XCTAssertEqual(uploader.readingStatus(forId: "other"), .pending)
+        XCTAssertFalse(uploader.shouldOwnNewReading(collectedAt: start, phoneReachable: false, phoneSyncDisabled: false))
     }
 }

@@ -18,6 +18,7 @@
 "directWatchOverdue" = "Mesure manquante";
 "directWatchDiagnosis" = "Diagnostic";
 "directWatchAdded" = "Connexion à la Watch ajoutée";
+"directWatchReady" = "Prêt";
 
 // Direct to Watch collection control
 "directWatchPausedShort" = "En pause";
@@ -116,3 +117,26 @@
 /* Direct to Watch cloud upload */
 "directWatchNightscoutUpload" = "Nightscout";
 "directWatchDexcomShareUpload" = "Dexcom Share";
+
+// Direct to Watch setup, handoff and status
+"directWatchCollectionInactive" = "Collecte inactive";
+"directWatchBluetoothUnavailable" = "Bluetooth indisponible";
+"directWatchWatchIsCurrentlyCollector" = "La Watch collecte";
+"directWatchPhoneIsCurrentlyCollector" = "L’iPhone collecte";
+"directWatchLinkConnecting" = "Connexion…";
+"directWatchLinkNotScanning" = "Aucune recherche";
+"directWatchLinkScanning" = "Recherche…";
+"directWatchLinkReconnecting" = "Reconnexion…";
+"directWatchResetSingleLinkConnectionExplanation" = "Se reconnecte au capteur actuel et maintient la collecte sur la Watch.";
+"directWatchSwitchToWatch" = "Passer à la Watch";
+"directWatchHandoffRetry" = "Réessayer le transfert vers la Watch";
+"directWatchHandoffPending" = "Transfert vers la Watch…";
+"directWatchSwitchToPhone" = "Passer à l’iPhone";
+"directWatchReturnUnconfirmed" = "Impossible de confirmer le retour à l’iPhone. Réessayez lorsque la Watch est joignable.";
+"directWatchReturningToPhone" = "Transfert vers l’iPhone…";
+"directWatchHandoffUnconfirmed" = "Impossible de confirmer le transfert. Réessayez lorsque les deux appareils sont joignables.";
+"directWatchHandoffRequiresNativeAlgorithm" = "Sur l’iPhone, choisissez Algorithme natif dans Type d’algorithme pour collecter sur la Watch.";
+"directWatchHandoffNeedsRecovery" = "Ouvrez « Direct vers la Watch » sur l’iPhone pour réessayer le transfert.";
+"directWatchPending" = "En attente";
+"directWatchKeepWatchAwakeForHandoff" = "Gardez cet écran allumé jusqu’à la fin du transfert.";
+"directWatchOpenPhoneForHandoff" = "Ouvrez xDrip4iOS sur l’iPhone et gardez les deux appareils à proximité.";

@@ -25,6 +25,7 @@ enum BackupAccountCategory: String, CaseIterable, Hashable, Identifiable, Sendab
     case nightscout
     case dexcomShare
     case libreLinkUp
+    case libreCredentialGateways
     case medtrumEasyView
     case careLink
     case m5Stack
@@ -36,6 +37,7 @@ enum BackupAccountCategory: String, CaseIterable, Hashable, Identifiable, Sendab
         case .nightscout: "Nightscout"
         case .dexcomShare: "Dexcom Share"
         case .libreLinkUp: "LibreLinkUp"
+        case .libreCredentialGateways: Texts_SettingsView.backupLibreCredentialURLs
         case .medtrumEasyView: "Medtrum EasyView"
         case .careLink: "CareLink"
         case .m5Stack: "M5Stack Connections"
@@ -65,6 +67,8 @@ enum BackupAccountCategory: String, CaseIterable, Hashable, Identifiable, Sendab
                 UserDefaults.Key.libreLinkUpPassword.rawValue,
                 UserDefaults.Key.libreLinkUpRegion.rawValue,
             ]
+        case .libreCredentialGateways:
+            [LibreCredentialFamily.libre3.fallbackURLKey, LibreCredentialFamily.libre2Gen2.fallbackURLKey]
         case .medtrumEasyView:
             [
                 UserDefaults.Key.medtrumEasyViewEmail.rawValue,
@@ -94,6 +98,8 @@ enum BackupAccountCategory: String, CaseIterable, Hashable, Identifiable, Sendab
             [UserDefaults.Key.dexcomShareAccountName.rawValue]
         case .libreLinkUp:
             [UserDefaults.Key.libreLinkUpEmail.rawValue]
+        case .libreCredentialGateways:
+            keys
         case .medtrumEasyView:
             [UserDefaults.Key.medtrumEasyViewEmail.rawValue]
         case .careLink:
@@ -105,6 +111,11 @@ enum BackupAccountCategory: String, CaseIterable, Hashable, Identifiable, Sendab
 
     static var allKeys: Set<String> {
         allCases.reduce(into: []) { $0.formUnion($1.keys) }
+    }
+
+    static func isValidGatewayURL(_ value: Any?) -> Bool {
+        guard let url = value as? String else { return false }
+        return (try? LibreCredentialDownload.fallbackURL(url)) != nil
     }
 }
 
@@ -120,7 +131,7 @@ struct BackupOptions: Sendable {
 
 struct BackupManifest: Codable, Sendable {
     // Increment this when the archive contract changes incompatibly.
-    static let currentFormatVersion = 1
+    static let currentFormatVersion = 2
 
     let format: String
     let formatVersion: Int
@@ -150,14 +161,15 @@ struct BackupPayload: Codable, Sendable {
     let manifest: BackupManifest
     let settings: [String: BackupPropertyListValue]?
     let accounts: [String: BackupPropertyListValue]?
-    let alertTypes: [BackupAlertType]
+    let alertTypes: [BackupAlertType]?
     let bgReadings: [BackupBgReading]
     let treatments: [BackupTreatment]
     let deviceStatuses: [BackupNightscoutDeviceStatus]?
     let profiles: [BackupNightscoutProfile]?
-    // Older backups have no battery history or CareLink identity map.
+    // History added after the original archive format is optional.
     var batteryHistory: [BackupBatteryHistorySample]? = nil
     var careLinkPatientAliases: [String: String]? = nil
+    var sensorHistory: [BackupSensor]? = nil
 }
 
 // MARK: - Settings and Alerts
@@ -230,10 +242,75 @@ struct BackupBgReading: Codable, Sendable {
     let rb: Double
     let rc: Double
     let smoothedValue: Double?
+    var sensorID: String? = nil
+    var calibrationID: String? = nil
+    var valueIsFromWatch: Bool? = nil
+    var watchReceivedAt: Date? = nil
+    var watchCollectedAt: Date? = nil
+    var phoneCollectedLive: Bool? = nil
+    var watchCollectedLive: Bool? = nil
+    var watchAdjustedValue: Double? = nil
+    var usesWatchCollectedAdjustment: Bool? = nil
+    var watchNightscoutOwned: Bool? = nil
+    var watchDexcomShareOwned: Bool? = nil
+}
+
+struct BackupSensor: Codable, Sendable {
+    let id: String
+    let startDate: Date
+    let endDate: Date?
+    let uploadedToNS: Bool
+    let sensorSerialNumber: String?
+    let sensorLabelCode: String?
+    let sensorLotNumber: String?
+    let requestedSensorCode: String?
+    let sensorCalibrationModeRaw: Int16
+    let sensorSessionOriginRaw: Int16
+    let longTermNoise: Double?
+    let longTermNoiseCoverage: Double
+    let shortTermNoise: Double?
+    let shortTermNoiseCoverage: Double
+    let noiseAlgorithmVersion: Int16
+    let noiseHistoryIsComplete: Bool
+    let noiseLatestReadingAt: Date?
+    let noiseStateRaw: Int16
+    let noiseUpdatedAt: Date?
+    let calibrations: [BackupCalibration]
+    let noiseSamples: [BackupSensorNoiseSample]
+}
+
+struct BackupCalibration: Codable, Sendable {
+    let id: String
+    let timeStamp: Date
+    let rawTimeStamp: Date?
+    let adjustedRawValue: Double
+    let bg: Double
+    let distanceFromEstimate: Double
+    let estimateRawAtTimeOfCalibration: Double
+    let intercept: Double
+    let possibleBad: Bool
+    let rawValue: Double
+    let sensorConfidence: Double
+    let slope: Double
+    let slopeConfidence: Double
+    let deviceName: String?
+    let sentToTransmitter: Bool
+    let acceptedByTransmitter: Bool
+}
+
+struct BackupSensorNoiseSample: Codable, Sendable {
+    let id: String
+    let timeStamp: Date
+    let longTermNoise: Double?
+    let shortTermNoise: Double?
+    let stateRaw: Int16
 }
 
 struct BackupTreatment: Codable, Sendable {
     let careLinkSourceIdentifier: String?
+    let penDoseIdentifier: String?
+    var meterReadingIdentifier: String? = nil
+    var meterReadingQualifier: String? = nil
     let date: Date
     let enteredBy: String?
     let id: String
@@ -326,6 +403,32 @@ struct BackupNightscoutProfileSchedule: Codable, Sendable {
 
 struct BackupInspection: Sendable {
     let payload: BackupPayload
+    let restorableAccounts: [String: BackupPropertyListValue]
+    let availableAccountCategories: Set<BackupAccountCategory>
+
+    init(payload: BackupPayload) {
+        self.payload = payload
+        guard payload.manifest.isPasswordProtected else {
+            restorableAccounts = [:]
+            availableAccountCategories = []
+            return
+        }
+
+        var values = payload.accounts ?? [:]
+        for key in BackupAccountCategory.libreCredentialGateways.keys {
+            // Older encrypted archives could have stored these URLs with app settings.
+            guard let value = values[key] ?? payload.settings?[key],
+                  BackupAccountCategory.isValidGatewayURL(try? value.decoded()) else {
+                values.removeValue(forKey: key)
+                continue
+            }
+            values[key] = value
+        }
+        restorableAccounts = values
+        availableAccountCategories = Set(BackupAccountCategory.allCases.filter {
+            !$0.availabilityKeys.isDisjoint(with: values.keys)
+        })
+    }
 }
 
 // MARK: - Restore Result

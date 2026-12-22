@@ -244,7 +244,7 @@ import AppIntents
         updateDataSourceInfo()
         
         // update statistics related outlets
-        updateStatistics(animate: true, overrideApplicationState: true)
+        updateStatistics()
         
         watchManager?.updateWatchApp(forceComplicationUpdate: false)
         
@@ -322,6 +322,7 @@ import AppIntents
                     treatmentEntryAccessor: treatmentEntryAccessor,
                     nightscoutSyncManager: nightscoutSyncManager,
                     bluetoothPeripheralManager: bluetoothPeripheralManager,
+                    singleLinkCoordinator: self.watchManager?.singleLink,
                     alertManager: alertManager,
                     bgPostProcessingManager: bgPostProcessingManager
                 )
@@ -337,6 +338,7 @@ import AppIntents
                     sensorNoiseManager: sensorNoiseManager,
                     sensorHealthIssueManager: self.sensorHealthIssueManager,
                     bluetoothPeripheralManager: bluetoothPeripheralManager,
+                    watchManager: self.watchManager,
                     soundPlayer: soundPlayer,
                     nightscoutSyncManager: nightscoutSyncManager,
                     rootHomeStateModel: self.rootHomeStateModel,
@@ -379,9 +381,6 @@ import AppIntents
             
             // update data source info
             self.updateDataSourceInfo()
-            
-            // update statistics related outlets
-            self.updateStatistics(animate: true, overrideApplicationState: true)
             
             // create badge counter
             self.createBgReadingNotificationAndSetAppBadge(overrideShowReadingInNotification: true)
@@ -518,6 +517,7 @@ import AppIntents
         
         NotificationCenter.default.addObserver(self, selector: #selector(refreshOSAidShare), name: ConstantsNotifications.osAidSharingDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refreshAfterGlucoseDeletion), name: .bgReadingsDeletedByUser, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshAfterHistoricalGlucoseDeletion), name: .historicalGlucoseDataDeleted, object: nil)
 
         // setup delegate for UNUserNotificationCenter
         UNUserNotificationCenter.current().delegate = self
@@ -571,6 +571,7 @@ import AppIntents
             trace("Application will enter foreground", log: self.log, category: ConstantsLog.categoryRootView, type: .info)
             self.loopManager?.shareMetadata()
             self.refreshSelectedFollower(fillNightscoutGaps: true)
+            self.dexcomShareUploadManager?.uploadLatestBgReadings(lastConnectionStatusChangeTimeStamp: self.lastConnectionStatusChangeTimeStamp())
         })
         
         // add tracing when app will terminate - this only works for non-suspended apps, probably (not tested) also works for apps that crash in the background
@@ -586,6 +587,8 @@ import AppIntents
         // Renew as soon as the app is active. Waiting for the delayed screen refresh can miss
         // a short visit to the app, leaving the old activity and its expiry warning in place.
         NotificationCenter.default.addObserver(self, selector: #selector(restartLiveActivityWhenActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+
+        NotificationCenter.default.addObserver(self, selector: #selector(updateStatistics), name: UIApplication.didBecomeActiveNotification, object: nil)
 
         // update the home screen when returning to the foreground
         ApplicationManager.shared.addClosureToRunWhenAppWillEnterForeground(key: applicationManagerKeyUpdateLabelsAndChart, closure: {
@@ -606,8 +609,6 @@ import AppIntents
                 self.updateLabelsAndChart(overrideApplicationState: true)
                 self.updateMiniChart()
                 self.updateDataSourceInfo()
-                // update statistics related outlets
-                self.updateStatistics(animate: true)
                 self.updateLiveActivityAndWidgets(forceRestart: false)
                 self.updatePumpAndAIDStatusViews()
             }
@@ -871,6 +872,7 @@ import AppIntents
         dexcomShareUploadManager = DexcomShareUploadManager(bgReadingsAccessor: bgReadingsAccessor, state: dexcomShareUploadState, messageHandler: { (title:String, message:String) in
             self.presentAlert(title: title, message: message)
         })
+        dexcomShareUploadManager?.uploadLatestBgReadings(lastConnectionStatusChangeTimeStamp: lastConnectionStatusChangeTimeStamp())
         
         /// will be called by BluetoothPeripheralManager if cgmTransmitterType changed and/or webOOPEnabled value changed
         /// - function to be used in BluetoothPeripheralManager init function, and also immediately after having initiliazed BluetoothPeripheralManager (it will not get called from within BluetoothPeripheralManager because didSet function is not called from init
@@ -1012,9 +1014,14 @@ import AppIntents
         statisticsManager = StatisticsManager(coreDataManager: coreDataManager)
         
         // initialize watchManager
-        watchManager = WatchManager(coreDataManager: coreDataManager, nightscoutSyncManager: nightscoutSyncManager!)
+        watchManager = WatchManager(coreDataManager: coreDataManager, nightscoutSyncManager: nightscoutSyncManager!,
+                                    singleLinkRecoveryEvents: DirectWatchLibre2Phone.recoveryEvents(),
+                                    bluetoothPeripheralManager: bluetoothPeripheralManager)
         watchManager?.importDirectWatchReadings = { [weak self] readings in
             self?.importDirectWatchReadings(readings) ?? []
+        }
+        watchManager?.singleLink.readWatchCollectionAdjustment = { [weak self] binding in
+            self?.bgPostProcessingManager?.watchCollectionAdjustment(forSensorID: binding.sensorSessionID)
         }
         
     }
@@ -1117,59 +1124,95 @@ import AppIntents
     }
     
     /// Imports readings through the normal glucose path and acknowledges only saved samples.
-    private func importDirectWatchReadings(_ readings: [DirectWatchReading]) -> [String] {
-        guard UserDefaults.standard.isMaster, calibrator is NoCalibrator,
-              let configuration = DirectWatchSettings.configuration,
-              let sensor = activeSensor, let coreDataManager, let bgReadingsAccessor,
-              let transmitter = bluetoothPeripheralManager?.getCGMTransmitter() as? BluetoothTransmitter,
-              let peripheral = bluetoothPeripheralManager?.getBluetoothPeripheral(for: transmitter),
-              peripheral.blePeripheral.transmitterId == configuration.transmitterID,
-              abs(sensor.startDate.timeIntervalSince(configuration.sensorStartDate)) <= 120 else { return [] }
-
-        // Both families use the same import path. G6 also supplies its session start counter.
-        let familyMatches = configuration.transmitterFamily == .g7
-            ? transmitter is CGMG7Transmitter && peripheral is DexcomG7
-            : transmitter is CGMG5Transmitter && peripheral is DexcomG5
-        guard familyMatches else { return [] }
-        let identity = UserDefaults.standard.dexcomSensorSessionIdentityData.flatMap { try? JSONDecoder().decode(DexcomSensorSessionIdentity.self, from: $0) }
-        let accepted = readings.filter { reading in
-            guard reading.belongs(to: configuration) else { return false }
-            guard configuration.transmitterFamily == .g6, let identity,
-                  identity.transmitterID == configuration.transmitterID,
-                  identity.activeSensorStartDate == sensor.startDate else { return true }
-            return identity.startCounter == reading.sensorStartCounter
+    private func importDirectWatchReadings(_ readings: [DirectWatchBgReading]) -> [String] {
+        guard UserDefaults.standard.isMaster, let sensor = activeSensor, let coreDataManager, let bgReadingsAccessor else {
+            if !readings.isEmpty {
+                trace("Direct to Watch import unavailable: phone collection mode, active sensor or glucose store unavailable",
+                      log: log, category: ConstantsLog.categoryRootView, type: .info)
+            }
+            return []
         }
-        return persistWatchReadings(accepted, sensor: sensor, coreDataManager: coreDataManager, bgReadingsAccessor: bgReadingsAccessor)
+
+        guard let batch = DirectWatchDexcomPhone.importableReadings(
+            readings, calibrator: calibrator, configuration: DirectWatchSettings.configuration, activeSensor: sensor,
+            peripheralManager: bluetoothPeripheralManager,
+            sensorSessionIdentityData: UserDefaults.standard.dexcomSensorSessionIdentityData
+        ) ?? watchManager?.singleLink.importableSingleLinkReadings(
+            readings, activeSensorID: sensor.id, sensorStartDate: sensor.startDate
+        ) else {
+            if !readings.isEmpty {
+                trace("Direct to Watch import unavailable: no verified source for the active sensor",
+                      log: log, category: ConstantsLog.categoryRootView, type: .info)
+            }
+            return []
+        }
+        if batch.readings.count < readings.count {
+            trace("Direct to Watch import skipped %{public}@ readings during source, time or value validation",
+                  log: log, category: ConstantsLog.categoryRootView, type: .info, (readings.count - batch.readings.count).description)
+        }
+        return persistWatchReadings(batch, sensor: sensor, coreDataManager: coreDataManager, bgReadingsAccessor: bgReadingsAccessor)
     }
 
-    private func persistWatchReadings(_ accepted: [DirectWatchReading], sensor: Sensor,
+    private struct WatchImportOverlap {
+        let fetchBounds: ClosedRange<Date>
+        private let boundsByGlucose: [ObjectIdentifier: ClosedRange<Date>]
+
+        init?(ranges: [(glucose: GlucoseData, bounds: ClosedRange<Date>)]) {
+            guard let lowerBound = ranges.map({ $0.bounds.lowerBound }).min(),
+                  let upperBound = ranges.map({ $0.bounds.upperBound }).max() else { return nil }
+            fetchBounds = lowerBound...upperBound
+            boundsByGlucose = Dictionary(uniqueKeysWithValues: ranges.map { (ObjectIdentifier($0.glucose), $0.bounds) })
+        }
+
+        func matches(_ timeStamp: Date, for glucose: GlucoseData) -> Bool {
+            boundsByGlucose[ObjectIdentifier(glucose)]?.contains(timeStamp) == true
+        }
+    }
+
+    private func persistWatchReadings(_ batch: DirectWatchImportBatch, sensor: Sensor,
                                       coreDataManager: CoreDataManager, bgReadingsAccessor: BgReadingsAccessor) -> [String] {
-        guard !accepted.isEmpty else { return [] }
         // Phone receipt time explains provenance. Watch acquisition time alone determines
         // backfill, so an hour of offline delivery does not label normal samples as backfill.
         let receivedAt = Date()
-        var data = accepted.sorted { $0.measuredAt > $1.measuredAt }.map { reading in
-            let glucose = GlucoseData(timeStamp: reading.measuredAt, glucoseLevelRaw: reading.mgDl,
-                                      backfilledAt: reading.isWatchBackfill ? reading.collectedAt : nil)
+        let prepared = batch.readings.compactMap { reading -> (reading: DirectWatchBgReading, glucose: GlucoseData, bounds: ClosedRange<Date>)? in
+            guard let bounds = reading.overlapBounds else { return nil }
+            let glucose = GlucoseData(timeStamp: reading.timeStamp, glucoseLevelRaw: reading.mgDl,
+                                      backfilledAt: reading.isWatchBackfill ? reading.watchCollectedAt : nil)
             glucose.valueIsFromWatch = true
             glucose.watchReceivedAt = receivedAt
-            glucose.watchCollectedAt = reading.collectedAt
+            glucose.watchCollectedAt = reading.watchCollectedAt
             glucose.watchNightscoutOwned = reading.watchNightscoutOwned == true
             glucose.watchDexcomShareOwned = reading.watchDexcomShareOwned == true
-            return glucose
+            glucose.watchAdjustment = reading.watchAdjustment
+            return (reading, glucose, bounds)
         }
-        let live = accepted.contains { Date().timeIntervalSince($0.measuredAt) <= ConstantsDirectWatch.readingDelayedAfter }
-        processNewGlucoseData(glucoseData: &data, sensorAge: nil, allowLiveDownstream: live)
+        guard let overlap = WatchImportOverlap(ranges: prepared.map({ ($0.glucose, $0.bounds) })) else { return [] }
+        var data = prepared.map(\.glucose).sorted { $0.timeStamp > $1.timeStamp }
+        let live = !batch.historyOnly && prepared.contains {
+            !$0.reading.isWatchBackfill && receivedAt.timeIntervalSince($0.reading.timeStamp) <= ConstantsDirectWatch.readingDelayedAfter
+        }
+        processNewGlucoseData(glucoseData: &data, sensorAge: nil, allowLiveDownstream: live,
+                              watchImportOverlap: overlap, watchImportSource: batch.source)
         // A saved duplicate is also acknowledged: it confirms secondary Watch collection
         // without replacing the source/value already supplied by the iPhone.
-        guard coreDataManager.saveChangesSynchronously() else { return [] }
-        let stored = bgReadingsAccessor.getLatestBgReadings(limit: nil, fromDate: accepted.map(\.measuredAt).min()?.addingTimeInterval(-ConstantsDirectWatch.nativeReadingDuplicateWindow), forSensor: sensor, ignoreRawData: false, ignoreCalculatedValue: true, includingSuppressed: true)
-        let confirmed = accepted.filter { reading in stored.contains { abs($0.timeStamp.timeIntervalSince(reading.measuredAt)) <= ConstantsDirectWatch.nativeReadingDuplicateWindow } }
+        guard coreDataManager.saveChangesSynchronously() else {
+            trace("Direct to Watch import could not save the glucose store", log: log, category: ConstantsLog.categoryRootView, type: .error)
+            return []
+        }
+        let stored = bgReadingsAccessor.getBgReadings(from: overlap.fetchBounds.lowerBound, to: overlap.fetchBounds.upperBound,
+            on: coreDataManager.mainManagedObjectContext, includingSuppressed: true, includingEndpoints: true)
+            .filter { $0.sensor == sensor && $0.rawData != 0 }
+        let confirmed = prepared.filter { entry in stored.contains { overlap.matches($0.timeStamp, for: entry.glucose) } }
+            .map { $0.reading }
+        if !confirmed.isEmpty {
+            dexcomShareUploadManager?.uploadLatestBgReadings(lastConnectionStatusChangeTimeStamp: lastConnectionStatusChangeTimeStamp())
+        }
+        if batch.historyOnly { return confirmed.map(\.id) }
         // Trio checks source communication separately from glucose freshness. Watch imports
         // bypass the iPhone BLE callback, so its old contact time can otherwise stay stale.
         // Use recent Watch acquisition time, never phone sync time. Old buffered batches and
         // legacy readings without acquisition time must not advertise a fresh connection.
-        let latestWatchContact = confirmed.compactMap(\.collectedAt).filter {
+        let latestWatchContact = confirmed.compactMap(\.watchCollectedAt).filter {
             $0.timeIntervalSince1970.isFinite
                 && receivedAt.timeIntervalSince($0) <= ConstantsDirectWatch.readingDelayedAfter
                 && $0 <= receivedAt.addingTimeInterval(60)
@@ -1186,12 +1229,16 @@ import AppIntents
     /// - parameters:
     ///     - glucoseData : array with new readings
     ///     - sensorAge : should be present only if it's the first reading(s) being processed for a specific sensor and is needed if it's a transmitterType that returns true to the function canDetectNewSensor
-    private func processNewGlucoseData(glucoseData: inout [GlucoseData], sensorAge: TimeInterval?, allowLiveDownstream: Bool = true) {
-        // unwrap calibrationsAccessor and coreDataManager and cgmTransmitter
-        guard let calibrationsAccessor = calibrationsAccessor, let coreDataManager = coreDataManager, let cgmTransmitter = bluetoothPeripheralManager?.getCGMTransmitter() else {
+    private func processNewGlucoseData(glucoseData: inout [GlucoseData], sensorAge: TimeInterval?, allowLiveDownstream: Bool = true,
+                                       watchImportOverlap: WatchImportOverlap? = nil, watchImportSource: DirectWatchImportBatch.Source? = nil) {
+        // Handoff suspends the phone transmitter. A verified Watch source is already calibrated.
+        let cgmTransmitter = watchImportSource == nil ? bluetoothPeripheralManager?.getCGMTransmitter() : nil
+        guard let calibrationsAccessor, let coreDataManager,
+              let transmitterType = watchImportSource?.transmitterType ?? cgmTransmitter?.cgmTransmitterType() else {
             trace("in processNewGlucoseData, calibrationsAccessor or coreDataManager or cgmTransmitter is nil", log: log, category: ConstantsLog.categoryRootView, type: .error)
             return
         }
+        let isDexcomG7Backfill = !allowLiveDownstream && cgmTransmitter is CGMG7Transmitter
         var collectionProvenanceChanged = false
         defer {
             // A duplicate-only cycle creates no reading and normally never saves here.
@@ -1199,7 +1246,9 @@ import AppIntents
             if collectionProvenanceChanged { _ = coreDataManager.saveChangesSynchronously() }
         }
         
-        synchronizeDetectedSensorStartDate(sensorAge: sensorAge, glucoseData: glucoseData, cgmTransmitter: cgmTransmitter, coreDataManager: coreDataManager)
+        if let cgmTransmitter {
+            synchronizeDetectedSensorStartDate(sensorAge: sensorAge, glucoseData: glucoseData, cgmTransmitter: cgmTransmitter, coreDataManager: coreDataManager)
+        }
         
         guard glucoseData.count > 0 else {
             trace("in processNewGlucoseData, glucoseData.count = 0", log: log, category: ConstantsLog.categoryRootView, type: .info)
@@ -1207,7 +1256,8 @@ import AppIntents
         }
         
         // also for cases where calibration is not needed, we go through this code
-        if let activeSensor = activeSensor, let calibrator = calibrator, let bgReadingsAccessor = bgReadingsAccessor {
+        let readingCalibrator: Calibrator? = watchImportSource == nil ? calibrator : NoCalibrator()
+        if let activeSensor = activeSensor, let calibrator = readingCalibrator, let bgReadingsAccessor = bgReadingsAccessor {
             trace("in processNewGlucoseData, calibrator = %{public}@", log: log, category: ConstantsLog.categoryRootView, type: .info, calibrator.description())
 
             let previousVisibleReadingTimeStamp = latestVisibleReadingTimeStamp()
@@ -1221,127 +1271,170 @@ import AppIntents
             var newReadingCreated = false
             var acceptedReadings: [(reading: BgReading, acceptedAt: Date)] = []
             
-            // assign value of timeStampLastBgReading
-            var timeStampLastBgReading = Date(timeIntervalSince1970: 0)
-            if let lastReading = bgReadingsAccessor.last(forSensor: nil, includingSuppressed: true) {
-                timeStampLastBgReading = lastReading.timeStamp
-            }
-            
-            let isLibre3 = cgmTransmitter.cgmTransmitterType() == .Libre3
-            let duplicateReadingWindow = isLibre3 ? TimeInterval(10) : ConstantsDirectWatch.nativeReadingDuplicateWindow
-            let oldestIncomingTimeStamp = glucoseData.map { $0.timeStamp }.min()
-            let newestIncomingTimeStamp = glucoseData.map { $0.timeStamp }.max()
-            var existingBgReadingsInIncomingRange = [BgReading]()
-            
-            if let oldestIncomingTimeStamp = oldestIncomingTimeStamp, let newestIncomingTimeStamp = newestIncomingTimeStamp {
-                existingBgReadingsInIncomingRange = bgReadingsAccessor.getBgReadings(from: oldestIncomingTimeStamp.addingTimeInterval(-duplicateReadingWindow), to: newestIncomingTimeStamp.addingTimeInterval(duplicateReadingWindow), on: coreDataManager.mainManagedObjectContext, includingSuppressed: true)
-            }
-            
-            // initialize latest3BgReadings
-            var latest3BgReadings = bgReadingsAccessor.getLatestBgReadings(limit: 3, howOld: nil, forSensor: activeSensor, ignoreRawData: false, ignoreCalculatedValue: false, includingSuppressed: true)
-            
-            // iterate through array, elements are ordered by timestamp, first is the youngest, we need to start with the oldest
-            for (index, glucose) in glucoseData.enumerated().reversed() {
-                // we only add new glucose values if 5 minutes - 10 seconds younger than latest already existing reading, or, if it's the latest, it needs to be just younger
-                let checktimestamp = Date(timeInterval: 5.0 * 60.0 - 10.0, since: timeStampLastBgReading)
-                let matchingReading = existingBgReadingsInIncomingRange.filter {
-                    $0.sensor == activeSensor && abs($0.timeStamp.timeIntervalSince(glucose.timeStamp)) <= duplicateReadingWindow
-                }.min {
-                    abs($0.timeStamp.timeIntervalSince(glucose.timeStamp)) < abs($1.timeStamp.timeIntervalSince(glucose.timeStamp))
+            if isDexcomG7Backfill {
+                do {
+                    acceptedReadings = try Self.saveG7Backfill(glucoseData, sensor: activeSensor,
+                        deviceName: cgmTransmitter.flatMap { getCGMTransmitterDeviceName(for: $0) }, coreDataManager: coreDataManager)
+                    trace("G7 Backfill storage received=%{public}d inserted=%{public}d saved=true",
+                          log: log, category: ConstantsLog.categoryCGMG7, type: .info, glucoseData.count, acceptedReadings.count)
+                    newReadingCreated = !acceptedReadings.isEmpty
+                    if newReadingCreated { statisticsManager?.invalidate() }
+                } catch {
+                    trace("G7 Backfill storage received=%{public}d saved=false error=%{public}@",
+                          log: log, category: ConstantsLog.categoryCGMG7, type: .error, glucoseData.count, error.localizedDescription)
+                    return
                 }
-                let existingReadingInSameSlot = matchingReading != nil
-                // Native Dexcom readings from the phone and Watch can describe the same
-                // transmitter cycle with slightly different timestamps. Save that cycle once.
-                let duplicateDexcomCycle = (cgmTransmitter is CGMG5Transmitter || cgmTransmitter is CGMG7Transmitter)
-                    && existingReadingInSameSlot
-                if duplicateDexcomCycle, glucose.valueIsFromWatch, let receivedAt = glucose.watchReceivedAt {
-                    matchingReading?.recordWatchCollection(at: receivedAt, collectedAt: glucose.watchCollectedAt,
-                                                           isBackfill: glucose.isHistoricalCollection)
-                    // Keep the stored glucose value and record which cloud services the Watch took responsibility for.
-                    if glucose.watchNightscoutOwned { matchingReading?.watchNightscoutOwned = true }
-                    if glucose.watchDexcomShareOwned { matchingReading?.watchDexcomShareOwned = true }
-                } else if duplicateDexcomCycle, !glucose.valueIsFromWatch,
-                          matchingReading?.recordPhoneCollection(isBackfill: glucose.isHistoricalCollection) == true {
-                    collectionProvenanceChanged = true
+            } else {
+                // assign value of timeStampLastBgReading
+                var timeStampLastBgReading = Date(timeIntervalSince1970: 0)
+                if let lastReading = bgReadingsAccessor.last(forSensor: nil, includingSuppressed: true) {
+                    timeStampLastBgReading = lastReading.timeStamp
                 }
-                
-                // Backfill can arrive after a newer live reading has already been stored.
-                // Accept older samples only when they fill an empty 5-minute slot.
-                let isHistoricalGapFill = glucose.timeStamp <= checktimestamp && !existingReadingInSameSlot
-                
-                // timestamp of glucose being processed must be higher (ie more recent) than checktimestamp except if it's the last one (ie the first in the array), because there we don't care if it's less than 5 minutes different with the last but one
-                // adding 10 seconds to timeStampLastBgReading to handle case of G7, with backfills, because the array contains two times the same reading with a timestamp difference of a few seconds
-                // Libre 3 retains each minute. Native Dexcom collectors share one cycle.
-                let shouldInsertReading: Bool
-                if isLibre3 {
-                    shouldInsertReading = !existingReadingInSameSlot
-                } else {
-                    shouldInsertReading = !duplicateDexcomCycle && (glucose.timeStamp > checktimestamp || ((index == 0) && (glucose.timeStamp > timeStampLastBgReading.addingTimeInterval(10))) || isHistoricalGapFill)
-                }
-                if shouldInsertReading {
-                    // check on glucoseLevelRaw > 0 because I've had a case where a faulty sensor was giving negative values
-                    if glucose.glucoseLevelRaw > 0 {
-                        var last3ReadingsForNewReading = latest3BgReadings
-                        
-                        if isHistoricalGapFill {
-                            last3ReadingsForNewReading = Array(existingBgReadingsInIncomingRange.filter { $0.timeStamp < glucose.timeStamp }.reversed().prefix(3))
-                        }
-                        
-                        let newReading = calibrator.createNewBgReading(rawData: glucose.glucoseLevelRaw, timeStamp: glucose.timeStamp, sensor: activeSensor, last3Readings: &last3ReadingsForNewReading, lastCalibrationsForActiveSensorInLastXDays: &lastCalibrationsForActiveSensorInLastXDays, firstCalibration: firstCalibrationForActiveSensor, lastCalibration: lastCalibrationForActiveSensor, deviceName: self.getCGMTransmitterDeviceName(for: cgmTransmitter), nsManagedObjectContext: coreDataManager.mainManagedObjectContext)
-                        newReading.valueIsFromWatch = glucose.valueIsFromWatch
-                        newReading.watchReceivedAt = glucose.watchReceivedAt
-                        newReading.watchCollectedAt = glucose.watchCollectedAt
-                        newReading.watchNightscoutOwned = glucose.watchNightscoutOwned
-                        newReading.watchDexcomShareOwned = glucose.watchDexcomShareOwned
-                        // Persist live participation separately from eventual recovery. A phone
-                        // backfill after a Watch-only run must not change the collection icon.
-                        newReading.phoneCollectedLive = NSNumber(value: !glucose.valueIsFromWatch && !glucose.isHistoricalCollection)
-                        newReading.watchCollectedLive = NSNumber(value: glucose.valueIsFromWatch && !glucose.isHistoricalCollection)
 
-                        if let backfilledAt = glucose.backfilledAt ?? (isHistoricalGapFill && !glucose.valueIsFromWatch ? Date() : nil),
-                           backfilledAt.timeIntervalSince(glucose.timeStamp) > ConstantsBloodGlucose.minimumSecondsToConsiderAsBackfillDelay {
-                            newReading.backfilledAt = backfilledAt
-                            // Rebuild noise history when delayed readings fill a period that was
-                            // previously calculated without them.
-                            activeSensor.noiseHistoryIsComplete = false
+                let isLibre3 = transmitterType == .Libre3
+                let allowsSharedCollection = !isLibre3 && transmitterType != .Libre2
+                let coalescesOverlappingReadings = cgmTransmitter is CGMG5Transmitter || cgmTransmitter is CGMG7Transmitter
+                    || (watchImportSource != nil && watchImportOverlap != nil)
+                let duplicateReadingWindow = isLibre3 ? TimeInterval(10) : ConstantsDirectWatch.nativeReadingDuplicateWindow
+                var existingBgReadingsInIncomingRange = [BgReading]()
+
+                if let bounds = watchImportOverlap?.fetchBounds {
+                    existingBgReadingsInIncomingRange = bgReadingsAccessor.getBgReadings(from: bounds.lowerBound, to: bounds.upperBound,
+                        on: coreDataManager.mainManagedObjectContext, includingSuppressed: true, includingEndpoints: true)
+                } else if let oldestIncomingTimeStamp = glucoseData.map(\.timeStamp).min(),
+                          let newestIncomingTimeStamp = glucoseData.map(\.timeStamp).max() {
+                    existingBgReadingsInIncomingRange = bgReadingsAccessor.getBgReadings(from: oldestIncomingTimeStamp.addingTimeInterval(-duplicateReadingWindow), to: newestIncomingTimeStamp.addingTimeInterval(duplicateReadingWindow), on: coreDataManager.mainManagedObjectContext, includingSuppressed: true)
+                }
+
+                // initialize latest3BgReadings
+                var latest3BgReadings = bgReadingsAccessor.getLatestBgReadings(
+                    limit: 3, howOld: nil, forSensor: activeSensor, ignoreRawData: false, ignoreCalculatedValue: false, includingSuppressed: true
+                )
+
+                // iterate through array, elements are ordered by timestamp, first is the youngest, we need to start with the oldest
+                for (index, glucose) in glucoseData.enumerated().reversed() {
+                    // we only add new glucose values if 5 minutes - 10 seconds younger than latest already existing reading, or, if it's the latest, it needs to be just younger
+                    let checktimestamp = Date(timeInterval: 5.0 * 60.0 - 10.0, since: timeStampLastBgReading)
+                    let matchingReading = existingBgReadingsInIncomingRange.filter {
+                        guard $0.sensor == activeSensor else { return false }
+                        return watchImportOverlap?.matches($0.timeStamp, for: glucose)
+                            ?? (abs($0.timeStamp.timeIntervalSince(glucose.timeStamp)) <= duplicateReadingWindow)
+                    }.min {
+                        abs($0.timeStamp.timeIntervalSince(glucose.timeStamp)) < abs($1.timeStamp.timeIntervalSince(glucose.timeStamp))
+                    }
+                    let existingReadingInSameSlot = matchingReading != nil
+                    // Native Dexcom cycles and verified Watch slots can overlap stored readings.
+                    let duplicateReading = coalescesOverlappingReadings && existingReadingInSameSlot
+                    if duplicateReading, glucose.valueIsFromWatch, let matchingReading, let receivedAt = glucose.watchReceivedAt {
+                        let replacesPhoneBackfill = !allowsSharedCollection && !matchingReading.valueIsFromWatch
+                            && matchingReading.phoneCollectedLive?.boolValue == false && !glucose.isHistoricalCollection
+                        matchingReading.recordWatchCollection(at: receivedAt, collectedAt: glucose.watchCollectedAt,
+                                                               isBackfill: glucose.isHistoricalCollection,
+                                                               allowsSharedCollection: allowsSharedCollection)
+                        // A live Watch reading takes precedence over a phone-recovered copy of the same Libre minute.
+                        if replacesPhoneBackfill, let watchAdjustment = glucose.watchAdjustment {
+                            matchingReading.rawData = glucose.glucoseLevelRaw
+                            matchingReading.calculatedValue = glucose.glucoseLevelRaw
+                            matchingReading.recordWatchAdjustment(watchAdjustment)
+                            newReadingCreated = true
+                            statisticsManager?.invalidate()
                         }
-                        
-                        // Keep the acceptance time, but snapshot the Activity Log values only after
-                        // adjustment and smoothing have completed for the incoming batch.
-                        acceptedReadings.append((newReading, Date()))
-                        trace(
-                            "in processNewGlucoseData, new reading created, timestamp = %{public}@, calculatedValue = %{public}@",
-                            log: self.log,
-                            category: ConstantsLog.categoryRootView,
-                            type: .debug,
-                            newReading.timeStamp.description(with: .current),
-                            newReading.calculatedValue.description.replacingOccurrences(of: ".", with: ",")
-                        )
-                        
-                        // save the newly created bgreading permenantly in coredata
-                        coreDataManager.saveChanges()
-                        statisticsManager?.invalidate()
-                        
-                        // a new reading was created
-                        newReadingCreated = true
-                        
-                        // set timeStampLastBgReading to new timestamp
-                        if glucose.timeStamp > timeStampLastBgReading {
-                            timeStampLastBgReading = glucose.timeStamp
-                        }
-                        
-                        existingBgReadingsInIncomingRange.append(newReading)
-                        existingBgReadingsInIncomingRange.sort { $0.timeStamp < $1.timeStamp }
-                        
-                        // reset latest3BgReadings
-                        latest3BgReadings = bgReadingsAccessor.getLatestBgReadings(limit: 3, howOld: nil, forSensor: activeSensor, ignoreRawData: false, ignoreCalculatedValue: false, includingSuppressed: true)
-                        
+                        if glucose.watchNightscoutOwned { matchingReading.watchNightscoutOwned = true }
+                        if glucose.watchDexcomShareOwned { matchingReading.watchDexcomShareOwned = true }
+                    } else if duplicateReading, !glucose.valueIsFromWatch, allowsSharedCollection,
+                              matchingReading?.recordPhoneCollection(isBackfill: glucose.isHistoricalCollection) == true {
+                        collectionProvenanceChanged = true
+                    }
+
+                    // Libre 3 reports live and historical samples explicitly at a one-minute cadence.
+                    // Keep the five-minute slot fallback for transmitters that use it.
+                    let isHistoricalGapFill = !existingReadingInSameSlot
+                        && glucose.fillsHistoricalGap(for: transmitterType, slotCutoff: checktimestamp)
+
+                    // timestamp of glucose being processed must be higher (ie more recent) than checktimestamp except if it's the last one (ie the first in the array), because there we don't care if it's less than 5 minutes different with the last but one
+                    // adding 10 seconds to timeStampLastBgReading to handle case of G7, with backfills, because the array contains two times the same reading with a timestamp difference of a few seconds
+                    // Preserve verified Libre Watch minutes even when a newer row arrived first
+                    // through application context. Keep the existing cadence for iPhone Libre 2.
+                    let retainsNativeMinutes = isLibre3 || (transmitterType == .Libre2 && glucose.valueIsFromWatch)
+                    let shouldInsertReading: Bool
+                    if retainsNativeMinutes {
+                        shouldInsertReading = !existingReadingInSameSlot
                     } else {
-                        trace("in processNewGlucoseData, reading skipped, rawValue <= 0, looks like a faulty sensor", log: self.log, category: ConstantsLog.categoryRootView, type: .info, troubleshooting: .standard(.sensor(.unusableReading)))
+                        shouldInsertReading = !duplicateReading && (glucose.timeStamp > checktimestamp || ((index == 0) && (glucose.timeStamp > timeStampLastBgReading.addingTimeInterval(10))) || isHistoricalGapFill)
+                    }
+                    if shouldInsertReading {
+                        // check on glucoseLevelRaw > 0 because I've had a case where a faulty sensor was giving negative values
+                        if glucose.glucoseLevelRaw > 0 {
+                            var last3ReadingsForNewReading = latest3BgReadings
+
+                            if isHistoricalGapFill || (retainsNativeMinutes && glucose.valueIsFromWatch && glucose.timeStamp < timeStampLastBgReading) {
+                                last3ReadingsForNewReading = Array(existingBgReadingsInIncomingRange.filter { $0.timeStamp < glucose.timeStamp }.reversed().prefix(3))
+                            }
+
+                            let deviceName = watchImportSource?.deviceName ?? cgmTransmitter.flatMap { getCGMTransmitterDeviceName(for: $0) }
+                            let newReading = calibrator.createNewBgReading(rawData: glucose.glucoseLevelRaw, timeStamp: glucose.timeStamp, sensor: activeSensor, last3Readings: &last3ReadingsForNewReading, lastCalibrationsForActiveSensorInLastXDays: &lastCalibrationsForActiveSensorInLastXDays, firstCalibration: firstCalibrationForActiveSensor, lastCalibration: lastCalibrationForActiveSensor, deviceName: deviceName, nsManagedObjectContext: coreDataManager.mainManagedObjectContext)
+                            newReading.valueIsFromWatch = glucose.valueIsFromWatch
+                            newReading.watchReceivedAt = glucose.watchReceivedAt
+                            newReading.watchCollectedAt = glucose.watchCollectedAt
+                            newReading.watchNightscoutOwned = glucose.watchNightscoutOwned
+                            newReading.watchDexcomShareOwned = glucose.watchDexcomShareOwned
+                            if let watchAdjustment = glucose.watchAdjustment {
+                                newReading.recordWatchAdjustment(watchAdjustment)
+                            }
+                            // Persist live participation separately from eventual recovery. A phone
+                            // backfill after a Watch-only run must not change the collection icon.
+                            newReading.phoneCollectedLive = NSNumber(value: !glucose.valueIsFromWatch && !glucose.isHistoricalCollection)
+                            newReading.watchCollectedLive = NSNumber(value: glucose.valueIsFromWatch && !glucose.isHistoricalCollection)
+
+                            // Native Libre 2 frames identify history separately from the legacy insertion window.
+                            let inferredBackfill = transmitterType != .Libre2 && isHistoricalGapFill && !glucose.valueIsFromWatch
+                            if let backfilledAt = glucose.backfilledAt ?? (inferredBackfill ? Date() : nil),
+                               backfilledAt.timeIntervalSince(glucose.timeStamp) > ConstantsBloodGlucose.minimumSecondsToConsiderAsBackfillDelay {
+                                newReading.backfilledAt = backfilledAt
+                                // Rebuild noise history when delayed readings fill a period that was
+                                // previously calculated without them.
+                                activeSensor.noiseHistoryIsComplete = false
+                            }
+
+                            // Keep the acceptance time, but snapshot the Activity Log values only after
+                            // adjustment and smoothing have completed for the incoming batch.
+                            acceptedReadings.append((newReading, Date()))
+                            trace(
+                                "in processNewGlucoseData, new reading created, timestamp = %{public}@, calculatedValue = %{public}@",
+                                log: self.log,
+                                category: ConstantsLog.categoryRootView,
+                                type: .debug,
+                                newReading.timeStamp.description(with: .current),
+                                newReading.calculatedValue.description.replacingOccurrences(of: ".", with: ",")
+                            )
+
+                            // save the newly created bgreading permenantly in coredata
+                            coreDataManager.saveChanges()
+                            statisticsManager?.invalidate()
+
+                            // a new reading was created
+                            newReadingCreated = true
+
+                            // set timeStampLastBgReading to new timestamp
+                            if glucose.timeStamp > timeStampLastBgReading {
+                                timeStampLastBgReading = glucose.timeStamp
+                            }
+
+                            existingBgReadingsInIncomingRange.append(newReading)
+                            existingBgReadingsInIncomingRange.sort { $0.timeStamp < $1.timeStamp }
+
+                            latest3BgReadings = bgReadingsAccessor.getLatestBgReadings(
+                                limit: 3, howOld: nil, forSensor: activeSensor, ignoreRawData: false, ignoreCalculatedValue: false, includingSuppressed: true
+                            )
+
+                        } else {
+                            trace("in processNewGlucoseData, reading skipped, rawValue <= 0, looks like a faulty sensor", log: self.log, category: ConstantsLog.categoryRootView, type: .info, troubleshooting: .standard(.sensor(.unusableReading)))
+                        }
                     }
                 }
+
             }
-            
+
             // if a new reading is created, create either initial calibration request or bgreading notification - upload to nightscout and check alerts
             if newReadingCreated {
                 let shouldProcessDownstream = bgPostProcessingManager?.processLatestReadings(
@@ -1353,15 +1446,27 @@ import AppIntents
                 for accepted in acceptedReadings {
                     TroubleshootingLogStore.shared.record(.standard(.glucoseAccepted(
                         mgDl: accepted.reading.finalValue,
-                        source: TroubleshootingLogSource(directTransmitterType: cgmTransmitter.cgmTransmitterType()),
+                        source: TroubleshootingLogSource(directTransmitterType: transmitterType),
                         measuredAt: accepted.reading.timeStamp,
-                        originalMgDl: accepted.reading.calculatedValue
+                        originalMgDl: accepted.reading.calculatedValue,
+                        isBackfill: isDexcomG7Backfill ? true : nil
                     ), timestamp: accepted.acceptedAt))
                 }
 
                 // Suppressed source readings remain stored for post-processing context and diagnostics,
                 // but only a newer visible reading may enter the app's downstream processing pipeline.
                 if !allowLiveDownstream {
+                    if isDexcomG7Backfill {
+                        rootHomeStateModel.invalidateCharts()
+                        let recovered = acceptedReadings.map(\.reading).filter { !$0.isSuppressedByFiveMinuteCadence }
+                        nightscoutSyncManager?.uploadRecoveredDexcomReadings(recovered)
+                        healthKitManager?.replaceBgReadingsInHealthKit(bgReadings: recovered)
+                        dexcomShareUploadManager?.uploadLatestBgReadings(lastConnectionStatusChangeTimeStamp: lastConnectionStatusChangeTimeStamp())
+                        // Share restored recent history only when the current published reading is still current.
+                        if let previousVisibleReadingTimeStamp, previousVisibleReadingTimeStamp == latestVisibleReadingTimeStamp() {
+                            loopManager?.share()
+                        }
+                    }
                     updateLabelsAndChart(overrideApplicationState: false)
                     updateLiveActivityAndWidgets(forceRestart: false)
                     watchManager?.updateWatchApp(forceComplicationUpdate: false)
@@ -1370,24 +1475,32 @@ import AppIntents
                     return
                 }
 
+                // Initial calibration needs raw readings before there is a calculated value to publish.
+                let needsInitialCalibration = firstCalibrationForActiveSensor == nil && lastCalibrationForActiveSensor == nil
+                    && cgmTransmitter?.isWebOOPEnabled() == false && cgmTransmitter?.overruleIsWebOOPEnabled() == false
+                if needsInitialCalibration {
+                    // there must be at least 2 readings
+                    let latestReadings = bgReadingsAccessor.getLatestBgReadings(limit: 36, howOld: nil, forSensor: activeSensor, ignoreRawData: false, ignoreCalculatedValue: true, includingSuppressed: true)
+                    
+                    // Suppressed readings count towards the pair, but only an unsuppressed reading advances the timestamp.
+                    if latestReadings.count > 1, BgReadingDownstreamPolicy.shouldProcess(
+                        previousVisibleReadingTimeStamp: previousVisibleReadingTimeStamp,
+                        currentVisibleReadingTimeStamp: latestReadings.first(where: { !$0.isSuppressedByFiveMinuteCadence })?.timeStamp
+                    ) {
+                        trace("in processNewGlucoseData, calibration : two readings received, no calibrations exist yet and not web oopenabled, request calibation to user", log: self.log, category: ConstantsLog.categoryRootView, type: .info)
+                        
+                        createInitialCalibrationRequest()
+                    }
+                }
+
                 guard shouldProcessDownstream else { return }
 
                 sensorNoiseManager?.update(activeSensor: activeSensor)
 
                 // Publish the final stored value before optional downstream consumers perform their work.
                 updateLiveActivityAndWidgets(forceRestart: false)
-                
-                // only if no webOOPEnabled and overruleIsWebOOPEnabled false : if no two calibration exist yet then create calibration request notification, otherwise a bgreading notification and update labels
-                if firstCalibrationForActiveSensor == nil && lastCalibrationForActiveSensor == nil && (!cgmTransmitter.isWebOOPEnabled() && !cgmTransmitter.overruleIsWebOOPEnabled()) {
-                    // there must be at least 2 readings
-                    let latestReadings = bgReadingsAccessor.getLatestBgReadings(limit: 36, howOld: nil, forSensor: activeSensor, ignoreRawData: false, ignoreCalculatedValue: true, includingSuppressed: true)
-                    
-                    if latestReadings.count > 1 {
-                        trace("in processNewGlucoseData, calibration : two readings received, no calibrations exist yet and not web oopenabled, request calibation to user", log: self.log, category: ConstantsLog.categoryRootView, type: .info)
-                        
-                        createInitialCalibrationRequest()
-                    }
-                } else {
+
+                if !needsInitialCalibration {
                     // check alerts, create notification, set app badge
                     checkAlertsCreateNotificationAndSetAppBadge()
                     rootHomeStateModel.invalidateCharts()
@@ -1401,7 +1514,7 @@ import AppIntents
                     updateMiniChart()
                     
                     // update statistics related outlets
-                    updateStatistics(animate: false)
+                    updateStatistics()
                     
                     // update data source info
                     updateDataSourceInfo()
@@ -1419,7 +1532,9 @@ import AppIntents
                 
                 bgReadingSpeaker?.speakNewReading(lastConnectionStatusChangeTimeStamp: lastConnectionStatusChangeTimeStamp())
                 
-                dexcomShareUploadManager?.uploadLatestBgReadings(lastConnectionStatusChangeTimeStamp: lastConnectionStatusChangeTimeStamp())
+                if watchImportSource == nil {
+                    dexcomShareUploadManager?.uploadLatestBgReadings(lastConnectionStatusChangeTimeStamp: lastConnectionStatusChangeTimeStamp())
+                }
                 
                 bluetoothPeripheralManager?.sendLatestReading()
                 
@@ -1542,7 +1657,7 @@ import AppIntents
             updateMiniChart()
             
         case UserDefaults.Key.daysToUseStatistics, UserDefaults.Key.showStatistics, UserDefaults.Key.statisticsUseHbA1c, UserDefaults.Key.useIFCCA1C:
-            updateStatistics(animate: false, overrideApplicationState: false)
+            updateStatistics()
             
         case UserDefaults.Key.showTreatmentsOnChart:
             updateChartWithResetEndDate()
@@ -1668,7 +1783,7 @@ import AppIntents
             UserDefaults.standard.timeInRangeType = TimeInRangeType(rawValue: previousTimeInRangeType.rawValue + 1) ?? .tightRange
         }
 
-        updateStatistics(animate: false, overrideApplicationState: false)
+        updateStatistics()
         publishRootHomeState()
     }
 
@@ -1832,11 +1947,12 @@ import AppIntents
             $0 == .FirstofTwoBGsNeeded ? " (1/2)" : " (2/2)"
         } ?? ""
 
+        let isMgDl = UserDefaults.standard.bloodGlucoseUnitIsMgDl
         rootTabStateModel?.presentTextInput(
             title: Texts_Calibrations.enterCalibrationValue + calibrationStage,
             placeholder: "...",
-            usesDecimalKeyboard: !UserDefaults.standard.bloodGlucoseUnitIsMgDl,
-            initialText: prefill?.valueInMgDl.mgDlToMmolAndToString(mgDl: UserDefaults.standard.bloodGlucoseUnitIsMgDl) ?? "",
+            usesDecimalKeyboard: !isMgDl,
+            initialText: prefill?.valueInMgDl.mgDlToMmolAndToString(mgDl: isMgDl) ?? "",
             message: prefill.map {
                 String(format: Texts_Calibrations.previousCalibrationPrefillMessage,
                        $0.enteredAt.toStringInUserLocale(timeStyle: .short, dateStyle: .none))
@@ -1851,19 +1967,9 @@ import AppIntents
                     return
                 }
             }
-            guard let valueAsDouble = text.toDouble() else {
-                self.presentAlert(title: Texts_Common.warning, message: Texts_Common.invalidValue)
-                return
-            }
-
-            if expectedDexcomInitialCalibrationState != nil,
-               !(40.0...400.0).contains(valueAsDouble.mmolToMgdl(mgDl: UserDefaults.standard.bloodGlucoseUnitIsMgDl)) {
-                self.presentAlert(title: Texts_Common.warning, message: Texts_Common.invalidValue)
-                return
-            }
-
             if let errorMessage = self.submitCalibrationValue(
-                valueAsDouble,
+                text.toDouble(),
+                isMgDl: isMgDl,
                 calibrationsAccessor: calibrationsAccessor,
                 coreDataManager: coreDataManager,
                 bgReadingsAccessor: bgReadingsAccessor,
@@ -1880,7 +1986,8 @@ import AppIntents
     }
 
     private func submitCalibrationValue(
-        _ valueAsDouble: Double,
+        _ valueAsDouble: Double?,
+        isMgDl: Bool,
         readinessEvaluation: CalibrationReadinessEvaluation? = nil,
         calibrationsAccessor: CalibrationsAccessor,
         coreDataManager: CoreDataManager,
@@ -1889,7 +1996,10 @@ import AppIntents
         activeSensor: Sensor,
         deviceName: String?
     ) -> String? {
-        let valueAsDoubleConvertedToMgDl = valueAsDouble.mmolToMgdl(mgDl: UserDefaults.standard.bloodGlucoseUnitIsMgDl)
+        let range = CalibrationInput.range(for: cgmTransmitter)
+        guard let valueAsDoubleConvertedToMgDl = CalibrationInput.validatedValue(valueAsDouble, isMgDl: isMgDl, range: range) else {
+            return CalibrationInput.rangeMessage(isMgDl: isMgDl, range: range)
+        }
         let readinessTrace = readinessEvaluation?.traceDescription ?? "not evaluated by calibration guidance"
         trace(
             "calibration processing started. value = %{public}@ mg/dL, readiness: %{public}@",
@@ -1991,7 +2101,7 @@ import AppIntents
                 calibrator = DexcomCalibrator()
             }
             
-        case .dexcomG7, .Libre3:
+        case .dexcomG7, .Libre2Gen2, .Libre3:
             // received values are already calibrated
             calibrator = NoCalibrator()
             
@@ -2192,6 +2302,11 @@ import AppIntents
         bgPostProcessingManager?.refreshLiveReadingForCurrentSource()
     }
 
+    @objc private func refreshAfterHistoricalGlucoseDeletion() {
+        statisticsManager?.invalidate()
+        updateLabelsAndChart()
+    }
+
     @objc private func refreshOSAidShare() {
         loopManager?.share()
     }
@@ -2256,7 +2371,7 @@ import AppIntents
         
         guard UIApplication.shared.applicationState == .active || overrideApplicationState else {return}
 
-        refreshStatisticsEasterEgg(overrideApplicationState: overrideApplicationState)
+        refreshStatisticsEasterEgg()
 
         if forceReset {
             rootHomeStateModel.resetChartsToNow()
@@ -2275,6 +2390,8 @@ import AppIntents
     }
     
     private func getCGMTransmitterDeviceName(for cgmTransmitter: CGMTransmitter) -> String? {
+        // Gen 2 readings retain their source for sharing checks after switching CGMs.
+        if cgmTransmitter.cgmTransmitterType() == .Libre2Gen2 { return CGMTransmitterType.Libre2Gen2.rawValue }
         if let bluetoothTransmitter = cgmTransmitter as? BluetoothTransmitter {
             return bluetoothTransmitter.deviceName
         }
@@ -2336,30 +2453,26 @@ import AppIntents
     }
 
     /// use the existing foreground timer to check for 16:00, midnight and seasonal changes
-    private func refreshStatisticsEasterEgg(overrideApplicationState: Bool) {
+    private func refreshStatisticsEasterEgg() {
         guard UserDefaults.standard.showStatistics else { return }
         let now = Date()
         let calendar = Calendar.current
         let context = currentStatisticsContext(now: now, calendar: calendar)
         // a new day or changed settings needs fresh statistics. Otherwise, just recheck the emoji.
         if statisticsContext != context {
-            updateStatistics(overrideApplicationState: overrideApplicationState)
+            updateStatistics()
         } else {
             rootHomeStateModel.updateStatisticsEasterEgg(days: context.days, now: now, calendar: calendar)
         }
     }
 
-    /// helper function to calculate statistics and publish them into the SwiftUI home state
-    /// - Parameters:
-    ///   - animate: requests animation where the current statistics presentation supports it
-    ///   - overrideApplicationState: if true, it will update the statistics even if the app is, for example, in the background
-    private func updateStatistics(animate: Bool = false, overrideApplicationState: Bool = false) {
-        // don't calculate statis if app is not running in the foreground
-        guard UIApplication.shared.applicationState == .active || overrideApplicationState else {return}
-        
-        defer {
-            publishRootHomeState()
-        }
+    @objc private func updateStatistics() {
+        // Bluetooth can launch the app in the background. A full statistics fetch on the
+        // parent context can block the main thread while it reads the latest glucose values.
+        guard UIApplication.shared.applicationState == .active, let statisticsManager else { return }
+
+        // Refresh Home before the statistics job can occupy the parent context.
+        publishRootHomeState()
 
         // if the user doesn't want to see the statistics, then just return without doing anything
         if !UserDefaults.standard.showStatistics {
@@ -2384,7 +2497,7 @@ import AppIntents
         }
 
         rootHomeStateModel.setStatisticsLoading()
-        statisticsManager?.calculateStatistics(fromDate: fromDate, toDate: nil) { [weak self] statistics in
+        statisticsManager.calculateStatistics(fromDate: fromDate, toDate: nil) { [weak self] statistics in
             // don't let an older result bring back the emoji after changing periods or crossing midnight
             guard let self, UserDefaults.standard.showStatistics,
                   generation == self.statisticsRequestGeneration,
@@ -2628,12 +2741,14 @@ import AppIntents
         sensorCode: String?,
         coreDataManager: CoreDataManager,
         sendToTransmitter: Bool,
-        startRequest: SensorStartRequest? = nil
+        startRequest: SensorStartRequest? = nil,
+        detectedSensorSerialNumber: String? = nil
     ) {
         // A new internal sensor must not inherit a previous Dexcom session identity.
         UserDefaults.standard.dexcomSensorSessionIdentityData = nil
         // create active sensor
         let newSensor = Sensor(startDate: sensorStarDate, nsManagedObjectContext: coreDataManager.mainManagedObjectContext)
+        newSensor.sensorSerialNumber = detectedSensorSerialNumber
         if let startRequest {
             newSensor.apply(startRequest: startRequest)
         }
@@ -2766,6 +2881,7 @@ import AppIntents
 
         return submitCalibrationValue(
             submission.enteredValue,
+            isMgDl: submission.isMgDl,
             readinessEvaluation: submission.readiness,
             calibrationsAccessor: calibrationsAccessor,
             coreDataManager: coreDataManager,
@@ -2876,7 +2992,7 @@ import AppIntents
                 
                 // add delta if available
                 if latestBgReadings.count > 1 {
-                    var previousValueInUserUnit: Double = latestBgReadings[0].previousLiveValue(for: latestBgReadings[1]).mgDlToMmol(mgDl: isMgDl)
+                    var previousValueInUserUnit: Double = latestBgReadings[1].finalValue.mgDlToMmol(mgDl: isMgDl)
                     var actualValueInUserUnit: Double = latestBgReadings[0].finalValue.mgDlToMmol(mgDl: isMgDl)
                     
                     // if the values are in mmol/L, then round them to the nearest decimal point in order to get the same precision out of the next operation
@@ -3129,7 +3245,33 @@ extension RootApplicationCoordinator: @preconcurrency CGMTransmitterDelegate {
         updateLiveActivityAndWidgets(forceRestart: false)
     }
     
+    func libre2Gen2SensorDetected(serialNumber: String, sensorStartDate: Date, restoringReadings: Bool, from transmitter: CGMLibre2Transmitter) {
+        guard let bluetoothPeripheralManager, bluetoothPeripheralManager.getCGMTransmitter() === transmitter else { return }
+
+        if let activeSensor {
+            let hadSerial = activeSensor.sensorSerialNumber != nil
+            // Older builds saved the reading source but no session serial. Bind it
+            // only when restoring the sole saved Gen 2 device that has been collecting.
+            if activeSensor.bindLibre2Gen2Session(
+                serialNumber: serialNumber,
+                adoptUnidentifiedSession: restoringReadings
+                    && bgReadingsAccessor?.last(forSensor: activeSensor, includingSuppressed: true)?.isLibre2Gen2 == true
+                    && bluetoothPeripheralManager.getBluetoothPeripherals().filter { ($0 as? Libre2)?.usesGen2 == true }.count == 1
+            ) {
+                if !hadSerial { coreDataManager?.saveChanges() }
+                trace("Libre 2 Gen 2 resumed the existing sensor session", log: log, category: ConstantsLog.categoryRootView, type: .info)
+                return
+            }
+        }
+
+        newSensorDetected(sensorStartDate: sensorStartDate, detectedSensorSerialNumber: serialNumber)
+    }
+
     func newSensorDetected(sensorStartDate: Date?) {
+        newSensorDetected(sensorStartDate: sensorStartDate, detectedSensorSerialNumber: nil)
+    }
+
+    private func newSensorDetected(sensorStartDate: Date?, detectedSensorSerialNumber: String?) {
         trace("new sensor detected", log: log, category: ConstantsLog.categoryRootView, type: .info, troubleshooting: .standard(.sensor(.detected)))
 
         let transmitter = bluetoothPeripheralManager?.getCGMTransmitter()
@@ -3144,7 +3286,7 @@ extension RootApplicationCoordinator: @preconcurrency CGMTransmitterDelegate {
            abs(activeSensor.startDate.timeIntervalSince(sensorStartDate)) <= CGMG5Transmitter.sensorStartDateTolerance {
             return
         }
-        
+
         bgPostProcessingManager?.handleSourceContextChanged()
 
         let pendingDexcomSensor = transmitter?.needsSensorStartCode() == true && activeSensor?.sensorSessionOrigin == .startRequested
@@ -3157,7 +3299,9 @@ extension RootApplicationCoordinator: @preconcurrency CGMTransmitterDelegate {
         // if sensorStartDate is given, then unwrap coreDataManager and startSensor
         if let sensorStartDate = sensorStartDate, let coreDataManager = coreDataManager {
             // use sensorCode nil, in the end there will be no start sensor command sent to the transmitter because we just received the sensorStartTime from the transmitter, so it's already started
-            startSensor(cGMTransmitter: transmitter, sensorStarDate: sensorStartDate, sensorCode: nil, coreDataManager: coreDataManager, sendToTransmitter: false)
+            startSensor(cGMTransmitter: transmitter, sensorStarDate: sensorStartDate, sensorCode: nil,
+                        coreDataManager: coreDataManager, sendToTransmitter: false,
+                        detectedSensorSerialNumber: detectedSensorSerialNumber)
 
             if transmitter?.needsSensorStartCode() == true, let activeSensor {
                 // keep request metadata only when replacing a provisional G6/ONE start
@@ -3190,6 +3334,85 @@ extension RootApplicationCoordinator: @preconcurrency CGMTransmitterDelegate {
         minimumWarmUpRequiredInMinutes: Double
     ) -> Bool {
         sensorAgeInSeconds < minimumWarmUpRequiredInMinutes * 60
+    }
+
+    func dexcomG7StoredReadingDates(from transmitter: CGMG7Transmitter, sensorStartDate: Date, since: Date) -> [Date]? {
+        guard let sensor = activeDexcomG7BackfillSensor(transmitter, sensorStartDate: sensorStartDate),
+              let bgReadingsAccessor else { return nil }
+        return bgReadingsAccessor.getLatestBgReadings(limit: nil, fromDate: since, forSensor: sensor,
+                                                     ignoreRawData: false, ignoreCalculatedValue: false,
+                                                     includingSuppressed: true, includingStartDate: true).map(\.timeStamp)
+    }
+
+    /// Keep a failed batch out of the contexts used to find missing readings on the next connection.
+    static func saveG7Backfill(_ readings: [GlucoseData], sensor: Sensor, deviceName: String?,
+                               coreDataManager: CoreDataManager) throws -> [(reading: BgReading, acceptedAt: Date)] {
+        let samples = readings.filter { $0.glucoseLevelRaw > 0 && $0.glucoseLevelRaw.isFinite }
+            .map { (date: $0.timeStamp, value: $0.glucoseLevelRaw, received: $0.backfilledAt ?? Date()) }
+            .sorted { $0.date < $1.date }
+        guard let first = samples.first, let last = samples.last else { return [] }
+        let sensorID = sensor.objectID
+        guard !sensorID.isTemporaryID, !sensor.isDeleted, sensor.endDate == nil else { throw CancellationError() }
+        let start = sensor.startDate
+        let saved = try coreDataManager.saveImport { context -> [(NSManagedObjectID, Date)] in
+            guard let active = try context.existingObject(with: sensorID) as? Sensor,
+                  active.endDate == nil, active.startDate == start else { throw CancellationError() }
+
+            let tolerance = ConstantsDirectWatch.nativeReadingDuplicateWindow
+            let request = BgReading.fetchRequest()
+            request.predicate = NSPredicate(format: "sensor == %@ AND timeStamp >= %@ AND timeStamp <= %@", active,
+                                            first.date.addingTimeInterval(-tolerance) as NSDate,
+                                            last.date.addingTimeInterval(tolerance) as NSDate)
+            request.sortDescriptors = [NSSortDescriptor(key: #keyPath(BgReading.timeStamp), ascending: true)]
+            var existing = try context.fetch(request)
+            let calibration = Calibration.fetchRequest()
+            calibration.predicate = NSPredicate(format: "sensor == %@ AND sensorConfidence != 0 AND slopeConfidence != 0", active)
+            calibration.sortDescriptors = [NSSortDescriptor(key: #keyPath(Calibration.timeStamp), ascending: false)]
+            calibration.fetchLimit = 1
+            let latest = try context.fetch(calibration).first
+            let calibrator = NoCalibrator()
+            var calibrations = [Calibration]()
+            var inserted: [(BgReading, Date)] = []
+            for sample in samples {
+                guard !existing.contains(where: { abs($0.timeStamp.timeIntervalSince(sample.date)) <= tolerance }) else { continue }
+                var previous = Array(existing.lazy.filter { $0.timeStamp < sample.date }.suffix(3).reversed())
+                let reading = calibrator.createNewBgReading(rawData: sample.value, timeStamp: sample.date, sensor: active,
+                    last3Readings: &previous, lastCalibrationsForActiveSensorInLastXDays: &calibrations, firstCalibration: nil,
+                    lastCalibration: latest, deviceName: deviceName, nsManagedObjectContext: context)
+                reading.phoneCollectedLive = false
+                reading.watchCollectedLive = false
+                if sample.received.timeIntervalSince(sample.date) > ConstantsBloodGlucose.minimumSecondsToConsiderAsBackfillDelay {
+                    reading.backfilledAt = sample.received
+                    active.noiseHistoryIsComplete = false
+                }
+                inserted.append((reading, Date()))
+                existing.insert(reading, at: existing.firstIndex { $0.timeStamp > sample.date } ?? existing.endIndex)
+            }
+            guard !inserted.isEmpty else { return [] }
+            try context.obtainPermanentIDs(for: inserted.map { $0.0 })
+            return inserted.map { ($0.0.objectID, $0.1) }
+        }
+        let main = coreDataManager.mainManagedObjectContext
+        return try saved.map { id, acceptedAt in
+            guard let reading = try main.existingObject(with: id) as? BgReading else { throw CancellationError() }
+            return (reading, acceptedAt)
+        }
+    }
+
+    func dexcomG7BackfillReceived(_ readings: [GlucoseData], sensorStartDate: Date, from transmitter: CGMG7Transmitter) {
+        guard activeDexcomG7BackfillSensor(transmitter, sensorStartDate: sensorStartDate) != nil else {
+            trace("G7 Backfill discarded %{public}d readings after active sensor changed",
+                  log: log, category: ConstantsLog.categoryCGMG7, type: .info, readings.count)
+            return
+        }
+        var history = readings
+        processNewGlucoseData(glucoseData: &history, sensorAge: nil, allowLiveDownstream: false)
+    }
+
+    private func activeDexcomG7BackfillSensor(_ transmitter: CGMG7Transmitter, sensorStartDate: Date) -> Sensor? {
+        guard bluetoothPeripheralManager?.getCGMTransmitter() as? CGMG7Transmitter === transmitter,
+              let activeSensor, abs(activeSensor.startDate.timeIntervalSince(sensorStartDate)) <= 300 else { return nil }
+        return activeSensor
     }
 
     func cgmTransmitterInfoReceived(glucoseData: inout [GlucoseData], transmitterBatteryInfo: TransmitterBatteryInfo?, sensorAge: TimeInterval?) {
@@ -3439,7 +3662,7 @@ extension RootApplicationCoordinator: @preconcurrency FollowerDelegate {
         }
         rootHomeStateModel.invalidateCharts()
         updateMiniChart()
-        updateStatistics(animate: false)
+        updateStatistics()
         NotificationCenter.default.post(name: .nightscoutFollowerGapFillDidMergeHistory, object: nil)
     }
 
@@ -3613,7 +3836,7 @@ extension RootApplicationCoordinator: @preconcurrency FollowerDelegate {
                 updateMiniChart()
 
                 // update statistics related outlets
-                updateStatistics(animate: false)
+                updateStatistics()
 
                 // update data source info
                 updateDataSourceInfo()

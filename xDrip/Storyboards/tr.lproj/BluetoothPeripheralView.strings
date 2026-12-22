@@ -192,3 +192,15 @@
 "bluetoothAccessNotEnabled" = "Bluetooth erişimi etkin değil";
 "bluetoothAccessInstructions" = "Bağlanmak için Ayarlar → Gizlilik ve Güvenlik → Bluetooth yolunu açın ve %@ için erişime izin verin.";
 "bluetoothAccessRestrictedInstructions" = "Aygıt kısıtlamaları Bluetooth erişimini engelliyor. Erişimi etkinleştirmek için Ekran Süresi ayarlarını kontrol edin veya aygıt yöneticinizle iletişime geçin.";
+
+/* Generic heartbeat setup */
+"addHeartbeat" = "Heartbeat ekle";
+"nearbyDevices" = "Yakındaki cihazlar";
+"nearbyLibreDevices" = "Libre cihazları";
+"nearbyOtherDevices" = "Diğer cihazlar";
+"filterNearbyDevices" = "Cihaz adına göre filtrele";
+"noMatchingNearbyDevices" = "Eşleşen cihaz yok";
+"manualDeviceEntry" = "Elle giriş";
+"heartbeatPreparation" = "Bağlanmadan önce kaynak uygulamayı zorla kapatın. Bağlantı kurulduktan sonra uygulamayı yeniden açabilirsiniz.";
+"heartbeatManualPlaceholder" = "Bluetooth ayarlarında görünen ad";
+"connectToNearbyDevice" = "%@ adlı cihaza bağlanılsın mı?";

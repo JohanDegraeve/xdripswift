@@ -153,6 +153,25 @@ class BgReadingsAccessor: ObservableObject {
         return returnValue
     }
 
+    /// Nightscout needs the latest downloaded reading even if the five-minute cadence hides it.
+    func latestCalculatedReadingTimestamp(after date: Date) -> Date? {
+        let context = coreDataManager.mainManagedObjectContext
+        return context.performAndWait {
+            let request: NSFetchRequest<BgReading> = BgReading.fetchRequest()
+            // Filter before limiting the fetch so a newer uncalculated reading cannot hide a valid one.
+            request.predicate = NSPredicate(format: "timeStamp > %@ AND calculatedValue != 0", date as NSDate)
+            request.sortDescriptors = [NSSortDescriptor(key: #keyPath(BgReading.timeStamp), ascending: false)]
+            request.fetchLimit = 1
+
+            do {
+                return try context.fetch(request).first?.timeStamp
+            } catch {
+                trace("Unable to fetch latest calculated reading timestamp: %{public}@", log: log, category: ConstantsLog.categoryApplicationDataBgReadings, type: .error, error.localizedDescription)
+                return nil
+            }
+        }
+    }
+
     /// Snapshot variant that returns value types (thread-safe, no Core Data objects escape)
     ///
     /// Gives readings for which calculatedValue != 0, rawdata != 0, matching sensorid if sensorid not nil, with timestamp higher than fromDate
@@ -200,7 +219,6 @@ class BgReadingsAccessor: ObservableObject {
                 let sensorId = sensor?.id
                 let ignoreSensorId = (sensorId == nil)
 
-                var latestReading: BgReading?
                 for bgReading in bgReadings {
                     if !ignoreSensorId {
                         guard let fetchedSensor = bgReading.sensor, fetchedSensor.id == sensorId else { continue }
@@ -218,12 +236,6 @@ class BgReadingsAccessor: ObservableObject {
                         calibrationSnapshot = nil
                     }
 
-                    // The Watch delta uses the same adjacent reading as the phone.
-                    if returnValue.count == 1, let latestReading {
-                        returnValue[0].livePreviousValue = latestReading.previousLiveValue(for: bgReading)
-                    }
-                    if returnValue.isEmpty { latestReading = bgReading }
-
                     returnValue.append(BgReadingSnapshot(timeStamp: bgReading.timeStamp, calculatedValue: bgReading.calculatedValue, rawData: bgReading.rawData, finalValue: bgReading.finalValue, adjustedValue: bgReading.adjustedValue?.doubleValue, smoothedValue: bgReading.smoothedValue?.doubleValue, backfilledAt: bgReading.backfilledAt, valueIsFromWatch: bgReading.valueIsFromWatch, watchReceivedAt: bgReading.watchReceivedAt, wasAlsoCollectedByWatch: bgReading.wasAlsoCollectedByWatch, calculatedValueSlope: bgReading.calculatedValueSlope, hideSlope: bgReading.hideSlope, id: bgReading.id, deviceName: bgReading.deviceName, calibrationSnapshot: calibrationSnapshot, sensorID: bgReading.sensor?.id, objectID: bgReading.objectID))
 
                     if let limit = limit, returnValue.count == limit { break }
@@ -240,7 +252,7 @@ class BgReadingsAccessor: ObservableObject {
 
     /// File and service exports use the unfiltered live edge and the stored historical series.
     func historicalUploadTrend(for reading: BgReading) -> (slope: Double, hidden: Bool) {
-        guard reading.livePreviousValue != nil || reading.latestSmoothedValue != nil else {
+        guard reading.latestSmoothedValue != nil else {
             return (reading.calculatedValueSlope, reading.hideSlope)
         }
         let interval = TimeInterval.minutes(Double(ConstantsBGGraphBuilder.maxSlopeInMinutes))
@@ -333,10 +345,11 @@ class BgReadingsAccessor: ObservableObject {
     /// - returns:
     ///        readings sorted by timestamp, ascending (ie first is oldest)
     /// - parameters:
-    ///     - to : if specified, only return readings with timestamp  smaller than fromDate (not equal to)
-    ///     - from : if specified, only return readings with timestamp greater than fromDate (not equal to)
+    ///     - to : if specified, only return readings with timestamps before this date
+    ///     - from : if specified, only return readings with timestamps after this date
     ///     - managedObjectContext : the ManagedObjectContext to use
-    func getBgReadings(from: Date?, to: Date?, on managedObjectContext: NSManagedObjectContext, includingSuppressed: Bool = false) -> [BgReading] {
+    ///     - includingEndpoints : include both dates when a bounded range is supplied
+    func getBgReadings(from: Date?, to: Date?, on managedObjectContext: NSManagedObjectContext, includingSuppressed: Bool = false, includingEndpoints: Bool = false) -> [BgReading] {
 
         let fetchRequest: NSFetchRequest<BgReading> = BgReading.fetchRequest()
         fetchRequest.sortDescriptors = [NSSortDescriptor(key: #keyPath(BgReading.timeStamp), ascending: true)]
@@ -344,7 +357,9 @@ class BgReadingsAccessor: ObservableObject {
         // create predicate
         var subPredicates = [NSPredicate]()
 
-        if let from = from, to == nil {
+        if includingEndpoints, let from, let to {
+            subPredicates.append(NSPredicate(format: "timeStamp >= %@ AND timeStamp <= %@", from as NSDate, to as NSDate))
+        } else if let from = from, to == nil {
             subPredicates.append(NSPredicate(format: "timeStamp > %@", NSDate(timeIntervalSince1970: from.timeIntervalSince1970)))
         } else if let to = to, from == nil {
             subPredicates.append(NSPredicate(format: "timeStamp < %@", NSDate(timeIntervalSince1970: to.timeIntervalSince1970)))

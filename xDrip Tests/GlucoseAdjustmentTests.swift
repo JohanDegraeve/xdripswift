@@ -124,24 +124,104 @@ final class GlucoseAdjustmentTests: XCTestCase {
     }
 
     @MainActor
+    func testNativeLibre2KeepsItsAdjustmentThroughWatchHandoffAndReturn() throws {
+        var handoff: DirectWatchSettings.SingleLinkHandoff?
+        try withManager(readSavedWatchCollectionHandover: { handoff }) { manager, core, start in
+            UserDefaults.standard.cgmTransmitterTypeAsString = CGMTransmitterType.Libre2.rawValue
+            let sensor = try XCTUnwrap(SensorsAccessor(coreDataManager: core).fetchActiveSensor())
+            let address = UUID()
+            let serial = "Libre2"
+            let libre = Libre2(address: address.uuidString, name: serial, alias: nil, nsManagedObjectContext: core.mainManagedObjectContext)
+            let peripheral = libre.blePeripheral
+            peripheral.sensorSerialNumber = serial
+            peripheral.webOOPEnabled = true
+            peripheral.shouldconnect = true
+            XCTAssertTrue(core.saveChangesSynchronously())
+            XCTAssertTrue(apply(manager, at: start, offset: 24))
+            let adjustmentID = try XCTUnwrap(manager.latestActiveBgAdjustment()?.id)
+
+            let binding = DirectWatchPolicyControls.Binding(watchID: "Watch", deviceID: serial, sensorSessionID: sensor.id)
+            let standby = DirectWatchPolicyControls.Standby.ID(binding: binding, generation: UUID(), revision: 1)
+            let id = DirectWatchPolicyControls.Grant.ID(standby: standby, generation: UUID(), sequence: 1)
+            let source = DirectWatchSingleLinkSource(peripheralID: libre.objectID.uriRepresentation(), address: address,
+                                                     service: "FDE3", profileData: Data())
+            peripheral.shouldconnect = false
+            for phase in [DirectWatchPolicyControls.Grant.PhonePhase.releasingPhone(resumeData: nil),
+                          .offeringGrant(resumeData: Data()), .collectingOnWatch, .releasingWatch,
+                          .adoptingOnPhone(resumeData: Data())] {
+                handoff = .init(grant: .phone(id, phase), source: source)
+                manager.refreshSourceContext()
+                XCTAssertTrue(manager.isBGAdjustmentEditingLocked)
+                XCTAssertFalse(apply(manager, at: start, offset: -40, smoothing: true))
+                XCTAssertTrue(manager.shouldAllowBgAdjustmentForCurrentSource())
+                XCTAssertTrue(UserDefaults.standard.enableAdjustment)
+                XCTAssertTrue(UserDefaults.standard.enableGlucoseAdjustment)
+                XCTAssertEqual(manager.latestActiveBgAdjustment()?.id, adjustmentID)
+            }
+
+            peripheral.shouldconnect = true
+            handoff = .init(grant: .phone(id, .returned(confirmed: false)), source: source)
+            XCTAssertTrue(manager.isBGAdjustmentEditingLocked)
+            handoff = .init(grant: .phone(id, .returned(confirmed: true)), source: source)
+            manager.refreshSourceContext()
+            XCTAssertFalse(manager.isBGAdjustmentEditingLocked)
+            XCTAssertEqual(manager.latestActiveBgAdjustment()?.intercept, 24)
+
+            peripheral.shouldconnect = false
+            manager.refreshSourceContext()
+            XCTAssertFalse(manager.shouldAllowBgAdjustmentForCurrentSource())
+            XCTAssertFalse(UserDefaults.standard.enableAdjustment)
+            XCTAssertNil(manager.latestActiveBgAdjustment())
+        }
+    }
+
+    @MainActor
+    func testAutomaticProcessingPreservesWatchAdjustmentUntilAnExplicitEdit() throws {
+        try withManager { manager, core, start in
+            let sensor = SensorsAccessor(coreDataManager: core).fetchActiveSensor()
+            XCTAssertTrue(apply(manager, at: start, offset: 10, smoothing: true))
+            let adjusted = BgReading(timeStamp: start, sensor: sensor, calibration: nil, rawData: 75, deviceName: nil, nsManagedObjectContext: core.mainManagedObjectContext)
+            let native = BgReading(timeStamp: start.addingTimeInterval(30), sensor: sensor, calibration: nil, rawData: 100, deviceName: nil, nsManagedObjectContext: core.mainManagedObjectContext)
+            adjusted.calculatedValue = 75
+            adjusted.recordWatchAdjustment(.init(adjustedValue: 65, offsetInMgDl: -10))
+            native.calculatedValue = 100
+            native.recordWatchAdjustment(.init(adjustedValue: nil, offsetInMgDl: nil))
+            XCTAssertTrue(core.saveChangesSynchronously())
+
+            manager.processLatestReadings(previousVisibleReadingTimeStamp: nil)
+            XCTAssertEqual(adjusted.calculatedValue, 75)
+            XCTAssertEqual(adjusted.adjustedValue, 65)
+            XCTAssertNil(native.adjustedValue)
+            XCTAssertTrue(apply(manager, at: start, offset: 15))
+            XCTAssertEqual(adjusted.calculatedValue, 75)
+            XCTAssertEqual(adjusted.adjustedValue, 90)
+            XCTAssertEqual(adjusted.watchAdjustedValue, 65)
+            XCTAssertEqual(adjusted.usesWatchCollectedAdjustment?.boolValue, false)
+            XCTAssertEqual(native.adjustedValue, 115)
+        }
+    }
+
+    @MainActor
     func testLegacyOversizedOffsetIsNotSilentlyReplaced() throws {
         try withManager { manager, core, start in
             let defaults = UserDefaults.standard
             let identifier = try XCTUnwrap(defaults.postProcessingSourceContextIdentifier)
-            let legacy = BgAdjustmentsAccessor(coreDataManager: core).createBgAdjustment(timeStamp: start, applyFromTimeStamp: start, slope: 1, intercept: 80, adjustmentShapeType: 1, isEnabled: true, isBasicAdjustment: false, enteredBgValue: nil, sourceCalculatedValue: nil, sourceDescription: nil, sourceContextIdentifier: identifier, on: core.mainManagedObjectContext)
+            // Exercise an exact match at a subsecond cutoff that rounds up through Unix time.
+            let cutoff = Date(timeIntervalSinceReferenceDate: start.timeIntervalSinceReferenceDate.rounded(.up).nextUp.nextUp.nextUp)
+            let legacy = BgAdjustmentsAccessor(coreDataManager: core).createBgAdjustment(timeStamp: cutoff, applyFromTimeStamp: cutoff, slope: 1, intercept: 80, adjustmentShapeType: 1, isEnabled: true, isBasicAdjustment: false, enteredBgValue: nil, sourceCalculatedValue: nil, sourceDescription: nil, sourceContextIdentifier: identifier, on: core.mainManagedObjectContext)
             defaults.enableAdjustment = true
             XCTAssertTrue(core.saveChangesSynchronously())
-            XCTAssertFalse(apply(manager, at: start, offset: 80))
+            XCTAssertFalse(apply(manager, at: cutoff, offset: 80))
             XCTAssertTrue(legacy.isEnabled)
             XCTAssertEqual(manager.latestActiveBgAdjustment()?.intercept, 80)
-            XCTAssertTrue(apply(manager, at: start, offset: 50))
+            XCTAssertTrue(apply(manager, at: cutoff, offset: 50))
             XCTAssertFalse(legacy.isEnabled)
             XCTAssertEqual(manager.latestActiveBgAdjustment()?.intercept, 50)
         }
     }
 
     @MainActor
-    func testPreviousAndLatestSmoothingAdvanceIndependently() throws {
+    func testPreviousSmoothingUsesTheLatestResultAsItsEndpoint() throws {
         try withManager { manager, core, start in
             let sensor = SensorsAccessor(coreDataManager: core).fetchActiveSensor()
             func reading(_ value: Double, at minute: Double) -> BgReading {
@@ -152,11 +232,11 @@ final class GlucoseAdjustmentTests: XCTestCase {
                 return reading
             }
 
-            _ = reading(98, at: 0)
-            _ = reading(100, at: 5)
-            _ = reading(102, at: 10)
-            _ = reading(104, at: 15)
-            let spike = reading(130, at: 20)
+            _ = reading(104, at: 0)
+            _ = reading(104, at: 5.5)
+            _ = reading(104, at: 11)
+            _ = reading(104, at: 16.5)
+            let spike = reading(130, at: 22)
             spike.smoothedValue = 118
             XCTAssertTrue(core.saveChangesSynchronously())
 
@@ -166,27 +246,58 @@ final class GlucoseAdjustmentTests: XCTestCase {
 
             XCTAssertTrue(manager.updateLatestReadingSmoothing(mode: .medium))
             XCTAssertNil(spike.smoothedValue)
-            XCTAssertEqual(spike.finalValue, 122)
+            XCTAssertEqual(spike.finalValue, 120)
             let earlier = BgReadingsAccessor(coreDataManager: core).getLatestBgReadings(
                 limit: nil, fromDate: nil, forSensor: sensor, ignoreRawData: true, ignoreCalculatedValue: false
             ).filter { $0.id != spike.id }
             let historicalValues = earlier.map(\.historicalValue)
             XCTAssertTrue(manager.updateLatestReadingSmoothing(mode: .light))
-            XCTAssertEqual(spike.finalValue, 126)
-            XCTAssertTrue(manager.updateLatestReadingSmoothing(mode: .strong))
             XCTAssertEqual(spike.finalValue, 122)
-            XCTAssertEqual(earlier.map(\.historicalValue), historicalValues)
+            XCTAssertTrue(manager.updateLatestReadingSmoothing(mode: .strong))
+            XCTAssertEqual(spike.finalValue, 118)
+            XCTAssertNotEqual(earlier.map(\.historicalValue), historicalValues)
+            XCTAssertTrue(earlier.allSatisfy { $0.calculatedValue == 104 })
             XCTAssertEqual(UserDefaults.standard.postProcessingApplyFromTimeStamp, start)
 
-            let next = reading(132, at: 25)
+            let next = reading(132, at: 27.5)
             XCTAssertTrue(core.saveChangesSynchronously())
             _ = manager.processLatestReadings(previousVisibleReadingTimeStamp: spike.timeStamp)
             XCTAssertNil(spike.latestSmoothedValue)
             XCTAssertNotNil(spike.smoothedValue)
             XCTAssertEqual(spike.calculatedValue, 130)
             XCTAssertEqual(next.finalValue, 132)
-            XCTAssertEqual(next.previousLiveValue(for: spike), 122)
+            XCTAssertEqual(next.calculatedValueSlope * 330_000, next.finalValue - spike.finalValue, accuracy: 0.001)
             XCTAssertNil(next.smoothedValue)
+        }
+    }
+
+    @MainActor
+    func testAnchoredHistoricalSmoothingPreservesAReboundAndAnIsolatedSpike() throws {
+        try withManager { manager, _, start in
+            let rebound = [105.0, 94, 84, 74, 67, 63, 61, 64, 75]
+            let dates = rebound.indices.map { start.addingTimeInterval(.minutes(Double($0 * 5))) }
+            let legacy = manager.smoothedValuesSeparatedByReadingGap(values: rebound, readingDates: dates, smoothingStrength: 1)
+            XCTAssertLessThan(legacy[7], 64)
+
+            for algorithm in BgSmoothingAlgorithm.allCases {
+                let fit = manager.smoothedValuesSeparatedByReadingGap(
+                    values: rebound, readingDates: dates, smoothingStrength: 1, smoothingAlgorithm: algorithm, preserveLatestValue: true
+                )
+                XCTAssertEqual(fit.last, 75)
+                XCTAssertGreaterThanOrEqual(fit[7], 64)
+                XCTAssertLessThanOrEqual(fit[7], 75)
+            }
+
+            let flat = Array(repeating: 130.0, count: dates.count - 1)
+            let previous = zip(dates, flat).map { LatestReadingSmoothing.Sample(date: $0, value: $1) }
+            let spike = LatestReadingSmoothing.Sample(date: dates[8], value: 141)
+            let live = LatestReadingSmoothing.value(for: spike, previous: previous, mode: .strong)
+            XCTAssertEqual(live, 132.45, accuracy: 0.001)
+            let fit = manager.smoothedValuesSeparatedByReadingGap(
+                values: flat + [live], readingDates: dates, smoothingStrength: 1, preserveLatestValue: true
+            )
+            XCTAssertEqual(fit.last, live)
+            XCTAssertEqual(fit[7], 130, accuracy: 2)
         }
     }
 
@@ -194,7 +305,7 @@ final class GlucoseAdjustmentTests: XCTestCase {
     func testApplyingFromNowKeepsTheLiveTrendFromEarlierReadings() throws {
         try withManager { manager, core, start in
             let sensor = SensorsAccessor(coreDataManager: core).fetchActiveSensor()
-            let readings = [100.0, 102, 104, 130].enumerated().map { index, value in
+            let readings = [104.0, 104, 104, 130].enumerated().map { index, value in
                 let reading = BgReading(timeStamp: start.addingTimeInterval(.minutes(Double(index * 5))), sensor: sensor,
                                         calibration: nil, rawData: value, deviceName: nil,
                                         nsManagedObjectContext: core.mainManagedObjectContext)
@@ -204,9 +315,9 @@ final class GlucoseAdjustmentTests: XCTestCase {
             XCTAssertTrue(core.saveChangesSynchronously())
             let latest = try XCTUnwrap(readings.last)
             XCTAssertTrue(apply(manager, at: latest.timeStamp, offset: 0, glucose: false, smoothing: true, liveMode: .medium))
-            XCTAssertEqual(latest.finalValue, 122)
+            XCTAssertEqual(latest.finalValue, 120)
             XCTAssertFalse(latest.hideSlope)
-            XCTAssertEqual(latest.calculatedValueSlope * 300_000, 18, accuracy: 0.001)
+            XCTAssertEqual(latest.calculatedValueSlope * 300_000, 16, accuracy: 0.001)
         }
     }
 
@@ -214,7 +325,7 @@ final class GlucoseAdjustmentTests: XCTestCase {
     func testTurningOffLatestSmoothingRefreshesStoredSlope() throws {
         try withManager { manager, core, start in
             let sensor = SensorsAccessor(coreDataManager: core).fetchActiveSensor()
-            let readings = [100.0, 102, 104, 130].enumerated().map { index, value in
+            let readings = [104.0, 104, 104, 130].enumerated().map { index, value in
                 let reading = BgReading(timeStamp: start.addingTimeInterval(.minutes(Double(index * 5))), sensor: sensor,
                                         calibration: nil, rawData: value, deviceName: nil,
                                         nsManagedObjectContext: core.mainManagedObjectContext)
@@ -224,8 +335,8 @@ final class GlucoseAdjustmentTests: XCTestCase {
             XCTAssertTrue(core.saveChangesSynchronously())
             let latest = try XCTUnwrap(readings.last)
             XCTAssertTrue(manager.updateLatestReadingSmoothing(mode: .medium))
-            XCTAssertEqual(latest.finalValue, 122)
-            XCTAssertEqual(latest.calculatedValueSlope * 300_000, 18, accuracy: 0.001)
+            XCTAssertEqual(latest.finalValue, 120)
+            XCTAssertEqual(latest.calculatedValueSlope * 300_000, 16, accuracy: 0.001)
 
             XCTAssertTrue(manager.updateLatestReadingSmoothing(mode: .off))
             XCTAssertEqual(latest.finalValue, 130)
@@ -257,7 +368,8 @@ final class GlucoseAdjustmentTests: XCTestCase {
     }
 
     @MainActor
-    private func withManager(_ body: (BgPostProcessingManager, CoreDataManager, Date) throws -> Void) throws {
+    private func withManager(readSavedWatchCollectionHandover: @escaping () throws -> DirectWatchSettings.SingleLinkHandoff? = { nil },
+                             _ body: (BgPostProcessingManager, CoreDataManager, Date) throws -> Void) throws {
         let defaults = UserDefaults.standard
         let keys: [UserDefaults.Key] = [.isMaster, .transmitterTypeAsString, .enableAdjustment,
             .enableGlucoseAdjustment, .enableCurveAdjustment, .enableSmoothing, .bgSmoothingStrength,
@@ -280,7 +392,8 @@ final class GlucoseAdjustmentTests: XCTestCase {
         let start = Date().addingTimeInterval(-60)
         _ = Sensor(startDate: start, nsManagedObjectContext: core.mainManagedObjectContext)
         XCTAssertTrue(core.saveChangesSynchronously())
-        let manager = BgPostProcessingManager(coreDataManager: core, nightscoutSyncManager: nil, healthKitManager: nil)
+        let manager = BgPostProcessingManager(coreDataManager: core, nightscoutSyncManager: nil, healthKitManager: nil,
+                                              readSavedWatchCollectionHandover: readSavedWatchCollectionHandover)
         manager.refreshSourceContext()
         try body(manager, core, start)
     }

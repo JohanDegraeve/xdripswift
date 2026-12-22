@@ -1,6 +1,116 @@
 import Foundation
 import os
 
+/// The NFC patch identifies the protocol independently of the sensor's market.
+struct Libre2SensorIdentification {
+    private static let libre2Family: UInt8 = 3
+    private static let firstGen2SecurityVersion: UInt8 = 9
+
+    let patchInfo: Data
+    let usesGen2: Bool
+    let modelName: String
+    let securityVersion: UInt8
+    let regionCode: UInt8
+    let marketHint: String?
+
+    init?(patchInfo: Data) {
+        guard patchInfo.count == 6 || patchInfo.count == 8 else { return nil }
+        let bytes = Array(patchInfo)
+        guard bytes[2] >> 4 == Self.libre2Family else { return nil }
+
+        self.patchInfo = Data(patchInfo)
+        securityVersion = bytes[2] & 0x0F
+        regionCode = bytes[3]
+        usesGen2 = securityVersion >= Self.firstGen2SecurityVersion
+
+        if usesGen2 {
+            // DiaBLE documents these signatures. Other Gen 2 patches can still pair
+            // without an exact Libre 2 or Libre 2 Plus model name.
+            // https://github.com/gui-dos/DiaBLE/blob/main/DiaBLE/Libre.swift
+            switch Array(bytes.prefix(4)) {
+            case [0x2B, 0x0A, 0x3A, 0x08]:
+                modelName = "Libre 2 Plus"
+                marketHint = String(localized: "Latin American variant")
+            case [0x2C, 0x0A, 0x3A, 0x02]:
+                modelName = "Libre 2 Plus"
+                marketHint = nil
+            case [0x2B, 0x0A, 0x39, 0x08]:
+                modelName = "Libre 2"
+                marketHint = String(localized: "Variant reported in Russia")
+            case [0x2B, 0x0A, 0x39, 0x02]:
+                modelName = "Libre 2"
+                marketHint = nil
+            default:
+                modelName = "Libre 2/2 Plus"
+                marketHint = nil
+            }
+        } else {
+            marketHint = nil
+            switch LibreSensorType.type(patchInfo: patchInfo.hexEncodedString()) {
+            case .libre2, .libre2C5, .libre27FNonPlus: modelName = "Libre 2"
+            case .libre2C6, .libre27F, .libre284: modelName = "Libre 2 Plus"
+            default: modelName = "Libre 2/2 Plus"
+            }
+        }
+    }
+
+    var generation: Int { usesGen2 ? 2 : 1 }
+
+    var legacyRadioType: LibreSensorType { legacyModel ?? .libre2 }
+
+    var needsFullLegacyCRC: Bool { !usesGen2 && legacyModel == nil }
+
+    private var legacyModel: LibreSensorType? {
+        switch LibreSensorType.type(patchInfo: patchInfo.hexEncodedString()) {
+        case .libre2, .libre2C5, .libre2C6, .libre27F, .libre27FNonPlus, .libre284:
+            return LibreSensorType.type(patchInfo: patchInfo.hexEncodedString())
+        default:
+            return nil
+        }
+    }
+
+    var supportsGen1Activation: Bool { !usesGen2 && !needsFullLegacyCRC && regionCode == 0x01 && securityVersion <= 1 }
+
+    var diagnosticType: String { "\(modelName) Gen \(generation)" }
+
+    var troubleshootingSource: TroubleshootingLogSource {
+        if usesGen2 { return modelName == "Libre 2 Plus" ? .libre2PlusGen2 : .libre2Gen2 }
+        guard regionCode == 0x01 else { return .libre2 }
+        return modelName == "Libre 2 Plus" ? .libre2PlusEU : .libre2EU
+    }
+
+    func serialNumber(uid: Data) -> String? {
+        let type: LibreSensorType = usesGen2 ? .libre2 : legacyModel ?? .libre2
+        return LibreSensorSerialNumber(withUID: uid, with: type)?.serialNumber
+    }
+
+    var regionName: String? {
+        // The region byte can represent several markets.
+        // https://github.com/gui-dos/DiaBLE/blob/main/DiaBLE/Sensor.swift
+        switch regionCode {
+        case 0x01: return String(localized: "Europe")
+        case 0x02: return String(localized: "United States")
+        case 0x04: return String(localized: "Canada / Australia")
+        case 0x08: return String(localized: "Rest of World")
+        default: return nil
+        }
+    }
+
+    var regionDescription: String? {
+        guard let regionName else { return nil }
+        guard let marketHint else { return regionName }
+        return "\(regionName) (\(marketHint))"
+    }
+
+    var logDescription: String {
+        let region = String(format: "0x%02X", regionCode)
+        let market = regionName.map { " (\($0))" } ?? ""
+        let variant = marketHint.map { ", \($0)" } ?? ""
+        let prefix = Data(patchInfo.prefix(4)).hexEncodedString().uppercased()
+        return "\(diagnosticType), security version \(securityVersion), region \(region)\(market)\(variant), patch prefix \(prefix)"
+    }
+}
+
 public enum LibreSensorType: String {
     
     // Libre 1

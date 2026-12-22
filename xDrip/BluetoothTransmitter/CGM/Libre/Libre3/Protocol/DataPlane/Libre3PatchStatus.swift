@@ -138,6 +138,7 @@ struct Libre3PatchStatus: Equatable, Sendable {
         )
     }
 
+    #if os(iOS)
     /// Lifecycle whose warmup and wear durations are taken from the NFC
     /// patch info rather than the assumed defaults.
     func lifecycle(patchInfo: Libre3NFCPatchInfo) -> Libre3SensorLifecycle {
@@ -146,6 +147,8 @@ struct Libre3PatchStatus: Equatable, Sendable {
             wearDurationMinutes: Int(patchInfo.wearDurationMinutes)
         )
     }
+
+    #endif
 
     init(plaintext: Data) throws {
         guard plaintext.count == Self.plaintextSize else {

@@ -220,13 +220,13 @@ final class RepeatingAlarmTests: XCTestCase {
         XCTAssertEqual(h.players[1].starts, 0)
     }
 
-    private func setupAlarm() -> (CoreDataManager, AlertManager, AlertType, AudioHarness) {
+    private func setupAlarm(notificationCenter: TestAlertNotificationCenter = TestAlertNotificationCenter()) -> (CoreDataManager, AlertManager, AlertType, AudioHarness) {
         let core = CoreDataManager(inMemoryModelName: "xdrip")
         let type = AlertType(enabled: true, name: "Repeating alarm", overrideMute: true, snooze: true,
                              snoozePeriod: 30, vibrate: false, soundName: "xDrip", alertEntries: nil,
                              nsManagedObjectContext: core.mainManagedObjectContext, repeatSound: true)
         let h = AudioHarness()
-        let manager = AlertManager(coreDataManager: core, soundPlayer: h.sound)
+        let manager = AlertManager(coreDataManager: core, soundPlayer: h.sound, notificationCenter: notificationCenter)
         return (core, manager, type, h)
     }
 
@@ -442,10 +442,8 @@ final class RepeatingAlarmTests: XCTestCase {
     }
 
     func testPendingOwningNotificationSurvivesFreshReadingCleanup() async throws {
-        let center = UNUserNotificationCenter.current()
-        let granted = try await center.requestAuthorization(options: [.alert, .sound, .provisional])
-        XCTAssertTrue(granted)
-        let (core, manager, type, h) = setupAlarm()
+        let center = TestAlertNotificationCenter()
+        let (core, manager, type, h) = setupAlarm(notificationCenter: center)
         let wasMaster = UserDefaults.standard.isMaster
         let until = UserDefaults.standard.snoozeAllAlertsUntilDate
         let identifiers = [AlertKind.low.notificationIdentifier(), AlertKind.high.notificationIdentifier()]
@@ -560,7 +558,7 @@ final class RepeatingAlarmTests: XCTestCase {
         let created = try await service.createBackup(options: BackupOptions(includesSettings: true, includesAccounts: false, includesBgReadings: false, includesTreatments: false, passphrase: nil))
         defer { try? FileManager.default.removeItem(at: created.url) }
         let inspection = try service.inspectBackup(at: created.url)
-        var record = try XCTUnwrap(inspection.payload.alertTypes.first { $0.name == "Backup loop" })
+        var record = try XCTUnwrap(inspection.payload.alertTypes?.first { $0.name == "Backup loop" })
         XCTAssertEqual(record.repeatSound, true)
         let destination = CoreDataManager(inMemoryModelName: "xdrip")
         let restoreService = BackupService(coreDataManager: destination)

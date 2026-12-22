@@ -2,7 +2,11 @@
 enum ConstantsLog {
     
     /// for use in OSLog
+    #if os(watchOS)
+    static let subSystem = "com.xdrip.watch"
+    #else
     static let subSystem = "xDrip"
+    #endif
     
     /// for use in NSLog
     static let tracePrefix = "xDrip-NSLog"
@@ -37,7 +41,11 @@ enum ConstantsLog {
     static let categoryCGMG5 =                              "CGMG5                         "
     
     /// G7
+    #if os(watchOS)
+    static let categoryCGMG7 = "DirectWatchG7"
+    #else
     static let categoryCGMG7 =                              "CGMG7                         "
+    #endif
     
     /// Libre2
     static let categoryCGMLibre2 =                          "Libre2                        "
@@ -182,6 +190,9 @@ enum ConstantsLog {
     
     /// libre NFC
     static let categoryLibreNFC =                           "categoryLibreNFC              "
+
+    /// NovoPen NFC
+    static let categoryNovoPen =                            "categoryNovoPen               "
     
     /// for use in cgm transmitter bubble
     static let categoryLibreSensorType =                    "categoryLibreSensorType       "

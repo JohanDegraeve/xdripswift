@@ -422,6 +422,7 @@
 "settingsviews_backupEarliestData" = "Vroegste gegevens";
 "settingsviews_backupSettingsAndAlerts" = "Instellingen en waarschuwingen";
 "settingsviews_backupAccountDetails" = "Accountgegevens";
+"settingsviews_backupLibreCredentialURLs" = "Download-URL’s voor Libre-inloggegevens";
 "settingsviews_backupIncluded" = "Inbegrepen";
 "settingsviews_backupNotIncluded" = "Niet inbegrepen";
 "settingsviews_backupNotEnabled" = "Niet ingeschakeld";

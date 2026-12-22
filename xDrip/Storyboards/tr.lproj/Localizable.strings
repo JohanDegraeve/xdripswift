@@ -10,6 +10,7 @@
 "directWatchOverdue" = "Ölçüm gelmedi";
 "directWatchDiagnosis" = "Tanılama";
 "directWatchAdded" = "Watch bağlantısı eklendi";
+"directWatchReady" = "Hazır";
 "directWatchPairingGuidance" = "Watch’ta aşağı kaydırarak Doğrudan Watch’a ekranına gidin ve bu vericiyi ilk kez ekliyorsanız Bluetooth eşleştirme isteğini kabul edin.\n\nVericinin bağlanması beş dakika kadar sürebilir.";
 
 // Direct to Watch collection control
@@ -93,3 +94,73 @@
 "directWatchBlockPhoneSyncAdvice" = "Watch eşzamanlamasını devre dışı bırak, Watch ölçümlerinin iPhone’a eşzamanlanmasını durdurur. Böylece bu özellik etkinse Watch üzerinden yüklemeyi test edebilirsiniz.";
 "directWatchCloudUpload" = "Buluta yüklemeye izin ver";
 "directWatchCloudUploadAdvice" = "Bu seçenek etkinleştirildiğinde Watch, internet bağlantısı varsa ölçümleri yapılandırılmış her bulut hizmetine yüklemeyi dener.";
+
+// Direct to Watch setup, handoff and status
+"directWatchBluetoothUnavailable" = "Bluetooth kullanılamıyor";
+"directWatchLastReportedFormat" = "Son bildirim: %@";
+"directWatchConnectionReportStale" = "Watch bağlantı durumu güncel değil.";
+"directWatchWatchIsCurrentlyCollector" = "Watch veri alıyor";
+"directWatchPhoneIsCurrentlyCollector" = "iPhone veri alıyor";
+"directWatchLinkConnecting" = "Bağlanıyor…";
+"directWatchLinkNotScanning" = "Tarama yapılmıyor";
+"directWatchLinkScanning" = "Taranıyor…";
+"directWatchLinkReconnecting" = "Yeniden bağlanıyor…";
+"directWatchCollectingOnWatch" = "Ölçümler Watch’ta toplanıyor";
+"directWatchWatchReadingOverdue" = "Watch ölçümü gecikti";
+"directWatchConnectionQueued" = "Watch bağlantısı sırada";
+"directWatchQueuedConnectionAdvice" = "Kurulumu tamamlamak için Watch’ta xDrip4iOS’i açın. iPhone ölçümleri almaya devam eder.";
+"directWatchAddConnectionUnconfirmed" = "Watch bağlantısı eklenemedi. Watch’ta xDrip4iOS’i açıp tekrar deneyin.";
+"directWatchStandbyRemovalUnconfirmed" = "Watch bağlantısının kaldırılması doğrulanamadı. Watch’ta xDrip4iOS’i açıp tekrar deneyin.";
+"directWatchSwitchToWatch" = "Watch’a geç";
+"directWatchHandoffRetry" = "Watch’a geçmeyi tekrar dene";
+"directWatchHandoffPending" = "Watch’a geçiliyor…";
+"directWatchWatchHandoffAccepted" = "Watch’a geçiş kabul edildi";
+"directWatchSwitchToPhone" = "iPhone’a geç";
+"directWatchSwitchToPhoneForConnection" = "Bu iPhone’da ölçümleri almak için «Doğrudan Watch’a» bölümünde «iPhone’a geç» seçeneğini seçin.";
+"directWatchSwitchBackBeforeConnecting" = "Sensör bağlantısını değiştirmeden önce «Doğrudan Watch’a» bölümünden ölçüm toplamayı iPhone’a geçirin.";
+"directWatchSwitchBackBeforeChangingAlgorithm" = "Algoritmayı değiştirmeden önce «Doğrudan Watch’a» bölümünden ölçüm toplamayı iPhone’a geçirin.";
+"directWatchRetryReturnConfirmation" = "Doğrulamayı tekrar dene";
+"directWatchReturnUnconfirmed" = "iPhone’a dönüş doğrulanamadı. Watch erişilebilir olduğunda tekrar deneyin.";
+"directWatchReturningToPhone" = "iPhone’a geçiliyor…";
+"directWatchReturnConfirmationPending" = "Ölçümler iPhone’a döndü, Watch doğrulaması bekleniyor";
+"directWatchReturnedToPhone" = "Ölçümler iPhone’a döndü";
+"directWatchWatchRevocationPending" = "Watch bağlantısının devre dışı bırakılması bekleniyor";
+"directWatchHandoffUnconfirmed" = "Geçiş doğrulanamadı. Her iki aygıt da erişilebilir olduğunda tekrar deneyin.";
+"directWatchHandoffRequiresNativeAlgorithm" = "Watch’ta ölçüm almak için iPhone’da Algoritma Türü ayarını Yerel Algoritma olarak seçin.";
+"directWatchBGAdjustmentsLocked" = "Saat ölçümleri toplarken glikoz ayarları devre dışıdır";
+"directWatchHandoffWatchAdjustmentUnavailable" = "Saat glikoz ayarını doğrulayamadı. Geçiş yapmadan önce saat uygulamasının sürümünü ve glikoz ayarlarını kontrol edin.";
+"directWatchAddWatchConnectionAdvice" = "«Watch’a geç» seçeneğine dokunana kadar iPhone ölçümleri almaya devam eder.";
+"directWatchWaitingForSensorReading" = "Sensör ölçümü bekleniyor";
+"directWatchWaitForPhoneReading" = "Watch’ta ölçüm toplamayı denemeden önce bu sensörden iPhone’a bir ölçüm gelmesini bekleyin.";
+"directWatchWaitForPhoneSensor" = "Ölçüm toplamayı devretmeden önce iPhone’un etkin sensöre bağlanmasını bekleyin.";
+"directWatchCancelQueuedSwitch" = "Geçişi iptal et";
+"directWatchQueuedSwitchAdvice" = "Geçiş sırada. Watch’ta xDrip4iOS’i açın ve geçiş bitene kadar ekranı açık tutun.";
+"directWatchOpenWatchForHandoff" = "Geçiş, Watch erişilebilir olduğunda başlar. Tamamlanana kadar xDrip4iOS’i ve Watch ekranını açık tutun.";
+"directWatchCheckWatchForStandby" = "Watch’un eşlendiğini ve xDrip4iOS’in yüklü olduğunu kontrol edin.";
+"directWatchChecking" = "Kontrol ediliyor";
+
+// Libre 2 setup and diagnostics
+"Add Libre 2 Type" = "Libre 2 türü ekle";
+"Canada / Australia" = "Kanada / Avustralya";
+"Connect a running sensor" = "Çalışan sensörü bağla";
+"Connect sensor" = "Sensörü bağla";
+"Could not confirm the sensor started. Scan it again to check its state." = "Sensörün başladığı doğrulanamadı. Durumunu kontrol etmek için tekrar tarayın.";
+"Europe" = "Avrupa";
+"If you started the sensor with the Libre app, disable Bluetooth for that app in iPhone Settings." = "Sensörü Libre uygulamasıyla başlattıysanız iPhone Ayarları’nda bu uygulama için Bluetooth’u kapatın.";
+"Latin American variant" = "Latin Amerika varyantı";
+"Libre 2 / 2 Plus" = "Libre 2 / 2 Plus";
+"Libre 2 pairing could not be saved or read. Unlock the iPhone and scan again." = "Libre 2 eşleştirmesi kaydedilemedi veya okunamadı. iPhone’un kilidini açıp tekrar tarayın.";
+"Rest of World" = "Dünyanın geri kalanı";
+"Scan a freshly applied sensor to start its wear period and warm-up." = "Kullanım süresini ve ısınmayı başlatmak için yeni takılmış sensörü tarayın.";
+"Scan the sensor to connect and keep its existing start time." = "Bağlamak ve mevcut başlangıç saatini korumak için sensörü tarayın.";
+"Security generation" = "Güvenlik nesli";
+"Sensor region" = "Sensör bölgesi";
+"Sensor started. Scan again to finish connecting." = "Sensör başladı. Bağlantıyı tamamlamak için tekrar tarayın.";
+"The Libre 2 sensor data could not be verified. Scan again." = "Libre 2 sensör verileri doğrulanamadı. Tekrar tarayın.";
+"This Libre 2 sensor already has a Bluetooth entry. Remove that entry before adding it again." = "Bu Libre 2 sensörünün zaten bir Bluetooth kaydı var. Yeniden eklemeden önce kaydı kaldırın.";
+"This Libre 2 sensor uses an unsupported security variant." = "Bu Libre 2 sensörü desteklenmeyen bir güvenlik varyantı kullanıyor.";
+"This is a different sensor. Use Add CGM to pair a replacement." = "Bu farklı bir sensör. Yedek sensörü eşleştirmek için CGM Ekle’yi kullanın.";
+"This sensor is already started." = "Bu sensör zaten başlatılmış.";
+"This sensor is not a supported Libre 2 or Libre 2 Plus." = "Bu sensör desteklenen bir Libre 2 veya Libre 2 Plus değil.";
+"United States" = "Amerika Birleşik Devletleri";
+"Variant reported in Russia" = "Rusya’da bildirilen varyant";

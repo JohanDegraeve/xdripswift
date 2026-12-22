@@ -55,36 +55,9 @@ final class BluetoothPeripheralDetailState: NSObject, ObservableObject {
     private let presentSignalStrengthView: (BluetoothPeripheral) -> Void
     private let presentBatteryHistoryView: (NSManagedObjectID) -> Void
 
-    var directWatchSetupContext: DirectWatchSetupContext? {
-        if let g7 = bluetoothPeripheral as? DexcomG7,
-           let id = g7.blePeripheral.transmitterId,
-           g7.blePeripheral.shouldconnect,
-           !g7.useOtherApp {
-            let code = g7.sensorCode
-            return DirectWatchSetupContext(transmitterID: id, isAnubis: false,
-                                       phoneSlot: g7.effectiveDexcomG7BluetoothSlot().rawValue,
-                                       nativeGlucose: code?.count == 4 && code?.allSatisfy(\.isNumber) == true,
-                                       family: .g7, pairingCode: code, deviceName: dexcomTitle)
-        }
-        guard let g6 = bluetoothPeripheral as? DexcomG5,
-              let id = g6.blePeripheral.transmitterId,
-              g6.blePeripheral.shouldconnect,
-              g6.isAnubis || id.hasPrefix("8") else { return nil }
-        let transmitter = bluetoothPeripheralManager?.getBluetoothTransmitter(for: g6, createANewOneIfNecesssary: false) as? CGMG5Transmitter
-        return DirectWatchSetupContext(transmitterID: id, isAnubis: g6.isAnubis,
-                                   phoneSlot: g6.effectiveDexcomG6BluetoothSlot().rawValue,
-                                   nativeGlucose: transmitter.map { $0.isWebOOPEnabled() || $0.overruleIsWebOOPEnabled() } ?? false)
-    }
-
-    var directWatchIsEnabled: Bool {
-        guard let id = bluetoothPeripheral?.blePeripheral.transmitterId,
-              let configuration = DirectWatchSettings.configuration else { return false }
-        return configuration.transmitterID == id
-            && configuration.transmitterFamily == (bluetoothPeripheral is DexcomG7 ? .g7 : .g6)
-    }
-
-    func directWatchStatus(at date: Date) -> DirectWatchReadingStatus {
-        directWatchIsEnabled ? DirectWatchSettings.readingStatus(at: date) : .off
+    func directWatchSetup(using watchManager: WatchManager?) -> DirectWatchDetailSetup? {
+        DirectWatchDetailSetup.resolve(for: bluetoothPeripheral, manager: bluetoothPeripheralManager,
+                                       deviceName: screenTitle, watchManager: watchManager)
     }
 
     var onlineHelpTopic: OnlineHelpTopic {
@@ -94,6 +67,8 @@ final class BluetoothPeripheralDetailState: NSObject, ObservableObject {
     // MARK: - Working State
 
     private var transmitterIdTempValue: String?
+    // Keep the selected UUID if the user retries this scan from the detail screen.
+    private var selectedHeartbeatPeripheralID: UUID?
     private var dexcomG6BluetoothSlot: DexcomG6BluetoothSlot
     private var dexcomG7BluetoothSlot: DexcomG7BluetoothSlot
     private var isScanning = false
@@ -112,7 +87,12 @@ final class BluetoothPeripheralDetailState: NSObject, ObservableObject {
     private var libre3Observer: NSObjectProtocol?
     private var receiverIDCopiedAt: Date?
     private var didStart = false
-    private let startLibre3AfterNFC: Bool
+    private let librePairing: LibreSetupPairing?
+
+    private var libre2Pairing: Libre2NFCSetupPairing? {
+        guard case .libre2(let pairing) = librePairing else { return nil }
+        return pairing
+    }
 
     private var webOOPSettingsSectionIsShown = false
     private var nonFixedSettingsSectionIsShown = false
@@ -137,7 +117,7 @@ final class BluetoothPeripheralDetailState: NSObject, ObservableObject {
         bluetoothPeripheral: BluetoothPeripheral?,
         expectedBluetoothPeripheralType: BluetoothPeripheralType,
         dexcomConfiguration: DexcomAddConfiguration? = nil,
-        startLibre3AfterNFC: Bool = false,
+        librePairing: LibreSetupPairing? = nil,
         coreDataManager: CoreDataManager,
         bluetoothPeripheralManager: BluetoothPeripheralManaging,
         sensorProvider: ActiveSensorProviding?,
@@ -152,7 +132,7 @@ final class BluetoothPeripheralDetailState: NSObject, ObservableObject {
         self.bluetoothPeripheral = bluetoothPeripheral
         self.expectedBluetoothPeripheralType = expectedBluetoothPeripheralType
         self.dexcomAddConfiguration = dexcomConfiguration
-        self.startLibre3AfterNFC = startLibre3AfterNFC
+        self.librePairing = librePairing
         self.coreDataManager = coreDataManager
         self.bluetoothPeripheralManager = bluetoothPeripheralManager
         self.sensorProvider = sensorProvider
@@ -192,6 +172,8 @@ final class BluetoothPeripheralDetailState: NSObject, ObservableObject {
             return dexcomTitle
         case .Libre3Type:
             return (bluetoothPeripheral as? Libre3)?.productName ?? expectedBluetoothPeripheralType.bluetoothPeripheralDisplayTitle
+        case .Libre2Type, .Libre2Gen2Type:
+            return (bluetoothPeripheral as? Libre2)?.productName ?? expectedBluetoothPeripheralType.bluetoothPeripheralDisplayTitle
         default:
             return expectedBluetoothPeripheralType.bluetoothPeripheralDisplayTitle
         }
@@ -258,7 +240,7 @@ final class BluetoothPeripheralDetailState: NSObject, ObservableObject {
             }
         }
 
-        if startLibre3AfterNFC, expectedBluetoothPeripheralType == .Libre3Type {
+        if case .libre3 = librePairing {
             // Start after navigation has dismissed NFC setup and stopped the previous detail view.
             // Like Libre 2's NFC completion, this proceeds directly to BLE without another tap.
             DispatchQueue.main.async { [weak self] in
@@ -291,6 +273,29 @@ final class BluetoothPeripheralDetailState: NSObject, ObservableObject {
                     self.refresh()
                 } else {
                     self.scanForBluetoothPeripheral(type: .Libre3Type)
+                }
+            }
+        }
+
+        if let pairing = libre2Pairing {
+            // Complete the Bluetooth handoff after the NFC setup view has closed.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let manager = self.bluetoothPeripheralManager,
+                      CBManager.authorization != .denied, CBManager.authorization != .restricted,
+                      self.canActivateCurrentPeripheral() else { return }
+                self.explicitlyStartedScanAt = Date()
+                if let existing = self.bluetoothPeripheral {
+                    manager.setBluetoothTransmitterToNil(forBluetoothPeripheral: existing)
+                    manager.setConnectionEnabled(true, for: existing)
+                    if let transmitter = manager.getBluetoothTransmitter(for: existing, createANewOneIfNecesssary: true) as? CGMLibre2Transmitter {
+                        transmitter.bluetoothTransmitterDelegate = self
+                        self.configureSpecificDelegate(for: transmitter)
+                        transmitter.prepareForBLEConnection(pairing: pairing)
+                        transmitter.connect()
+                    }
+                    self.refresh()
+                } else {
+                    self.scanForBluetoothPeripheral(type: self.expectedBluetoothPeripheralType)
                 }
             }
         }
@@ -336,6 +341,14 @@ final class BluetoothPeripheralDetailState: NSObject, ObservableObject {
 
     func deleteButtonTapped() {
         guard let bluetoothPeripheral = bluetoothPeripheral else { return }
+        if (bluetoothPeripheral is Libre2 || bluetoothPeripheral is Libre3),
+           DirectWatchSettings.requiresLibreReturnBeforePhoneConnection {
+            pendingAlert = BluetoothPeripheralDetailAlert(
+                title: TextsDirectWatch.title,
+                message: TextsDirectWatch.switchBackBeforeConnecting
+            )
+            return
+        }
 
         let bluetoothPeripheralName = bluetoothPeripheral.blePeripheral.alias.map {
             Texts_BluetoothPeripheralView.bluetoothPeripheralAlias + " " + $0
@@ -566,23 +579,26 @@ final class BluetoothPeripheralDetailState: NSObject, ObservableObject {
     }
 
     private func makeWebOOPSection() -> BluetoothPeripheralDetailSection? {
-        guard expectedBluetoothPeripheralType.canWebOOP(), let bluetoothPeripheral = bluetoothPeripheral else {
+        guard let bluetoothPeripheral, bluetoothPeripheral.bluetoothPeripheralType().canWebOOP() else {
             return nil
         }
 
         webOOPSettingsSectionIsShown = true
 
         let detail = bluetoothPeripheral.blePeripheral.webOOPEnabled ? Texts_BluetoothPeripheralView.nativeAlgorithm : Texts_BluetoothPeripheralView.xDripAlgorithm
+        let algorithmChangeBlocked = algorithmChangeRequiresLibreReturn(for: bluetoothPeripheral)
 
         return BluetoothPeripheralDetailSection(
             id: "web-oop",
             title: Texts_SettingsView.labelWebOOP,
+            footer: algorithmChangeBlocked ? TextsDirectWatch.switchBackBeforeChangingAlgorithm : nil,
             rows: [
                 row(
                     id: "web-oop-enabled",
                     title: Texts_SettingsView.labelAlgorithmType,
                     detail: detail,
-                    showsDisclosure: true,
+                    showsDisclosure: !algorithmChangeBlocked,
+                    isEnabled: !algorithmChangeBlocked,
                     action: { [weak self] in
                         self?.requestAlgorithmType()
                     }
@@ -592,7 +608,7 @@ final class BluetoothPeripheralDetailState: NSObject, ObservableObject {
     }
 
     private func makeNonFixedCalibrationSection() -> BluetoothPeripheralDetailSection? {
-        guard expectedBluetoothPeripheralType.canUseNonFixedSlope(), let bluetoothPeripheral = bluetoothPeripheral else {
+        guard let bluetoothPeripheral, bluetoothPeripheral.bluetoothPeripheralType().canUseNonFixedSlope() else {
             return nil
         }
 
@@ -668,7 +684,7 @@ final class BluetoothPeripheralDetailState: NSObject, ObservableObject {
                         }
                     })
             ])]
-        case .Libre2Type:
+        case .Libre2Type, .Libre2Gen2Type:
             return makeLibre2Sections(bluetoothPeripheral: bluetoothPeripheral)
         case .MiaoMiaoType:
             return makeMiaoMiaoSections(bluetoothPeripheral: bluetoothPeripheral)
@@ -862,13 +878,16 @@ private extension BluetoothPeripheralDetailState {
     func activationIsBlockedForCurrentPeripheral() -> Bool {
         guard expectedBluetoothPeripheralType.category() == .CGM else { return false }
 
-        return otherCGMTransmitterHasShouldConnectTrue() || !UserDefaults.standard.isMaster
+        return DirectWatchSettings.requiresLibreReturnBeforePhoneConnection
+            || otherCGMTransmitterHasShouldConnectTrue() || !UserDefaults.standard.isMaster
     }
 
     // Keep the footer short so the Status section remains readable.
     // The full alert text is still used by canActivateCurrentPeripheral().
     func activationBlockedFooterMessageForCurrentPeripheral() -> String? {
         guard expectedBluetoothPeripheralType.category() == .CGM else { return nil }
+
+        if DirectWatchSettings.requiresLibreReturnBeforePhoneConnection { return TextsDirectWatch.switchBackBeforeConnecting }
 
         if otherCGMTransmitterHasShouldConnectTrue() {
             return Texts_BluetoothPeripheralsView.noMultipleActiveCGMsAllowedFooter
@@ -1075,6 +1094,14 @@ private extension BluetoothPeripheralDetailState {
 
     func canActivateCurrentPeripheral() -> Bool {
         guard expectedBluetoothPeripheralType.category() == .CGM else { return true }
+
+        if DirectWatchSettings.requiresLibreReturnBeforePhoneConnection {
+            pendingAlert = BluetoothPeripheralDetailAlert(
+                title: TextsDirectWatch.title,
+                message: TextsDirectWatch.switchBackBeforeConnecting
+            )
+            return false
+        }
 
         if otherCGMTransmitterHasShouldConnectTrue() {
             pendingAlert = BluetoothPeripheralDetailAlert(
@@ -1372,7 +1399,7 @@ private extension DexcomG7BluetoothSlot {
 
 private extension BluetoothPeripheralDetailState {
     func requestScanForBluetoothPeripheral(type: BluetoothPeripheralType) {
-        guard let notice = type.scanPreparationNotice else {
+        guard libre2Pairing == nil, let notice = type.scanPreparationNotice else {
             scanForBluetoothPeripheral(type: type)
             return
         }
@@ -1395,7 +1422,7 @@ private extension BluetoothPeripheralDetailState {
         guard bluetoothPeripheral == nil, let bluetoothPeripheralManager = bluetoothPeripheralManager else { return }
         guard !type.needsTransmitterId() || transmitterIdTempValue != nil else { return }
 
-        if type == .Libre3Type {
+        if librePairing != nil {
             guard !isScanning else { return }
             // CoreBluetooth can initially return unknown before retrieving a saved sensor.
             // Show the pending handoff immediately and prevent duplicate transmitter creation.
@@ -1430,8 +1457,10 @@ private extension BluetoothPeripheralDetailState {
         bluetoothPeripheralManager.startScanningForNewDevice(
             type: type,
             transmitterId: transmitterIdTempValue,
+            selectedPeripheralID: selectedHeartbeatPeripheralID,
             dexcomG6BluetoothSlot: dexcomG6BluetoothSlot,
             dexcomConfiguration: currentDexcomConfiguration,
+            libre2Pairing: libre2Pairing,
             bluetoothTransmitterDelegate: self,
             callBackForScanningResult: { [weak self] startScanningResult in
                 self?.handleScanningResult(startScanningResult: startScanningResult)
@@ -1480,7 +1509,7 @@ private extension BluetoothPeripheralDetailState {
 
         previousScanningResult = startScanningResult
 
-        if expectedBluetoothPeripheralType == .Libre3Type {
+        if librePairing != nil {
             switch startScanningResult {
             case .poweredOff, .unauthorized, .other:
                 isScanning = false
@@ -1495,7 +1524,7 @@ private extension BluetoothPeripheralDetailState {
             explicitlyStartedScanAt = explicitlyStartedScanAt ?? Date()
             UIApplication.shared.isIdleTimerDisabled = true
 
-            if !expectedBluetoothPeripheralType.needsNFCScanToConnect() && !startLibre3AfterNFC {
+            if !expectedBluetoothPeripheralType.needsNFCScanToConnect() && librePairing == nil {
                 pendingAlert = BluetoothPeripheralDetailAlert(title: Texts_HomeView.info, message: Texts_HomeView.startScanningInfo)
             }
 
@@ -1503,7 +1532,7 @@ private extension BluetoothPeripheralDetailState {
             trace("in handleScanningResult, scanning not started. Scanning result = %{public}@", log: log, category: ConstantsLog.categoryBluetoothPeripheralViewController, type: .error, startScanningResult.description())
             // A recovered Libre 3 can retrieve its known peripheral and begin connecting before
             // startScanning returns. Keep the handoff visible until handleFound adopts that device.
-            isScanning = expectedBluetoothPeripheralType == .Libre3Type && bluetoothPeripheral == nil
+            isScanning = librePairing != nil && bluetoothPeripheral == nil
             if isScanning {
                 explicitlyStartedScanAt = explicitlyStartedScanAt ?? Date()
                 UIApplication.shared.isIdleTimerDisabled = true
@@ -1627,6 +1656,7 @@ private extension BluetoothPeripheralDetailState {
 
 private extension BluetoothPeripheralDetailState {
     func requestTransmitterId() {
+        let isGenericHeartbeat = expectedBluetoothPeripheralType == .Libre3HeartBeatType
         var transmitterIdTitleText = Texts_SettingsView.labelTransmitterId
         var transmitterIdMessageText = Texts_SettingsView.labelGiveTransmitterId
         var placeholder = "00000"
@@ -1635,11 +1665,14 @@ private extension BluetoothPeripheralDetailState {
 
         switch expectedBluetoothPeripheralType {
         case .Libre3HeartBeatType:
-            transmitterIdTitleText = Texts_SettingsView.labelBluetoothDeviceName
-            transmitterIdMessageText = Texts_SettingsView.heartbeatLibreMessage
-            placeholder = "000000000000"
+            transmitterIdTitleText = Texts_BluetoothPeripheralView.addHeartbeat
+            transmitterIdMessageText = Texts_BluetoothPeripheralView.heartbeatPreparation
+            placeholder = Texts_BluetoothPeripheralView.heartbeatManualPlaceholder
+            textInputAutocapitalization = .never
+            actionIsEnabled = { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         case .DexcomType:
             textInputAutocapitalization = .characters
+            actionIsEnabled = { $0.count == 6 }
         case .DexcomG7Type, .DexcomG7HeartBeatType:
             transmitterIdMessageText = Texts_SettingsView.dexcomG7Message
             placeholder = "DX0000"
@@ -1647,32 +1680,46 @@ private extension BluetoothPeripheralDetailState {
             break
         }
 
-        switch expectedBluetoothPeripheralType {
-        case .DexcomType:
-            actionIsEnabled = { transmitterId in
-                transmitterId.count == 6
-            }
-        default:
-            break
-        }
-
-        presentTextEntryView(BluetoothPeripheralTextEntry(
+        var textEntry = BluetoothPeripheralTextEntry(
             title: transmitterIdTitleText,
             message: transmitterIdMessageText,
             keyboardType: .alphabet,
             textInputAutocapitalization: textInputAutocapitalization,
             text: transmitterIdTempValue,
             placeholder: placeholder,
-            actionTitle: Texts_Common.Ok,
+            actionTitle: isGenericHeartbeat ? Texts_BluetoothPeripheralView.connect : Texts_Common.Ok,
             cancelTitle: Texts_Common.Cancel,
             actionHandler: { [weak self] transmitterId in
-                self?.setTransmitterId(transmitterId)
+                guard let self else { return }
+                if isGenericHeartbeat {
+                    self.connectHeartbeat(name: transmitterId.trimmingCharacters(in: .whitespacesAndNewlines), identifier: nil)
+                } else {
+                    self.setTransmitterId(transmitterId)
+                }
             },
             actionIsEnabled: actionIsEnabled,
             inputValidator: { [weak self] transmitterId in
                 self?.expectedBluetoothPeripheralType.validateTransmitterId(transmitterId: transmitterId)
             }
-        ))
+        )
+        if isGenericHeartbeat {
+            // Saved devices can be reconnected from their existing detail screens.
+            let savedPeripherals = bluetoothPeripheralManager?.getBluetoothPeripherals() ?? []
+            let excludedIDs = Set(savedPeripherals.compactMap { UUID(uuidString: $0.blePeripheral.address) })
+            textEntry.nearbyDevicePicker = (excludedIDs, { [weak self] device in
+                self?.connectHeartbeat(name: device.name, identifier: device.id)
+            })
+        }
+        presentTextEntryView(textEntry)
+    }
+
+    func connectHeartbeat(name: String, identifier: UUID?) {
+        selectedHeartbeatPeripheralID = identifier
+        setTransmitterId(name)
+        // Let the name screen dismiss before a scan result presents an alert.
+        DispatchQueue.main.async { [weak self] in
+            self?.requestScanForBluetoothPeripheral(type: .Libre3HeartBeatType)
+        }
     }
 
     func setTransmitterId(_ transmitterId: String) {
@@ -1726,9 +1773,12 @@ private extension BluetoothPeripheralDetailState {
     }
 
     func phoneBluetoothSlotIsAvailable(_ slot: UInt8, family: DirectWatchTransmitterFamily) -> Bool {
-        guard let watch = DirectWatchSettings.configuration,
-              watch.transmitterID == transmitterIdTempValue,
-              watch.transmitterFamily == family, watch.slot == slot else { return true }
+        let transmitterID = family == .g7
+            ? bluetoothPeripheral.flatMap { DirectWatchDexcomPhone.transmitterID(for: $0.blePeripheral) }
+            : transmitterIdTempValue
+        guard DirectWatchDexcomPhone.hasPhoneSlotConflict(
+            slot, transmitterID: transmitterID ?? transmitterIdTempValue, family: family
+        ) else { return true }
         pendingAlert = BluetoothPeripheralDetailAlert(
             title: Texts_Common.warning,
             message: TextsDirectWatch.slotConflict
@@ -1831,8 +1881,14 @@ private extension BluetoothPeripheralDetailState {
 // MARK: - Algorithm and Calibration
 
 private extension BluetoothPeripheralDetailState {
+    func algorithmChangeRequiresLibreReturn(for peripheral: BluetoothPeripheral) -> Bool {
+        // A sensor saved in xDrip Algorithm mode by an earlier build can still be restored to Native to allow Return.
+        guard let libre2 = peripheral as? Libre2, libre2.blePeripheral.webOOPEnabled else { return false }
+        return DirectWatchSettings.requiresLibreReturnBeforeChangingAlgorithm(for: libre2.objectID)
+    }
+
     func requestAlgorithmType() {
-        guard let bluetoothPeripheral = bluetoothPeripheral else { return }
+        guard let bluetoothPeripheral, !algorithmChangeRequiresLibreReturn(for: bluetoothPeripheral) else { return }
 
         let currentAlgorithmType = bluetoothPeripheral.blePeripheral.webOOPEnabled ? AlgorithmType.nativeAlgorithm : AlgorithmType.xDripAlgorithm
         let data = AlgorithmType.allCases.map { $0.description }
@@ -1865,7 +1921,11 @@ private extension BluetoothPeripheralDetailState {
     }
 
     func setAlgorithmType(_ newAlgorithmType: AlgorithmType, oldAlgorithmType: AlgorithmType, bluetoothPeripheral: BluetoothPeripheral) {
-        guard let bluetoothPeripheralManager = bluetoothPeripheralManager else { return }
+        // A handoff can start from the Watch while the confirmation alert is open.
+        guard let bluetoothPeripheralManager, !algorithmChangeRequiresLibreReturn(for: bluetoothPeripheral) else {
+            refresh()
+            return
+        }
 
         bluetoothPeripheral.blePeripheral.webOOPEnabled = newAlgorithmType == .nativeAlgorithm
         bluetoothPeripheralManager.receivedNewValue(webOOPEnabled: newAlgorithmType == .nativeAlgorithm, for: bluetoothPeripheral)
@@ -2051,6 +2111,8 @@ struct BluetoothPeripheralDetailFooterLine: Identifiable {
 
 /// Value model for one configurable peripheral row.
 struct BluetoothPeripheralDetailRow: Identifiable {
+    var showsPhoneConnectionDiagnostic: Bool { id == "connection-date" || id == "signal-strength" }
+
     let id: String
     let title: String
     let detail: String?
@@ -2156,6 +2218,8 @@ struct BluetoothPeripheralDetailAlert: Identifiable {
 struct BluetoothPeripheralTextEntry: Identifiable {
     // Setup opens the next screen instead of closing the entry screen.
     var dismissAfterSubmit = true
+    // Only the generic heartbeat route can pick a nearby device.
+    var nearbyDevicePicker: (excludedIDs: Set<UUID>, onPick: (NearbyBluetoothDevices.Device) -> Void)?
     let id = UUID()
     let title: String?
     let message: String?
@@ -2785,7 +2849,7 @@ private extension BluetoothPeripheralDetailState {
         return [
             BluetoothPeripheralDetailSection(
                 id: "libre-2",
-                title: BluetoothPeripheralType.Libre2Type.rawValue,
+                title: libre2.productName,
                 rows: [
                     row(
                         id: "libre-2-sensor-serial-number",
@@ -2807,20 +2871,30 @@ private extension BluetoothPeripheralDetailState {
                             self?.showLibre2SensorStartTimeInfo(libre2: libre2)
                         }
                     )
-                ]
+                ] + libre2IdentificationRows(libre2)
             )
         ]
     }
 
-    func libre2SensorStartText(libre2: Libre2) -> String {
-        guard let sensorTimeInMinutes = libre2.sensorTimeInMinutes else {
-            return "Not Connected"
+    func libre2IdentificationRows(_ libre2: Libre2) -> [BluetoothPeripheralDetailRow] {
+        var rows = [
+            row(id: "libre-2-generation", title: String(localized: "Security generation"),
+                detail: String(libre2.usesGen2 ? 2 : 1))
+        ]
+        if let region = libre2.detectedSensor?.regionDescription {
+            rows.append(row(id: "libre-2-region", title: String(localized: "Sensor region"), detail: region))
         }
+        return rows
+    }
 
-        let startDate = Date(timeIntervalSinceNow: -Double(sensorTimeInMinutes * 60))
+    func libre2SensorStartText(libre2: Libre2) -> String {
+        let now = Date()
+        let startDate = libre2.sensorTimeInMinutes.map { now.addingTimeInterval(-Double($0 * 60)) }
+            ?? libre2Pairing?.legacySensorStartDate
+        guard let startDate else { return Texts_BluetoothPeripheralView.notConnected }
 
-        if sensorTimeInMinutes < Int(ConstantsMaster.minimumSensorWarmUpRequiredInMinutes) {
-            let sensorReadyDateTime = startDate.addingTimeInterval(ConstantsMaster.minimumSensorWarmUpRequiredInMinutes * 60)
+        let sensorReadyDateTime = startDate.addingTimeInterval(TimeInterval(minutes: Double(ConstantsLibre.libre2WarmupMinutes)))
+        if now < sensorReadyDateTime {
             return Texts_BluetoothPeripheralView.warmingUpUntil + " " + sensorReadyDateTime.toStringInUserLocale(timeStyle: .short, dateStyle: .none)
         }
 
@@ -2962,7 +3036,7 @@ private struct BluetoothPeripheralScanPreparationNotice {
 private extension BluetoothPeripheralType {
     var scanPreparationNotice: BluetoothPeripheralScanPreparationNotice? {
         switch self {
-        case .Libre2Type:
+        case .Libre2Type, .Libre2Gen2Type:
             return BluetoothPeripheralScanPreparationNotice(
                 title: Texts_BluetoothPeripheralView.libre2ScanNoticeTitle,
                 message: Texts_BluetoothPeripheralView.libre2ScanNoticeMessage

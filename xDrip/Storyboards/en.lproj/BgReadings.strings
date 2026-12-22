@@ -6,7 +6,6 @@
 "glucoseValueSectionHeader" = "Glucose Value";
 "internalDataSectionHeader" = "Internal data";
 "timestamp" = "Timestamp";
-"backfilled" = "Backfilled";
 "backfilledAtFooterFormat" = "Backfilled %@";
 "receivedViaWatch" = "Received via Watch";
 "receivedViaWatchAtFooterFormat" = "Received via Watch at %@";

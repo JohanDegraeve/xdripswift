@@ -195,3 +195,15 @@
 "bluetoothAccessNotEnabled" = "Доступ к Bluetooth не включён";
 "bluetoothAccessInstructions" = "Для подключения откройте Настройки → Конфиденциальность и безопасность → Bluetooth и разрешите доступ для %@.";
 "bluetoothAccessRestrictedInstructions" = "Ограничения устройства блокируют доступ к Bluetooth. Проверьте настройки Экранного времени или обратитесь к администратору устройства, чтобы включить доступ.";
+
+/* Generic heartbeat setup */
+"addHeartbeat" = "Добавить сигнал heartbeat";
+"nearbyDevices" = "Устройства поблизости";
+"nearbyLibreDevices" = "Устройства Libre";
+"nearbyOtherDevices" = "Другие устройства";
+"filterNearbyDevices" = "Фильтр по имени устройства";
+"noMatchingNearbyDevices" = "Нет подходящих устройств";
+"manualDeviceEntry" = "Ручной ввод";
+"heartbeatPreparation" = "Принудительно закройте приложение-источник перед подключением. После подключения его можно снова открыть.";
+"heartbeatManualPlaceholder" = "Имя в настройках Bluetooth";
+"connectToNearbyDevice" = "Подключиться к устройству %@?";

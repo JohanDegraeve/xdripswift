@@ -112,7 +112,7 @@ struct BigNumberView: View {
                         .onChange(of: watchState.lastUpdatedMinsAgoString()) { oldState, newState in
                             animateTextColor()
                         }
-                    DirectWatchCollectionIcon(symbolSize: isSmallScreen ? 20 : 22)
+                    DirectWatchCollectionIcon(collector: watchState.directWatchCollector, symbolSize: isSmallScreen ? 20 : 22)
                 }
             }
             .padding(.top, 15)

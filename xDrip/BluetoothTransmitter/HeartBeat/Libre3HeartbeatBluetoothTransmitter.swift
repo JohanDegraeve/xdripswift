@@ -102,16 +102,18 @@ class Libre3HeartBeatBluetoothTransmitter: BluetoothTransmitter, StandardBattery
     /// - parameters:
     ///     - address: if already connected before, then give here the address that was received during previous connect, if not give nil
     ///     - name : if already connected before, then give here the name that was received during previous connect, if not give nil
-    ///     - transmitterID: should be the name of the libre 3 transmitter as seen in the iOS settings, doesn't need to be the full name, 3-5 characters should be ok
+    ///     - transmitterID: the selected Bluetooth name or a partial name entered manually
+    ///     - selectedPeripheralID: the exact peripheral chosen from the nearby list
     ///     - bluetoothTransmitterDelegate : a bluetoothTransmitterDelegate
-    init(address:String?, name: String?, transmitterID:String, bluetoothTransmitterDelegate: BluetoothTransmitterDelegate) {
+    init(address:String?, name: String?, transmitterID:String, bluetoothTransmitterDelegate: BluetoothTransmitterDelegate, selectedPeripheralID: UUID? = nil) {
 
-        // if it's a new device being scanned for, then use name ABBOTT. It will connect to anything that starts with name ABBOTT
-        var newAddressAndName:BluetoothTransmitter.DeviceAddressAndName = BluetoothTransmitter.DeviceAddressAndName.notYetConnected(expectedName: transmitterID)
-
-        // if address not nil, then it's about connecting to a device that was already connected to before. We don't know the exact device name, so better to set it to nil. It will be assigned the real value during connection process
-        if let address = address {
-            newAddressAndName = BluetoothTransmitter.DeviceAddressAndName.alreadyConnectedBefore(address: address, name: nil)
+        let newAddressAndName: BluetoothTransmitter.DeviceAddressAndName
+        if let address {
+            newAddressAndName = .alreadyConnectedBefore(address: address, name: nil)
+        } else if let selectedPeripheralID {
+            newAddressAndName = .selectedPeripheral(id: selectedPeripheralID, name: transmitterID)
+        } else {
+            newAddressAndName = .notYetConnected(expectedName: transmitterID)
         }
 
         // initially last heartbeat was never (ie 1 1 1970)

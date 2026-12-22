@@ -18,6 +18,7 @@ struct CalibrationView: View {
     let currentBgDisplay: SensorManagementEnteredBgValue?
     let readiness: CalibrationReadiness
     let isMgDl: Bool
+    let allowableBgRange: ClosedRange<Double>
     let onSubmitCalibration: (CalibrationSubmission) -> String?
     let onCalibrationSaved: () -> Void
 
@@ -117,6 +118,8 @@ struct CalibrationView: View {
             if let warningMessage = largeCalibrationDifferenceWarning {
                 Text(warningMessage)
                     .foregroundStyle(Color(.systemOrange))
+            } else if !calibrationValue.isEmpty, !isCalibrationValueInRange {
+                Text(CalibrationInput.rangeMessage(isMgDl: isMgDl, range: allowableBgRange))
             } else {
                 Text(Texts_HomeView.sensorManagementCalibrationSafetyFooter)
             }
@@ -124,19 +127,17 @@ struct CalibrationView: View {
     }
 
     private var enteredCalibrationValueInMgDl: Double? {
-        calibrationValue.toDouble()?.mmolToMgdl(mgDl: isMgDl)
+        CalibrationInput.validatedValue(calibrationValue.toDouble(), isMgDl: isMgDl, range: allowableBgRange)
     }
 
     private var isCalibrationValueInRange: Bool {
-        guard let enteredCalibrationValueInMgDl else { return false }
-        return enteredCalibrationValueInMgDl >= ConstantsGlucoseChart.absoluteMinimumChartValueInMgdl &&
-            enteredCalibrationValueInMgDl <= ConstantsCalibrationAlgorithms.maximumBgReadingCalculatedValue
+        enteredCalibrationValueInMgDl != nil
     }
 
     /// The entered fingerstick provides the range check. Trend and noise continue to come from
     /// the sensor's recent readings because a single fingerstick cannot establish either.
     private var evaluatedReadiness: CalibrationReadinessEvaluation? {
-        guard isCalibrationValueInRange, let enteredCalibrationValueInMgDl else { return nil }
+        guard let enteredCalibrationValueInMgDl else { return nil }
         return readiness.evaluating(calibrationValueInMgDl: enteredCalibrationValueInMgDl)
     }
 
@@ -154,7 +155,7 @@ struct CalibrationView: View {
     }
 
     private var largeCalibrationDifferenceWarning: String? {
-        guard let currentBgDisplay, let enteredCalibrationValueInMgDl, isCalibrationValueInRange else { return nil }
+        guard let currentBgDisplay, let enteredCalibrationValueInMgDl else { return nil }
         let differenceInMgDl = abs(enteredCalibrationValueInMgDl - currentBgDisplay.valueInMgDl)
         guard differenceInMgDl > ConstantsCalibrationAlgorithms.maximumRecommendedCalibrationDifferenceInMgDl else { return nil }
 
@@ -201,7 +202,7 @@ struct CalibrationView: View {
             largeCalibrationDifferenceWarning == nil ? "none" : "shown"
         )
 
-        let submission = CalibrationSubmission(enteredValue: value, readiness: evaluatedReadiness)
+        let submission = CalibrationSubmission(enteredValue: value, isMgDl: isMgDl, readiness: evaluatedReadiness)
         if let errorMessage = onSubmitCalibration(submission) {
             transientMessage = CalibrationViewMessage(title: Texts_Common.warning, message: errorMessage)
         } else {

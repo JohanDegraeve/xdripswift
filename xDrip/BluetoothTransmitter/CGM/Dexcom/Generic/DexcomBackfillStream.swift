@@ -13,86 +13,34 @@ final class DexcomBackfillStream {
         let glucose: Int
         let trend: Int
         let dexTime: Int
+        let state: UInt8
     }
     
-    var data = Data()
+    private var data = Data()
     private var lastSequence = 0
-    private var idx = 4
-    
+    // The four-byte stream header occurs only once, even if a decode ends mid-record.
+    private var nextRecordOffset = 4
     
     func push(_ packet: Data) {
-        guard !packet.isEmpty else { return }
-        
-        let thisSequence = packet[0]
-        
-        if thisSequence == lastSequence + 1 {
-            lastSequence += 1
-            
-            for idx in 2 ..< packet.count {
-                guard data.count < 1000 else {
-                    return
-                }
-                data.append(packet[idx])
-            }
-        }
+        guard packet.count >= 2, Int(packet[packet.startIndex]) == lastSequence + 1 else { return }
+        lastSequence += 1
+        data.append(contentsOf: packet.dropFirst(2).prefix(1000 - data.count))
     }
     
     func decode() -> [BackFill] {
         var backfills: [BackFill] = []
+        let recordSize = 8
         
-        while idx < data.count {
-            var dexTime: UInt32
-            var glucose: UInt16
-            var type: UInt8
-            var trend: UInt8
+        while nextRecordOffset + recordSize <= data.count {
+            let offset = nextRecordOffset
+            nextRecordOffset += recordSize
+            let type = data[offset + 6]
+            guard let state = DexcomAlgorithmState(rawValue: type), state == .okay || state == .needsCalibration else { continue }
             
-            guard idx + 4 <= data.count - 1 else {
-                idx = 0
-                break
-            }
-            dexTime = Data(data[idx ..< idx + 4]).to(UInt32.self)
-            idx += 4
-            
-            guard idx + 2 <= data.count - 1 else {
-                idx = 0
-                break
-            }
-            glucose = Data(data[idx ..< idx + 2]).to(UInt16.self)
-            idx += 2
-            
-            guard idx <= data.count - 1 else {
-                idx = 0
-                break
-            }
-            type = data[idx]
-            idx += 1
-            
-            guard idx <= data.count - 1 else {
-                idx = 0
-                break
-            }
-            trend = data[idx]
-            idx += 1
-            
-            if let state = DexcomAlgorithmState(rawValue: type) {
-                switch state {
-                case .okay, .needsCalibration:
-                    if dexTime != 0 {
-                        backfills.append(
-                            BackFill(glucose: Int(glucose), trend: Int(trend), dexTime: Int(dexTime))
-                        )
-                    }
-                default:
-                    continue
-                }
-            }
-            
-            if idx <= data.count - 1 {
-                data = Data(data[idx ..< data.count])
-            } else {
-                data = Data()
-            }
-            idx = 0
+            let dexTime = Data(data[offset ..< offset + 4]).to(UInt32.self)
+            guard dexTime != 0 else { continue }
+            let glucose = Data(data[offset + 4 ..< offset + 6]).to(UInt16.self)
+            backfills.append(BackFill(glucose: Int(glucose), trend: Int(data[offset + 7]), dexTime: Int(dexTime), state: type))
         }
         
         return backfills

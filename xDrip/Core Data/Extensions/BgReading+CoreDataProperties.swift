@@ -10,6 +10,9 @@ extension BgReading {
 
     @NSManaged public var a: Double
     @NSManaged public var adjustedValue: NSNumber?
+    @NSManaged public var watchAdjustedValue: NSNumber?
+    /// Nil for older readings. False means an explicit iPhone edit superseded the Watch result.
+    @NSManaged public var usesWatchCollectedAdjustment: NSNumber?
     @NSManaged public var ageAdjustedRawValue: Double
     @NSManaged public var backfilledAt: Date?
     @NSManaged public var valueIsFromWatch: Bool

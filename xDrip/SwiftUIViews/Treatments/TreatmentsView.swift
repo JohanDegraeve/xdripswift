@@ -15,12 +15,19 @@ struct TreatmentsView: View {
     // MARK: - private properties
 
     @StateObject private var viewModel: TreatmentsViewModel
+    @StateObject private var novoPenScan: NovoPenScanModel
+    @ObservedObject private var novoPenDevices: NovoPenDevicesModel
     @State private var treatmentEditorState: TreatmentEditorState?
 
     // MARK: - initialization
 
-    init(coreDataManager: CoreDataManager) {
+    init(coreDataManager: CoreDataManager, novoPenDevices: NovoPenDevicesModel) {
+        self.novoPenDevices = novoPenDevices
         _viewModel = StateObject(wrappedValue: TreatmentsViewModel(coreDataManager: coreDataManager))
+        _novoPenScan = StateObject(wrappedValue: NovoPenScanModel(importer: NovoPenDoseImporter(coreDataManager: coreDataManager),
+                                                                 read: {
+            try await NovoPenScanModel.nfcRead(isKnown: $0, rejectedPenMessage: Texts_NovoPen.unregisteredPen)
+        }))
     }
 
     // MARK: - SwiftUI views
@@ -28,6 +35,10 @@ struct TreatmentsView: View {
     var body: some View {
         TreatmentsListView(
             viewModel: viewModel,
+            isScanningNovoPen: novoPenScan.isScanning,
+            onScanNovoPen: NovoPenDevicesModel.canScan && !novoPenDevices.pens.isEmpty
+                ? { Task { await novoPenScan.scan() } }
+                : nil,
             onAddTreatment: {
                 treatmentEditorState = .add
             },
@@ -35,6 +46,10 @@ struct TreatmentsView: View {
                 treatmentEditorState = .edit(treatment)
             }
         )
+        .sheet(item: $novoPenScan.review) { review in
+            NovoPenImportScanView(review: review) { novoPenScan.confirmReview(importing: $0) }
+        }
+        .modifier(NovoPenResultAlert(scan: novoPenScan))
         .sheet(item: $treatmentEditorState) { editorState in
             TreatmentEditorContainerView(
                 coreDataManager: viewModel.coreDataManager,
@@ -62,6 +77,8 @@ struct TreatmentsListView: View {
     private let topScrollAnchorID = "treatmentsTop"
     private let scrollToTopButtonThresholdIndex = 4
 
+    let isScanningNovoPen: Bool
+    let onScanNovoPen: (() -> Void)?
     let onAddTreatment: () -> Void
     let onSelectTreatment: (TreatmentSnapshot) -> Void
 
@@ -113,6 +130,19 @@ struct TreatmentsListView: View {
             .toolbar {
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
                     OnlineHelpButton(topic: .treatments)
+
+                    if let onScanNovoPen {
+                        Button(action: onScanNovoPen) {
+                            if isScanningNovoPen {
+                                ProgressView()
+                            } else {
+                                Image(systemName: "wave.3.forward.circle")
+                            }
+                        }
+                        .accessibilityLabel(Texts_NovoPen.scanPen)
+                        .tint(ConstantsAppColors.toolbarAction)
+                        .disabled(isScanningNovoPen)
+                    }
 
                     Button(action: onAddTreatment) {
                         Image(systemName: "plus")
@@ -313,6 +343,15 @@ private struct TreatmentsControlsCard: View {
                     }
 
                     TreatmentFilterChip(
+                        systemImage: TreatmentType.Ketones.iconSystemName,
+                        tintColor: TreatmentType.Ketones.iconColor,
+                        isSelected: viewModel.showKetoneTreatments
+                    ) {
+                        viewModel.toggleKetoneFilter()
+                    }
+                    .accessibilityLabel(Texts_TreatmentsView.ketones)
+
+                    TreatmentFilterChip(
                         systemImage: GlucoseChartTreatmentStyle.noteSymbol,
                         tintColor: ConstantsGlucoseChart.noteTreatmentColor,
                         isSelected: viewModel.showNoteTreatments
@@ -404,6 +443,18 @@ private struct TreatmentRowView: View {
     private var treatmentTitleView: Text {
         var title = Text(treatment.typeText)
             .foregroundColor(Color(.colorPrimary))
+
+        if treatment.isNovoPenDose {
+            let syringe = Text(Image(systemName: "syringe"))
+                .font(.footnote)
+                .foregroundColor(Color(.colorSecondary))
+            title = Text("\(title) \(syringe)")
+        } else if treatment.isMeterReading {
+            let meter = Text(Image("glucose-meter", label: Text(CareSensDual.name)))
+                .font(.footnote)
+                .foregroundColor(Color(.colorSecondary))
+            title = Text("\(title) \(meter)")
+        }
 
         if let secondaryText = treatment.secondaryText {
             let separator = treatment.treatmentType == .Note ? ": " : " "

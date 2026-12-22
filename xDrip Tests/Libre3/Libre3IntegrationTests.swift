@@ -163,9 +163,7 @@ extension Libre3IntegrationTests {
 }
 
 extension Libre3IntegrationTests {
-    func testCredentialStoreKeepsAppIdentitySeparateFromImportedSensor() throws {
-        let service = "xdrip.libre3.tests." + UUID().uuidString
-        defer { SecItemDelete([kSecClass: kSecClassGenericPassword, kSecAttrService: service] as CFDictionary) }
+    private func requireKeychain(service: String) throws {
         let probe: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service, kSecAttrAccount as String: "probe",
@@ -174,6 +172,36 @@ extension Libre3IntegrationTests {
         let availability = SecItemAdd(probe as CFDictionary, nil)
         if availability == errSecMissingEntitlement { throw XCTSkip("Unsigned simulator cannot access Keychain, requires a signed host.") }
         XCTAssertEqual(availability, errSecSuccess)
+    }
+
+    func testPublishedCredentialURLInTraceAndIssueReport() async throws {
+        let service = "test.libre3.download." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: service))
+        let storage = Libre3CredentialStore(service: service)
+        defer {
+            try? storage.removeAll()
+            defaults.removePersistentDomain(forName: service)
+        }
+        try requireKeychain(service: service)
+        let store = Libre3IdentityStore(service: service, defaults: defaults)
+        do {
+            _ = try await store.downloadCurrent()
+        } catch LibreCredentialDownload.DownloadError.unavailable {
+            throw XCTSkip("No published Libre 3 credential gateway could be reached.")
+        }
+        let report = Libre3IdentityStore.report(service: service, defaults: defaults)
+        let address = try XCTUnwrap(Libre3IdentitySource.current.gateways.first { report.contains($0.absoluteString) })
+        XCTAssertTrue(report.contains("(selected) validated in Keychain"))
+        let trace = try XCTUnwrap(Trace.getTraceFilesInData().0.first)
+        let lines = String(decoding: trace, as: UTF8.self).split(separator: "\n").filter { $0.contains("Libre 3 credentials:") }
+        XCTAssertTrue(lines.contains { $0.contains(address.absoluteString + " download started") })
+        XCTAssertTrue(lines.contains { $0.contains(address.absoluteString + " SHA-256 and payload validated") })
+    }
+
+    func testCredentialStoreKeepsAppIdentitySeparateFromImportedSensor() throws {
+        let service = "xdrip.libre3.tests." + UUID().uuidString
+        defer { SecItemDelete([kSecClass: kSecClassGenericPassword, kSecAttrService: service] as CFDictionary) }
+        try requireKeychain(service: service)
         let store = Libre3CredentialStore(service: service)
         let appIdentity = try store.appReceiverID()
         var imported = Libre3PairingRecord.unavailable(serial: "TEST00001")
@@ -203,6 +231,14 @@ extension Libre3IntegrationTests {
 }
 
 extension Libre3IntegrationTests {
+    func testBackfillCanStartWhenRealtimeOrTheHistorySubscriptionArrivesLast() {
+        var window = Libre3BackfillWindow()
+        XCTAssertNil(window.startMinute(historyIsNotifying: true, lastKnownAge: 6851, warmupMinutes: 60))
+        window.latestRealtimeAge = 7171
+        XCTAssertNil(window.startMinute(historyIsNotifying: false, lastKnownAge: 6851, warmupMinutes: 60))
+        XCTAssertEqual(window.startMinute(historyIsNotifying: true, lastKnownAge: 6851, warmupMinutes: 60), 6851)
+    }
+
     func testBackfillIncludesTheWholeKnownInterruption() {
         // Reproduce the five-hour gap from the overnight test without limiting it to three hours.
         XCTAssertEqual(Libre3BackfillWindow.startMinute(currentAge: 7171, lastKnownAge: 6851, warmupMinutes: 60), 6851)
@@ -217,6 +253,14 @@ extension Libre3IntegrationTests {
         XCTAssertNil(Libre3BackfillWindow.startMinute(currentAge: -1, lastKnownAge: nil, warmupMinutes: 60))
         XCTAssertNil(Libre3BackfillWindow.startMinute(currentAge: 65536, lastKnownAge: nil, warmupMinutes: 60))
         XCTAssertNil(Libre3BackfillWindow.startMinute(currentAge: 100, lastKnownAge: nil, warmupMinutes: -1))
+    }
+
+    func testWatchBackfillStartsAtTheFirstMinuteOfItsCollectionSession() {
+        let window = Libre3BackfillWindow(latestRealtimeAge: 7171)
+        XCTAssertEqual(window.startMinute(historyIsNotifying: true, lastKnownAge: 6851, warmupMinutes: 60,
+                                          minimumBackfillMinute: 7160), 7160)
+        XCTAssertNil(window.startMinute(historyIsNotifying: true, lastKnownAge: 6851, warmupMinutes: 60,
+                                        minimumBackfillMinute: 7171))
     }
 
     func testBackfillSummaryKeepsStreamCountsAndOutOfOrderRange() {

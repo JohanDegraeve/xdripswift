@@ -24,6 +24,13 @@ class Libre2BLEUtilities {
         let temperatureAdjustment: [Int]
     }
 
+    /// Convert a decoded frame timestamp to a stable sensor minute, even across overlapping frames.
+    static func sensorMinute(for timestamp: Date, newestReadingAt: Date, frameSensorMinute: UInt16) -> UInt16? {
+        guard let minutesBeforeNewest = UInt16(exactly: newestReadingAt.timeIntervalSince(timestamp) / 60),
+              minutesBeforeNewest <= frameSensorMinute else { return nil }
+        return frameSensorMinute - minutesBeforeNewest
+    }
+
     /// this used to store 70 previous values because the old upstream Libre smoothing path reused a much longer raw history across BLE sessions
     ///
     /// after removing that smoothing workflow, the remaining job here is only o align the next sparse 16-value BLE frame against the previous one,
@@ -209,10 +216,18 @@ class Libre2BLEUtilities {
         
         // create glucosedata for each known rawglucose and add to returnvallue
         for (index, _) in rawGlucoseValues.enumerated() {
+            // A packet received after warm-up can still include older samples.
+            guard Int(wearTimeMinutes) - index >= ConstantsLibre.libre2WarmupMinutes else { break }
             
             let libreMeasurement = LibreMeasurement(rawGlucose: rawGlucoseValues[index], rawTemperature: rawTemperatureValues[index], minuteCounter: 0, date: newestReadingDate.addingTimeInterval(-Double(60 * index)), temperatureAdjustment: temperatureAdjustmentValues[index], libre1DerivedAlgorithmParameters: libre1DerivedAlgorithmParameters)
             
-            let newGlucoseValue = GlucoseData(timeStamp: libreMeasurement.date, glucoseLevelRaw: (libreMeasurement.temperatureAlgorithmGlucose > 0 ? libreMeasurement.temperatureAlgorithmGlucose : Double(libreMeasurement.rawGlucose) * ConstantsBloodGlucose.libreMultiplier))
+            // The first slot is live. Older slots can recover history even when they arrive in the same frame.
+            let newGlucoseValue = GlucoseData(
+                timeStamp: libreMeasurement.date,
+                glucoseLevelRaw: libreMeasurement.temperatureAlgorithmGlucose > 0
+                    ? libreMeasurement.temperatureAlgorithmGlucose : Double(libreMeasurement.rawGlucose) * ConstantsBloodGlucose.libreMultiplier,
+                backfilledAt: index == 0 ? nil : newestReadingDate
+            )
             
             // to handle issue 502 https://github.com/JohanDegraeve/xdripswift/issues/502
             // if the raw glucose value > 3000 mg/dl, then something is seriously wrong, return an empty array.

@@ -10,6 +10,7 @@
 "directWatchOverdue" = "Odčitek manjka";
 "directWatchDiagnosis" = "Diagnostika";
 "directWatchAdded" = "Povezava z Watch dodana";
+"directWatchReady" = "Pripravljeno";
 "directWatchPairingGuidance" = "Na uri Watch se pomaknite navzdol do zaslona Neposredno na Watch in sprejmite zahtevo za seznanitev Bluetooth, če ta oddajnik dodajate prvič.\n\nPovezovanje oddajnika lahko traja do pet minut.";
 
 // Direct to Watch collection control
@@ -93,3 +94,73 @@
 "directWatchBlockPhoneSyncAdvice" = "Onemogoči sinhronizacijo Watch ustavi sinhronizacijo odčitkov z ure Watch na iPhone, da lahko preizkusite pošiljanje z ure Watch, če je ta funkcija omogočena.";
 "directWatchCloudUpload" = "Dovoli nalaganje v oblak";
 "directWatchCloudUploadAdvice" = "Ko je možnost vklopljena, bo ura poskusila naložiti meritve v vsako nastavljeno storitev v oblaku, ko je na voljo internetna povezava.";
+
+// Direct to Watch setup, handoff and status
+"directWatchBluetoothUnavailable" = "Bluetooth ni na voljo";
+"directWatchLastReportedFormat" = "Zadnje poročilo: %@";
+"directWatchConnectionReportStale" = "Podatek o povezavi ure ni več aktualen.";
+"directWatchWatchIsCurrentlyCollector" = "Ura prejema podatke";
+"directWatchPhoneIsCurrentlyCollector" = "iPhone prejema podatke";
+"directWatchLinkConnecting" = "Povezovanje…";
+"directWatchLinkNotScanning" = "Brez iskanja";
+"directWatchLinkScanning" = "Iskanje…";
+"directWatchLinkReconnecting" = "Vnovično povezovanje…";
+"directWatchCollectingOnWatch" = "Zbiranje odčitkov na uri";
+"directWatchWatchReadingOverdue" = "Odčitek z ure zamuja";
+"directWatchConnectionQueued" = "Povezava z uro je v čakalni vrsti";
+"directWatchQueuedConnectionAdvice" = "Za dokončanje nastavitve odprite xDrip4iOS na uri. iPhone še naprej prejema odčitke.";
+"directWatchAddConnectionUnconfirmed" = "Povezave z uro ni bilo mogoče dodati. Odprite xDrip4iOS na uri in poskusite znova.";
+"directWatchStandbyRemovalUnconfirmed" = "Odstranitve povezave z uro ni bilo mogoče potrditi. Odprite xDrip4iOS na uri in poskusite znova.";
+"directWatchSwitchToWatch" = "Preklopi na uro";
+"directWatchHandoffRetry" = "Znova poskusi preklopiti na uro";
+"directWatchHandoffPending" = "Preklapljanje na uro…";
+"directWatchWatchHandoffAccepted" = "Preklop na uro je sprejet";
+"directWatchSwitchToPhone" = "Preklopi na iPhone";
+"directWatchSwitchToPhoneForConnection" = "Za prejemanje odčitkov na tem iPhonu izberite »Preklopi na iPhone« v »Neposredno na Watch«.";
+"directWatchSwitchBackBeforeConnecting" = "Pred spremembo povezave s senzorjem v »Neposredno na Watch« preklopite zbiranje na iPhone.";
+"directWatchSwitchBackBeforeChangingAlgorithm" = "V razdelku »Neposredno na Watch« pred spremembo algoritma preklopite zbiranje odčitkov na iPhone.";
+"directWatchRetryReturnConfirmation" = "Znova poskusi potrditi";
+"directWatchReturnUnconfirmed" = "Vrnitve na iPhone ni bilo mogoče potrditi. Poskusite znova, ko bo ura dosegljiva.";
+"directWatchReturningToPhone" = "Preklapljanje na iPhone…";
+"directWatchReturnConfirmationPending" = "Zbiranje je na iPhonu, čakanje na potrditev ure";
+"directWatchReturnedToPhone" = "Zbiranje je znova na iPhonu";
+"directWatchWatchRevocationPending" = "Čakanje na izklop povezave z uro";
+"directWatchHandoffUnconfirmed" = "Preklopa ni bilo mogoče potrditi. Poskusite znova, ko bosta dosegljivi obe napravi.";
+"directWatchHandoffRequiresNativeAlgorithm" = "Za zbiranje odčitkov na uri v nastavitvi Vrsta algoritma na iPhonu izberite izvorni algoritem.";
+"directWatchBGAdjustmentsLocked" = "Prilagoditve glukoze so onemogočene, dokler Watch zbira odčitke";
+"directWatchHandoffWatchAdjustmentUnavailable" = "Watch ni mogel potrditi prilagoditve glukoze. Pred preklopom preverite različico aplikacije na Watch in nastavitve prilagoditve glukoze.";
+"directWatchAddWatchConnectionAdvice" = "iPhone prejema odčitke, dokler ne tapnete »Preklopi na uro«.";
+"directWatchWaitingForSensorReading" = "Čakanje na odčitek senzorja";
+"directWatchWaitForPhoneReading" = "Pred preizkusom zbiranja na uri počakajte na odčitek tega senzorja na iPhonu.";
+"directWatchWaitForPhoneSensor" = "Pred preklopom počakajte, da se iPhone poveže z aktivnim senzorjem.";
+"directWatchCancelQueuedSwitch" = "Prekliči preklop";
+"directWatchQueuedSwitchAdvice" = "Preklop je v čakalni vrsti. Odprite xDrip4iOS na uri in pustite zaslon vklopljen do konca preklopa.";
+"directWatchOpenWatchForHandoff" = "Preklop se začne, ko je ura dosegljiva. Na uri pustite xDrip4iOS odprt in zaslon vklopljen do konca.";
+"directWatchCheckWatchForStandby" = "Preverite, ali je ura seznanjena in ali je na njej nameščen xDrip4iOS.";
+"directWatchChecking" = "Preverjanje";
+
+// Libre 2 setup and diagnostics
+"Add Libre 2 Type" = "Dodaj vrsto Libre 2";
+"Canada / Australia" = "Kanada / Avstralija";
+"Connect a running sensor" = "Poveži delujoči senzor";
+"Connect sensor" = "Poveži senzor";
+"Could not confirm the sensor started. Scan it again to check its state." = "Zagona senzorja ni bilo mogoče potrditi. Znova ga skenirajte, da preverite njegovo stanje.";
+"Europe" = "Evropa";
+"If you started the sensor with the Libre app, disable Bluetooth for that app in iPhone Settings." = "Če ste senzor zagnali z aplikacijo Libre, v nastavitvah iPhona izklopite Bluetooth za to aplikacijo.";
+"Latin American variant" = "Latinskoameriška različica";
+"Libre 2 / 2 Plus" = "Libre 2 / 2 Plus";
+"Libre 2 pairing could not be saved or read. Unlock the iPhone and scan again." = "Seznanitve z Libre 2 ni bilo mogoče shraniti ali prebrati. Odklenite iPhone in znova skenirajte.";
+"Rest of World" = "Preostali svet";
+"Scan a freshly applied sensor to start its wear period and warm-up." = "Skenirajte pravkar nameščen senzor, da začnete obdobje uporabe in ogrevanje.";
+"Scan the sensor to connect and keep its existing start time." = "Skenirajte senzor, da ga povežete in ohranite obstoječi čas zagona.";
+"Security generation" = "Generacija zaščite";
+"Sensor region" = "Regija senzorja";
+"Sensor started. Scan again to finish connecting." = "Senzor je zagnan. Znova skenirajte za dokončanje povezave.";
+"The Libre 2 sensor data could not be verified. Scan again." = "Podatkov senzorja Libre 2 ni bilo mogoče preveriti. Znova skenirajte.";
+"This Libre 2 sensor already has a Bluetooth entry. Remove that entry before adding it again." = "Ta senzor Libre 2 že ima vnos Bluetooth. Odstranite ga, preden senzor znova dodate.";
+"This Libre 2 sensor uses an unsupported security variant." = "Ta senzor Libre 2 uporablja nepodprto različico zaščite.";
+"This is a different sensor. Use Add CGM to pair a replacement." = "To je drug senzor. Za seznanitev nadomestnega senzorja uporabite Dodaj CGM.";
+"This sensor is already started." = "Ta senzor je že zagnan.";
+"This sensor is not a supported Libre 2 or Libre 2 Plus." = "To ni podprt senzor Libre 2 ali Libre 2 Plus.";
+"United States" = "Združene države";
+"Variant reported in Russia" = "Različica, o kateri so poročali v Rusiji";

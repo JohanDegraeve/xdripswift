@@ -89,3 +89,66 @@ enum DexcomG7WatchProtocol {
         return reading.belongs(to: configuration, now: receivedAt) ? reading : nil
     }
 }
+
+/// One history transfer is anchored to the accepted current response on this BLE connection.
+struct DexcomWatchBackfill {
+    private static let minimumGap: TimeInterval = 5 * 60 + 30
+    private static let maximumHistory: TimeInterval = 6 * 60 * 60
+    let liveReading: DirectWatchReading
+    let window: ClosedRange<Date>
+
+    init?(liveReading: DirectWatchReading, collectionStartedAt: Date, storedReadingTimes: [Date],
+          deferredWindows: Set<ClosedRange<Date>> = []) {
+        let earliest = max(collectionStartedAt, liveReading.sensorStartDate,
+                           liveReading.measuredAt.addingTimeInterval(-Self.maximumHistory))
+        guard liveReading.measuredAt > earliest else { return nil }
+        let previousTimes = storedReadingTimes.filter { $0 >= earliest && $0 < liveReading.measuredAt }.sorted(by: >)
+        var next = liveReading.measuredAt
+        // Check prior gaps as well, so a partially delivered batch can be completed on a later connection.
+        for previous in previousTimes + [earliest] where previous < next {
+            let minimumGap = previous == earliest ? 5 * 60 : Self.minimumGap
+            let candidate = previous...next
+            if next.timeIntervalSince(previous) > minimumGap, !deferredWindows.contains(candidate) {
+                self.liveReading = liveReading
+                window = candidate
+                return
+            }
+            next = previous
+        }
+        return nil
+    }
+
+    func reading(seconds: UInt32, glucose: Double, state: UInt8) -> DirectWatchBgReading? {
+        guard seconds >= liveReading.sensorStartCounter, seconds < liveReading.transmitterSeconds else { return nil }
+        let date = liveReading.measuredAt.addingTimeInterval(-Double(liveReading.transmitterSeconds - seconds))
+        guard window.contains(date), date < window.upperBound else { return nil }
+        let history = DirectWatchReading(transmitterID: liveReading.transmitterID, sensorStartCounter: liveReading.sensorStartCounter,
+            sensorStartDate: liveReading.sensorStartDate, transmitterSeconds: seconds, measuredAt: date,
+            mgDl: glucose, state: state, family: liveReading.family)
+        guard history.isUsable, var reading = history.asDirectWatchBgReading() else { return nil }
+        reading.watchBackfilled = true
+        return reading
+    }
+
+    func reading(fromG7 data: Data) -> DirectWatchBgReading? {
+        guard let message = DexcomG7BackfillMessage(data: data, sensorStartDate: liveReading.sensorStartDate) else { return nil }
+        return reading(seconds: message.timeStampSincePairing, glucose: message.calculatedValue, state: message.state)
+    }
+
+    /// G7 requests history using two little-endian sensor ages on the control characteristic.
+    /// https://github.com/gui-dos/DiaBLE/blob/cfc3a94/DiaBLE/DexcomG7.swift#L274-L281
+    func g7Request() -> Data? {
+        guard liveReading.family == .g7,
+              let start = UInt32(exactly: window.lowerBound.timeIntervalSince(liveReading.sensorStartDate).rounded(.down)),
+              let end = UInt32(exactly: window.upperBound.timeIntervalSince(liveReading.sensorStartDate).rounded(.up)),
+              start < end else { return nil }
+        return DexcomG7BackfillRequest.encode(start: start, end: end)
+    }
+
+    func readings(fromG6 stream: DexcomBackfillStream) -> [DirectWatchBgReading] {
+        stream.decode().compactMap { sample in
+            guard let seconds = UInt32(exactly: sample.dexTime) else { return nil }
+            return reading(seconds: seconds, glucose: Double(sample.glucose), state: sample.state)
+        }
+    }
+}

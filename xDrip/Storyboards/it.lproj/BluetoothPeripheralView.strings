@@ -267,3 +267,15 @@
 "bluetoothAccessNotEnabled" = "L’accesso al Bluetooth non è attivato";
 "bluetoothAccessInstructions" = "Per connetterti, apri Impostazioni → Privacy e sicurezza → Bluetooth e consenti l’accesso a %@.";
 "bluetoothAccessRestrictedInstructions" = "Le restrizioni del dispositivo impediscono l’accesso al Bluetooth. Controlla Tempo di utilizzo o contatta l’amministratore del dispositivo per attivare l’accesso.";
+
+/* Generic heartbeat setup */
+"addHeartbeat" = "Aggiungi heartbeat";
+"nearbyDevices" = "Dispositivi vicini";
+"nearbyLibreDevices" = "Dispositivi Libre";
+"nearbyOtherDevices" = "Altri dispositivi";
+"filterNearbyDevices" = "Filtra per nome del dispositivo";
+"noMatchingNearbyDevices" = "Nessun dispositivo corrispondente";
+"manualDeviceEntry" = "Inserimento manuale";
+"heartbeatPreparation" = "Forza la chiusura dell’app di origine prima di connetterti. Puoi riaprirla dopo la connessione.";
+"heartbeatManualPlaceholder" = "Nome visualizzato nelle impostazioni Bluetooth";
+"connectToNearbyDevice" = "Connettersi a %@?";

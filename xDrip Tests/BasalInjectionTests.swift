@@ -458,13 +458,14 @@ final class BasalInjectionTests: XCTestCase {
     @MainActor func testLocalEditUpdatesOneRecordForEveryEditableTreatmentType() throws {
         try withRestoredDefaults {
             UserDefaults.standard.nightscoutEnabled = false
+            UserDefaults.standard.set(false, forKey: UserDefaults.Key.bloodGlucoseUnitIsMgDl.rawValue)
             for type in TreatmentEditorViewModel.supportedTreatmentTypes {
                 let coreDataManager = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
-                let entry = TreatmentEntry(date: Date(), value: 20, treatmentType: type, nightscoutEventType: nil, enteredBy: "Test", notes: type == .BasalInjection ? "Tresiba" : "Original", nsManagedObjectContext: coreDataManager.mainManagedObjectContext)
+                let entry = TreatmentEntry(date: Date(), value: type == .BgCheck ? 120 : 20, treatmentType: type, nightscoutEventType: nil, enteredBy: "Test", notes: type == .BasalInjection ? "Tresiba" : "Original", nsManagedObjectContext: coreDataManager.mainManagedObjectContext)
                 let editor = TreatmentEditorViewModel(coreDataManager: coreDataManager, treatmentToEdit: entry)
                 try coreDataManager.mainManagedObjectContext.obtainPermanentIDs(for: [entry])
                 XCTAssertTrue(coreDataManager.saveChangesSynchronously())
-                editor.enteredValue = "22"
+                editor.enteredValue = type == .BgCheck ? "130" : "22"
                 editor.enteredNotesValue = "Edited"
                 XCTAssertTrue(editor.saveTreatment(), type.asString())
                 let records = TreatmentEntryAccessor(coreDataManager: coreDataManager).getLatestTreatments(howOld: nil)
@@ -475,21 +476,24 @@ final class BasalInjectionTests: XCTestCase {
     }
 
     @MainActor func testTreatmentDatePickerLimitsFutureEntry() {
-        for type in TreatmentEditorViewModel.supportedTreatmentTypes {
-            let editor = TreatmentEditorViewModel(coreDataManager: nil, treatmentToEdit: nil, initialType: type)
-            editor.enteredValue = "20"
-            editor.enteredInsulinDescription = "Tresiba"
-            editor.enteredNotesValue = "Note"
-            let expectedLimit: TimeInterval = type == .BgCheck ? 0 : 3600
-            XCTAssertEqual(editor.latestSelectableDate.timeIntervalSinceNow, expectedLimit, accuracy: 1)
-            editor.selectedDate = Date().addingTimeInterval(7200)
-            XCTAssertFalse(editor.canSaveTreatment)
-            editor.validateSelectedDateIfNeeded()
-            XCTAssertLessThanOrEqual(editor.selectedDate.timeIntervalSinceNow, expectedLimit)
-            XCTAssertTrue(editor.canSaveTreatment)
-            if type != .BgCheck {
-                editor.selectedDate = Date().addingTimeInterval(3599)
+        withRestoredDefaults {
+            UserDefaults.standard.set(false, forKey: UserDefaults.Key.bloodGlucoseUnitIsMgDl.rawValue)
+            for type in TreatmentEditorViewModel.supportedTreatmentTypes {
+                let editor = TreatmentEditorViewModel(coreDataManager: nil, treatmentToEdit: nil, initialType: type)
+                editor.enteredValue = type == .BgCheck ? "120" : "20"
+                editor.enteredInsulinDescription = "Tresiba"
+                editor.enteredNotesValue = "Note"
+                let expectedLimit: TimeInterval = type == .BgCheck || type == .Ketones ? 0 : 3600
+                XCTAssertEqual(editor.latestSelectableDate.timeIntervalSinceNow, expectedLimit, accuracy: 1)
+                editor.selectedDate = Date().addingTimeInterval(7200)
+                XCTAssertFalse(editor.canSaveTreatment)
+                editor.validateSelectedDateIfNeeded()
+                XCTAssertLessThanOrEqual(editor.selectedDate.timeIntervalSinceNow, expectedLimit)
                 XCTAssertTrue(editor.canSaveTreatment)
+                if expectedLimit > 0 {
+                    editor.selectedDate = Date().addingTimeInterval(3599)
+                    XCTAssertTrue(editor.canSaveTreatment)
+                }
             }
         }
     }
@@ -725,6 +729,101 @@ final class BasalInjectionTests: XCTestCase {
         XCTAssertNotNil(TreatmentEntryAccessor(coreDataManager: coreDataManager).getTreatment(objectID: snapshot.objectID))
     }
 
+    @MainActor func testDownloadedNovoPenDosesAcknowledgeLostUploadsBeforeInserting() async throws {
+        try await withRestoredDefaults {
+            UserDefaults.standard.nightscoutEnabled = true
+            UserDefaults.standard.therapyDataSourceType = .nightscout
+            let store = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+            let manager = NightscoutSyncManager(coreDataManager: store, messageHandler: nil)
+            let context = store.mainManagedObjectContext
+            let date = Date()
+            let doses = [TreatmentType.Insulin, .Insulin, .BasalInjection].enumerated().map { index, type in
+                let dose = TreatmentEntry(date: date, value: 3, treatmentType: type, nightscoutEventType: nil,
+                                          enteredBy: NovoPenDoseImporter.enteredBy, notes: "Test", nsManagedObjectContext: context)
+                dose.penDoseIdentifier = "pen-\(index)"
+                return dose
+            }
+            doses[2].treatmentdeleted = true
+            XCTAssertTrue(store.saveChangesSynchronously())
+            let responses = doses.enumerated().map { index, dose in
+                TreatmentNSResponse(id: "remote-\(index)", createdAt: date, eventType: dose.treatmentType,
+                                    nightscoutEventType: nil, value: 3, valueSecondary: nil,
+                                    enteredBy: NovoPenDoseImporter.enteredBy, notes: "Test")
+            }
+            let other = TreatmentNSResponse(id: "other", createdAt: date, eventType: .Insulin, nightscoutEventType: nil,
+                                            value: 3, valueSecondary: nil, enteredBy: "Other", notes: "Test")
+            for attempt in 0...1 {
+                let inserted = try await manager.newTreatmentsIfRequired(
+                    treatmentNSResponses: [other, responses[0]] + responses, pendingDeviceUploads: doses)
+                XCTAssertEqual(inserted, attempt == 0 ? 1 : 0)
+                XCTAssertEqual(doses.map(\.id), responses.map(\.id))
+                XCTAssertEqual(doses.map(\.uploaded), [true, true, false])
+                XCTAssertTrue(doses[2].treatmentdeleted)
+                XCTAssertTrue(store.saveChangesSynchronously())
+                XCTAssertEqual(try context.count(for: TreatmentEntry.fetchRequest()), 4)
+            }
+        }
+    }
+
+    @MainActor func testMatchingMeterReadingsKeepSeparateNightscoutIDsAcrossUploadAndDownload() async throws {
+        try await withRestoredDefaults {
+            UserDefaults.standard.nightscoutEnabled = true
+            UserDefaults.standard.therapyDataSourceType = .nightscout
+            let coreDataManager = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+            let manager = NightscoutSyncManager(coreDataManager: coreDataManager, messageHandler: nil)
+            let date = Date()
+            let readings = [1, 2].map { sequence in
+                let reading = TreatmentEntry(date: date, value: 120, treatmentType: .BgCheck, nightscoutEventType: nil,
+                                             enteredBy: CareSensDual.name, nsManagedObjectContext: coreDataManager.mainManagedObjectContext)
+                reading.meterReadingIdentifier = "meter|\(sequence)"
+                return reading
+            }
+            let responses = ["first", "second"].map {
+                TreatmentNSResponse(id: $0 + TreatmentType.BgCheck.idExtension(), createdAt: date, eventType: .BgCheck,
+                                    nightscoutEventType: nil, value: 120, valueSecondary: nil, enteredBy: CareSensDual.name, notes: nil)
+            }
+
+            XCTAssertEqual(manager.acknowledgeUploadedTreatments(readings, responses: [responses[0], responses[0]]), [responses[0].id])
+            XCTAssertEqual(readings[0].id, responses[0].id)
+            XCTAssertFalse(readings[1].uploaded)
+            XCTAssertTrue(coreDataManager.saveChangesSynchronously())
+
+            let inserted = try await manager.newTreatmentsIfRequired(treatmentNSResponses: responses, pendingDeviceUploads: [readings[1]])
+            XCTAssertEqual(inserted, 0)
+            XCTAssertEqual(readings.map(\.id), responses.map(\.id))
+            XCTAssertTrue(readings[1].uploaded)
+        }
+    }
+
+    @MainActor func testLateNightscoutAcknowledgementPreservesMeterDeletion() async throws {
+        try await withRestoredDefaults {
+            UserDefaults.standard.nightscoutEnabled = true
+            UserDefaults.standard.therapyDataSourceType = .nightscout
+            let coreDataManager = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+            let manager = NightscoutSyncManager(coreDataManager: coreDataManager, messageHandler: nil)
+            let context = coreDataManager.mainManagedObjectContext
+            let date = Date()
+            let meter = TreatmentEntry(date: date, value: 120, treatmentType: .BgCheck, nightscoutEventType: nil,
+                                       enteredBy: CareSensDual.name, nsManagedObjectContext: context)
+            meter.meterReadingIdentifier = "meter|1"
+            meter.treatmentdeleted = true
+            let purged = TreatmentEntry(date: date, value: 120, treatmentType: .BgCheck, nightscoutEventType: nil,
+                                        enteredBy: CareSensDual.name, nsManagedObjectContext: context)
+            context.delete(purged)
+
+            let manualResponse = TreatmentNSResponse(id: "manual-bg", createdAt: date, eventType: .BgCheck,
+                                                     nightscoutEventType: nil, value: 120, valueSecondary: nil, enteredBy: "Manual", notes: nil)
+            let meterResponse = TreatmentNSResponse(id: "meter-bg", createdAt: date, eventType: .BgCheck,
+                                                    nightscoutEventType: nil, value: 120, valueSecondary: nil, enteredBy: CareSensDual.name, notes: nil)
+            let inserted = try await manager.newTreatmentsIfRequired(treatmentNSResponses: [manualResponse, meterResponse],
+                                                                     pendingDeviceUploads: [purged, meter])
+            XCTAssertEqual(inserted, 1)
+            XCTAssertEqual(meter.id, meterResponse.id)
+            XCTAssertTrue(meter.treatmentdeleted)
+            XCTAssertFalse(meter.uploaded)
+        }
+    }
+
     /// A second response can finish its lookup before the first response has saved its inserts.
     /// Exercise the caller's save as well, so clearing main's insertedObjects cannot hide a duplicate.
     @MainActor func testOverlappingNightscoutImportsDoNotDuplicateSavedInsertions() async throws {
@@ -813,7 +912,7 @@ final class BasalInjectionTests: XCTestCase {
     /// Keep tests isolated from the simulator's saved treatment and sync preferences.
     @MainActor private func withRestoredDefaults(_ body: () throws -> Void) rethrows {
         let defaults = UserDefaults.standard
-        let keys = ["nightscoutEnabled", "lastBasalInjectionUnits", "lastBasalInjectionInsulinDescription", "showBasalInjectionTreatmentsInList", "showNoteTreatmentsInList", "timeStampLatestNightscoutSyncRequest", "nightscoutSyncRequired"]
+        let keys = ["nightscoutEnabled", "lastBasalInjectionUnits", "lastBasalInjectionInsulinDescription", "showBasalInjectionTreatmentsInList", "showNoteTreatmentsInList", "timeStampLatestNightscoutSyncRequest", "nightscoutSyncRequired", UserDefaults.Key.bloodGlucoseUnitIsMgDl.rawValue]
         let previous = keys.map { defaults.object(forKey: $0) }
         defer {
             for (key, value) in zip(keys, previous) {

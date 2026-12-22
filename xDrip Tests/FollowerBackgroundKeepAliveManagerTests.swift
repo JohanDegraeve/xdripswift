@@ -273,7 +273,7 @@ final class FollowerBackgroundKeepAliveManagerTests: XCTestCase {
         }
     }
 
-    func testEndedAudioInterruptionRestartsOnlyBackgroundContinuousPlayback() {
+    func testEndedAudioInterruptionRestartsContinuousPlaybackOnlyInBackground() {
         let test = makeTestManager(mode: .continuous)
         test.manager.start(for: .careLink)
         test.applicationManager.enterBackground()
@@ -296,6 +296,72 @@ final class FollowerBackgroundKeepAliveManagerTests: XCTestCase {
         XCTAssertEqual(test.continuousAudioPlayer.playCount, 2)
     }
 
+    func testInterruptionUsesExistingTicksAndRetriesImmediatelyOnEnd() {
+        for mode in [FollowerBackgroundKeepAliveType.normal, .aggressive, .continuous] {
+            let execution = FakeAudioBackgroundExecution()
+            var attempts = 0
+            let test = makeTestManager(mode: mode, activateSession: { completion in
+                attempts += 1
+                completion(attempts == 1 ? TestError.audioUnavailable : nil)
+            }, backgroundExecution: execution)
+            test.manager.start(for: .dexcomShare)
+            test.applicationManager.enterBackground()
+            test.interrupt(.began)
+            XCTAssertEqual(execution.begun, 1)
+            test.timerFactory.timers.first?.fire()
+            XCTAssertEqual(attempts, 1)
+            XCTAssertEqual(execution.ended, 0)
+            test.interrupt(.ended)
+            XCTAssertEqual(attempts, 2)
+            XCTAssertEqual(execution.ended, 1)
+            XCTAssertEqual(test.requestedSoundFiles().count, 3)
+            XCTAssertEqual(test.timerFactory.timers.count, 1)
+            let player = mode == .continuous ? test.continuousAudioPlayer : test.oneShotAudioPlayer
+            XCTAssertEqual(player.playCount, 2)
+            XCTAssertEqual(player.numberOfLoops, mode == .continuous ? -1 : 0)
+        }
+    }
+
+    func testFailedPlaybackCannotKeepExtendingBackgroundTime() {
+        let execution = FakeAudioBackgroundExecution()
+        var attempts = 0
+        let test = makeTestManager(mode: .normal, activateSession: { completion in
+            attempts += 1
+            completion(TestError.audioUnavailable)
+        }, backgroundExecution: execution)
+        test.oneShotAudioPlayer.canPlay = false
+        test.manager.start(for: .dexcomShare)
+        test.applicationManager.enterBackground()
+        for _ in 0..<10 { test.timerFactory.timers.first?.fire() }
+        XCTAssertEqual(attempts, 4)
+        XCTAssertEqual(execution.begun, 1)
+        XCTAssertEqual(execution.ended, 1)
+    }
+
+    func testLateActivationCannotRestartCancelledAudioRecovery() {
+        for cancellation in ["foreground", "stop", "mode", "expiry"] {
+            let execution = FakeAudioBackgroundExecution()
+            var pending: ((Error?) -> Void)?
+            let test = makeTestManager(mode: .normal, activateSession: { pending = $0 }, backgroundExecution: execution)
+            test.manager.start(for: .dexcomShare)
+            test.applicationManager.enterBackground()
+            test.interrupt(.began)
+            test.interrupt(.ended)
+            XCTAssertNotNil(pending)
+            switch cancellation {
+            case "foreground": test.applicationManager.enterForeground()
+            case "stop": test.manager.stop(for: .dexcomShare)
+            case "mode":
+                test.setMode(.disabled)
+                test.manager.refreshForSelectedMode()
+            default: execution.expire?()
+            }
+            pending?(nil)
+            XCTAssertEqual(execution.ended, 1)
+            XCTAssertEqual(test.oneShotAudioPlayer.playCount, 1)
+        }
+    }
+
     func testTimerAndInterruptionCallbacksSerializeAudioStateAccess() {
         let applicationManager = FakeFollowerApplicationManager()
         let oneShotPlayer = FakeFollowerAudioPlayer()
@@ -311,7 +377,9 @@ final class FollowerBackgroundKeepAliveManagerTests: XCTestCase {
                 return playerFactoryCall == 0 ? oneShotPlayer : continuousPlayer
             },
             timerFactory: timerFactory.makeTimer,
-            notificationCenter: notificationCenter
+            notificationCenter: notificationCenter,
+            activateSession: { $0(nil) },
+            backgroundExecution: FakeAudioBackgroundExecution()
         )
         manager.start(for: .careLink)
         applicationManager.enterBackground()
@@ -660,7 +728,11 @@ final class FollowerBackgroundKeepAliveManagerTests: XCTestCase {
         )
     }
 
-    private func makeTestManager(mode initialMode: FollowerBackgroundKeepAliveType) -> TestManager {
+    private func makeTestManager(
+        mode initialMode: FollowerBackgroundKeepAliveType,
+        activateSession: @escaping (@escaping (Error?) -> Void) -> Void = { $0(nil) },
+        backgroundExecution: FakeAudioBackgroundExecution = FakeAudioBackgroundExecution()
+    ) -> TestManager {
         let applicationManager = FakeFollowerApplicationManager()
         let oneShotAudioPlayer = FakeFollowerAudioPlayer()
         let continuousAudioPlayer = FakeFollowerAudioPlayer()
@@ -676,10 +748,13 @@ final class FollowerBackgroundKeepAliveManagerTests: XCTestCase {
             audioPlayerFactory: { resourceName in
                 requestedSoundFiles.append(resourceName)
                 defer { playerIndex += 1 }
-                return players[playerIndex]
+                if playerIndex < players.count { return players[playerIndex] }
+                return selectedMode == .continuous ? continuousAudioPlayer : oneShotAudioPlayer
             },
             timerFactory: timerFactory.makeTimer,
-            notificationCenter: notificationCenter
+            notificationCenter: notificationCenter,
+            activateSession: activateSession,
+            backgroundExecution: backgroundExecution
         )
         return TestManager(
             manager: manager,
@@ -694,7 +769,28 @@ final class FollowerBackgroundKeepAliveManagerTests: XCTestCase {
     }
 }
 
+private final class FakeAudioBackgroundExecution: CareLinkBackgroundExecutionManaging {
+    var begun = 0
+    var ended = 0
+    var expire: (() -> Void)?
+
+    func begin(name: String, expirationHandler: @escaping () -> Void) -> Int? {
+        begun += 1
+        expire = expirationHandler
+        return begun
+    }
+
+    func end(_ token: Int) {
+        ended += 1
+    }
+}
+
 private struct TestManager {
+    func interrupt(_ type: AVAudioSession.InterruptionType) {
+        notificationCenter.post(name: AVAudioSession.interruptionNotification, object: nil,
+                                userInfo: [AVAudioSessionInterruptionTypeKey: type.rawValue])
+    }
+
     let manager: FollowerBackgroundKeepAliveManager
     let applicationManager: FakeFollowerApplicationManager
     let oneShotAudioPlayer: FakeFollowerAudioPlayer
@@ -764,6 +860,7 @@ private final class StandardDefaultsSnapshot {
 }
 
 private final class FakeFollowerAudioPlayer: FollowerBackgroundAudioPlaying {
+    var canPlay = true
     var isPlaying = false
     var numberOfLoops = 0
     var currentTime: TimeInterval = 0
@@ -772,8 +869,8 @@ private final class FakeFollowerAudioPlayer: FollowerBackgroundAudioPlaying {
 
     func play() -> Bool {
         playCount += 1
-        isPlaying = true
-        return true
+        isPlaying = canPlay
+        return canPlay
     }
 
     func stop() {

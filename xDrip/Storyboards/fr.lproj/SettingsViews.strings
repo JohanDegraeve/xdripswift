@@ -438,6 +438,7 @@
 "settingsviews_backupEarliestData" = "Données les plus anciennes";
 "settingsviews_backupSettingsAndAlerts" = "Paramètres et alertes";
 "settingsviews_backupAccountDetails" = "Détails du compte";
+"settingsviews_backupLibreCredentialURLs" = "URL de téléchargement des identifiants Libre";
 "settingsviews_backupIncluded" = "Inclus";
 "settingsviews_backupNotIncluded" = "Non inclus";
 "settingsviews_backupNotEnabled" = "Non activé";

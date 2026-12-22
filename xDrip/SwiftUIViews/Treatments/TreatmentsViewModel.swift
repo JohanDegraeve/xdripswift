@@ -27,6 +27,7 @@ import OSLog
     @Published private(set) var showBolusTreatments = UserDefaults.standard.showBolusTreatmentsInList
     @Published private(set) var showCarbsTreatments = UserDefaults.standard.showCarbsTreatmentsInList
     @Published private(set) var showBasalTreatments = UserDefaults.standard.showBasalTreatmentsInList
+    @Published private(set) var showKetoneTreatments = UserDefaults.standard.showKetoneTreatmentsInList
     @Published private(set) var showBgCheckTreatments = UserDefaults.standard.showBgCheckTreatmentsInList
     @Published private(set) var showBasalInjectionTreatments = UserDefaults.standard.showBasalInjectionTreatmentsInList
     @Published private(set) var showNoteTreatments = UserDefaults.standard.showNoteTreatmentsInList
@@ -187,6 +188,12 @@ import OSLog
         applyFilters()
     }
 
+    func toggleKetoneFilter() {
+        UserDefaults.standard.showKetoneTreatmentsInList.toggle()
+        showKetoneTreatments = UserDefaults.standard.showKetoneTreatmentsInList
+        applyFilters()
+    }
+
     func toggleBgCheckFilter() {
         UserDefaults.standard.showBgCheckTreatmentsInList.toggle()
         showBgCheckTreatments = UserDefaults.standard.showBgCheckTreatmentsInList
@@ -232,13 +239,14 @@ import OSLog
             treatmentEntry.treatmentType.asString(),
             treatmentEntry.date.description
         )
-        setNightscoutSyncRequiredToTrue()
+        if treatmentEntry.canSyncWithNightscout { setNightscoutSyncRequiredToTrue() }
         reloadTreatments()
     }
 
     // MARK: - private functions
 
     private func syncFilterSettingsFromUserDefaults() {
+        showKetoneTreatments = UserDefaults.standard.showKetoneTreatmentsInList
         showSmallBolusTreatments = UserDefaults.standard.showSmallBolusTreatmentsInList
         showBolusTreatments = UserDefaults.standard.showBolusTreatmentsInList
         showCarbsTreatments = UserDefaults.standard.showCarbsTreatmentsInList
@@ -270,6 +278,10 @@ import OSLog
 
         if !showBasalTreatments {
             filteredTreatments.removeAll(where: { $0.treatmentType == .Basal || $0.treatmentType == .AutomaticBasal })
+        }
+
+        if !showKetoneTreatments {
+            filteredTreatments.removeAll { $0.treatmentType == .Ketones }
         }
 
         if !showBgCheckTreatments {
@@ -326,8 +338,10 @@ struct TreatmentSnapshot: Hashable {
     let treatmentType: TreatmentType
     let rawValue: Double
     let valueSecondary: Double
-    let enteredBy: String?
     let notes: String?
+    let isNovoPenDose: Bool
+    let meterReadingQualifier: String?
+    let isMeterReading: Bool
 
     init(treatmentEntry: TreatmentEntry) {
         objectID = treatmentEntry.objectID
@@ -335,13 +349,15 @@ struct TreatmentSnapshot: Hashable {
         treatmentType = treatmentEntry.treatmentType
         rawValue = treatmentEntry.value
         valueSecondary = treatmentEntry.valueSecondary
-        enteredBy = treatmentEntry.enteredBy
         notes = treatmentEntry.notes
+        meterReadingQualifier = treatmentEntry.meterReadingQualifier
+        isMeterReading = treatmentEntry.meterReadingIdentifier != nil
+        isNovoPenDose = treatmentEntry.penDoseIdentifier != nil || treatmentEntry.enteredBy == NovoPenDoseImporter.enteredBy
     }
 
     var isEditable: Bool {
         switch treatmentType {
-        case .Insulin, .BasalInjection, .Carbs, .Exercise, .BgCheck, .Note:
+        case .Insulin, .BasalInjection, .Carbs, .Exercise, .BgCheck, .Ketones, .Note:
             return true
         default:
             return false
@@ -378,8 +394,8 @@ struct TreatmentSnapshot: Hashable {
 
     var valueText: String? {
         switch treatmentType {
-        case .BgCheck:
-            return rawValue.mgDlToMmolAndToString(mgDl: UserDefaults.standard.bloodGlucoseUnitIsMgDl)
+        case .Ketones, .BgCheck:
+            return treatmentType.measurementValueText(rawValue, qualifier: meterReadingQualifier)
         case .SiteChange, .SensorStart, .PumpBatteryChange, .Note:
             return nil
         default:
@@ -389,6 +405,8 @@ struct TreatmentSnapshot: Hashable {
 
     var unitText: String? {
         switch treatmentType {
+        case .Ketones, .BgCheck:
+            return treatmentType.measurementUnitText(rawValue, qualifier: meterReadingQualifier)
         case .SiteChange, .SensorStart, .PumpBatteryChange, .Note:
             return nil
         default:
@@ -442,6 +460,8 @@ extension TreatmentType {
             return "figure.run"
         case .BgCheck:
             return GlucoseChartTreatmentStyle.bgCheckSymbol
+        case .Ketones:
+            return "drop.halffull"
         case .Basal, .AutomaticBasal:
             return "chart.bar.fill"
         case .SiteChange:
@@ -473,6 +493,8 @@ extension TreatmentType {
             baseColor = Color(red: 0.7, green: 0.25, blue: 0.85)
         case .BgCheck:
             baseColor = ConstantsGlucoseChart.bgCheckTreatmentColorInner
+        case .Ketones:
+            baseColor = .purple
         case .Basal, .AutomaticBasal:
             baseColor = ConstantsGlucoseChart.basalTreatmentColor
         case .SiteChange, .SensorStart, .PumpBatteryChange:

@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>novopen_readingDoses</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Reading pen… %#@doses@</string>
+		<key>doses</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d dose</string>
+			<key>other</key>
+			<string>%d doses</string>
+		</dict>
+	</dict>
+	<key>novopen_deviceTypeCount</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@types@</string>
+		<key>types</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d type</string>
+			<key>other</key>
+			<string>%d types</string>
+		</dict>
+	</dict>
+	<key>novopen_importedBoluses</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@doses@ imported</string>
+		<key>doses</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d new bolus</string>
+			<key>other</key>
+			<string>%d new boluses</string>
+		</dict>
+	</dict>
+	<key>novopen_ignoredPurgeShots</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@doses@ ignored</string>
+		<key>doses</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d purge shot</string>
+			<key>other</key>
+			<string>%d purge shots</string>
+		</dict>
+	</dict>
+	<key>novopen_skippedEntries</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>, skipped %#@entries@</string>
+		<key>entries</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d error entry</string>
+			<key>other</key>
+			<string>%d error entries</string>
+		</dict>
+	</dict>
+	<key>novopen_proposedBoluses</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@entries@</string>
+		<key>entries</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d new bolus to import</string>
+			<key>other</key>
+			<string>%d new boluses to import</string>
+		</dict>
+	</dict>
+	<key>novopen_proposedBasal</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@entries@</string>
+		<key>entries</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d new basal dose to import</string>
+			<key>other</key>
+			<string>%d new basal doses to import</string>
+		</dict>
+	</dict>
+	<key>novopen_proposedPurgeShots</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@entries@</string>
+		<key>entries</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d purge shot will be ignored</string>
+			<key>other</key>
+			<string>%d purge shots will be ignored</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

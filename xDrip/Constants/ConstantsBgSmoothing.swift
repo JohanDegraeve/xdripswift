@@ -290,9 +290,9 @@ enum LatestReadingSmoothing {
         var correction: (fraction: Double, maximum: Double) {
             switch self {
             case .off: return (0, 0)
-            case .light: return (0.25, 4)
-            case .medium: return (0.50, 8)
-            case .strong: return (0.75, 8)
+            case .light: return (0.55, 8)
+            case .medium: return (0.75, 10)
+            case .strong: return (0.95, 12)
             }
         }
     }
@@ -300,9 +300,6 @@ enum LatestReadingSmoothing {
     struct LiveState: Codable, Equatable {
         let readingID: String
         let smoothedValue: Double?
-        var comparisonID: String? = nil
-        var comparisonValue: Double? = nil
-        var presentedValues: [String: Double] = [:]
     }
 
     static let stateKey = "latestReadingSmoothingState"
@@ -311,7 +308,7 @@ enum LatestReadingSmoothing {
         try? JSONDecoder().decode(LiveState.self, from: $0)
     }
 
-    /// Keep the current display decision and its short comparison history outside the readings database.
+    /// Keep the current display decision outside the readings database.
     static var liveState: LiveState? {
         get {
             stateLock.lock()
@@ -340,18 +337,22 @@ enum LatestReadingSmoothing {
     // Allow for small timing variations around the nominal five-minute cadence.
     private static let timingTolerance: TimeInterval = 60
     private static let lookback: TimeInterval = 15 * 60 + timingTolerance
-    static let confirmationLookback: TimeInterval = 20 * 60 + timingTolerance
+    private static let extendedLookback: TimeInterval = 18 * 60
+    private static let confirmationLookback: TimeInterval = 20 * 60 + timingTolerance
+    static let maximumLookback: TimeInterval = 24 * 60
     private static let minimumHistory: TimeInterval = 10 * 60 - timingTolerance
-    private static let minimumNoiseBand = 8.0
+    private static let minimumNoiseBand = 2.0
+    private static let minimumTrendChange = 2.0
+    private static let minimumConfirmationFraction = 0.60
 
-    /// Uses measurements only. A second departure in the same direction confirms a new level.
+    /// Uses measurements only. A second reading must sustain the departure to confirm a new level.
     static func value(for current: Sample, previous: [Sample], mode: Mode = .medium) -> Double {
         guard mode.isEnabled, current.value.isFinite, current.value > 0 else { return current.value }
 
         var samples = [Sample]()
         for sample in previous.reversed() {
             let interval = current.date.timeIntervalSince(sample.date)
-            guard interval <= confirmationLookback else { break }
+            guard interval <= maximumLookback else { break }
             guard interval > 0, sample.value.isFinite, sample.value > 0,
                   samples.last?.date != sample.date else { continue }
             samples.append(sample)
@@ -360,9 +361,11 @@ enum LatestReadingSmoothing {
 
         if let last = samples.last,
            let previousDeviation = deviation(for: last, samples: Array(samples.dropLast())),
+           !previousDeviation.followsTrend,
            abs(previousDeviation.residual) > previousDeviation.noiseBand,
-           let currentDeviation = deviation(for: current, samples: Array(samples.dropLast()), window: confirmationLookback) {
+           let currentDeviation = deviation(for: current, samples: Array(samples.dropLast()), window: confirmationLookback, fallbackWindow: maximumLookback) {
             if abs(currentDeviation.residual) > currentDeviation.noiseBand,
+               abs(currentDeviation.residual) >= minimumConfirmationFraction * abs(previousDeviation.residual),
                currentDeviation.residual.sign == previousDeviation.residual.sign {
                 return current.value
             }
@@ -375,15 +378,22 @@ enum LatestReadingSmoothing {
         return correctedValue(current.value, deviation: estimate, mode: mode)
     }
 
-    private static func correctedValue(_ value: Double, deviation: (residual: Double, noiseBand: Double), mode: Mode) -> Double {
+    private static func correctedValue(_ value: Double, deviation: (residual: Double, noiseBand: Double, followsTrend: Bool), mode: Mode) -> Double {
+        guard !deviation.followsTrend else { return value }
+
         let excess = max(0, abs(deviation.residual) - deviation.noiseBand)
         let (fraction, maximum) = mode.correction
         let correction = min(maximum, excess * fraction)
         return value - (deviation.residual < 0 ? -correction : correction)
     }
 
-    private static func deviation(for current: Sample, samples: [Sample], window: TimeInterval = lookback) -> (residual: Double, noiseBand: Double)? {
-        let samples = samples.filter { current.date.timeIntervalSince($0.date) <= window }
+    private static func deviation(for current: Sample, samples: [Sample], window: TimeInterval = lookback, fallbackWindow: TimeInterval = extendedLookback) -> (residual: Double, noiseBand: Double, followsTrend: Bool)? {
+        var recent = samples.filter { current.date.timeIntervalSince($0.date) <= window }
+        // A regular interval just over five minutes can leave too few points in the normal window.
+        if recent.count < 3 {
+            recent = samples.filter { current.date.timeIntervalSince($0.date) <= fallbackWindow }
+        }
+        let samples = recent
         guard samples.count >= 3, let first = samples.first, let last = samples.last,
               last.date.timeIntervalSince(first.date) >= minimumHistory else { return nil }
 
@@ -402,8 +412,13 @@ enum LatestReadingSmoothing {
         let slope = median(slopes)
         let projections = samples.map { $0.value + slope * current.date.timeIntervalSince($0.date) }
         let prediction = median(projections)
-        let deviation = median(projections.map { abs($0 - prediction) })
-        return (current.value - prediction, max(minimumNoiseBand, 3 * 1.4826 * deviation))
+        let noise = 3 * 1.4826 * median(projections.map { abs($0 - prediction) })
+        let trendChange = slope * last.date.timeIntervalSince(first.date)
+        let latestChange = current.value - last.value
+        // Let the reading through when it continues a direction that stands out from recent noise.
+        let followsTrend = abs(trendChange) >= max(minimumTrendChange, noise) &&
+            (latestChange == 0 || latestChange.sign == trendChange.sign)
+        return (current.value - prediction, max(minimumNoiseBand, noise), followsTrend)
     }
 
     private static func median(_ values: [Double]) -> Double {

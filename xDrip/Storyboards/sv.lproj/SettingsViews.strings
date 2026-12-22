@@ -396,6 +396,7 @@
 "settingsviews_backupEarliestData" = "Tidigast data";
 "settingsviews_backupSettingsAndAlerts" = "Inställningar och varningar";
 "settingsviews_backupAccountDetails" = "Kontouppgifter";
+"settingsviews_backupLibreCredentialURLs" = "URL:er för hämtning av Libre-autentiseringsuppgifter";
 "settingsviews_backupIncluded" = "Ingår";
 "settingsviews_backupNotIncluded" = "Ingår ej";
 "settingsviews_backupNotEnabled" = "Inte aktiverat";

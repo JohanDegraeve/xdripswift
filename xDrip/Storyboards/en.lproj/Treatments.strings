@@ -29,3 +29,204 @@
 
 /* Footer shown when a new basal injection is prefilled from the previous entry. */
 "treatments_basalInjectionCopiedFooter" = "The basal amount and type have been copied from the previous entry";
+
+/* NFC system sheet prompt while waiting for the NovoPen. */
+"novopen_holdPenNearPhone" = "Hold the display end of your NovoPen near the top of your iPhone";
+
+/* NFC system sheet message after the NovoPen was read. */
+"novopen_scanComplete" = "NFC Scan Successful";
+"novopen_importedBasal" = "%d new basal imported";
+
+/* NFC system sheet message when the scanned tag is not a NovoPen. */
+"novopen_notAPen" = "This is not a NovoPen";
+
+/* NFC system sheet message when reading the NovoPen failed. */
+"novopen_scanFailed" = "NovoPen scan failed";
+
+/* Added to the result alert when the NovoPen read was cut short. */
+"novopen_readIncomplete" = "Read interrupted – scan again for the rest";
+
+/* Button: this NovoPen holds long-acting (basal) insulin. */
+"novopen_penKindBasal" = "Basal";
+
+/* Action to scan the selected NovoPen over NFC. */
+"novopen_scanPen" = "Scan NovoPen with NFC";
+
+/* Menu item: this pen holds rapid-acting (bolus) insulin. */
+"novopen_penKindBolus" = "Bolus";
+
+/* Menu item: forget this pen; it has to be added again before its doses are read. */
+"novopen_forgetPen" = "Forget NovoPen";
+"novopen_forgetPenAction" = "Forget";
+
+/* Title of the alert that shows the result of a NovoPen scan. */
+"novopen_scanResultTitle" = "NovoPen";
+
+/* Title for choosing whether pen doses are bolus or basal. */
+"novopen_selectPenType" = "Select…";
+
+/* Message when a user tries to register a pen twice. */
+"novopen_penAlreadyAdded" = "This pen is already in Devices.";
+
+/* Confirmation when removing a registered NovoPen. */
+"novopen_forgetPenMessage" = "Add the pen again to scan it. Previously imported treatments will stay in your history.";
+
+/* Label for the pen identifier read during NFC registration. */
+"novopen_serialNumber" = "Serial number";
+
+/* Scan result count for pen entries that immediately preceded another entry. */
+"novopen_ignoredPurgeShots" = "%d purge shots ignored";
+
+/* Scan result message for a pen entry too recent to classify. */
+
+/* Number of treatments saved from the scan. */
+"novopen_importedDoses" = "Imported doses";
+
+/* Title of the scan history for one NovoPen. */
+"novopen_recentScans" = "Recent scans";
+
+/* Empty state of the scan history. */
+"novopen_noRecentScans" = "No recent scans for this pen.";
+
+/* Action to clear the scan history for a pen. */
+"novopen_clearScans" = "Clear scan history";
+
+/* Confirmation before clearing the scan history. */
+"novopen_clearScansMessage" = "Imported doses will stay in Treatments.";
+
+/* Date and time at which a scan started. */
+"novopen_scanDate" = "Scan time";
+
+/* Outcome of a NovoPen scan. */
+"novopen_scanStatus" = "Status";
+
+/* Title of a single NovoPen scan report. */
+"novopen_scanDetails" = "Scan details";
+
+/* Status of a completed NovoPen scan. */
+"novopen_scanCompleted" = "Completed";
+
+/* Status of a NovoPen scan that read only part of the log. */
+"novopen_scanPartial" = "Partial read";
+
+/* Status when the user cancels the NFC scan. */
+"novopen_scanCancelled" = "Cancelled";
+
+/* Section of counts in the scan report. */
+"novopen_scanEntries" = "Pen entries";
+
+/* Count of valid entries read from the pen. */
+"novopen_validEntries" = "Valid entries read";
+
+/* Count of invalid entries read from the pen. */
+"novopen_invalidEntries" = "Invalid entries skipped";
+
+/* Count of entries already present as treatments or previously deleted. */
+"novopen_alreadyRecorded" = "Already recorded";
+
+/* Count of entries excluded by the 10-second rule. */
+"novopen_purgeShotsIgnored" = "Purge shots ignored";
+
+/* Count of too-recent entries held back for the next scan. */
+
+/* Count of entries older than the treatment import window. */
+"novopen_outsideImportWindow" = "Outside the import window";
+
+/* Response code from the pen dose-log transfer. */
+"novopen_transferResponse" = "Transfer response";
+
+/* Hexadecimal status word returned by an NFC tag. */
+"novopen_tagStatusWord" = "NFC status word";
+
+/* Diagnostic for an empty pen log. */
+"novopen_emptyLog" = "The pen reported an empty dose log.";
+
+/* Diagnostic for a refused transfer. */
+"novopen_transferRefused" = "The pen declined the dose-log transfer.";
+
+/* Diagnostic for a short dose report. */
+"novopen_incompleteReport" = "The pen returned an incomplete report. Scan again for the rest.";
+
+/* Diagnostic when the pen connection ended early. */
+"novopen_connectionInterrupted" = "The NFC connection was interrupted. Scan again for the rest.";
+
+/* Diagnostic for an unsupported pen log format. */
+"novopen_unsupportedFormat" = "The pen reported an unsupported dose-log format.";
+
+/* Scan message when another pen is detected. */
+"novopen_wrongPen" = "A different pen was scanned. Hold this pen near your iPhone.";
+
+/* Diagnostic for an expired NFC session. */
+"novopen_scanTimedOut" = "The NFC scan timed out.";
+
+/* Diagnostic for an NFC scan failure. */
+"novopen_readFailed" = "The dose log could not be read.";
+
+/* Diagnostic for a treatment storage failure. */
+"novopen_importFailed" = "The pen was read, but its doses could not be saved.";
+
+/* Minimum dose increment and maximum per injection for a NovoPen model. */
+"novopen_doseSpecification" = "%@ U steps · Up to %@ U";
+
+/* Title above the available colours for the selected NovoPen model. */
+"novopen_penColour" = "Pen colour";
+
+/* NovoPen body colour. */
+"novopen_silver" = "Silver";
+
+/* NovoPen body colour. */
+"novopen_darkBlue" = "Dark blue";
+
+/* NovoPen Echo Plus body colour. */
+"novopen_lightBlue" = "Light blue";
+
+/* NovoPen body colour. */
+"novopen_red" = "Red";
+
+/* Instructions below the insulin name once the pen details are complete. */
+"novopen_addPenScanInstructions" = "Tap the NFC scan button in the top-right corner, then hold the display end of your NovoPen near the top of your iPhone until the scan finishes.";
+
+/* Section titles in the NovoPen detail view. */
+"novopen_penActivity" = "Pen Activity";
+"novopen_penInformation" = "Pen Information";
+"novopen_penSettings" = "Pen Settings";
+
+/* Label for the pen's Bolus or Basal setting. */
+"novopen_treatmentType" = "Treatment type";
+
+/* Name of the insulin currently assigned to the pen. */
+"novopen_insulinName" = "Insulin name";
+
+/* Placeholder for the name of the insulin currently in the pen. */
+"novopen_insulinNamePlaceholder" = "Insulin name";
+
+/* Scan result when a pen from the Treatments toolbar is not registered. */
+"novopen_unregisteredPen" = "Add this NovoPen in Devices before scanning its doses.";
+
+"novopen_activityAdded" = "Added for %@";
+"novopen_activityForgotten" = "Forgotten";
+"novopen_activityType" = "Now logs %@";
+"novopen_activityInsulin" = "Insulin %1$@ → %2$@";
+"novopen_notSet" = "Not set";
+"novopen_nfcDevices" = "NovoPen devices (NFC)";
+"novopen_noPens" = "No NovoPen devices configured";
+"novopen_penModel" = "Model";
+"novopen_doseIncrement" = "Dose increment";
+"novopen_maximumDose" = "Maximum dose";
+"novopen_lastScan" = "Last scan";
+"novopen_lastScanDiagnostic" = "Last scan diagnostic";
+"novopen_noneRecorded" = "None recorded";
+
+"novopen_importMode" = "Import mode";
+"novopen_automaticImport" = "Automatic";
+"novopen_reviewImport" = "Review first";
+"novopen_importBolus" = "Import Bolus";
+"novopen_importBasal" = "Import Basal";
+"novopen_importAction" = "Import";
+"novopen_possibleDuplicate" = "Possible duplicate";
+"novopen_purgeShot" = "Purge shot";
+"novopen_manualReview" = "Manual review";
+"novopen_purgeLimit" = "Purge limit";
+"novopen_purgeLimitExplanation" = "A shot at or below this limit is treated as a purge if another shot follows within 10 seconds.";
+
+"treatments_ketones" = "Ketones";

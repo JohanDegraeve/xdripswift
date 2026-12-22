@@ -114,6 +114,34 @@ final class GenericHeartbeatSubscriptionTests: XCTestCase {
 }
 
 final class BluetoothPeripheralDisplayStatusTests: XCTestCase {
+    func testLibreWatchStatusOnlyOverridesPhoneStatusDuringCollectionOrHandoff() throws {
+        for status in [DirectWatchReadingStatus.off, .phoneCollecting, .paused, .suspended] {
+            XCTAssertNil(BluetoothPeripheralWatchStatus(status))
+        }
+
+        let handoff = try XCTUnwrap(BluetoothPeripheralWatchStatus(.connecting))
+        XCTAssertEqual(handoff.fullStatusText, TextsDirectWatch.connecting)
+
+        let collecting = try XCTUnwrap(BluetoothPeripheralWatchStatus(.current))
+        XCTAssertEqual(collecting.fullStatusText, TextsDirectWatch.collectingOnWatch)
+
+        let overdue = try XCTUnwrap(BluetoothPeripheralWatchStatus(.overdue))
+        XCTAssertEqual(overdue.fullStatusText, TextsDirectWatch.watchReadingOverdue)
+    }
+
+    func testWatchUsesTheStandardConnectionStatusForTheDevicesList() {
+        let phone = BluetoothPeripheralDisplayStatus.notScanning
+        let connected = DirectWatchSingleLinkConnection(state: .connected)
+        XCTAssertEqual(phone.includingWatchConnection(connected, readingStatus: .waiting), .connected)
+        XCTAssertEqual(phone.includingWatchConnection(connected, readingStatus: .overdue), .connected)
+        XCTAssertEqual(phone.includingWatchConnection(.init(state: .scanning), readingStatus: .current), .discovering)
+        XCTAssertEqual(phone.includingWatchConnection(.init(state: .reconnecting), readingStatus: .current), .reconnecting)
+        XCTAssertEqual(phone.includingWatchConnection(nil, readingStatus: .current), .connected)
+        XCTAssertEqual(phone.includingWatchConnection(nil, readingStatus: .connecting), .connecting)
+        XCTAssertEqual(phone.includingWatchConnection(nil, readingStatus: .phoneCollecting), .notScanning)
+        XCTAssertEqual(BluetoothPeripheralDisplayStatus.connected.includingWatchConnection(nil, readingStatus: .connecting), .connected)
+    }
+
     func testConnectedTakesPrecedenceOverEveryOtherInput() {
         XCTAssertEqual(status(isConnected: true), .connected)
     }
@@ -233,6 +261,32 @@ final class BluetoothPeripheralDisplayStatusTests: XCTestCase {
         manager.setConnectionEnabled(true, for: g6)
         XCTAssertFalse(g6.blePeripheral.hasConnectedSinceActivation)
         XCTAssertEqual(presentationRefreshCount, 6)
+    }
+
+    func testSavedLibre2GetsAFreshTransmitterImmediatelyAfterRetirement() throws {
+        let coreDataManager = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+        let delegate = ConnectionStatusCGMDelegateStub()
+        let manager = BluetoothPeripheralManager(
+            coreDataManager: coreDataManager,
+            cgmTransmitterDelegate: delegate,
+            messageHandler: { _, _ in },
+            heartBeatFunction: nil,
+            cgmTransmitterInfoChanged: {}
+        )
+        let sensor = Libre2(address: UUID().uuidString, name: "Libre 2 Plus", alias: nil,
+                            nsManagedObjectContext: coreDataManager.mainManagedObjectContext)
+        sensor.patchInfo = Data([0x84, 0x0E, 0x31, 0x01, 0x00, 0x00])
+        sensor.blePeripheral.shouldconnect = false
+        manager.bluetoothPeripherals.append(sensor)
+        manager.bluetoothTransmitters.append(nil)
+
+        let original = try XCTUnwrap(manager.getBluetoothTransmitter(for: sensor, createANewOneIfNecesssary: true) as? CGMLibre2Transmitter)
+        manager.setBluetoothTransmitterToNil(forBluetoothPeripheral: sensor)
+        let replacement = try XCTUnwrap(manager.getBluetoothTransmitter(for: sensor, createANewOneIfNecesssary: true) as? CGMLibre2Transmitter)
+
+        XCTAssertFalse(original === replacement)
+        XCTAssertEqual(replacement.maxSensorAgeInDays(), 15.5)
+        manager.setBluetoothTransmitterToNil(forBluetoothPeripheral: sensor)
     }
 
     func testManualDisconnectPreservesG6AndG7TransmitterSensorMetadata() {

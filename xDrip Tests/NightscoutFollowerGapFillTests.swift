@@ -13,6 +13,34 @@ final class NightscoutFollowerGapFillTests: XCTestCase {
     private let site = "https://example.com"
     private let auditEnd = Date(timeIntervalSince1970: 2_000_000_000)
 
+    @MainActor
+    func testFollowerDownloadUsesLatestCalculatedReadingIncludingSuppressedReadings() {
+        let core = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+        let accessor = BgReadingsAccessor(coreDataManager: core)
+        let cutoff = auditEnd.addingTimeInterval(-24 * 3600)
+
+        func insert(_ date: Date, value: Double, suppressed: Bool = false) {
+            let reading = BgReading(timeStamp: date, sensor: nil, calibration: nil, rawData: 0,
+                deviceName: "Nightscout", nsManagedObjectContext: core.mainManagedObjectContext)
+            reading.calculatedValue = value
+            reading.isSuppressedByFiveMinuteCadence = suppressed
+        }
+
+        XCTAssertNil(accessor.latestCalculatedReadingTimestamp(after: cutoff))
+        insert(cutoff, value: 100)
+        insert(auditEnd, value: 0)
+        XCTAssertNil(accessor.latestCalculatedReadingTimestamp(after: cutoff))
+
+        let previous = auditEnd.addingTimeInterval(-300)
+        insert(previous, value: 105)
+        XCTAssertTrue(core.saveChangesSynchronously())
+        XCTAssertEqual(accessor.latestCalculatedReadingTimestamp(after: cutoff), previous)
+
+        let latest = auditEnd.addingTimeInterval(-60)
+        insert(latest, value: 110, suppressed: true)
+        XCTAssertEqual(accessor.latestCalculatedReadingTimestamp(after: cutoff), latest)
+    }
+
     func testInitialAuditCoversExactlySeventyTwoHours() {
         let window = NightscoutFollowerGapFillService.auditWindow(
             endingAt: auditEnd,

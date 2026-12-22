@@ -10,6 +10,7 @@
 "directWatchOverdue" = "Måling mangler";
 "directWatchDiagnosis" = "Diagnose";
 "directWatchAdded" = "Watch-forbindelse tilføjet";
+"directWatchReady" = "Klar";
 "directWatchPairingGuidance" = "Rul ned til skærmen Direkte til Watch på Watch, og accepter Bluetooth-parringsanmodningen, hvis du tilføjer denne sender for første gang.\n\nDet kan tage op til fem minutter, før senderen opretter forbindelse.";
 
 // Direct to Watch collection control
@@ -93,3 +94,73 @@
 "directWatchBlockPhoneSyncAdvice" = "Deaktiver Watch-synkronisering stopper synkronisering af Watch-målinger til iPhone, så du kan teste upload fra Watch, hvis denne funktion er slået til.";
 "directWatchCloudUpload" = "Tillad upload til skyen";
 "directWatchCloudUploadAdvice" = "Når funktionen er slået til, forsøger uret at uploade målinger til hver konfigureret skytjeneste, når der er internetforbindelse.";
+
+// Direct to Watch setup, handoff and status
+"directWatchBluetoothUnavailable" = "Bluetooth er ikke tilgængelig";
+"directWatchLastReportedFormat" = "Seneste status: %@";
+"directWatchConnectionReportStale" = "Urets forbindelsesstatus er forældet.";
+"directWatchWatchIsCurrentlyCollector" = "Uret modtager data";
+"directWatchPhoneIsCurrentlyCollector" = "iPhone modtager data";
+"directWatchLinkConnecting" = "Opretter forbindelse…";
+"directWatchLinkNotScanning" = "Søger ikke";
+"directWatchLinkScanning" = "Søger…";
+"directWatchLinkReconnecting" = "Opretter forbindelse igen…";
+"directWatchCollectingOnWatch" = "Indsamler målinger på uret";
+"directWatchWatchReadingOverdue" = "Måling fra uret er forsinket";
+"directWatchConnectionQueued" = "Forbindelse til uret i kø";
+"directWatchQueuedConnectionAdvice" = "Åbn xDrip4iOS på uret for at fuldføre opsætningen. iPhone modtager fortsat målinger.";
+"directWatchAddConnectionUnconfirmed" = "Kunne ikke tilføje forbindelsen til uret. Åbn xDrip4iOS på uret, og prøv igen.";
+"directWatchStandbyRemovalUnconfirmed" = "Kunne ikke bekræfte, at forbindelsen er fjernet. Åbn xDrip4iOS på uret, og prøv igen.";
+"directWatchSwitchToWatch" = "Skift til uret";
+"directWatchHandoffRetry" = "Prøv at skifte til uret igen";
+"directWatchHandoffPending" = "Skifter til uret…";
+"directWatchWatchHandoffAccepted" = "Skift til uret er accepteret";
+"directWatchSwitchToPhone" = "Skift til iPhone";
+"directWatchSwitchToPhoneForConnection" = "Vælg ”Skift til iPhone” i ”Direkte til Watch” for at indsamle målinger på denne iPhone.";
+"directWatchSwitchBackBeforeConnecting" = "Skift måleindsamling til iPhone i ”Direkte til Watch”, før du ændrer sensorforbindelsen.";
+"directWatchSwitchBackBeforeChangingAlgorithm" = "Skift måleindsamling til iPhone i ”Direkte til Watch”, før du ændrer algoritmen.";
+"directWatchRetryReturnConfirmation" = "Prøv at bekræfte igen";
+"directWatchReturnUnconfirmed" = "Kunne ikke bekræfte skiftet til iPhone. Prøv igen, når uret kan kontaktes.";
+"directWatchReturningToPhone" = "Skifter til iPhone…";
+"directWatchReturnConfirmationPending" = "Måleindsamling er tilbage på iPhone, afventer bekræftelse fra uret";
+"directWatchReturnedToPhone" = "Måleindsamling er tilbage på iPhone";
+"directWatchWatchRevocationPending" = "Afventer deaktivering af forbindelsen til uret";
+"directWatchHandoffUnconfirmed" = "Kunne ikke bekræfte skiftet. Prøv igen, når begge enheder kan kontaktes.";
+"directWatchHandoffRequiresNativeAlgorithm" = "Vælg den indbyggede algoritme under Algoritmetype på iPhone for at indsamle målinger på uret.";
+"directWatchBGAdjustmentsLocked" = "Glukosejusteringer er deaktiveret, mens uret indsamler målinger";
+"directWatchHandoffWatchAdjustmentUnavailable" = "Uret kunne ikke bekræfte glukosejusteringen. Kontrollér urappens version og dine glukosejusteringer, før du skifter.";
+"directWatchAddWatchConnectionAdvice" = "iPhone modtager målinger, indtil du trykker på ”Skift til uret”.";
+"directWatchWaitingForSensorReading" = "Venter på en sensormåling";
+"directWatchWaitForPhoneReading" = "Vent på en måling fra denne sensor på iPhone, før du tester indsamling på uret.";
+"directWatchWaitForPhoneSensor" = "Vent, til iPhone har forbindelse til den aktive sensor, før du skifter enhed.";
+"directWatchCancelQueuedSwitch" = "Annuller skift";
+"directWatchQueuedSwitchAdvice" = "Skiftet er i kø. Åbn xDrip4iOS på uret, og hold skærmen tændt, indtil skiftet er gennemført.";
+"directWatchOpenWatchForHandoff" = "Skiftet starter, når uret kan kontaktes. Hold xDrip4iOS åbent og urets skærm tændt, indtil det er gennemført.";
+"directWatchCheckWatchForStandby" = "Kontrollér, at uret er parret, og at xDrip4iOS er installeret på det.";
+"directWatchChecking" = "Kontrollerer";
+
+// Libre 2 setup and diagnostics
+"Add Libre 2 Type" = "Tilføj Libre 2-type";
+"Canada / Australia" = "Canada / Australien";
+"Connect a running sensor" = "Tilslut en aktiv sensor";
+"Connect sensor" = "Tilslut sensor";
+"Could not confirm the sensor started. Scan it again to check its state." = "Sensorstart kunne ikke bekræftes. Scan sensoren igen for at se dens status.";
+"Europe" = "Europa";
+"If you started the sensor with the Libre app, disable Bluetooth for that app in iPhone Settings." = "Hvis du startede sensoren med Libre-appen, skal du slå Bluetooth fra for den app i iPhones indstillinger.";
+"Latin American variant" = "Latinamerikansk variant";
+"Libre 2 / 2 Plus" = "Libre 2 / 2 Plus";
+"Libre 2 pairing could not be saved or read. Unlock the iPhone and scan again." = "Parringen af Libre 2 kunne ikke gemmes eller læses. Lås iPhone op, og scan igen.";
+"Rest of World" = "Resten af verden";
+"Scan a freshly applied sensor to start its wear period and warm-up." = "Scan en nyanlagt sensor for at starte brugsperioden og opvarmningen.";
+"Scan the sensor to connect and keep its existing start time." = "Scan sensoren for at tilslutte den og bevare det eksisterende starttidspunkt.";
+"Security generation" = "Sikkerhedsgeneration";
+"Sensor region" = "Sensorregion";
+"Sensor started. Scan again to finish connecting." = "Sensoren er startet. Scan igen for at fuldføre forbindelsen.";
+"The Libre 2 sensor data could not be verified. Scan again." = "Dataene fra Libre 2-sensoren kunne ikke verificeres. Scan igen.";
+"This Libre 2 sensor already has a Bluetooth entry. Remove that entry before adding it again." = "Denne Libre 2-sensor har allerede en Bluetooth-post. Fjern den, før du tilføjer sensoren igen.";
+"This Libre 2 sensor uses an unsupported security variant." = "Denne Libre 2-sensor bruger en sikkerhedsvariant, der ikke understøttes.";
+"This is a different sensor. Use Add CGM to pair a replacement." = "Dette er en anden sensor. Brug Tilføj CGM til at parre erstatningen.";
+"This sensor is already started." = "Denne sensor er allerede startet.";
+"This sensor is not a supported Libre 2 or Libre 2 Plus." = "Denne sensor er ikke en understøttet Libre 2 eller Libre 2 Plus.";
+"United States" = "USA";
+"Variant reported in Russia" = "Variant rapporteret i Rusland";

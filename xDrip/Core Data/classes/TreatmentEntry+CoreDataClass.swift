@@ -31,6 +31,7 @@ import CoreData
     /// A long-acting injection stored in units, separately from bolus and pump basal delivery.
     /// Append new raw values because existing treatment types are persisted in Core Data.
     case BasalInjection = 10
+    case Ketones = 11
 	
 	/// String representation.
 	public func asString() -> String {
@@ -45,6 +46,8 @@ import CoreData
 			return Texts_TreatmentsView.exercise
         case .BgCheck:
             return Texts_TreatmentsView.bgCheck
+        case .Ketones:
+            return Texts_TreatmentsView.ketones
         case .Basal:
             return Texts_TreatmentsView.basalRate
         case .AutomaticBasal:
@@ -79,6 +82,8 @@ import CoreData
             return Texts_TreatmentsView.insulinUnit
         case .BgCheck:
             return UserDefaults.standard.bloodGlucoseUnitIsMgDl ? Texts_Common.mgdl : Texts_Common.mmol
+        case .Ketones:
+            return Texts_Common.mmol
         case .SiteChange, .SensorStart, .PumpBatteryChange, .Note:
             return ""
 		default:
@@ -167,6 +172,18 @@ public class TreatmentEntry: NSManagedObject, Comparable {
 		super.init(entity: entity, insertInto: context)
 	}
 	
+    /// Earlier NovoPen boluses stored the pen serial as a local note. Keep that legacy provenance out of Nightscout.
+    var notesForNightscoutSync: String? {
+        guard treatmentType == .Insulin, let notes,
+              let serial = penDoseIdentifier.flatMap(NovoPenDoseRecord.serial(fromIdentifier:)) else { return notes }
+        let legacyPrefix = "PEN \(serial)"
+        return notes == legacyPrefix || notes.hasPrefix(legacyPrefix + " ") ? nil : notes
+    }
+
+    var canSyncWithNightscout: Bool {
+        treatmentType != .Ketones && meterReadingQualifier == nil
+    }
+
 	/// - get the dictionary representation required for creating a new treatment @ Nightscout using POST or updating an existing treatment @ Nightscout using PUT
     /// - splits of "-carbs" "-insulin" or "-exercise" from the id
 	func dictionaryRepresentationForNightscoutUpload(reuseDateFormatter: DateFormatter? = nil) -> [String: Any] {
@@ -191,6 +208,7 @@ public class TreatmentEntry: NSManagedObject, Comparable {
 		case .Insulin:
 			dict["eventType"] = "Bolus" // maybe overwritten in next statement
 			dict["insulin"] = self.value
+            dict["notes"] = notesForNightscoutSync
 		case .Carbs:
 			dict["eventType"] = "Carbs" // maybe overwritten in next statement
 			dict["carbs"] = self.value

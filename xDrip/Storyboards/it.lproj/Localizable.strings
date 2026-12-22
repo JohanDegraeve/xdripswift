@@ -10,6 +10,7 @@
 "directWatchOverdue" = "Lettura mancante";
 "directWatchDiagnosis" = "Diagnosi";
 "directWatchAdded" = "Connessione al Watch aggiunta";
+"directWatchReady" = "Pronto";
 "directWatchPairingGuidance" = "Scorri verso il basso fino alla schermata Diretto al Watch sul Watch e accetta la richiesta di abbinamento Bluetooth se aggiungi questo trasmettitore per la prima volta.\n\nAttendi fino a cinque minuti affinché il trasmettitore si connetta.";
 
 // Direct to Watch collection control
@@ -93,3 +94,73 @@
 "directWatchBlockPhoneSyncAdvice" = "Disattiva sincronizzazione Watch interrompe la sincronizzazione delle letture dal Watch all’iPhone, così puoi provare il caricamento dal Watch se questa funzione è attiva.";
 "directWatchCloudUpload" = "Consenti il caricamento nel cloud";
 "directWatchCloudUploadAdvice" = "Quando questa opzione è attiva, l’Apple Watch tenterà di caricare le letture su ogni servizio cloud configurato quando è disponibile una connessione a Internet.";
+
+// Direct to Watch setup, handoff and status
+"directWatchBluetoothUnavailable" = "Bluetooth non disponibile";
+"directWatchLastReportedFormat" = "Ultimo aggiornamento: %@";
+"directWatchConnectionReportStale" = "Lo stato della connessione del Watch non è aggiornato.";
+"directWatchWatchIsCurrentlyCollector" = "Il Watch riceve i dati";
+"directWatchPhoneIsCurrentlyCollector" = "L’iPhone riceve i dati";
+"directWatchLinkConnecting" = "Connessione…";
+"directWatchLinkNotScanning" = "Ricerca inattiva";
+"directWatchLinkScanning" = "Ricerca…";
+"directWatchLinkReconnecting" = "Riconnessione…";
+"directWatchCollectingOnWatch" = "Raccolta sul Watch";
+"directWatchWatchReadingOverdue" = "Lettura del Watch in ritardo";
+"directWatchConnectionQueued" = "Connessione al Watch in coda";
+"directWatchQueuedConnectionAdvice" = "Apri xDrip4iOS sul Watch per completare la configurazione. L’iPhone continua a ricevere le letture.";
+"directWatchAddConnectionUnconfirmed" = "Impossibile aggiungere la connessione al Watch. Apri xDrip4iOS sul Watch e riprova.";
+"directWatchStandbyRemovalUnconfirmed" = "Impossibile confermare la rimozione della connessione. Apri xDrip4iOS sul Watch e riprova.";
+"directWatchSwitchToWatch" = "Passa al Watch";
+"directWatchHandoffRetry" = "Riprova il passaggio al Watch";
+"directWatchHandoffPending" = "Passaggio al Watch…";
+"directWatchWatchHandoffAccepted" = "Passaggio al Watch accettato";
+"directWatchSwitchToPhone" = "Passa all’iPhone";
+"directWatchSwitchToPhoneForConnection" = "Per ricevere le letture su questo iPhone, scegli «Passa all’iPhone» in «Diretto al Watch».";
+"directWatchSwitchBackBeforeConnecting" = "In «Diretto al Watch», passa all’iPhone prima di modificare la connessione del sensore.";
+"directWatchSwitchBackBeforeChangingAlgorithm" = "In «Diretto al Watch», passa all’iPhone prima di cambiare l’algoritmo.";
+"directWatchRetryReturnConfirmation" = "Riprova la conferma";
+"directWatchReturnUnconfirmed" = "Impossibile confermare il passaggio all’iPhone. Riprova quando il Watch è raggiungibile.";
+"directWatchReturningToPhone" = "Passaggio all’iPhone…";
+"directWatchReturnConfirmationPending" = "Raccolta trasferita all’iPhone, in attesa di conferma dal Watch";
+"directWatchReturnedToPhone" = "Raccolta trasferita all’iPhone";
+"directWatchWatchRevocationPending" = "Disattivazione della connessione del Watch in attesa";
+"directWatchHandoffUnconfirmed" = "Impossibile confermare il passaggio. Riprova quando entrambi i dispositivi sono raggiungibili.";
+"directWatchHandoffRequiresNativeAlgorithm" = "Per ricevere le letture sul Watch, imposta Tipo di algoritmo su Algoritmo nativo sull’iPhone.";
+"directWatchBGAdjustmentsLocked" = "Le regolazioni della glicemia sono disattivate mentre il Watch raccoglie le letture";
+"directWatchHandoffWatchAdjustmentUnavailable" = "Il Watch non ha potuto confermare la regolazione della glicemia. Controlla la versione dell’app sul Watch e le regolazioni prima di passare al Watch.";
+"directWatchAddWatchConnectionAdvice" = "L’iPhone continua a ricevere le letture finché non tocchi «Passa al Watch».";
+"directWatchWaitingForSensorReading" = "In attesa di una lettura del sensore";
+"directWatchWaitForPhoneReading" = "Attendi una lettura di questo sensore sull’iPhone prima di provare la raccolta sul Watch.";
+"directWatchWaitForPhoneSensor" = "Attendi che l’iPhone si colleghi al sensore attivo prima di cambiare dispositivo.";
+"directWatchCancelQueuedSwitch" = "Annulla il passaggio";
+"directWatchQueuedSwitchAdvice" = "Passaggio in coda. Apri xDrip4iOS sul Watch e tieni acceso lo schermo fino al termine.";
+"directWatchOpenWatchForHandoff" = "Il passaggio inizia quando il Watch è raggiungibile. Tieni xDrip4iOS aperto sul Watch e lo schermo acceso fino al termine.";
+"directWatchCheckWatchForStandby" = "Verifica che il Watch sia abbinato e che xDrip4iOS sia installato.";
+"directWatchChecking" = "Verifica in corso";
+
+// Libre 2 setup and diagnostics
+"Add Libre 2 Type" = "Aggiungi tipo di Libre 2";
+"Canada / Australia" = "Canada / Australia";
+"Connect a running sensor" = "Collega un sensore attivo";
+"Connect sensor" = "Collega sensore";
+"Could not confirm the sensor started. Scan it again to check its state." = "Impossibile confermare l’avvio del sensore. Scansionalo di nuovo per verificarne lo stato.";
+"Europe" = "Europa";
+"If you started the sensor with the Libre app, disable Bluetooth for that app in iPhone Settings." = "Se hai avviato il sensore con l’app Libre, disattiva il Bluetooth per quell’app nelle impostazioni dell’iPhone.";
+"Latin American variant" = "Variante latinoamericana";
+"Libre 2 / 2 Plus" = "Libre 2 / 2 Plus";
+"Libre 2 pairing could not be saved or read. Unlock the iPhone and scan again." = "Impossibile salvare o leggere l’abbinamento di Libre 2. Sblocca l’iPhone e ripeti la scansione.";
+"Rest of World" = "Resto del mondo";
+"Scan a freshly applied sensor to start its wear period and warm-up." = "Scansiona un sensore appena applicato per avviare il periodo di utilizzo e il riscaldamento.";
+"Scan the sensor to connect and keep its existing start time." = "Scansiona il sensore per collegarlo e mantenere il suo orario di avvio.";
+"Security generation" = "Generazione di sicurezza";
+"Sensor region" = "Regione del sensore";
+"Sensor started. Scan again to finish connecting." = "Sensore avviato. Ripeti la scansione per completare il collegamento.";
+"The Libre 2 sensor data could not be verified. Scan again." = "Impossibile verificare i dati del sensore Libre 2. Ripeti la scansione.";
+"This Libre 2 sensor already has a Bluetooth entry. Remove that entry before adding it again." = "Questo sensore Libre 2 ha già una voce Bluetooth. Rimuovila prima di aggiungerlo di nuovo.";
+"This Libre 2 sensor uses an unsupported security variant." = "Questo sensore Libre 2 usa una variante di sicurezza non supportata.";
+"This is a different sensor. Use Add CGM to pair a replacement." = "È un altro sensore. Usa Aggiungi CGM per abbinare il sostituto.";
+"This sensor is already started." = "Questo sensore è già avviato.";
+"This sensor is not a supported Libre 2 or Libre 2 Plus." = "Questo sensore non è un Libre 2 o Libre 2 Plus supportato.";
+"United States" = "Stati Uniti";
+"Variant reported in Russia" = "Variante segnalata in Russia";

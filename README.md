@@ -17,7 +17,7 @@ Master mode currently includes:
 
 - Dexcom G6, Anubis and ONE
 - Dexcom G7, ONE+ and Stelo over native Bluetooth, in Primary or Coexistence mode
-- Libre 2 and Libre 2 Plus EU sensors over direct Bluetooth
+- Compatible Libre 2 and Libre 2 Plus sensors over direct Bluetooth, including EU and Gen 2 models
 - Compatible Libre sensors through MiaoMiao or Nano/Bubble/Bubble Mini transmitters
 
 Follower mode supports:

@@ -192,3 +192,15 @@
 "bluetoothAccessNotEnabled" = "الوصول إلى Bluetooth غير مفعّل";
 "bluetoothAccessInstructions" = "للاتصال، افتح الإعدادات ← الخصوصية والأمان ← Bluetooth واسمح بالوصول لتطبيق %@.";
 "bluetoothAccessRestrictedInstructions" = "تمنع قيود الجهاز الوصول إلى Bluetooth. تحقق من إعدادات مدة استخدام الجهاز أو تواصل مع مسؤول الجهاز لتفعيل الوصول.";
+
+/* Generic heartbeat setup */
+"addHeartbeat" = "إضافة نبض";
+"nearbyDevices" = "الأجهزة القريبة";
+"nearbyLibreDevices" = "أجهزة Libre";
+"nearbyOtherDevices" = "أجهزة أخرى";
+"filterNearbyDevices" = "تصفية حسب اسم الجهاز";
+"noMatchingNearbyDevices" = "لا توجد أجهزة مطابقة";
+"manualDeviceEntry" = "إدخال يدوي";
+"heartbeatPreparation" = "أغلق التطبيق المصدر بالقوة قبل الاتصال. يمكنك إعادة فتحه بعد الاتصال.";
+"heartbeatManualPlaceholder" = "الاسم الظاهر في إعدادات Bluetooth";
+"connectToNearbyDevice" = "هل تريد الاتصال بـ %@؟";

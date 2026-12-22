@@ -347,6 +347,7 @@
 "settingsviews_backupEarliestData" = "Τα παλαιότερα δεδομένα";
 "settingsviews_backupSettingsAndAlerts" = "Ρυθμίσεις και ειδοποιήσεις";
 "settingsviews_backupAccountDetails" = "Στοιχεία λογαριασμού";
+"settingsviews_backupLibreCredentialURLs" = "URL λήψης διαπιστευτηρίων Libre";
 "settingsviews_backupIncluded" = "Περιλαμβάνεται";
 "settingsviews_backupNotIncluded" = "Δεν περιλαμβάνεται";
 "settingsviews_backupNotEnabled" = "Δεν είναι ενεργοποιημένο";

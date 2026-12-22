@@ -29,6 +29,9 @@ final class BackupService: @unchecked Sendable {
         "loopDelaySchedule", "loopDelayValueInMinutes", "timeStampLatestLoopSharedBgReading",
         "healthKitSyncVersion",
         "is15DayDexcomG7",
+        // Exclude retired NovoPen enablement and purge shot preferences by their original stored keys.
+        "novoPenEnabled", "novoPenIgnoreAirShots", "novoPenAirShotMaxUnits", "novoPenAirShotWindowMinutes",
+        NovoPenScanHistory.storageKey,
         // Keep removed credentials out of settings backups from upgraded installations.
         "m5StackWiFiName1", "m5StackWiFiName2", "m5StackWiFiName3",
         "m5StackWiFiPassword1", "m5StackWiFiPassword2", "m5StackWiFiPassword3",
@@ -38,6 +41,8 @@ final class BackupService: @unchecked Sendable {
         UserDefaults.Key.medtrumEasyViewPreventLogin.rawValue,
         UserDefaults.Key.medtrumEasyViewUserType.rawValue,
         UserDefaults.Key.libreLinkUpPreventLogin.rawValue,
+        UserDefaults.Key.libreLinkUpManuallyLoggedOut.rawValue,
+        UserDefaults.Key.libreLinkUpSensorStartDateUploadedToNS.rawValue,
         UserDefaults.Key.libreLinkUpCountry.rawValue,
         UserDefaults.Key.libreLinkUpVersion.rawValue,
         UserDefaults.Key.careLinkVersion.rawValue,
@@ -46,6 +51,8 @@ final class BackupService: @unchecked Sendable {
         UserDefaults.Key.snoozeAllAlertsFromDate.rawValue,
         UserDefaults.Key.snoozeAllAlertsUntilDate.rawValue,
         UserDefaults.Key.enableAdjustment.rawValue,
+        UserDefaults.Key.enableGlucoseAdjustment.rawValue,
+        UserDefaults.Key.enableCurveAdjustment.rawValue,
         UserDefaults.Key.enableSmoothing.rawValue,
         UserDefaults.Key.enableLatestReadingSmoothing.rawValue,
         UserDefaults.Key.latestReadingSmoothingStrength.rawValue,
@@ -100,9 +107,23 @@ final class BackupService: @unchecked Sendable {
         UserDefaults.Key.libreActiveSensorUnlockCount.rawValue,
         UserDefaults.Key.libreSensorUID.rawValue,
         UserDefaults.Key.librePatchInfo.rawValue,
+        Libre3IdentityStore.installationMarker,
         UserDefaults.Key.timeStampOfLastHeartBeat.rawValue,
         UserDefaults.Key.updateSnoozeStatus.rawValue,
         UserDefaults.Key.calenderId.rawValue,
+        UserDefaults.Key.calendarFollowStatus.rawValue,
+        UserDefaults.Key.calendarFollowLastRead.rawValue,
+        UserDefaults.Key.calendarShareStatus.rawValue,
+        UserDefaults.Key.calendarShareLastUpload.rawValue,
+        UserDefaults.Key.dexcomG7PairingCode.rawValue,
+        UserDefaults.Key.dexcomG7BluetoothSlot.rawValue,
+        UserDefaults.Key.didMigrateAlertSnoozePeriodsToReducedOptions.rawValue,
+        UserDefaults.Key.notLoopingAlertChanged.rawValue,
+        "alarmPlaybackCycle",
+        "sensorExpiryReminderState",
+        "CGMBubbleTransmitterLastGlucoseDate",
+        "ContactImageManager.contactIdentifier",
+        "dexcomShareDirectWatchBackfillReceipts",
         UserDefaults.Key.lastHousekeepingDate.rawValue,
         UserDefaults.Key.lastHousekeepingAttemptDate.rawValue,
         UserDefaults.Key.lastHousekeepingAttemptRetentionPeriodInDays.rawValue,
@@ -190,24 +211,25 @@ final class BackupService: @unchecked Sendable {
             options.includesBgReadings.description,
             options.includesTreatments.description
         )
-        let settings = options.includesSettings ? try storedSettings() : nil
+        let settings = options.includesSettings ? try storedSettings(includesTreatments: options.includesTreatments) : nil
         guard !options.includesAccounts || options.passphrase?.isEmpty == false else {
             throw BackupError.missingPassphrase
         }
-        let storedAccounts = options.includesAccounts ? try storedValues(including: Self.accountKeys) : nil
-        let accounts = storedAccounts?.isEmpty == false ? storedAccounts : nil
+        let accountSnapshot = options.includesAccounts ? try storedAccounts() : nil
+        let accounts = accountSnapshot?.isEmpty == false ? accountSnapshot : nil
 
         let context = coreDataManager.privateChildManagedObjectContext()
         let includesLoopData = options.includesBgReadings || options.includesTreatments
         let snapshot = try await context.perform {
-            let alertTypes = options.includesSettings ? try self.exportAlertTypes(context: context) : []
+            let alertTypes = options.includesSettings ? try self.exportAlertTypes(context: context) : nil
             let bgReadings = options.includesBgReadings ? try self.exportBgReadings(context: context) : []
             let treatments = options.includesTreatments ? try self.exportTreatments(context: context) : []
             let deviceStatuses = includesLoopData ? try self.exportDeviceStatuses(context: context) : []
             let profiles = includesLoopData ? try self.exportProfiles(context: context) : []
             // Battery history travels with glucose history, without restoring device connections.
-            let batteryHistory = options.includesBgReadings ? try self.exportBatteryHistory(context: context) : []
-            return (alertTypes, bgReadings, treatments, deviceStatuses, profiles, batteryHistory)
+            let batteryHistory = options.includesBgReadings ? try self.exportBatteryHistory(context: context) : nil
+            let sensorHistory = options.includesBgReadings ? try self.exportSensorHistory(context: context) : nil
+            return (alertTypes, bgReadings, treatments, deviceStatuses, profiles, batteryHistory, sensorHistory)
         }
 
         let info = Bundle.main.infoDictionary
@@ -241,7 +263,8 @@ final class BackupService: @unchecked Sendable {
             profiles: snapshot.4,
             batteryHistory: snapshot.5,
             careLinkPatientAliases: options.includesTreatments
-                ? UserDefaults.standard.dictionary(forKey: UserDefaults.Key.careLinkPatientAliases.rawValue) as? [String: String] : nil
+                ? UserDefaults.standard.dictionary(forKey: UserDefaults.Key.careLinkPatientAliases.rawValue) as? [String: String] : nil,
+            sensorHistory: snapshot.6
         )
         let json = try encoder.encode(payload)
         let compressed = try (json as NSData).compressed(using: .lzfse) as Data
@@ -253,7 +276,10 @@ final class BackupService: @unchecked Sendable {
             archive.append(contentsOf: [UInt8(0)])
             archive.append(compressed)
         }
-        let outputURL = FileManager.default.temporaryDirectory
+        // Keep a second export in the same minute from overwriting the first share.
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let outputURL = directory
             .appendingPathComponent(
                 fileName(for: manifest.createdAt, isEncrypted: manifest.isPasswordProtected)
             )
@@ -304,9 +330,10 @@ final class BackupService: @unchecked Sendable {
         }
         let json = try (compressed as NSData).decompressed(using: .lzfse) as Data
         let payload = try decoder.decode(BackupPayload.self, from: json)
-        guard payload.manifest.isPasswordProtected == protected else { throw BackupError.invalidFile }
+        guard payload.manifest.isPasswordProtected == protected,
+              protected || payload.accounts?.isEmpty != false else { throw BackupError.invalidFile }
         guard payload.manifest.format == "xdrip-backup" else { throw BackupError.invalidFile }
-        guard payload.manifest.formatVersion <= BackupManifest.currentFormatVersion else {
+        guard (1 ... BackupManifest.currentFormatVersion).contains(payload.manifest.formatVersion) else {
             throw BackupError.unsupportedVersion(payload.manifest.formatVersion)
         }
         try validate(payload)
@@ -372,8 +399,24 @@ final class BackupService: @unchecked Sendable {
         let restoredAccountKeys = restoredAccountCategories.reduce(into: Set<String>()) {
             $0.formUnion($1.keys)
         }
-        let accountValues = (payload.accounts ?? [:]).filter { restoredAccountKeys.contains($0.key) }
+        let accountValues = try inspection.restorableAccounts.filter { restoredAccountKeys.contains($0.key) }
+            .mapValues { try $0.decoded() }
+        let restoresPenTreatments = mode != .ignore && payload.treatments.contains { $0.penDoseIdentifier != nil }
+        let settings = try (restoresSettings ? payload.settings ?? [:] : [:]).filter { entry in
+            // A scan boundary can hide doses whose treatments were left out of the restore.
+            Self.isPortableSetting(entry.key) && (entry.key != NovoPenDoseImporter.reviewBoundariesKey || restoresPenTreatments)
+        }.mapValues { try $0.decoded() }
+        let restoresCareLink = mode != .ignore && payload.treatments.contains { $0.careLinkSourceIdentifier != nil }
+        let careLinkAliases = try restoresCareLink ? payload.careLinkPatientAliases
+            ?? (payload.settings?[UserDefaults.Key.careLinkPatientAliases.rawValue]?.decoded() as? [String: String])
+            ?? [:] : [:]
 
+        let alertTypes = restoresSettings && payload.settings != nil ? payload.alertTypes : nil
+        let restoresHistory = mode != .ignore && (
+            !payload.bgReadings.isEmpty || !payload.treatments.isEmpty
+                || payload.deviceStatuses?.isEmpty == false || payload.profiles?.isEmpty == false
+                || payload.sensorHistory?.isEmpty == false || payload.batteryHistory?.isEmpty == false
+        )
         let context = coreDataManager.privateChildManagedObjectContext()
         let counts = try await context.perform {
             if mode == .replaceRange {
@@ -383,32 +426,36 @@ final class BackupService: @unchecked Sendable {
             let treatmentCounts: (added: Int, skipped: Int)
             let deviceStatusCounts: (added: Int, skipped: Int)
             let profileCounts: (added: Int, skipped: Int)
-            if mode == .ignore {
+            if !restoresHistory {
                 bgCounts = (0, payload.bgReadings.count, nil)
                 treatmentCounts = (0, payload.treatments.count)
                 deviceStatusCounts = (0, payload.deviceStatuses?.count ?? 0)
                 profileCounts = (0, payload.profiles?.count ?? 0)
             } else {
-                bgCounts = try self.restoreBgReadings(payload.bgReadings, mode: mode, context: context)
-                treatmentCounts = try self.restoreTreatments(payload.treatments, context: context)
+                let history = try self.restoreSensorHistory(payload.sensorHistory ?? [], archivedAt: payload.manifest.createdAt, context: context)
+                bgCounts = try self.restoreBgReadings(payload.bgReadings, mode: mode, sensors: history.sensors,
+                                                     calibrations: history.calibrations, preservesLocalMetadata: payload.manifest.formatVersion == 1,
+                                                     context: context)
+                treatmentCounts = try self.restoreTreatments(payload.treatments, mode: mode, context: context)
                 deviceStatusCounts = try self.restoreDeviceStatuses(payload.deviceStatuses ?? [], context: context)
                 profileCounts = try self.restoreProfiles(payload.profiles ?? [], context: context)
                 try self.restoreBatteryHistory(payload.batteryHistory ?? [], mode: mode, context: context)
             }
-            if restoresSettings && payload.settings != nil {
-                try self.replaceAlertTypes(payload.alertTypes, context: context)
+            if let alertTypes {
+                try self.replaceAlertTypes(alertTypes, context: context)
             }
-            try context.save()
+            if context.hasChanges { try context.save() }
             return (bgCounts, treatmentCounts, deviceStatusCounts, profileCounts)
         }
-        // Do not report success or update restore state before the database is saved.
-        guard coreDataManager.saveChangesSynchronously() else {
-            throw NSError(domain: NSCocoaErrorDomain, code: NSPersistentStoreSaveError)
+        // Leave pending app edits alone when the restore only writes defaults.
+        if restoresHistory || alertTypes != nil {
+            guard coreDataManager.saveChangesSynchronously() else {
+                throw NSError(domain: NSCocoaErrorDomain, code: NSPersistentStoreSaveError)
+            }
         }
 
-        let restoredValueCounts = try await MainActor.run {
-            let settings = (payload.settings ?? [:]).filter { Self.isPortableSetting($0.key) }
-            let settingsCount = restoresSettings ? try restoreStoredValues(settings) : 0
+        await MainActor.run {
+            restoreStoredValues(settings)
             if mode != .ignore {
                 let defaults = UserDefaults.standard
                 if !payload.bgReadings.isEmpty || !payload.treatments.isEmpty
@@ -419,23 +466,19 @@ final class BackupService: @unchecked Sendable {
                         defaults.removeObject(forKey: key.rawValue)
                     }
                 }
-                if payload.treatments.contains(where: { $0.careLinkSourceIdentifier != nil }) {
+                if restoresCareLink {
                     defaults.removeObject(forKey: UserDefaults.Key.careLinkTimestampRepairCompleted.rawValue)
                     // Older backups kept aliases in settings. Merge them only with CareLink history.
-                    let legacyAliases = try payload.settings?[UserDefaults.Key.careLinkPatientAliases.rawValue]?.decoded() as? [String: String]
-                    let incoming = payload.careLinkPatientAliases ?? legacyAliases ?? [:]
                     var aliases = defaults.dictionary(forKey: UserDefaults.Key.careLinkPatientAliases.rawValue) as? [String: String] ?? [:]
-                    aliases.merge(incoming) { current, _ in current }
+                    aliases.merge(careLinkAliases) { current, _ in current }
                     defaults.set(aliases, forKey: UserDefaults.Key.careLinkPatientAliases.rawValue)
                     defaults.set(UUID().uuidString, forKey: UserDefaults.Key.careLinkHistoryRestoreGeneration.rawValue)
                 }
             }
-            let accountsCount = try restoreStoredValues(accountValues)
-            return (settingsCount, accountsCount)
+            restoreStoredValues(accountValues)
         }
-        let payloadAccountKeys = Set((payload.accounts ?? [:]).keys)
         let accountStatuses = Dictionary(uniqueKeysWithValues: BackupAccountCategory.allCases.map { category in
-            let isAvailable = !category.availabilityKeys.isDisjoint(with: payloadAccountKeys)
+            let isAvailable = inspection.availableAccountCategories.contains(category)
             let status: BackupAccountRestoreStatus = if !isAvailable {
                 .unavailable
             } else if restoredAccountCategories.contains(category) {
@@ -455,8 +498,8 @@ final class BackupService: @unchecked Sendable {
             deviceStatusesSkipped: counts.2.skipped,
             profilesAdded: counts.3.added,
             profilesSkipped: counts.3.skipped,
-            settingsRestored: restoredValueCounts.0,
-            accountsRestored: restoredValueCounts.1,
+            settingsRestored: settings.count,
+            accountsRestored: accountValues.count,
             accountStatuses: accountStatuses
         )
         trace(
@@ -518,14 +561,56 @@ final class BackupService: @unchecked Sendable {
                 calculatedValueSlope: $0.calculatedValueSlope,
                 calibrationFlag: $0.calibrationFlag,
                 deviceName: $0.deviceName,
-                finalValue: $0.finalValue,
+                finalValue: $0.historicalValue,
                 hideSlope: $0.hideSlope,
                 isSuppressedByFiveMinuteCadence: $0.isSuppressedByFiveMinuteCadence,
                 ra: $0.ra,
                 rawData: $0.rawData,
                 rb: $0.rb,
                 rc: $0.rc,
-                smoothedValue: $0.smoothedValue?.doubleValue
+                smoothedValue: $0.smoothedValue?.doubleValue,
+                sensorID: $0.sensor?.id,
+                calibrationID: $0.calibration?.id,
+                valueIsFromWatch: $0.valueIsFromWatch ? true : nil,
+                watchReceivedAt: $0.watchReceivedAt,
+                watchCollectedAt: $0.watchCollectedAt,
+                phoneCollectedLive: $0.phoneCollectedLive?.boolValue,
+                watchCollectedLive: $0.watchCollectedLive?.boolValue,
+                watchAdjustedValue: $0.watchAdjustedValue?.doubleValue,
+                usesWatchCollectedAdjustment: $0.usesWatchCollectedAdjustment?.boolValue,
+                watchNightscoutOwned: $0.watchNightscoutOwned ? true : nil,
+                watchDexcomShareOwned: $0.watchDexcomShareOwned ? true : nil
+            )
+        }
+    }
+
+    private func exportSensorHistory(context: NSManagedObjectContext) throws -> [BackupSensor] {
+        try context.fetch(Sensor.fetchRequest()).map { sensor in
+            let calibrations = (sensor.calibrations?.allObjects as? [Calibration] ?? []).map {
+                BackupCalibration(
+                    id: $0.id, timeStamp: $0.timeStamp, rawTimeStamp: $0.rawTimeStamp,
+                    adjustedRawValue: $0.adjustedRawValue, bg: $0.bg, distanceFromEstimate: $0.distanceFromEstimate,
+                    estimateRawAtTimeOfCalibration: $0.estimateRawAtTimeOfCalibration, intercept: $0.intercept,
+                    possibleBad: $0.possibleBad, rawValue: $0.rawValue, sensorConfidence: $0.sensorConfidence,
+                    slope: $0.slope, slopeConfidence: $0.slopeConfidence, deviceName: $0.deviceName,
+                    sentToTransmitter: $0.sentToTransmitter, acceptedByTransmitter: $0.acceptedByTransmitter
+                )
+            }
+            let noiseSamples = (sensor.noiseSamples?.allObjects as? [SensorNoiseSample] ?? []).map {
+                BackupSensorNoiseSample(id: $0.id, timeStamp: $0.timeStamp, longTermNoise: $0.longTermNoise?.doubleValue,
+                                        shortTermNoise: $0.shortTermNoise?.doubleValue, stateRaw: $0.stateRaw)
+            }
+            return BackupSensor(
+                id: sensor.id, startDate: sensor.startDate, endDate: sensor.endDate, uploadedToNS: sensor.uploadedToNS,
+                sensorSerialNumber: sensor.sensorSerialNumber, sensorLabelCode: sensor.sensorLabelCode,
+                sensorLotNumber: sensor.sensorLotNumber, requestedSensorCode: sensor.requestedSensorCode,
+                sensorCalibrationModeRaw: sensor.sensorCalibrationModeRaw,
+                sensorSessionOriginRaw: sensor.sensorSessionOriginRaw, longTermNoise: sensor.longTermNoise?.doubleValue,
+                longTermNoiseCoverage: sensor.longTermNoiseCoverage, shortTermNoise: sensor.shortTermNoise?.doubleValue,
+                shortTermNoiseCoverage: sensor.shortTermNoiseCoverage, noiseAlgorithmVersion: sensor.noiseAlgorithmVersion,
+                noiseHistoryIsComplete: sensor.noiseHistoryIsComplete, noiseLatestReadingAt: sensor.noiseLatestReadingAt,
+                noiseStateRaw: sensor.noiseStateRaw, noiseUpdatedAt: sensor.noiseUpdatedAt,
+                calibrations: calibrations, noiseSamples: noiseSamples
             )
         }
     }
@@ -537,6 +622,9 @@ final class BackupService: @unchecked Sendable {
         return try context.fetch(request).map {
             BackupTreatment(
                 careLinkSourceIdentifier: $0.careLinkSourceIdentifier,
+                penDoseIdentifier: $0.penDoseIdentifier,
+                meterReadingIdentifier: $0.meterReadingIdentifier,
+                meterReadingQualifier: $0.meterReadingQualifier,
                 date: $0.date,
                 enteredBy: $0.enteredBy,
                 id: $0.id,
@@ -712,21 +800,116 @@ final class BackupService: @unchecked Sendable {
         }
     }
 
+    private func restoreSensorHistory(
+        _ history: [BackupSensor],
+        archivedAt: Date,
+        context: NSManagedObjectContext
+    ) throws -> (sensors: [String: Sensor], calibrations: [String: Calibration]) {
+        guard !history.isEmpty else { return ([:], [:]) }
+        let existingSensors = try context.fetch(Sensor.fetchRequest())
+        var sensors = Dictionary(existingSensors.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let existingCalibrations = try context.fetch(Calibration.fetchRequest())
+        var calibrations = Dictionary(existingCalibrations.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var noiseSampleIDs = Set(try context.fetch(SensorNoiseSample.fetchRequest()).map(\.id))
+
+        for record in history {
+            let sensor: Sensor
+            if let existing = sensors[record.id] {
+                // History cannot change the active session or its calibration.
+                guard existing.endDate != nil else { continue }
+                sensor = existing
+            } else {
+                sensor = Sensor(startDate: record.startDate, nsManagedObjectContext: context)
+                sensor.id = record.id
+                sensor.endDate = record.endDate ?? max(record.startDate, archivedAt)
+                sensor.uploadedToNS = record.uploadedToNS
+                sensor.sensorSerialNumber = record.sensorSerialNumber
+                sensor.sensorLabelCode = record.sensorLabelCode
+                sensor.sensorLotNumber = record.sensorLotNumber
+                sensor.requestedSensorCode = record.requestedSensorCode
+                sensor.sensorCalibrationModeRaw = record.sensorCalibrationModeRaw
+                sensor.sensorSessionOriginRaw = record.sensorSessionOriginRaw
+                sensor.longTermNoise = record.longTermNoise.nsNumber
+                sensor.longTermNoiseCoverage = record.longTermNoiseCoverage
+                sensor.shortTermNoise = record.shortTermNoise.nsNumber
+                sensor.shortTermNoiseCoverage = record.shortTermNoiseCoverage
+                sensor.noiseAlgorithmVersion = record.noiseAlgorithmVersion
+                sensor.noiseHistoryIsComplete = record.noiseHistoryIsComplete
+                sensor.noiseLatestReadingAt = record.noiseLatestReadingAt
+                sensor.noiseStateRaw = record.noiseStateRaw
+                sensor.noiseUpdatedAt = record.noiseUpdatedAt
+                sensors[record.id] = sensor
+            }
+            for record in record.calibrations where calibrations[record.id] == nil {
+                let calibration = Calibration(
+                    timeStamp: record.timeStamp, sensor: sensor, bg: record.bg, rawValue: record.rawValue,
+                    adjustedRawValue: record.adjustedRawValue, sensorConfidence: record.sensorConfidence,
+                    rawTimeStamp: record.rawTimeStamp ?? record.timeStamp, slope: record.slope, intercept: record.intercept,
+                    distanceFromEstimate: record.distanceFromEstimate, estimateRawAtTimeOfCalibration: record.estimateRawAtTimeOfCalibration,
+                    slopeConfidence: record.slopeConfidence, deviceName: record.deviceName, nsManagedObjectContext: context
+                )
+                calibration.id = record.id
+                calibration.rawTimeStamp = record.rawTimeStamp
+                calibration.possibleBad = record.possibleBad
+                calibration.sentToTransmitter = record.sentToTransmitter
+                calibration.acceptedByTransmitter = record.acceptedByTransmitter
+                calibrations[record.id] = calibration
+            }
+            for record in record.noiseSamples where noiseSampleIDs.insert(record.id).inserted {
+                let sample = NSEntityDescription.insertNewObject(forEntityName: "SensorNoiseSample", into: context) as! SensorNoiseSample
+                sample.id = record.id
+                sample.timeStamp = record.timeStamp
+                sample.longTermNoise = record.longTermNoise.nsNumber
+                sample.shortTermNoise = record.shortTermNoise.nsNumber
+                sample.stateRaw = record.stateRaw
+                sample.sensorID = sensor.id
+                sample.sensor = sensor
+            }
+        }
+        return (sensors, calibrations)
+    }
+
     private func restoreBgReadings(
         _ readings: [BackupBgReading],
         mode: BackupMergeMode,
+        sensors: [String: Sensor],
+        calibrations: [String: Calibration],
+        preservesLocalMetadata: Bool,
         context: NSManagedObjectContext
     ) throws -> (added: Int, skipped: Int, firstAddedAt: Date?) {
+        let sortedReadings = readings.sorted { $0.timeStamp < $1.timeStamp }
+        guard let first = sortedReadings.first?.timeStamp, let last = sortedReadings.last?.timeStamp else { return (0, 0, nil) }
         let request: NSFetchRequest<BgReading> = BgReading.fetchRequest()
         let existing = try context.fetch(request)
-        var ids = Set(existing.map(\.id))
-        let timestamps = existing.map(\.timeStamp).sorted()
+        var ids = Set<String>()
+        var replacements: [String: BgReading] = [:]
+        let incomingIDs = mode == .replaceRange ? Set(readings.map(\.id)) : []
+        for reading in existing {
+            if mode == .replaceRange, (first ... last).contains(reading.timeStamp) {
+                if incomingIDs.contains(reading.id), replacements[reading.id] == nil {
+                    replacements[reading.id] = reading
+                } else {
+                    context.delete(reading)
+                }
+            } else {
+                ids.insert(reading.id)
+            }
+        }
+        let timestamps = mode == .replaceRange ? [] : existing.map(\.timeStamp).sorted()
+        var next = 0
         var added = 0
         var skipped = 0
         var firstAddedAt: Date?
-        for record in readings {
-            let hasNearbyReading = timestamps.contains {
-                abs($0.timeIntervalSince(record.timeStamp)) <= 30
+        for record in sortedReadings {
+            while next < timestamps.count && timestamps[next] < record.timeStamp { next += 1 }
+            let previous = next > 0 ? timestamps[next - 1] : nil
+            let following = next < timestamps.count ? timestamps[next] : nil
+            let hasNearbyReading = previous.map { record.timeStamp.timeIntervalSince($0) <= 30 } == true
+                || following.map { $0.timeIntervalSince(record.timeStamp) <= 30 } == true
+            let isInsideCoveredPeriod = if let previous, let following {
+                following.timeIntervalSince(previous) <= 15 * 60
+            } else {
+                false
             }
             let overlaps: Bool = switch mode {
             case .replaceRange:
@@ -734,8 +917,7 @@ final class BackupService: @unchecked Sendable {
             case .fillGaps:
                 hasNearbyReading
             case .keepCurrent:
-                hasNearbyReading
-                    || isInsideCoveredPeriod(record.timeStamp, existingTimestamps: timestamps)
+                hasNearbyReading || isInsideCoveredPeriod
             case .ignore:
                 true
             }
@@ -743,7 +925,9 @@ final class BackupService: @unchecked Sendable {
                 skipped += 1
                 continue
             }
-            let reading = BgReading(
+            let sensor = record.sensorID.flatMap { sensors[$0] }
+            let calibration = record.calibrationID.flatMap { calibrations[$0] }
+            let reading = replacements[record.id] ?? BgReading(
                 timeStamp: record.timeStamp,
                 sensor: nil,
                 calibration: nil,
@@ -752,6 +936,13 @@ final class BackupService: @unchecked Sendable {
                 nsManagedObjectContext: context
             )
             reading.id = record.id
+            reading.timeStamp = record.timeStamp
+            reading.rawData = record.rawData
+            reading.deviceName = record.deviceName
+            if !preservesLocalMetadata || sensor != nil {
+                reading.sensor = sensor
+                reading.calibration = calibration?.sensor == sensor ? calibration : nil
+            }
             reading.a = record.a
             reading.adjustedValue = record.adjustedValue.map(NSNumber.init(value:))
             reading.ageAdjustedRawValue = record.ageAdjustedRawValue
@@ -767,6 +958,17 @@ final class BackupService: @unchecked Sendable {
             reading.rb = record.rb
             reading.rc = record.rc
             reading.smoothedValue = record.smoothedValue.map(NSNumber.init(value:))
+            if !preservesLocalMetadata {
+                reading.valueIsFromWatch = record.valueIsFromWatch ?? false
+                reading.watchReceivedAt = record.watchReceivedAt
+                reading.watchCollectedAt = record.watchCollectedAt
+                reading.phoneCollectedLive = record.phoneCollectedLive.nsNumber
+                reading.watchCollectedLive = record.watchCollectedLive.nsNumber
+                reading.watchAdjustedValue = record.watchAdjustedValue.nsNumber
+                reading.usesWatchCollectedAdjustment = record.usesWatchCollectedAdjustment.nsNumber
+                reading.watchNightscoutOwned = record.watchNightscoutOwned ?? false
+                reading.watchDexcomShareOwned = record.watchDexcomShareOwned ?? false
+            }
             ids.insert(record.id)
             added += 1
             firstAddedAt = min(firstAddedAt ?? record.timeStamp, record.timeStamp)
@@ -776,19 +978,61 @@ final class BackupService: @unchecked Sendable {
 
     private func restoreTreatments(
         _ treatments: [BackupTreatment],
+        mode: BackupMergeMode,
         context: NSManagedObjectContext
     ) throws -> (added: Int, skipped: Int) {
+        guard !treatments.isEmpty else { return (0, 0) }
         let request: NSFetchRequest<TreatmentEntry> = TreatmentEntry.fetchRequest()
+        var replacedByID: [String: (pen: String?, meter: String?, qualifier: String?, careLink: String?)] = [:]
+        if mode == .replaceRange, let first = treatments.map(\.date).min(), let last = treatments.map(\.date).max() {
+            request.predicate = NSPredicate(format: "date >= %@ AND date <= %@", first as NSDate, last as NSDate)
+            for row in try context.fetch(request) {
+                if !row.id.isEmpty {
+                    replacedByID[row.id] = (row.penDoseIdentifier, row.meterReadingIdentifier, row.meterReadingQualifier, row.careLinkSourceIdentifier)
+                }
+                context.delete(row)
+            }
+            request.predicate = nil
+        }
         let existing = try context.fetch(request)
         var ids = Set(existing.map(\.id).filter { !$0.isEmpty })
+        var penDoseIdentifiers = Set(existing.compactMap(\.penDoseIdentifier))
+        var meterReadingIdentifiers = Set(existing.compactMap(\.meterReadingIdentifier))
         var fingerprints = Set(existing.map(treatmentFingerprint))
+        let unlinkedPenRows = existing.filter { $0.penDoseIdentifier == nil && $0.enteredBy == NovoPenDoseImporter.enteredBy }
+        let unlinkedPenRowsByID = Dictionary(unlinkedPenRows.filter { !$0.id.isEmpty }.map { ($0.id, $0) },
+                                             uniquingKeysWith: { first, _ in first })
+        // Claim exact Nightscout matches before considering rows with the same fingerprint.
+        for record in treatments {
+            guard let identifier = record.penDoseIdentifier, let row = unlinkedPenRowsByID[record.id],
+                  row.penDoseIdentifier == nil, penDoseIdentifiers.insert(identifier).inserted else { continue }
+            row.penDoseIdentifier = identifier
+        }
+        var unlinkedPenRowsByFingerprint: [String: [TreatmentEntry]] = [:]
+        for row in unlinkedPenRows where row.penDoseIdentifier == nil {
+            unlinkedPenRowsByFingerprint[treatmentFingerprint(row), default: []].append(row)
+        }
         var added = 0
         var skipped = 0
         for record in treatments {
             let fingerprint = treatmentFingerprint(record)
-            guard record.id.isEmpty || !ids.contains(record.id), !fingerprints.contains(fingerprint),
+            // Older backups did not carry source identities. Keep them on exact matches.
+            let replaced = replacedByID[record.id]
+            let penDoseIdentifier = record.penDoseIdentifier ?? replaced?.pen
+            let meterReadingIdentifier = record.meterReadingIdentifier ?? replaced?.meter
+            let penDoseAlreadyExists = penDoseIdentifier.map(penDoseIdentifiers.contains) ?? false
+            let meterReadingAlreadyExists = meterReadingIdentifier.map(meterReadingIdentifiers.contains) ?? false
+            guard record.id.isEmpty || !ids.contains(record.id), !penDoseAlreadyExists, !meterReadingAlreadyExists,
+                  penDoseIdentifier != nil || meterReadingIdentifier != nil || !fingerprints.contains(fingerprint),
                   let type = TreatmentType(rawValue: record.treatmentType)
             else {
+                skipped += 1
+                continue
+            }
+            // A row can represent one archived pen dose. Distinct pen IDs can share a fingerprint.
+            if let identifier = penDoseIdentifier, let row = unlinkedPenRowsByFingerprint[fingerprint]?.popLast() {
+                row.penDoseIdentifier = identifier
+                penDoseIdentifiers.insert(identifier)
                 skipped += 1
                 continue
             }
@@ -805,7 +1049,13 @@ final class BackupService: @unchecked Sendable {
                 nsManagedObjectContext: context
             )
             treatment.treatmentdeleted = record.treatmentDeleted
-            treatment.careLinkSourceIdentifier = record.careLinkSourceIdentifier
+            treatment.careLinkSourceIdentifier = record.careLinkSourceIdentifier ?? replaced?.careLink
+            treatment.penDoseIdentifier = penDoseIdentifier
+            treatment.meterReadingIdentifier = meterReadingIdentifier
+            treatment.meterReadingQualifier = record.meterReadingQualifier
+                ?? (meterReadingIdentifier == replaced?.meter ? replaced?.qualifier : nil)
+            if let meterReadingIdentifier { meterReadingIdentifiers.insert(meterReadingIdentifier) }
+            if let penDoseIdentifier { penDoseIdentifiers.insert(penDoseIdentifier) }
             if !record.id.isEmpty {
                 ids.insert(record.id)
             }
@@ -956,17 +1206,6 @@ final class BackupService: @unchecked Sendable {
     }
 
     private func deleteExistingData(in payload: BackupPayload, context: NSManagedObjectContext) throws {
-        if let first = payload.manifest.firstBgReadingDate, let last = payload.manifest.lastBgReadingDate {
-            let request: NSFetchRequest<BgReading> = BgReading.fetchRequest()
-            request.predicate = NSPredicate(format: "timeStamp >= %@ AND timeStamp <= %@", first as NSDate, last as NSDate)
-            try context.fetch(request).forEach(context.delete)
-        }
-        if let first = payload.treatments.map(\.date).min(), let last = payload.treatments.map(\.date).max() {
-            let request: NSFetchRequest<TreatmentEntry> = TreatmentEntry.fetchRequest()
-            request.predicate = NSPredicate(format: "date >= %@ AND date <= %@", first as NSDate, last as NSDate)
-            try context.fetch(request).forEach(context.delete)
-        }
-
         if let first = payload.deviceStatuses?.map(\.createdAt).min(), let last = payload.deviceStatuses?.map(\.createdAt).max() {
             let request: NSFetchRequest<NightscoutDeviceStatusEntry> = NightscoutDeviceStatusEntry.fetchRequest()
             request.predicate = NSPredicate(format: "createdAt >= %@ AND createdAt <= %@", first as NSDate, last as NSDate)
@@ -1010,8 +1249,10 @@ final class BackupService: @unchecked Sendable {
               (manifest.firstProfileDate ?? firstProfileDate) == firstProfileDate,
               manifest.includesSettings == (payload.settings != nil),
               manifest.includesAccounts == (payload.accounts?.isEmpty == false),
-              manifest.includesSettings || payload.alertTypes.isEmpty,
-              payload.treatments.allSatisfy({ TreatmentType(rawValue: $0.treatmentType) != nil }),
+              manifest.includesSettings || payload.alertTypes?.isEmpty != false,
+              payload.treatments.allSatisfy({
+                  TreatmentType(rawValue: $0.treatmentType) != nil && treatmentTimeBucket($0.date) != nil
+              }),
               profiles.allSatisfy({ profile in
                   profile.schedules.allSatisfy { NightscoutProfileScheduleKind(rawValue: $0.kind) != nil }
               })
@@ -1026,27 +1267,21 @@ final class BackupService: @unchecked Sendable {
                 && [$0.resistanceRaw, $0.runtimeRaw, $0.temperatureRaw, $0.voltageARaw, $0.voltageBRaw]
                     .compactMap { $0 }.allSatisfy { Int32(exactly: $0) != nil }
         }) else { throw BackupError.invalidFile }
-        try payload.bgReadings.forEach(validateFinalValue)
+        // Version 1 could record a transient live-smoothed value without its inputs.
+        // Restore the historical fields in those archives even if that display value differs.
+        if manifest.formatVersion >= 2 {
+            try payload.bgReadings.forEach(validateFinalValue)
+        }
         try payload.settings?.values.forEach { _ = try $0.decoded() }
         try payload.accounts?.values.forEach { _ = try $0.decoded() }
-    }
-
-    private func isInsideCoveredPeriod(_ date: Date, existingTimestamps: [Date]) -> Bool {
-        guard let first = existingTimestamps.first, let last = existingTimestamps.last,
-              date >= first, date <= last else { return false }
-        var previous = first
-        for current in existingTimestamps.dropFirst() {
-            if date >= previous, date <= current {
-                return current.timeIntervalSince(previous) <= 15 * 60
-            }
-            previous = current
-        }
-        return false
     }
 
     private func treatmentFingerprint(_ treatment: TreatmentEntry) -> String {
         treatmentFingerprint(BackupTreatment(
             careLinkSourceIdentifier: treatment.careLinkSourceIdentifier,
+            penDoseIdentifier: treatment.penDoseIdentifier,
+            meterReadingIdentifier: treatment.meterReadingIdentifier,
+            meterReadingQualifier: treatment.meterReadingQualifier,
             date: treatment.date,
             enteredBy: treatment.enteredBy,
             id: treatment.id,
@@ -1061,26 +1296,43 @@ final class BackupService: @unchecked Sendable {
     }
 
     private func treatmentFingerprint(_ treatment: BackupTreatment) -> String {
-        let timestampBucket = Int64(treatment.date.timeIntervalSince1970 / 30)
+        if let identifier = treatment.meterReadingIdentifier { return identifier }
+        // Inspection rejects out-of-range dates. Existing local rows still need a safe fallback.
+        let timestampBucket = treatmentTimeBucket(treatment.date).map(String.init) ?? String(treatment.date.timeIntervalSince1970)
         let notes = treatment.notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return "\(timestampBucket)|\(treatment.treatmentType)|\(treatment.value)|\(treatment.valueSecondary)|\(notes)"
+    }
+
+    private func treatmentTimeBucket(_ date: Date) -> Int64? {
+        Int64(exactly: (date.timeIntervalSince1970 / 30).rounded(.towardZero))
     }
 
     // MARK: - User Defaults
 
     static func isPortableSetting(_ key: String) -> Bool {
         !accountKeys.contains(key) && !excludedSettingKeys.contains(key)
+            // Both names can exist on upgraded installations.
+            && !key.hasPrefix("directWatch")
+            && !key.hasPrefix("g6Watch")
+            && !key.hasPrefix(CGMLibre2Transmitter.gen2MinuteKeyPrefix)
             && !key.hasPrefix(UserDefaults.Key.dexcomG7PairingCode.rawValue + "-")
             && !key.hasPrefix(UserDefaults.Key.dexcomG7BluetoothSlot.rawValue + "-")
     }
 
-    private func storedSettings() throws -> [String: BackupPropertyListValue] {
-        let values = persistentDefaults().filter { Self.isPortableSetting($0.key) }
+    private func storedSettings(includesTreatments: Bool) throws -> [String: BackupPropertyListValue] {
+        let values = persistentDefaults().filter {
+            Self.isPortableSetting($0.key) && (includesTreatments || $0.key != NovoPenDoseImporter.reviewBoundariesKey)
+        }
         return try values.mapValues(BackupPropertyListValue.init)
     }
 
-    private func storedValues(including includedKeys: Set<String>) throws -> [String: BackupPropertyListValue] {
-        let values = persistentDefaults().filter { includedKeys.contains($0.key) }
+    private func storedAccounts() throws -> [String: BackupPropertyListValue] {
+        let gatewayKeys = BackupAccountCategory.libreCredentialGateways.keys
+        let values = persistentDefaults().filter { key, value in
+            guard Self.accountKeys.contains(key) else { return false }
+            guard gatewayKeys.contains(key) else { return true }
+            return BackupAccountCategory.isValidGatewayURL(value)
+        }
         return try values.mapValues(BackupPropertyListValue.init)
     }
 
@@ -1089,18 +1341,34 @@ final class BackupService: @unchecked Sendable {
         return UserDefaults.standard.persistentDomain(forName: identifier) ?? [:]
     }
 
-    private func restoreStoredValues(_ values: [String: BackupPropertyListValue]) throws -> Int {
+    private func restoreStoredValues(_ values: [String: Any]) {
+        guard !values.isEmpty else { return }
         let defaults = UserDefaults.standard
-        for (key, value) in values {
-            let decoded = try value.decoded()
+        let widgetKeys: Set<String> = [
+            UserDefaults.Key.bloodGlucoseUnitIsMgDl.rawValue,
+            UserDefaults.Key.urgentHighMarkValue.rawValue, UserDefaults.Key.highMarkValue.rawValue,
+            UserDefaults.Key.lowMarkValue.rawValue, UserDefaults.Key.urgentLowMarkValue.rawValue,
+        ]
+        for (key, decoded) in values {
             if key == UserDefaults.Key.loopShareType.rawValue,
                decoded as? Int != defaults.loopShareType.rawValue {
                 // A restored target needs its own consent to receive smoothed readings.
                 defaults.loopShareSmoothedLatestReading = false
             }
-            defaults.set(decoded, forKey: key)
+            if key == UserDefaults.Key.novoPenRegistrations.rawValue,
+               let incoming = decoded as? [String: [String: String]] {
+                defaults.novoPenRegistrations.merge(incoming) { _, restored in restored }
+            } else {
+                defaults.set(decoded, forKey: key)
+            }
+            // These values are already stored in the representation the widget expects.
+            if widgetKeys.contains(key) {
+                UserDefaults.storeInSharedUserDefaults(value: decoded, forKey: key)
+            }
         }
-        return values.count
+        if values[UserDefaults.Key.novoPenPenKinds.rawValue] != nil {
+            defaults.migrateLegacyNovoPenRegistrations()
+        }
     }
 
     // MARK: - File Naming

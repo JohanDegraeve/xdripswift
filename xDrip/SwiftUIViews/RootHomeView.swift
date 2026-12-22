@@ -73,6 +73,7 @@ struct RootHomeView: View {
     @State private var selectedRange: RootHomeChartRange
     @State private var isLoadingChart = false
     @State private var isBackgroundLoadingChart = false
+    @State private var chartsPaused = false
     @State private var showOriginalBGReadingsOnly = false
     @State private var chartYAxisResetRevision = 0
     @State private var showsExpandedIPadChart = false
@@ -116,8 +117,8 @@ struct RootHomeView: View {
         self.nightscoutSyncManager = nightscoutSyncManager
         // only the main chart can show sensor noise background bands. The mini-chart keeps the
         // same clean overview behaviour and does not need the extra Core Data fetch.
-        _glucoseChartStateManager = StateObject(wrappedValue: GlucoseChartStateManager(coreDataManager: coreDataManager, nightscoutSyncManager: nightscoutSyncManager, showsSensorNoiseBands: true))
-        _miniChartStateManager = StateObject(wrappedValue: GlucoseChartStateManager(coreDataManager: coreDataManager, nightscoutSyncManager: nightscoutSyncManager))
+        _glucoseChartStateManager = StateObject(wrappedValue: GlucoseChartStateManager(coreDataManager: coreDataManager, nightscoutSyncManager: nightscoutSyncManager, showsSensorNoiseBands: true, includesOriginalReadings: true))
+        _miniChartStateManager = StateObject(wrappedValue: GlucoseChartStateManager(coreDataManager: coreDataManager, nightscoutSyncManager: nightscoutSyncManager, includesOriginalReadings: true))
         _scrollCoordinator = StateObject(wrappedValue: GlucoseChartScrollCoordinator(visibleTimeInterval: initialRange.timeInterval))
         _historicalDataCache = StateObject(wrappedValue: RootHomeHistoricalDataCache(coreDataManager: coreDataManager))
         _selectedRange = State(initialValue: initialRange)
@@ -135,6 +136,7 @@ struct RootHomeView: View {
         }
         .colorScheme(.dark)
         .onAppear {
+            chartsPaused = scenePhase == .background
             scrollCoordinator.resetToNow()
             chartYAxisResetRevision &+= 1
             if state.usesScreenLockNightLayout {
@@ -144,6 +146,7 @@ struct RootHomeView: View {
             }
             requestChartState(forceReset: true)
             requestMiniChartState(forceReset: true)
+            stateModel.refreshWatchCollectorStatus()
         }
         .onDisappear {
             scrollCoordinator.stopDeceleration()
@@ -151,22 +154,26 @@ struct RootHomeView: View {
             miniChartStateManager.cleanUpMemory()
             historicalDataCache.cleanUpMemory()
         }
-        .onReceive(NotificationCenter.default.publisher(for: DirectWatchSettings.changed)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: DirectWatchSettings.changed)
+            .merge(with: NotificationCenter.default.publisher(for: DirectWatchSettings.statusChanged))
+            .receive(on: DispatchQueue.main)) { _ in
             stateModel.refreshWatchCollectorStatus()
         }
         .onReceive(watchCollectorStatusTimer) { _ in
             if state.dataSource.showsWatchCollectorIcon { stateModel.refreshWatchCollectorStatus() }
         }
         .onReceive(chartRefreshTimer) { _ in
+            guard !chartsPaused else { return }
             refreshCurrentTimeRangeIfNeeded(showsLoading: false)
             requestMiniChartState(forceReset: false)
         }
         .onReceive(clockRefreshTimer) { _ in
-            if state.visibility.showsClock {
+            if !chartsPaused && state.visibility.showsClock {
                 stateModel.updateClock()
             }
         }
         .onReceive(scrollCoordinator.$endDate.throttle(for: .milliseconds(120), scheduler: RunLoop.main, latest: true)) { endDate in
+            guard !chartsPaused else { return }
             requestChartStateIfNeeded()
             prepareHistoricalDataIfNeeded(at: endDate)
         }
@@ -246,15 +253,33 @@ struct RootHomeView: View {
             requestChartState(forceReset: false)
         }
         .onChange(of: state.chartRevision) { _ in
+            guard !chartsPaused else { return }
             refreshChartsForDataChange()
         }
+        .onChange(of: state.meterImportRevision) { _ in
+            // Meter history can contain readings older than the chart's recent refresh window.
+            _ = scrollCoordinator.refreshCurrentTimeRangeIfNeeded()
+            requestChartState(forceReset: true, showsLoading: false, refreshCachedData: true)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .historicalGlucoseDataDeleted)) { _ in
+            // A deletion can be anywhere in the cache, outside the live refresh window.
+            requestChartState(forceReset: true, showsLoading: false)
+            requestMiniChartState(forceReset: true)
+        }
         .onChange(of: state.chartResetToNowRevision) { _ in
+            guard !chartsPaused else { return }
             resetChartsToNow()
         }
         .onChange(of: scenePhase) { newPhase in
+            if newPhase == .background { chartsPaused = true }
             guard newPhase == .active else { return }
 
-            resetChartsToNow()
+            // Resume before requesting either chart as the view can still hold the previous scene phase.
+            // Backfill and deletions can affect readings outside the usual six-hour refresh.
+            let forceReset = chartsPaused
+            chartsPaused = false
+            resetChartsToNow(forceReset: forceReset)
+            if state.visibility.showsClock { stateModel.updateClock() }
         }
         .fullScreenCover(isPresented: $showsExpandedIPadChart) {
             expandedIPadChart
@@ -881,11 +906,14 @@ struct RootHomeView: View {
     }
 
     private var visibleChartState: GlucoseChartState {
-        var state = glucoseChartStateManager.state
-        state.startDate = startDate
-        state.endDate = endDate
+        var display = glucoseChartStateManager.state
+        display.startDate = startDate
+        display.endDate = endDate
+        if scrollCoordinator.isShowingCurrentTimeRange && !showOriginalBGReadingsOnly {
+            display.liveSmoothedReadingDate = state.glucose.liveSmoothedReadingDate
+        }
 
-        return state
+        return display.displayingOriginalReadings(peekColor: originalReadingPeekColor, overlay: showOriginalBGReadings)
     }
 
     private var glucoseDisplayState: RootHomeGlucoseState {
@@ -994,7 +1022,7 @@ struct RootHomeView: View {
     }
 
     private var miniChartState: GlucoseChartState {
-        let state = miniChartStateManager.state
+        let state = miniChartStateManager.state.displayingOriginalReadings(peekColor: originalReadingPeekColor, overlay: false)
 
         return GlucoseChartState(
             startDate: state.startDate,
@@ -1003,7 +1031,7 @@ struct RootHomeView: View {
             dataEndDate: state.dataEndDate,
             bgReadingValues: state.bgReadingValues,
             bgReadingDates: state.bgReadingDates,
-            additionalBgReadingDataSets: [],
+            additionalBgReadingDataSets: state.additionalBgReadingDataSets,
             calibrationPoints: [],
             treatmentPoints: GlucoseChartTreatmentPoints(),
             minimumChartValueInMgDl: ConstantsGlucoseChart.absoluteMinimumChartValueInMgdl,
@@ -1019,6 +1047,10 @@ struct RootHomeView: View {
 
     private var showOriginalBGReadings: Bool {
         !hideOriginalBGReadings && postProcessingEnabled
+    }
+
+    private var originalReadingPeekColor: Color? {
+        showOriginalBGReadingsOnly ? ConstantsGlucoseChart.glucoseOriginalPeekColor : nil
     }
 
     private var postProcessingEnabled: Bool {
@@ -1038,7 +1070,8 @@ struct RootHomeView: View {
     }
 
     private func latestVisibleReadingAtChartEndDate() -> (date: Date, valueInMgDl: Double)? {
-        let readings = zip(glucoseChartStateManager.state.bgReadingDates, glucoseChartStateManager.state.bgReadingValues)
+        let chart = glucoseChartStateManager.state
+        let readings = zip(chart.bgReadingDates, chart.bgReadingValues)
 
         return readings
             .filter { date, value in
@@ -1137,7 +1170,7 @@ struct RootHomeView: View {
     }
 
     private func prepareHistoricalDataIfNeeded(at referenceDate: Date) {
-        guard !scrollCoordinator.isShowingCurrentTimeRange else { return }
+        guard !chartsPaused, !scrollCoordinator.isShowingCurrentTimeRange else { return }
 
         historicalDataCache.prepare(
             around: referenceDate,
@@ -1146,6 +1179,7 @@ struct RootHomeView: View {
     }
 
     private func requestChartState(forceReset: Bool, showsLoading: Bool = true, refreshCachedData: Bool = false) {
+        guard !chartsPaused else { return }
         if showsLoading {
             isLoadingChart = true
             isBackgroundLoadingChart = false
@@ -1155,13 +1189,14 @@ struct RootHomeView: View {
             isBackgroundLoadingChart = true
         }
 
-        glucoseChartStateManager.updateState(endDate: endDate, startDate: startDate, forceReset: forceReset, refreshCachedData: refreshCachedData, showTreatments: showTreatments, showOriginalReadingsOnly: showOriginalBGReadingsOnly) { _ in
+        glucoseChartStateManager.updateState(endDate: endDate, startDate: startDate, forceReset: forceReset, refreshCachedData: refreshCachedData, showTreatments: showTreatments) { _ in
             isLoadingChart = false
             isBackgroundLoadingChart = false
         }
     }
 
     private func requestMiniChartState(forceReset: Bool, refreshCachedData: Bool = false) {
+        guard !chartsPaused else { return }
         let endDate = Date()
         let startDate = endDate.addingTimeInterval(.hours(-miniChartHoursToShowForChart))
 
@@ -1173,15 +1208,15 @@ struct RootHomeView: View {
         requestMiniChartState(forceReset: false, refreshCachedData: true)
     }
 
-    private func resetChartsToNow() {
-        resetMainChartToNow()
-        requestMiniChartState(forceReset: false, refreshCachedData: true)
+    private func resetChartsToNow(forceReset: Bool = false) {
+        resetMainChartToNow(forceReset: forceReset)
+        requestMiniChartState(forceReset: forceReset, refreshCachedData: true)
     }
 
-    private func resetMainChartToNow() {
+    private func resetMainChartToNow(forceReset: Bool = false) {
         scrollCoordinator.resetToNow()
         chartYAxisResetRevision &+= 1
-        requestChartState(forceReset: false, showsLoading: false, refreshCachedData: true)
+        requestChartState(forceReset: forceReset, showsLoading: false, refreshCachedData: true)
     }
 
     private func refreshMainChartForDataChange() {
@@ -1208,17 +1243,15 @@ struct RootHomeView: View {
     }
 
     private func beginOriginalGlucosePeek() {
-        guard postProcessingEnabled, !showOriginalBGReadingsOnly else { return }
+        guard state.controls.postProcessingEnabled, !showOriginalBGReadingsOnly else { return }
 
         showOriginalBGReadingsOnly = true
-        requestChartState(forceReset: false, showsLoading: false)
     }
 
     private func endOriginalGlucosePeek() {
         guard showOriginalBGReadingsOnly else { return }
 
         showOriginalBGReadingsOnly = false
-        requestChartState(forceReset: false, showsLoading: false)
     }
 }
 
@@ -1237,10 +1270,7 @@ private struct IPadExpandedLandscapeChartView: View {
 
     var body: some View {
         LandscapeChartView(stateModel: stateModel, presentation: .expandedIPad)
-            .onChange(of: refreshRevision) { _ in
-                // Keep an expanded iPad chart open safely while new glucose is being persisted.
-                stateModel.refresh()
-            }
+            .modifier(LandscapeChartRefresh(stateModel: stateModel, revision: refreshRevision))
     }
 }
 

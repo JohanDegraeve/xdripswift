@@ -19,7 +19,7 @@ struct GlucoseChartDataSet {
     let bgReadingDates: [Date]
     let seriesIdentifier: String
     let lineColor: Color?
-    let pointColor: Color?
+    var pointColor: Color?
     let lineWidth: Double
     let dash: [CGFloat]
     let showLine: Bool
@@ -112,6 +112,22 @@ struct GlucoseChartState {
     var backgroundBands: [GlucoseChartBackgroundBand]? = nil
     var overlayWindowStartDate: Date? = nil
     var overlayWindowEndDate: Date? = nil
+    var liveSmoothedReadingDate: Date? = nil
+
+    func displayingOriginalReadings(peekColor: Color?, overlay: Bool) -> Self {
+        guard let index = additionalBgReadingDataSets.firstIndex(where: { $0.seriesIdentifier == "original" }) else { return self }
+
+        // Keep the processed readings in the source state for the panned headline.
+        var display = self
+        if let peekColor {
+            display.bgReadingValues = []
+            display.bgReadingDates = []
+            display.additionalBgReadingDataSets[index].pointColor = peekColor
+        } else if !overlay {
+            display.additionalBgReadingDataSets.remove(at: index)
+        }
+        return display
+    }
 
     static func empty(startDate: Date, endDate: Date) -> GlucoseChartState {
         GlucoseChartState(
@@ -198,13 +214,15 @@ struct GlucoseChartTreatmentPoint: Identifiable, Hashable {
     let date: Date
     let yValue: Double
     let treatmentValue: Double
+    let includesInYAxis: Bool
     let label: String?
     let notes: String?
 
-    init(date: Date, yValue: Double, treatmentValue: Double, label: String?, notes: String?, idPrefix: String) {
+    init(date: Date, yValue: Double, treatmentValue: Double, label: String?, notes: String?, idPrefix: String, includesInYAxis: Bool = true) {
         self.date = date
         self.yValue = yValue
         self.treatmentValue = treatmentValue
+        self.includesInYAxis = includesInYAxis
         self.label = label
         self.notes = notes
         self.id = "\(idPrefix)-\(date.timeIntervalSince1970)-\(treatmentValue)-\(yValue)"

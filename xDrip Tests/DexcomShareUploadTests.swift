@@ -11,19 +11,35 @@ import SwiftUI
 @testable import xdrip
 
 private final class ShareUploadURLProtocol: URLProtocol {
-    static var handler: ((URLRequest) -> (Int, Data))!
-    static var delay: TimeInterval = 0
+    private static let lock = NSLock()
+    private static var stub: (handler: ((URLRequest) -> (Int, Data))?, delay: TimeInterval) = (nil, 0)
+
+    static var handler: ((URLRequest) -> (Int, Data))? {
+        get { lock.withLock { stub.handler } }
+        set { lock.withLock { stub.handler = newValue } }
+    }
+
+    static var delay: TimeInterval {
+        get { lock.withLock { stub.delay } }
+        set { lock.withLock { stub.delay = newValue } }
+    }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
-        let result = Self.handler(request)
+        let (handler, delay) = Self.lock.withLock { Self.stub }
+        // A cancelled session may still start a queued request while the test is tearing down.
+        guard let handler else {
+            client?.urlProtocol(self, didFailWithError: URLError(.cancelled))
+            return
+        }
+        let result = handler(request)
         let finish = {
             self.client?.urlProtocol(self, didReceive: HTTPURLResponse(url: self.request.url!, statusCode: result.0, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
             self.client?.urlProtocol(self, didLoad: result.1)
             self.client?.urlProtocolDidFinishLoading(self)
         }
-        if Self.delay > 0 { DispatchQueue.global().asyncAfter(deadline: .now() + Self.delay, execute: finish) }
+        if delay > 0 { DispatchQueue.global().asyncAfter(deadline: .now() + delay, execute: finish) }
         else { finish() }
     }
     override func stopLoading() {}
@@ -384,6 +400,70 @@ private final class ShareUploadURLProtocol: URLProtocol {
         XCTAssertNil(manager.state.authenticationError)
         XCTAssertNotNil(manager.state.lastConnection)
         XCTAssertEqual(DexcomShareUploadPresentation.resolve(defaults: defaults, state: manager.state).title, Texts_SettingsView.shareUploadFailed)
+    }
+
+    func testLateWatchReadingsRetryIndividuallyAndKeepTheirReceiptsAcrossLaunch() async {
+        let cursor = Date().addingTimeInterval(-60)
+        let earlier = cursor.addingTimeInterval(-600)
+        let later = cursor.addingTimeInterval(-300)
+        defaults.timeStampLatestDexcomShareUploadedBgReading = cursor
+        let requests = LockedRequests()
+        let id = identifier
+        ShareUploadURLProtocol.handler = { request in
+            guard request.url!.path.contains("PostReceiver") else { return (200, id) }
+            requests.append(request)
+            switch requests.paths.count {
+            case 1: return (500, Data(#"{"Code":"DuplicateEgvPosted"}"#.utf8))
+            case 2: return (503, Data())
+            default: return (200, Data())
+            }
+        }
+        func manager() -> DexcomShareUploadManager {
+            DexcomShareUploadManager(defaults: defaults, session: session, activityHandler: { _ in },
+                makeBackfill: { earliest, latest, evaluated in
+                    XCTAssertLessThan(earliest, earlier)
+                    XCTAssertEqual(latest, cursor)
+                    return [.init(measuredAt: earlier, payload: ["Value": 101]),
+                            .init(measuredAt: later, payload: ["Value": 102])].filter { !evaluated.contains($0.measuredAt) }
+                }, makeBatch: { _, _ in nil })
+        }
+
+        await manager().uploadIfNeeded(lastConnectionStatusChangeTimeStamp: nil)
+        XCTAssertEqual(requests.paths.count, 2)
+        await manager().uploadIfNeeded(lastConnectionStatusChangeTimeStamp: nil)
+        XCTAssertEqual(requests.paths.count, 3)
+        await manager().uploadIfNeeded(lastConnectionStatusChangeTimeStamp: nil)
+        XCTAssertEqual(requests.paths.count, 3)
+        XCTAssertEqual(defaults.timeStampLatestDexcomShareUploadedBgReading, cursor)
+    }
+
+    func testForwardUploadKeepsItsCadenceDecisionWhenLookingForLateWatchReadings() async {
+        let previous = Date().addingTimeInterval(-900)
+        let evaluated = previous.addingTimeInterval(300)
+        let latest = previous.addingTimeInterval(600)
+        defaults.timeStampLatestDexcomShareUploadedBgReading = previous
+        let requests = LockedRequests()
+        let id = identifier
+        ShareUploadURLProtocol.handler = { request in
+            if request.url!.path.contains("PostReceiver") {
+                requests.append(request)
+                return (200, Data())
+            }
+            return (200, id)
+        }
+        let manager = DexcomShareUploadManager(defaults: defaults, session: session, activityHandler: { _ in },
+            makeBackfill: { _, _, receipts in
+                XCTAssertTrue(receipts.contains(evaluated))
+                return []
+            },
+            makeBatch: { from, _ in
+                from == previous ? .init(readings: [["Value": 102]], latestReading: latest, evaluatedWatchReadings: [evaluated]) : nil
+            })
+
+        await manager.uploadIfNeeded(lastConnectionStatusChangeTimeStamp: nil)
+        await manager.uploadIfNeeded(lastConnectionStatusChangeTimeStamp: nil)
+        XCTAssertEqual(requests.paths.count, 1)
+        XCTAssertEqual(defaults.timeStampLatestDexcomShareUploadedBgReading, latest)
     }
 
     func testPresentationAgeConfigurationAndSchedulePrecedence() {

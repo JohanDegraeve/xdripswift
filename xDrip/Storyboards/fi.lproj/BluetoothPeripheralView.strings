@@ -201,3 +201,15 @@
 "bluetoothAccessNotEnabled" = "Bluetoothin käyttöä ei ole otettu käyttöön";
 "bluetoothAccessInstructions" = "Muodosta yhteys avaamalla Asetukset → Tietosuoja ja suojaus → Bluetooth ja salli Bluetoothin käyttö sovellukselle %@.";
 "bluetoothAccessRestrictedInstructions" = "Laitteen rajoitukset estävät Bluetoothin käytön. Tarkista Ruutuaika tai ota yhteyttä laitteen ylläpitäjään Bluetoothin käytön sallimiseksi.";
+
+/* Generic heartbeat setup */
+"addHeartbeat" = "Lisää heartbeat";
+"nearbyDevices" = "Lähistöllä olevat laitteet";
+"nearbyLibreDevices" = "Libre-laitteet";
+"nearbyOtherDevices" = "Muut laitteet";
+"filterNearbyDevices" = "Suodata laitteen nimen mukaan";
+"noMatchingNearbyDevices" = "Ei vastaavia laitteita";
+"manualDeviceEntry" = "Manuaalinen syöttö";
+"heartbeatPreparation" = "Sulje lähdesovellus pakotetusti ennen yhdistämistä. Voit avata sen uudelleen, kun yhteys on muodostettu.";
+"heartbeatManualPlaceholder" = "Bluetooth-asetuksissa näkyvä nimi";
+"connectToNearbyDevice" = "Yhdistetäänkö laitteeseen %@?";

@@ -1,28 +1,150 @@
 //
 //  DirectWatchCollector.swift
-//  xDrip Watch App
+//  xDrip4iOS Watch app
 //
 //  Created by Paul Plant on 12/10/26.
 //  Copyright © 2026 Johan Degraeve. All rights reserved.
 //
 
 import Foundation
-@preconcurrency import CoreBluetooth
 import Combine
 import UserNotifications
 import WatchConnectivity
 import WatchKit
 
+struct DirectWatchConnectionDetail {
+    let title: String
+    let value: String
+}
+
+struct DirectWatchDisplaySettings {
+    let sensorStartDate: Date
+    let isMgDl: Bool
+    let low: Double
+    let high: Double
+}
+
+/// Synchronous services used by the configured Watch radio on the main actor.
+@MainActor protocol DirectWatchConfiguredRadioDelegate: AnyObject {
+    var radioConfiguration: DirectWatchConfiguredSetup? { get }
+    var collectionIsEnabled: Bool { get }
+    var isPaused: Bool { get }
+    var storageFailed: Bool { get }
+    var status: String { get }
+
+    func setConfiguredRadioStatus(_ status: String)
+    func recordConfiguredConnection(at date: Date)
+    func start()
+    func save() -> Bool
+    func log(_ message: String)
+    func sync()
+    @discardableResult func acceptConfiguredReading(_ reading: DirectWatchBgReading) -> Bool
+    func configuredBackfillContext(for sensorSessionID: String) -> (startedAt: Date, readingTimes: [Date])?
+}
+
+/// Native state stored alongside the configured binding across Watch launches.
+struct DirectWatchConfiguredRadioRecovery {
+    var peripheralID: UUID?
+    var connectionRequestedAt: Date?
+    var lastCycleCompletedAt: Date?
+    var delayOptionUnavailable = false
+}
+
+@MainActor protocol DirectWatchConfiguredRadio: AnyObject {
+    var recovery: DirectWatchConfiguredRadioRecovery { get set }
+    var recoveryDiagnostics: String { get }
+    var connectionDetails: [DirectWatchConnectionDetail] { get }
+    var displaySettings: DirectWatchDisplaySettings? { get }
+    var backgroundReadFinished: Bool { get }
+    var uploadServices: [DirectWatchUploadService] { get }
+
+    func attach(to delegate: any DirectWatchConfiguredRadioDelegate)
+    func decodeConfiguration(_ data: Data) -> DirectWatchConfiguredSetup?
+    func isValidConfiguration(_ configuration: DirectWatchConfiguredSetup) -> Bool
+    func setupEffects(_ previous: DirectWatchConfiguredSetup?, _ next: DirectWatchConfiguredSetup?)
+        -> (restartBluetooth: Bool, credentialsChanged: Bool)
+    func setupDiagnostics(for configuration: DirectWatchConfiguredSetup?) -> String
+    func alertSettings(for configuration: DirectWatchConfiguredSetup) -> DirectWatchMessages.GrantRequest.Settings.Alerts
+    func updateCredentials(for configuration: DirectWatchConfiguredSetup?)
+    func applyConfiguration()
+    func forgetSavedPeripheral()
+    func clearLastCompletedCycle()
+    func restoreInactiveConnection()
+    func start()
+    func stop()
+    func foreground()
+    func background()
+    func connect()
+    func stopScanning()
+    func resetBluetoothConnection() -> Bool
+}
+
+@MainActor protocol DirectWatchSingleLinkRadio: AnyObject {
+    var deviceID: String { get }
+    var sensorStartDate: Date { get }
+    var physicalSensorSessionId: String { get }
+    var uploadServices: Set<DirectWatchUploadService> { get }
+    var connection: DirectWatchSingleLinkConnection { get }
+    var onConnectionChange: ((DirectWatchSingleLinkConnection.State) -> Void)? { get set }
+    var canReset: Bool { get }
+
+    func start()
+    func resume(peripheralID: UUID?) -> Bool
+    func setBackfillStart(_ startedAt: Date)
+    func readCurrentPeripheralID(_ receive: @escaping @MainActor (UUID) -> Void)
+    func handleBluetoothWake(isCurrent: () -> Bool, log: (String) -> Void) async
+    func retryStalledReconnect(peripheralID: UUID) async -> Bool
+    func prepareForReset() async -> Bool
+    func startAfterReset() -> Bool
+    func releaseForHandoff(recordStoppedPeripheral: (UUID, DirectWatchStoppedPeripheralEvidence) -> Void) async -> Data?
+    func stopForRevocation() async
+}
+
+extension DirectWatchSingleLinkRadio {
+    func setBackfillStart(_ startedAt: Date) {}
+}
+
+@MainActor protocol DirectWatchSingleLinkRadioFactory {
+    static var restartRecordFileName: String { get }
+
+    static func isValidAdoption(_ adoption: Data, for binding: DirectWatchPolicyControls.Binding) -> Bool
+    /// Validate and prepare the radio without starting Bluetooth.
+    static func prepare(
+        for binding: DirectWatchPolicyControls.Binding, adoption: Data,
+        log: @escaping @MainActor @Sendable (String) -> Void,
+        onSample: @escaping (any DirectWatchSingleLinkRadio, DirectWatchBgReading) -> Void
+    ) -> (any DirectWatchSingleLinkRadio)?
+    static func matchesStoppedPeripheral(
+        _ evidence: DirectWatchStoppedPeripheralEvidence, adoption: Data, for binding: DirectWatchPolicyControls.Binding
+    ) -> Bool
+    static func releaseAfterRestart(
+        adoption: Data, for binding: DirectWatchPolicyControls.Binding, peripheralID: UUID, evidence: DirectWatchStoppedPeripheralEvidence
+    ) async -> Data?
+}
+
 /// Collects native readings on the Watch and retains them until the phone acknowledges them.
-/// CoreBluetooth callbacks and collector state are handled on the main queue.
-@MainActor final class DirectWatchCollector: NSObject, ObservableObject, @preconcurrency CBCentralManagerDelegate, @preconcurrency CBPeripheralDelegate, @preconcurrency DexcomG7AuthSessionTransport {
-    struct CollectionFeedback: Equatable { let id = UUID(); let isPaused: Bool }
+/// Radio effects and collector state are handled on the main actor.
+/// Owns the Watch reading archive, alerts, uploads and iPhone acknowledgement queue.
+///
+/// Dexcom can start or pause its own Bluetooth slot locally. Libre 2 EU and
+/// Libre 3 start after the current collector has released the sensor and a
+/// matching grant has been saved. Both paths commit readings through the same
+/// archive before sending them to the iPhone or evaluating Watch alerts.
+@MainActor final class DirectWatchCollector: NSObject, ObservableObject, DirectWatchConfiguredRadioDelegate {
+    struct CollectionFeedback: Equatable {
+        let id = UUID()
+        let symbol: String
+        let accessibilityLabel: String
+        let drawsOuterRing: Bool
+    }
     @Published private(set) var status = TextsDirectWatch.collectionOff
-    @Published private(set) var readings: [DirectWatchReading] = []
+    @Published private(set) var readings: [DirectWatchBgReading] = []
     @Published private(set) var collectionSessions: [DirectWatchCollectionSession] = []
     @Published private(set) var pendingCount = 0
     @Published private(set) var lastConnectedAt: Date?
     @Published private(set) var phoneBLECollectionPaused = false
+    @Published private var confirmedStandbyGeneration = UserDefaults.standard
+        .string(forKey: ConstantsDirectWatch.confirmedLibreStandbyKey).flatMap(UUID.init(uuidString:))
     @Published private(set) var collectionControl: DirectWatchCollectionControl?
     @Published private(set) var collectionFeedback: CollectionFeedback?
     // A local Watch choice, independent of phone configuration and collection pause/resume.
@@ -40,51 +162,129 @@ import WatchKit
     var collectionResumedAt: Date? { collectionControl?.resumedAt(for: connectionIdentity) }
     // Configured means a binding exists. Enabled additionally requires an available sensor
     // configuration and an unpaused local choice. Keep those states separate during suspension.
-    private var collectionIsEnabled: Bool { isConfigured && configuration != nil && !isPaused }
+    private var configuredRadioIsAvailable: Bool { hasConfiguredRadio && !singleLinkBlocksConfiguredRadio }
+    var collectionIsEnabled: Bool {
+        DirectWatchPolicyControls.canCollect(configured: isConfigured, available: configuredRadioIsAvailable, paused: isPaused)
+    }
+    var watchActions: DirectWatchPolicyControls.ActionAvailability {
+        DirectWatchPolicyControls.watchActions(configured: isConfigured, available: configuredRadioIsAvailable, paused: isPaused,
+                                               binding: connectionIdentity, storageFailed: storageFailed)
+    }
     var collectionAllowsCloudUpload: Bool { collectionIsEnabled && !storageFailed }
+    var supportedUploadServices: [DirectWatchUploadService] { configuredRadio.uploadServices }
+    private var stagingUploadServices: Set<DirectWatchUploadService> {
+        if let activeSingleLink {
+            guard activeSingleLink.alerts != nil, uploadCoordinator.cloudUploadEnabled,
+                  let revision = activeSingleLink.settings?.revision else { return [] }
+            return activeSingleLink.radio.uploadServices.intersection(uploadCoordinator.singleLinkReadyServices(revision: revision))
+        }
+        return uploadCoordinator.cloudUploadEnabled ? Set(supportedUploadServices) : []
+    }
 
-    var latestReadingAt: Date? {
-        guard let configuration else { return nil }
-        return readings.first { $0.belongs(to: configuration) }?.measuredAt
+    private func mayDeliverUpload(to service: DirectWatchUploadService) -> Bool {
+        (collectionAllowsCloudUpload || activeSingleLink != nil) && stagingUploadServices.contains(service)
+    }
+
+    private var returnedUploadGrantID: DirectWatchPolicyControls.Grant.ID? {
+        guard !storageFailed, !retiringSingleLinkGrant, case .watch(let id, .returned)? = watchGrant,
+              DirectWatchSingleLinkPolicy.hasReadyStandby(watchStandby, for: id) else { return nil }
+        return id
+    }
+
+    private func returnedReadingIDs(
+        for id: DirectWatchPolicyControls.Grant.ID, revision: Double, ownership: KeyPath<DirectWatchBgReading, Bool?>
+    ) -> Set<String>? {
+        guard !isConfigured, configuration == nil, returnedUploadGrantID == id,
+              configurationRevision == revision, uploadCoordinator.allowsReturnedUpload(at: revision) else { return nil }
+        return Set(readings.lazy.filter { $0.collectionSessionId == id.generation && $0[keyPath: ownership] == true }.map(\.id))
+    }
+
+    var activeSingleLinkSensorStartDate: Date? { activeSingleLink?.radio.sensorStartDate }
+    var activeLibreCollectionID: UUID? { activeSingleLink?.id.generation }
+
+    var activePhysicalSensorSessionId: String? {
+        if let activeSingleLink { return activeSingleLink.radio.physicalSensorSessionId }
+        guard isConfigured, let configuration, let sensorSessionBinding,
+              sensorSessionBinding.matches(configuration) else { return nil }
+        return sensorSessionBinding.physicalSensorSessionId
+    }
+
+    func currentReadings(at now: Date = .now) -> LazyFilterSequence<[DirectWatchBgReading]> {
+        let sessionId = activePhysicalSensorSessionId
+        let latestMeasurement = now.addingTimeInterval(60)
+        return readings.lazy.filter { $0.physicalSensorSessionId == sessionId && $0.timeStamp <= latestMeasurement }
+    }
+
+    var latestReadingAt: Date? { currentReadings().first?.timeStamp }
+
+    struct SingleLinkConnectionStatus {
+        let link: DirectWatchSingleLinkConnection
+        let latestReadingAt: Date?
+        let uploadServices: [DirectWatchUploadService]
+        let collectionAllowsUpload: Bool
+
+        func readingStatus(at now: Date) -> DirectWatchReadingStatus {
+            DirectWatchReadingStatus(singleLinkConnection: link, latestReadingAt: latestReadingAt, now: now)
+        }
+    }
+
+    var showsCollectionView: Bool { hasConfiguredRadio || showsLibreConnection }
+
+    func readingStatus(at now: Date) -> DirectWatchReadingStatus {
+        if let singleLink = singleLinkConnectionStatus(at: now) { return singleLink.readingStatus(at: now) }
+        if showsLibreConnection {
+            let status = handoffStatus(pending: nil)
+            if status.isInStandby { return .phoneCollecting }
+            return status.needsRecovery ? .suspended : .connecting
+        }
+        return DirectWatchReadingStatus(isConfigured: isConfigured, isSuspended: !hasConfiguredRadio,
+                                        latestReadingAt: latestReadingAt, now: now, isPaused: isPaused,
+                                        resumedAt: collectionResumedAt, lastConnectedAt: lastConnectedAt)
+    }
+
+    func singleLinkConnectionStatus(at now: Date) -> SingleLinkConnectionStatus? {
+        guard !retiringSingleLinkGrant, let grant = activeSingleLink else { return nil }
+        let latestMeasurement = now.addingTimeInterval(60)
+        let latestReadingAt = readings.first {
+            $0.timeStamp <= latestMeasurement &&
+                $0.belongsToSingleLinkCollection(grant.id.generation, physicalSensorSessionID: grant.radio.physicalSensorSessionId)
+        }?.timeStamp
+        return SingleLinkConnectionStatus(link: grant.radio.connection, latestReadingAt: latestReadingAt,
+                                          uploadServices: Array(grant.radio.uploadServices),
+                                          collectionAllowsUpload: !stagingUploadServices.isEmpty)
+    }
+
+    var connectionDetails: [DirectWatchConnectionDetail] { configuredRadio.connectionDetails }
+    var displaySettings: DirectWatchDisplaySettings? { configuredRadio.displaySettings }
+    var alertSettings: DirectWatchMessages.GrantRequest.Settings.Alerts? {
+        if let activeSingleLink { return activeSingleLink.alerts }
+        return configuration.map { configuredRadio.alertSettings(for: $0) }
     }
 
     @Published private(set) var isConfigured = false
-    private(set) var configuration: DirectWatchConfiguration?
+    private var configuration: DirectWatchConfiguredSetup?
+    var radioConfiguration: DirectWatchConfiguredSetup? { configuration }
+    var hasConfiguredRadio: Bool { configuration != nil }
+    private var showsLibreConnection: Bool {
+        !hasConfiguredRadio && !isConfigured && DirectWatchSingleLinkPolicy.showsWatchConnection(
+            standby: watchStandby, watchGrant: watchGrant, confirmedStandbyGeneration: confirmedStandbyGeneration
+        )
+    }
     private var connectionIdentity: DirectWatchConnectionIdentity?
-    private var central: CBCentralManager?
-    private var peripheral: CBPeripheral?
-    private var auth: CBCharacteristic?
-    private var control: CBCharacteristic?
-    private var authStream: CBCharacteristic?
-    private var g7AuthSession: DexcomG7AuthSession?
-    private var g7Authenticated = false
-    private var g7GlucoseRequested = false
-    private var g7AuthenticationBlocked = false
-    private var authSent = false
-    private var challengeSent = false
-    private var clock: (seconds: UInt32, start: UInt32, epoch: Date)?
-    private var timeout: Timer?
-    private var connectionTimeout: Timer?
-    private var connectionRequestedAt: Date?
-    private var lastCycleCompletedAt: Date?
-    private var failedConnectionAttempts = 0
-    private var connectionIsActive = false
-    private var cycleCompletedThisConnection = false
-    private var delayOptionUnavailable = false
-    private var lastRequestUsedDelayOption = false
-    private var connectionRequestBlocked = false
-    private var recoveryCallbackTimeout: Timer?
-    private var pendingRecovery: DirectWatchCollectionPolicy.PendingRecovery?
-    private var savedPeripheralRetryCount = 0
-    private var discoveryFallbackStartedAt: Date?
-    private var discoveryFallbackTimeout: Timer?
-    private var isForeground = false
+    private var sensorSessionBinding: SensorSessionBinding?
+    private let configuredRadio: any DirectWatchConfiguredRadio
+    private let singleLinkRadioFactory: any DirectWatchSingleLinkRadioFactory.Type
     private var liveSyncID: UUID?
     private var liveSyncStartedAt: Date?
     private var liveSyncTimeout: Timer?
     private var lastQueuedBatchData: Data?
     private var lastQueuedBatchAt = Date.distantPast
+    private var deferredSyncReadingIDs: [String: Date] = [:]
+    private var deferredSyncRetryTimer: Timer?
     private var lastSync = Date.distantPast
+    private let readingContextQueue = DispatchQueue(label: "DirectWatchCollector.readingContext", qos: .utility)
+    private var readingContextInFlight = false
+    private var lastReadingContextSubmissionID: String?
     // Separate timers let an Urgent Low alert follow a Low alert immediately.
     private var lastUrgentLowAlert = UserDefaults.standard.object(forKey: ConstantsDirectWatch.lastUrgentLowAlertKey) as? Date
     private var lastLowAlert = UserDefaults.standard.object(forKey: ConstantsDirectWatch.lastLowAlertKey) as? Date
@@ -95,25 +295,80 @@ import WatchKit
     private var reportLogSnapshot: (id: String, data: Data, createdAt: TimeInterval)?
     private var pendingIDs: Set<String> = []
     private var configurationRevision: Double = 0
-    private var storageFailed = false
-    private var requestedNotifications = false
+    private(set) var storageFailed = false
+    private(set) var watchStandby: DirectWatchPolicyControls.Standby?
+    private(set) var watchGrant: DirectWatchPolicyControls.Grant?
+    private typealias GrantSettings = DirectWatchMessages.GrantRequest.Settings
+    private struct SingleLinkRestart: Codable, Equatable {
+        struct Settings: Codable, Equatable {
+            let revision: Double
+            let alerts: GrantSettings.Alerts?
+            var phoneSyncDisabled: Bool? = nil
 
-    private let service = CBUUID(string: "F8083532-849E-531C-C594-30F1F86A4EA5")
-    private let advertisement = CBUUID(string: "FEBC")
-    private let authUUID = CBUUID(string: "F8083535-849E-531C-C594-30F1F86A4EA5")
-    private let controlUUID = CBUUID(string: "F8083534-849E-531C-C594-30F1F86A4EA5")
-    private let authStreamUUID = CBUUID(string: "F8083538-849E-531C-C594-30F1F86A4EA5")
+            var isValid: Bool { revision.isFinite && revision > 0 && (alerts?.isValid ?? true) }
+        }
+
+        let id: DirectWatchPolicyControls.Grant.ID
+        let adoption: Data
+        var collectionStartedAt: Date? = nil
+        var peripheralID: UUID? = nil
+        var stoppedPeripheral: DirectWatchStoppedPeripheralEvidence? = nil
+        var settings: Settings? = nil
+        var watchCollectionAdjustment: WatchCollectionAdjustment? = nil
+        var stalledReconnectAttemptedForReadingID: String? = nil
+    }
+    private struct LiveSingleLinkGrant {
+        var restart: SingleLinkRestart
+        var id: DirectWatchPolicyControls.Grant.ID { restart.id }
+        let radio: any DirectWatchSingleLinkRadio
+        let activatedAt = Date.now
+        let collectionStartedAt: Date
+        var settings: SingleLinkRestart.Settings? { restart.settings.flatMap { $0.isValid ? $0 : nil } }
+        var alerts: GrantSettings.Alerts?
+    }
+    private var liveSingleLinkGrant: LiveSingleLinkGrant? {
+        willSet {
+            if newValue?.alerts != liveSingleLinkGrant?.alerts { objectWillChange.send() }
+        }
+    }
+    private var retiringSingleLinkGrant = false
+    private var singleLinkReset: Task<Bool, Never>?
+    private var stalledReconnectCheck: Task<Void, Never>?
+    private var recoveringStalledReconnect = false
+    private var activeSingleLink: LiveSingleLinkGrant? {
+        guard !storageFailed, let grant = liveSingleLinkGrant,
+              DirectWatchSingleLinkPolicy.collectingGrantID(onWatch: watchGrant) == grant.id else { return nil }
+        return grant
+    }
+    private var singleLinkBlocksConfiguredRadio: Bool { DirectWatchSingleLinkPolicy.blocksConfiguredRadio(watchGrant) }
+    private var requestedNotifications = false
     private let storeURL = DirectWatchCompatibility.collectorStoreURL(in: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])
     private let logURL = DirectWatchCompatibility.logURL(in: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0])
+
+    private struct SensorSessionBinding: Codable {
+        let physicalSensorSessionId: String
+        let connection: DirectWatchConnectionIdentity
+        let sensorStartDate: Date
+
+        func matches(_ configuration: DirectWatchConfiguredSetup) -> Bool {
+            connection == configuration.connectionIdentity && sensorStartDate == configuration.sensorStartDate
+        }
+
+        func retained(for configuration: DirectWatchConfiguredSetup?, isConfigured: Bool) -> Self? {
+            guard isConfigured, configuration.map(matches) != false else { return nil }
+            return self
+        }
+    }
 
     // Bluetooth objects are transient. Persist only their identifier and recovery clocks so
     // watchOS restoration can reuse the same pending connection after an app update.
     private struct Store: Codable {
         var collectionControl: DirectWatchCollectionControl?
         var collectionSessions: [DirectWatchCollectionSession]?
-        var configuration: DirectWatchConfiguration?
+        var configuration: DirectWatchConfiguredSetup?
         var revision: Double
-        var readings: [DirectWatchReading]
+        var readings: [DirectWatchBgReading]
+        var sensorSessionBinding: SensorSessionBinding?
         var pendingIDs: Set<String>
         var peripheralID: UUID?
         var connectionRequestedAt: Date?
@@ -122,51 +377,69 @@ import WatchKit
         var delayOptionUnavailable: Bool?
         var connectionIdentity: DirectWatchConnectionIdentity?
         var isConfigured: Bool?
+        var watchStandby: DirectWatchPolicyControls.Standby?
+        var watchGrant: DirectWatchPolicyControls.Grant?
     }
-    private var peripheralID: UUID?
 
     // MARK: - Initialization and stored data
 
-    init(uploadCoordinator: DirectWatchUploadCoordinator? = nil) {
+    init(
+        configuredRadio: any DirectWatchConfiguredRadio,
+        singleLinkRadioFactory: any DirectWatchSingleLinkRadioFactory.Type,
+        uploadCoordinator: DirectWatchUploadCoordinator? = nil
+    ) {
+        self.configuredRadio = configuredRadio
+        self.singleLinkRadioFactory = singleLinkRadioFactory
         self.uploadCoordinator = uploadCoordinator ?? DirectWatchUploadCoordinator()
         super.init()
+        configuredRadio.attach(to: self)
         // Pausing collection holds both queues. A request already sent can still finish.
         self.uploadCoordinator.nightscoutUploader.collectionAllowsUpload = { [weak self] in
-            self?.collectionAllowsCloudUpload == true && self?.uploadCoordinator.cloudUploadEnabled == true
+            self?.mayDeliverUpload(to: .nightscout) == true
         }
-        self.uploadCoordinator.dexcomShareUploader.collectionAllowsUpload = self.uploadCoordinator.nightscoutUploader.collectionAllowsUpload
+        self.uploadCoordinator.nightscoutUploader.returnedGrantReadingIDs = { [weak self] id, revision in
+            self?.returnedReadingIDs(for: id, revision: revision, ownership: \.watchNightscoutOwned)
+        }
+        self.uploadCoordinator.dexcomShareUploader.collectionAllowsUpload = { [weak self] in
+            self?.mayDeliverUpload(to: .dexcomShare) == true
+        }
         self.uploadCoordinator.nightscoutUploader.onDiagnostic = { [weak self] message in
             DispatchQueue.main.async { self?.log(message) }
+        }
+        self.uploadCoordinator.dexcomShareUploader.returnedGrantReadingIDs = { [weak self] id, revision in
+            self?.returnedReadingIDs(for: id, revision: revision, ownership: \.watchDexcomShareOwned)
         }
         self.uploadCoordinator.dexcomShareUploader.onDiagnostic = { [weak self] message in
             DispatchQueue.main.async { self?.log("Dexcom Share: \(message)") }
         }
-        if let data = try? Data(contentsOf: storeURL) {
-            do {
-                let store = try JSONDecoder().decode(Store.self, from: data)
-                restore(store)
-            } catch {
-                storageFailed = true
-                status = TextsDirectWatch.storageReadFailed
-            }
+        do {
+            let data = try Data(contentsOf: storeURL)
+            restore(try JSONDecoder().decode(Store.self, from: data))
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            // The first launch has no snapshot.
+        } catch {
+            storageFailed = true
+            status = TextsDirectWatch.storageReadFailed
         }
         if let text = try? String(contentsOf: logURL, encoding: .utf8) { journal = text.components(separatedBy: "\n").filter { !$0.isEmpty } }
         if !storageFailed {
             self.uploadCoordinator.reconcileStagedReadings(in: readings)
         }
-        configureG7Authentication()
+        configuredRadio.applyConfiguration()
         if configuration == nil && isConfigured { status = TextsDirectWatch.suspendedCheckPhone }
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
-        log("Direct to Watch collector 11 launched, app build=\(build), pending=\(pendingCount), savedPeripheral=\(peripheralID != nil), delayOptionUnavailable=\(delayOptionUnavailable), recovery=backgroundWakeSavedRetry, background BLE remains subject to watchOS limits")
+        log("Direct to Watch collector 11 launched, app build=\(build), pending=\(pendingCount), \(configuredRadio.recoveryDiagnostics)")
         if isPaused {
             status = TextsDirectWatch.paused
-            // Restore only to cancel any OS-held connection left across a process restart.
-            central = CBCentralManager(delegate: self, queue: .main, options: [CBCentralManagerOptionRestoreIdentifierKey: DirectWatchCompatibility.centralRestorationIdentifier])
+            configuredRadio.restoreInactiveConnection()
         }
         if collectionIsEnabled && !storageFailed {
             updateCollectionSessions()
             if save() { start() }
         }
+        if singleLinkBlocksConfiguredRadio { self.uploadCoordinator.restoreSingleLinkUploads(revision: nil) }
+        restoreSingleLinkRadio()
+        if returnedUploadGrantID != nil { self.uploadCoordinator.retryPendingUploads() }
         // Old automatic high and sensor alerts are no longer part of the Watch alert settings.
         clearNotifications(collectionIsEnabled && !storageFailed
                            ? ConstantsDirectWatch.glucoseNotificationIDs + ConstantsDirectWatch.sensorNotificationIDs
@@ -176,39 +449,47 @@ import WatchKit
     }
 
     // A single snapshot defines both the on-disk format and rollback after a failed save.
-    // Keep old optional fields decodable: phone and Watch updates need not happen together.
     private var storedState: Store {
-        Store(collectionControl: collectionControl, collectionSessions: collectionSessions,
-              configuration: configuration, revision: configurationRevision,
-              readings: readings, pendingIDs: pendingIDs, peripheralID: peripheralID,
-              connectionRequestedAt: connectionRequestedAt, lastConnectedAt: lastConnectedAt,
-              lastCycleCompletedAt: lastCycleCompletedAt, delayOptionUnavailable: delayOptionUnavailable,
-              connectionIdentity: connectionIdentity, isConfigured: isConfigured)
+        let recovery = configuredRadio.recovery
+        return Store(collectionControl: collectionControl, collectionSessions: collectionSessions,
+                     configuration: configuration, revision: configurationRevision,
+                     readings: readings, sensorSessionBinding: sensorSessionBinding, pendingIDs: pendingIDs, peripheralID: recovery.peripheralID,
+                     connectionRequestedAt: recovery.connectionRequestedAt, lastConnectedAt: lastConnectedAt,
+                     lastCycleCompletedAt: recovery.lastCycleCompletedAt, delayOptionUnavailable: recovery.delayOptionUnavailable,
+                     connectionIdentity: connectionIdentity, isConfigured: isConfigured, watchStandby: watchStandby,
+                     watchGrant: watchGrant)
     }
 
     private func restore(_ store: Store) {
-        collectionControl = store.collectionControl
-        collectionSessions = store.collectionSessions ?? []
-        configuration = store.configuration
-        configurationRevision = store.revision
+        let restored = DirectWatchPolicyControls.restore(
+            configuration: store.configuration, control: store.collectionControl, revision: store.revision,
+            savedBinding: store.connectionIdentity, savedIsConfigured: store.isConfigured, sessions: store.collectionSessions
+        )
+        collectionControl = restored.control
+        collectionSessions = restored.sessions
+        configuration = restored.configuration
+        configurationRevision = restored.revision
         readings = store.readings
-        pendingIDs = store.pendingIDs
-        peripheralID = store.peripheralID
-        connectionRequestedAt = store.connectionRequestedAt
+        // Keep any archived readings for diagnosis, but do not resend history from
+        // before the Watch took over collection.
+        pendingIDs = store.pendingIDs.intersection(readingsWithinSessions.map(\.id))
+        configuredRadio.recovery.peripheralID = store.peripheralID
+        configuredRadio.recovery.connectionRequestedAt = store.connectionRequestedAt
         lastConnectedAt = store.lastConnectedAt
-        lastCycleCompletedAt = store.lastCycleCompletedAt
-        delayOptionUnavailable = store.delayOptionUnavailable ?? false
-        connectionIdentity = store.connectionIdentity ?? store.configuration?.connectionIdentity
-        isConfigured = store.isConfigured ?? (store.configuration != nil)
+        configuredRadio.recovery.lastCycleCompletedAt = store.lastCycleCompletedAt
+        configuredRadio.recovery.delayOptionUnavailable = store.delayOptionUnavailable ?? false
+        connectionIdentity = restored.binding
+        isConfigured = restored.isConfigured
+        watchStandby = store.watchStandby
+        watchGrant = store.watchGrant
+        sensorSessionBinding = store.sensorSessionBinding?.retained(for: store.configuration, isConfigured: isConfigured)
         pendingCount = pendingIDs.count
     }
 
     /// A completed atomic write is the boundary for changing controls and acknowledging samples.
-    @discardableResult private func save() -> Bool {
+    @discardableResult func save() -> Bool {
         do {
-            try FileManager.default.createDirectory(at: storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(storedState)
-            try data.write(to: storeURL, options: .atomic)
+            try DirectWatchSettings.writeJSONAtomically(storedState, to: storeURL)
             pendingCount = pendingIDs.count
             return true
         } catch {
@@ -218,7 +499,36 @@ import WatchKit
         }
     }
 
-    private func log(_ message: String) {
+    private var singleLinkRestartURL: URL {
+        storeURL.deletingLastPathComponent().appendingPathComponent(singleLinkRadioFactory.restartRecordFileName)
+    }
+
+    private func readSingleLinkRestart() throws -> SingleLinkRestart {
+        try JSONDecoder().decode(SingleLinkRestart.self, from: Data(contentsOf: singleLinkRestartURL))
+    }
+
+    private func saveSingleLinkRestart(_ restart: SingleLinkRestart) -> Bool {
+        do {
+            try DirectWatchSettings.writeJSONAtomically(restart, to: singleLinkRestartURL)
+            return true
+        } catch {
+            log("Single-link restart record save failed: \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    private func invalidateSingleLinkRestart(for id: DirectWatchPolicyControls.Grant.ID) {
+        do {
+            guard try readSingleLinkRestart().id == id else { return }
+            try FileManager.default.removeItem(at: singleLinkRestartURL)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            return
+        } catch {
+            log("Single-link restart record invalidation failed: \(error.localizedDescription)")
+        }
+    }
+
+    func log(_ message: String) {
         journal.append("\(ISO8601DateFormatter().string(from: Date())) \(message)")
         if journal.count > Self.maximumJournalLines {
             journal.removeFirst(journal.count - Self.maximumJournalLines)
@@ -244,19 +554,25 @@ import WatchKit
 
     // MARK: - Collection control
 
+    private var setupState: DirectWatchDualLinkPolicy.WatchSetupState<DirectWatchConfiguredSetup> {
+        .init(configuration: configuration, revision: configurationRevision, isConfigured: isConfigured,
+              binding: connectionIdentity, control: collectionControl, storageFailed: storageFailed)
+    }
+
     func setPaused(_ paused: Bool) {
-        guard isConfigured, let connectionIdentity, !storageFailed, paused != isPaused else { return }
-        let control = DirectWatchCollectionControl(connection: connectionIdentity, isPaused: paused,
-                                                    previousRevision: collectionControl?.revision ?? 0)
-        if applyCollectionControl(control) {
+        if DirectWatchDualLinkPolicy.setWatchPaused(
+            paused, state: setupState, currentlyPaused: isPaused, applyControl: applyCollectionControl
+        ) {
             publishCollectionControl()
         }
     }
 
-    func receiveCollectionControl(_ payload: [String: Any]) {
-        guard let control = DirectWatchCollectionControl.decode(DirectWatchCompatibility.normalized(payload)),
-              isConfigured, control.supersedes(collectionControl, for: connectionIdentity) else { return }
-        if applyCollectionControl(control) { lastPublishedControlID = control.id }
+    func receiveCollectionControl(_ control: DirectWatchCollectionControl) {
+        if let appliedID = DirectWatchDualLinkPolicy.receiveWatchControl(
+            control, state: setupState, applyControl: applyCollectionControl
+        ) {
+            lastPublishedControlID = appliedID
+        }
     }
 
     /// Save the choice and its Watch-applied boundary before affecting Bluetooth.
@@ -285,15 +601,29 @@ import WatchKit
     private func publishCollectionFeedback(previouslyPaused: Bool) {
         guard isConfigured, let control = collectionControl, control.connection == connectionIdentity,
               control.isPaused != previouslyPaused else { return }
-        collectionFeedback = CollectionFeedback(isPaused: control.isPaused)
-        WKInterfaceDevice.current().play(control.isPaused ? .stop : .start)
+        publishCollectionFeedback(
+            symbol: control.isPaused ? ConstantsDirectWatch.pauseSymbol : ConstantsDirectWatch.resumeSymbol,
+            accessibilityLabel: control.isPaused ? TextsDirectWatch.paused : TextsDirectWatch.resume,
+            haptic: control.isPaused ? .stop : .start
+        )
+    }
+
+    private func publishCollectionFeedback(
+        symbol: String, accessibilityLabel: String, haptic: WKHapticType, drawsOuterRing: Bool = false
+    ) {
+        collectionFeedback = CollectionFeedback(symbol: symbol, accessibilityLabel: accessibilityLabel, drawsOuterRing: drawsOuterRing)
+        WKInterfaceDevice.current().play(haptic)
     }
 
     private func updateCollectionSessions() {
-        DirectWatchCollectionSession.update(&collectionSessions, collecting: collectionIsEnabled,
-                                            connection: connectionIdentity, paused: isPaused, now: Date())
+        DirectWatchPolicyControls.updateRun(&collectionSessions, collecting: collectionIsEnabled,
+                                            binding: connectionIdentity, paused: isPaused, now: Date())
+        trimCollectionSessions()
+    }
+
+    private func trimCollectionSessions() {
         // Retain recent empty sessions and every session referenced by stored readings.
-        let referenced = Set(readings.compactMap(\.collectionSessionID))
+        let referenced = Set(readings.compactMap(\.collectionSessionId))
         let recent = Set(collectionSessions.suffix(ConstantsDirectWatch.maximumRecentCollectionSessions).map(\.id))
         collectionSessions.removeAll { !recent.contains($0.id) && !referenced.contains($0.id) }
     }
@@ -308,8 +638,9 @@ import WatchKit
         if session.isReachable {
             session.sendMessage(payload, replyHandler: { [weak self] response in
                 DispatchQueue.main.async {
-                    self?.recordLivePhoneContact()
-                    self?.receiveCollectionControl(response)
+                    guard let self else { return }
+                    self.recordLivePhoneContact()
+                    DirectWatchMessages.processInboundPayload(response, receiveControl: self.receiveCollectionControl)
                 }
             }, errorHandler: nil)
         }
@@ -318,89 +649,428 @@ import WatchKit
 
     // MARK: - Configuration
 
-    @discardableResult func receiveConfiguration(_ payload: [String: Any]) -> Bool {
-        let payload = DirectWatchCompatibility.normalized(payload)
-        // Reject reordered snapshots and invalid clocks before mutating the current binding.
-        guard let revision = payload["directWatchRevision"] as? Double, revision.isFinite,
-              revision >= configurationRevision else { return false }
-        let next = payload["directWatchEnabled"] as? Bool == false ? nil
-            : (payload["directWatchConfiguration"] as? Data).flatMap { try? JSONDecoder().decode(DirectWatchConfiguration.self, from: $0) }
-        guard payload["directWatchEnabled"] as? Bool == false || next?.isValid() == true else { return false }
-        guard !storageFailed else { return false }
-        if let phoneSyncDisabled = payload["directWatchPhoneSyncDisabled"] as? Bool {
-            UserDefaults.standard.set(phoneSyncDisabled, forKey: DirectWatchUploadSettings.blockPhoneSyncKey)
+    private func prepareSingleLinkRadio(for id: DirectWatchPolicyControls.Grant.ID, adoption: Data) -> (any DirectWatchSingleLinkRadio)? {
+        let radio = singleLinkRadioFactory.prepare(for: id.standby.binding, adoption: adoption, log: { [weak self] message in
+            self?.log(message)
+        }) { [weak self] radio, reading in
+            self?.acceptSingleLinkReading(reading, from: radio, grantID: id)
         }
-        // A configuration transfer is also a background execution opportunity. Previously an
-        // unchanged snapshot returned without checking the hours-old restored BLE request.
-        // start() respects pause/suspension and connect() bounds recovery by request age.
-        defer {
-            start()
-            updateMissedReadingNotification()
+        var previousConnectionState: DirectWatchSingleLinkConnection.State?
+        radio?.onConnectionChange = { [weak self, weak radio] state in
+            guard let self, let radio, !self.retiringSingleLinkGrant, let grant = self.activeSingleLink,
+                  grant.id == id, grant.radio === radio else { return }
+            if state != previousConnectionState {
+                previousConnectionState = state
+                self.log("Single-link Bluetooth state: \(state.rawValue)")
+                self.scheduleStalledReconnectCheck()
+            }
+            self.objectWillChange.send()
+            self.sendStatus()
         }
-        if let paused = payload["directWatchPhonePaused"] as? Bool, paused != phoneBLECollectionPaused {
-            phoneBLECollectionPaused = paused
-            log("Phone BLE collection paused=\(paused)")
+        return radio
+    }
+
+    private func restoreSingleLinkRadio() {
+        guard !storageFailed, !isConfigured, configuration == nil,
+              let id = DirectWatchSingleLinkPolicy.collectingGrantID(onWatch: watchGrant),
+              DirectWatchSingleLinkPolicy.hasReadyStandby(watchStandby, for: id),
+              let restart = try? readSingleLinkRestart(), restart.id == id,
+              restart.watchCollectionAdjustment?.isValid != false,
+              let radio = prepareSingleLinkRadio(for: id, adoption: restart.adoption) else { return }
+        let startedAt = collectionSessions.last(where: { $0.id == id.generation })?.startedAt ?? restart.collectionStartedAt ?? .now
+        radio.setBackfillStart(startedAt)
+        guard radio.resume(peripheralID: restart.peripheralID) else { return }
+        liveSingleLinkGrant = LiveSingleLinkGrant(restart: restart, radio: radio, collectionStartedAt: startedAt)
+        scheduleStalledReconnectCheck()
+        guard let settings = activeSingleLink?.settings, let alerts = settings.alerts,
+              settings.revision >= uploadCoordinator.nightscoutUploader.configurationRevision else { return }
+        liveSingleLinkGrant?.alerts = alerts
+        uploadCoordinator.restoreSingleLinkUploads(revision: settings.revision)
+        if uploadCoordinator.cloudUploadEnabled { uploadCoordinator.retryPendingUploads() }
+    }
+
+    var canRequestHandoff: Bool { !storageFailed && !retiringSingleLinkGrant }
+
+    func handoffStatus(pending: DirectWatchPolicyControls.HandoffRequest?) -> DirectWatchSingleLinkPolicy.WatchStatus {
+        let radio = liveSingleLinkGrant
+        let hasMatchingRadio = DirectWatchSingleLinkPolicy.watchGrantID(for: watchGrant).map { radio?.id == $0 } ?? false
+        let canRetryColdReturn = DirectWatchSingleLinkPolicy.pendingWatchReturnID(for: watchGrant)
+            .map { coldSingleLinkReturnRecord(for: $0) != nil } ?? false
+        return DirectWatchSingleLinkPolicy.watchStatus(
+            standby: watchStandby, watchGrant: watchGrant, pending: pending,
+            hasCompetingConfiguredBinding: isConfigured || configuration != nil,
+            hasConfiguration: radio != nil, configuredDeviceID: radio?.radio.deviceID,
+            hasMatchingRadio: hasMatchingRadio, canRetryColdReturn: canRetryColdReturn, storageFailed: storageFailed,
+            confirmedStandbyGeneration: confirmedStandbyGeneration
+        )
+    }
+
+    func receiveWatchStandby(
+        _ action: DirectWatchSingleLinkPolicy.StandbyAction, id: DirectWatchPolicyControls.Standby.ID
+    ) -> DirectWatchPolicyControls.Receipt? {
+        DirectWatchSingleLinkPolicy.receiveStandby(
+            action, id: id, current: watchStandby, watchGrant: watchGrant,
+            hasCompetingSetup: isConfigured || configuration != nil, storageFailed: storageFailed
+        ) { accepted in
+            let previous = watchStandby
+            watchStandby = accepted
+            if save() { return true }
+            watchStandby = previous
+            return false
         }
-        let configured = payload["directWatchConfigured"] as? Bool ?? (next != nil)
-        let connectionChanged = next.map { $0.connectionIdentity != connectionIdentity } ?? false
-        let sensorChanged = next.map { $0.sensorStartDate != configuration?.sensorStartDate } ?? false
-        let pairingCodeChanged = configuration?.transmitterFamily == .g7
-            && configuration?.transmitterID == next?.transmitterID
-            && configuration?.slot == next?.slot
-            && configuration?.pairingCode != next?.pairingCode
-        let changed = configuration != next || configurationRevision != revision || isConfigured != configured
-        let restartBluetooth = DirectWatchCollectionPolicy.requiresBluetoothRestart(previous: configuration, next: next)
-        if let reason = payload["directWatchUnavailableReason"] as? String {
-            if status != String(format: TextsDirectWatch.suspendedReasonFormat, reason) { log(String(format: TextsDirectWatch.suspendedReasonFormat, reason)) }
+    }
+
+    func receiveLibre3Provisioning(_ data: Data, id: DirectWatchPolicyControls.Grant.ID, profile: Data?) -> Bool {
+        guard data.count <= DirectWatchLibre3Profile.maximumProvisioningBytes, let profile,
+              let decoded = DirectWatchLibre3Profile.decode(profile, binding: id.standby.binding),
+              let provisioning = try? JSONDecoder().decode(DirectWatchLibre3Profile.Provisioning.self, from: data),
+              provisioning.grant == id, decoded.matches(provisioning.record) else {
+            log("Libre 3 Watch pairing rejected: invalid or mismatched provisioning, grant=\(id.generation.uuidString.prefix(8))")
+            return false
         }
-        guard changed else {
-            receiveCollectionControl(payload)
-            uploadCoordinator.receiveConfiguration(payload)
-            if isPaused { status = TextsDirectWatch.paused }
-            else if let reason = payload["directWatchUnavailableReason"] as? String { status = String(format: TextsDirectWatch.suspendedReasonFormat, reason) }
-            return true
+        let receipt = DirectWatchSingleLinkPolicy.receiveReady(id, standby: watchStandby, current: watchGrant,
+                                                               canReceiveReady: !storageFailed && !isConfigured && configuration == nil) {
+            do {
+                if let saved = try decoded.store.load(serial: decoded.binding.deviceID), decoded.matches(saved) { return true }
+                try decoded.store.save(provisioning.record)
+                return true
+            } catch {
+                let failure = error as NSError
+                log("Libre 3 Watch pairing storage failed, domain=\(failure.domain), code=\(failure.code)")
+                return false
+            }
         }
+        log("Libre 3 Watch pairing accepted=\(receipt != nil), grant=\(id.generation.uuidString.prefix(8))")
+        return receipt != nil
+    }
+
+    func receiveWatchGrant(
+        _ action: DirectWatchMessages.GrantRequest.Action, id: DirectWatchPolicyControls.Grant.ID, profile: Data?,
+        settings: DirectWatchMessages.GrantRequest.Settings? = nil
+    ) -> DirectWatchPolicyControls.Receipt? {
+        let canReceive = !storageFailed && !isConfigured && configuration == nil
+        switch action {
+        case .ready:
+            guard let profile else { return nil }
+            return DirectWatchSingleLinkPolicy.receiveReady(id, standby: watchStandby, current: watchGrant,
+                                                           canReceiveReady: canReceive) {
+                singleLinkRadioFactory.isValidAdoption(profile, for: id.standby.binding)
+            }
+        case .start:
+            guard let profile else { return nil }
+            let adjustment = settings?.watchCollectionAdjustment
+            guard activeSingleLink?.id != id || activeSingleLink?.restart.watchCollectionAdjustment == adjustment else { return nil }
+            let startedAt = Date.now
+            let restart = SingleLinkRestart(id: id, adoption: profile, collectionStartedAt: startedAt,
+                                            watchCollectionAdjustment: adjustment)
+            let radioIsLive = activeSingleLink?.id == id && activeSingleLink?.restart.adoption == profile
+                && singleLinkRadioFactory.isValidAdoption(profile, for: id.standby.binding)
+            let receipt = DirectWatchSingleLinkPolicy.receiveStart(
+                id, release: .released(id, by: .phone, resumeData: profile),
+                standby: watchStandby, current: watchGrant, canReceiveStart: canReceive, radioIsLive: radioIsLive,
+                prepareAdapter: { data in
+                    guard let radio = prepareSingleLinkRadio(for: id, adoption: data) else { return nil }
+                    return (attach: {
+                        self.uploadCoordinator.restoreSingleLinkUploads(revision: nil)
+                        radio.setBackfillStart(startedAt)
+                        self.liveSingleLinkGrant = LiveSingleLinkGrant(restart: restart, radio: radio, collectionStartedAt: startedAt)
+                    }, start: {
+                        radio.start()
+                        self.publishCollectionFeedback(symbol: ConstantsDirectWatch.watchSymbol,
+                                                       accessibilityLabel: TextsDirectWatch.watchOwnsCollection, haptic: .start, drawsOuterRing: true)
+                    })
+                },
+                // A restart record left by an interrupted save is inert without the matching collecting grant.
+                save: { saveSingleLinkRestart(restart) && saveWatchGrant($0) },
+                refreshSettings: {
+                    if !receiveSingleLinkSettings(settings, for: id) { closeSingleLinkSettings(for: id) }
+                }
+            )
+            return receipt
+        case .confirmReturn:
+            guard !storageFailed, let watchGrant else { return nil }
+            return DirectWatchSingleLinkPolicy.receiveReturnConfirmation(
+                .returnConfirmed(id), current: watchGrant, save: { grant in
+                    guard saveWatchGrant(grant) else { return false }
+                    publishCollectionFeedback(symbol: "iphone", accessibilityLabel: TextsDirectWatch.phoneOwnsCollection,
+                                              haptic: .stop, drawsOuterRing: true)
+                    return true
+                }
+            )
+        case .release, .revoke, .settings:
+            return nil
+        }
+    }
+
+    func receiveSingleLinkSettings(
+        _ settings: DirectWatchMessages.GrantRequest.Settings?, for id: DirectWatchPolicyControls.Grant.ID
+    ) -> Bool {
+        guard !retiringSingleLinkGrant, let grant = activeSingleLink, grant.id == id, let settings, settings.isValid else { return false }
+        guard settings.nightscout.returnedGrantID == nil else { return false }
+        let next = SingleLinkRestart.Settings(revision: settings.nightscout.revision, alerts: settings.alerts,
+                                              phoneSyncDisabled: settings.phoneSyncDisabled == true ? true : nil)
+        guard next.revision >= max(configurationRevision, grant.settings?.revision ?? 0,
+                                   uploadCoordinator.nightscoutUploader.configurationRevision) else { return false }
+        if let current = grant.settings, current.revision == next.revision {
+            guard (current.phoneSyncDisabled == true) == (next.phoneSyncDisabled == true),
+                  current.alerts == nil || current.alerts == next.alerts else { return false }
+        }
+        var restart = grant.restart
+        restart.settings = next
+        let grantSaved = restart == grant.restart || saveSingleLinkRestart(restart)
+        liveSingleLinkGrant?.alerts = grantSaved ? settings.alerts : nil
+        if grantSaved {
+            liveSingleLinkGrant?.restart = restart
+            requestNotificationAuthorization()
+        }
+        updateMissedReadingNotification()
+        // A newly saved uploader revision also fences an older restart record if that write failed.
+        uploadCoordinator.receiveSingleLinkUploadConfiguration(settings, grantSaved: grantSaved)
+        return grantSaved
+    }
+
+    private func closeSingleLinkSettings(for id: DirectWatchPolicyControls.Grant.ID) {
+        guard let grant = activeSingleLink, grant.id == id else { return }
+        liveSingleLinkGrant?.alerts = nil
+        uploadCoordinator.restoreSingleLinkUploads(revision: nil)
+        updateMissedReadingNotification()
+        guard let settings = grant.settings, settings.alerts != nil else { return }
+        var restart = grant.restart
+        restart.settings = .init(revision: settings.revision, alerts: nil, phoneSyncDisabled: settings.phoneSyncDisabled)
+        if saveSingleLinkRestart(restart) { liveSingleLinkGrant?.restart = restart }
+    }
+
+    func releaseWatchGrant(_ id: DirectWatchPolicyControls.Grant.ID) async -> DirectWatchPolicyControls.Receipt? {
+        guard !retiringSingleLinkGrant else { return nil }
+        retiringSingleLinkGrant = true
+        defer { retiringSingleLinkGrant = false }
+
+        let radio = liveSingleLinkGrant?.id == id ? liveSingleLinkGrant?.radio : nil
+        let restart = radio == nil ? coldSingleLinkReturnRecord(for: id) : nil
+        return await DirectWatchSingleLinkPolicy.releaseWatch(
+            id, current: watchGrant, storageFailed: storageFailed,
+            isCurrent: { fence in
+                guard !storageFailed, watchGrant == fence else { return false }
+                if let radio { return liveSingleLinkGrant?.radio === radio }
+                guard let restart else { return false }
+                return coldSingleLinkReturnRecord(for: id) == restart
+            },
+            save: saveWatchGrant,
+            release: {
+                updateMissedReadingNotification()
+                if let radio {
+                    if let reset = singleLinkReset { _ = await reset.value }
+                    return await radio.releaseForHandoff { peripheralID, evidence in
+                        saveStoppedPeripheral(peripheralID, evidence: evidence, for: id, radio: radio)
+                    }
+                }
+                guard let restart, let peripheralID = restart.peripheralID, let evidence = restart.stoppedPeripheral else { return nil }
+                return await singleLinkRadioFactory.releaseAfterRestart(adoption: restart.adoption, for: id.standby.binding,
+                                                                         peripheralID: peripheralID, evidence: evidence)
+            },
+            detach: detachSingleLinkRadio
+        )
+    }
+
+    private func coldSingleLinkReturnRecord(for id: DirectWatchPolicyControls.Grant.ID) -> SingleLinkRestart? {
+        guard !storageFailed, liveSingleLinkGrant == nil, !isConfigured, configuration == nil,
+              DirectWatchSingleLinkPolicy.pendingWatchReturnID(for: watchGrant) == id,
+              DirectWatchSingleLinkPolicy.hasReadyStandby(watchStandby, for: id),
+              let restart = try? readSingleLinkRestart(), restart.id == id,
+              restart.peripheralID != nil, let evidence = restart.stoppedPeripheral,
+              singleLinkRadioFactory.matchesStoppedPeripheral(evidence, adoption: restart.adoption, for: id.standby.binding) else { return nil }
+        return restart
+    }
+
+    private func saveStoppedPeripheral(
+        _ peripheralID: UUID, evidence: DirectWatchStoppedPeripheralEvidence,
+        for id: DirectWatchPolicyControls.Grant.ID, radio: any DirectWatchSingleLinkRadio
+    ) {
+        guard !storageFailed, DirectWatchSingleLinkPolicy.pendingWatchReturnID(for: watchGrant) == id,
+              let grant = liveSingleLinkGrant, grant.id == id, grant.radio === radio,
+              grant.restart.peripheralID == peripheralID, grant.restart.stoppedPeripheral == nil,
+              (try? readSingleLinkRestart()) == grant.restart else { return }
+        var restart = grant.restart
+        restart.stoppedPeripheral = evidence
+        if saveSingleLinkRestart(restart) { liveSingleLinkGrant?.restart = restart }
+    }
+
+    func revokeWatchGrant(_ id: DirectWatchPolicyControls.Grant.ID) async -> DirectWatchPolicyControls.Receipt? {
+        guard !retiringSingleLinkGrant else { return nil }
+        retiringSingleLinkGrant = true
+        defer { retiringSingleLinkGrant = false }
+
+        let radio = liveSingleLinkGrant?.id == id ? liveSingleLinkGrant?.radio : nil
+        return await DirectWatchSingleLinkPolicy.receiveRevocation(
+            id, standby: watchStandby, current: watchGrant,
+            save: { revoked in
+                invalidateSingleLinkRestart(for: id)
+                guard !storageFailed else { return false }
+                let previousGrant = watchGrant
+                let previousStandby = watchStandby
+                let previousSessions = collectionSessions
+                let retiredStandby = DirectWatchSingleLinkPolicy.standbyRetiredByRevocation(previousStandby, for: id)
+                if previousGrant == revoked && retiredStandby == nil { return true }
+
+                applyWatchGrant(revoked)
+                if let retiredStandby { watchStandby = retiredStandby }
+                return DirectWatchPolicyControls.commit(save: save, restoreOnFailure: {
+                    watchGrant = previousGrant
+                    watchStandby = previousStandby
+                    collectionSessions = previousSessions
+                })
+            },
+            stopMatchingRadio: {
+                guard let radio, liveSingleLinkGrant?.radio === radio else { return }
+                detachSingleLinkRadio()
+                updateMissedReadingNotification()
+                if let reset = singleLinkReset { _ = await reset.value }
+                await radio.stopForRevocation()
+            }
+        )
+    }
+
+    private func detachSingleLinkRadio() {
+        stalledReconnectCheck?.cancel()
+        stalledReconnectCheck = nil
+        liveSingleLinkGrant = nil
+        uploadCoordinator.restoreSingleLinkUploads(revision: nil)
+    }
+
+    private func saveWatchGrant(_ grant: DirectWatchPolicyControls.Grant) -> Bool {
+        let previous = watchGrant
+        let previousSessions = collectionSessions
+        applyWatchGrant(grant)
+        return DirectWatchPolicyControls.commit(save: save, restoreOnFailure: {
+            watchGrant = previous
+            collectionSessions = previousSessions
+        })
+    }
+
+    private func applyWatchGrant(_ grant: DirectWatchPolicyControls.Grant) {
+        watchGrant = grant
+        guard let run = DirectWatchSingleLinkPolicy.watchRun(for: grant) else { return }
+        DirectWatchCollectionSession.updateSingleLink(&collectionSessions, grantGeneration: run.generation,
+                                                      collecting: run.collecting, now: .now)
+        trimCollectionSessions()
+    }
+
+    func receiveConfiguration(_ payload: [String: Any], control: DirectWatchCollectionControl?) -> Bool {
+        guard !singleLinkBlocksConfiguredRadio, let revision = payload["directWatchRevision"] as? Double else { return false }
+        let enabled = payload["directWatchEnabled"] as? Bool
+        let configured = payload["directWatchConfigured"] as? Bool
+        let returnedGrantID = returnedUploadGrantID
+        let isReturnedSetup = enabled == false && configured != true && returnedGrantID != nil
+        let holdsReturnedSettings = isReturnedSetup || (returnedGrantID != nil && !isConfigured && configuration == nil)
+        let receivedNightscout = DirectWatchNightscoutUploader.configuration(in: payload)
+        if let grantID = receivedNightscout?.returnedGrantID {
+            guard isReturnedSetup, grantID == returnedGrantID else { return false }
+        }
+        if let share = DirectWatchDexcomShareUploader.configuration(in: payload), let grantID = share.returnedGrantID {
+            guard isReturnedSetup, grantID == returnedGrantID, share.revision == revision else { return false }
+        }
+        if isReturnedSetup, revision < uploadCoordinator.returnedUploadSettingsRevision { return false }
+        let hasReturnedSettings = configured == false && receivedNightscout?.returnedGrantID != nil
+            && receivedNightscout?.revision == revision
+        let nightscout = !isReturnedSetup || hasReturnedSettings ? receivedNightscout : nil
+        let applyUploadSettings = { [self] in
+            uploadCoordinator.receiveConfiguration(payload, nightscout: nightscout, forReturnedGrant: isReturnedSetup)
+        }
+        let unavailableStatus = (payload["directWatchUnavailableReason"] as? String)
+            .map { String(format: TextsDirectWatch.suspendedReasonFormat, $0) }
+        let accepted = DirectWatchDualLinkPolicy.receiveWatchSetup(
+            enabled: enabled,
+            configuration: {
+                (payload["directWatchConfiguration"] as? Data)
+                    .flatMap { configuredRadio.decodeConfiguration($0) }
+            },
+            configured: configured, revision: revision, control: control,
+            state: setupState,
+            isValid: { configuredRadio.isValidConfiguration($0) },
+            setupEffects: { configuredRadio.setupEffects($0, $1) },
+            beginValidatedSetup: {
+                if holdsReturnedSettings, revision > uploadCoordinator.returnedUploadSettingsRevision {
+                    uploadCoordinator.holdReturnedUploadConfiguration(at: revision)
+                }
+                if let phoneSyncDisabled = payload["directWatchPhoneSyncDisabled"] as? Bool {
+                    UserDefaults.standard.set(phoneSyncDisabled, forKey: DirectWatchUploadSettings.blockPhoneSyncKey)
+                }
+                if let paused = payload["directWatchPhonePaused"] as? Bool, paused != phoneBLECollectionPaused {
+                    phoneBLECollectionPaused = paused
+                    log("Phone BLE collection paused=\(paused)")
+                }
+                if let unavailableStatus, status != unavailableStatus { log(unavailableStatus) }
+            },
+            finishValidatedSetup: {
+                // A setup transfer also wakes collection. start() respects pause and suspension.
+                start()
+                updateMissedReadingNotification()
+            },
+            applyControl: applyCollectionControl,
+            finishUnchangedSetup: { appliedID in
+                if let appliedID { lastPublishedControlID = appliedID }
+                applyUploadSettings()
+                if isPaused { status = TextsDirectWatch.paused }
+                else if let unavailableStatus { status = unavailableStatus }
+            },
+            applyChangedSetup: { applySetupChange($0, unavailableStatus: unavailableStatus, applyUploadSettings: applyUploadSettings) }
+        )
+        if accepted, let value = payload["directWatchLibreStandbyGeneration"] as? String {
+            let confirmed = UUID(uuidString: value)
+            if confirmed != confirmedStandbyGeneration {
+                confirmedStandbyGeneration = confirmed
+                UserDefaults.standard.set(confirmed?.uuidString, forKey: ConstantsDirectWatch.confirmedLibreStandbyKey)
+            }
+        }
+        return accepted
+    }
+
+    private func applySetupChange(
+        _ change: DirectWatchDualLinkPolicy.WatchSetupChange<DirectWatchConfiguredSetup>, unavailableStatus: String?,
+        applyUploadSettings: () -> Void
+    ) -> Bool {
+        let next = change.configuration
         let previousState = storedState
         let previouslyPaused = isPaused
         let previousConnection = connectionIdentity
-        if restartBluetooth { stop() }
-        if pairingCodeChanged { g7AuthSession?.updatePairingCode(next?.pairingCode) }
+        if change.restartBluetooth { stop() }
+        if change.credentialsChanged { configuredRadio.updateCredentials(for: next) }
         // Suspension stops collection but keeps the binding for the same transmitter and slot.
-        if connectionChanged {
-            peripheralID = nil
+        if change.connectionChanged {
+            configuredRadio.forgetSavedPeripheral()
             connectionIdentity = next?.connectionIdentity
         }
-        if connectionChanged || sensorChanged {
+        if change.connectionChanged || change.sensorChanged {
             // A retained BLE target can be reused, but the previous sensor's connection time
             // must not count as a connection made for this sensor's new configuration.
             lastConnectedAt = nil
-            lastCycleCompletedAt = nil
+            configuredRadio.clearLastCompletedCycle()
         }
         configuration = next
-        isConfigured = configured
-        if restartBluetooth { configureG7Authentication() }
-        configurationRevision = revision
+        isConfigured = change.isConfigured
+        sensorSessionBinding = sensorSessionBinding?.retained(for: next, isConfigured: change.isConfigured)
+        if change.restartBluetooth { configuredRadio.applyConfiguration() }
+        configurationRevision = change.revision
         // Apply configuration and any newer pause choice in one durable snapshot. In particular,
         // do not briefly start a newly received configuration whose accompanying choice is paused.
-        let incomingControl = DirectWatchCollectionControl.decode(payload)
-        let controlChanged = incomingControl?.supersedes(collectionControl, for: connectionIdentity) == true
-        if controlChanged { collectionControl = incomingControl }
+        let controlChanged = change.acceptedControl != nil
+        if let acceptedControl = change.acceptedControl { collectionControl = acceptedControl }
         updateCollectionSessions()
         guard save() else {
             // Leave the revision retryable. Without rollback an identical retransmission would
             // look already applied even though the new setup had never reached the disk.
             restore(previousState)
-            configureG7Authentication()
+            configuredRadio.applyConfiguration()
             return false
         }
-        uploadCoordinator.receiveConfiguration(payload)
-        if controlChanged { lastPublishedControlID = incomingControl?.id }
-        log("Configuration received, enabled=\(next != nil), slot=\(next?.slot ?? 0)")
+        applyUploadSettings()
+        if let acceptedControl = change.acceptedControl { lastPublishedControlID = acceptedControl.id }
+        log("Configuration received, \(configuredRadio.setupDiagnostics(for: next))")
         if isPaused {
             stop()
             status = TextsDirectWatch.paused
-        } else if next != nil && (restartBluetooth || controlChanged) { start() }
-        else if let reason = payload["directWatchUnavailableReason"] as? String { status = String(format: TextsDirectWatch.suspendedReasonFormat, reason) }
+        } else if next != nil && (change.restartBluetooth || controlChanged) { start() }
+        else if let unavailableStatus { status = unavailableStatus }
         // Only a pause/resume command on the current connection gets feedback. Initial
         // configuration and a new transmitter binding remain silent.
         if controlChanged && previousConnection == connectionIdentity {
@@ -412,55 +1082,27 @@ import WatchKit
     // MARK: - App lifecycle
 
     func start() {
-        guard collectionIsEnabled, configuration?.isValid() == true, !storageFailed else { return }
+        guard collectionIsEnabled, let configuration, configuredRadio.isValidConfiguration(configuration), !storageFailed else { return }
         uploadCoordinator.retryPendingUploads()
         requestNotificationAuthorization()
-        if central == nil {
-            status = TextsDirectWatch.waitingTransmitter
-            central = CBCentralManager(delegate: self, queue: .main, options: [CBCentralManagerOptionRestoreIdentifierKey: DirectWatchCompatibility.centralRestorationIdentifier])
-        } else if central?.state == .poweredOn { connect() }
+        configuredRadio.start()
     }
 
     private func stop() {
-        timeout?.invalidate()
-        timeout = nil
-        connectionTimeout?.invalidate()
-        connectionTimeout = nil
-        recoveryCallbackTimeout?.invalidate()
-        recoveryCallbackTimeout = nil
-        discoveryFallbackTimeout?.invalidate()
-        discoveryFallbackTimeout = nil
-        discoveryFallbackStartedAt = nil
-        pendingRecovery = nil
-        savedPeripheralRetryCount = 0
-        failedConnectionAttempts = 0
-        connectionIsActive = false
-        connectionRequestBlocked = false
-        lastRequestUsedDelayOption = false
-        connectionRequestedAt = nil
-        central?.stopScan()
-        if let peripheral { central?.cancelPeripheralConnection(peripheral) }
-        peripheral = nil
-        auth = nil
-        control = nil
-        authStream = nil
-        g7AuthSession?.resetForConnection()
-        status = TextsDirectWatch.collectionOff
+        configuredRadio.stop()
         clearNotifications(ConstantsDirectWatch.notificationIDs)
     }
 
     func foreground() {
-        isForeground = true
+        configuredRadio.foreground()
         log("App active, status=\(status)")
+        scheduleStalledReconnectCheck(trigger: "foreground")
         if collectionIsEnabled { start() }
         sync()
     }
 
     func background() {
-        isForeground = false
-        connectionTimeout?.invalidate()
-        connectionTimeout = nil
-        if discoveryFallbackStartedAt != nil { finishDiscoveryFallback(reason: "Watch app backgrounded") }
+        configuredRadio.background()
         log("App entered background, status=\(status)")
         flushJournal()
     }
@@ -468,661 +1110,144 @@ import WatchKit
     @MainActor func handleBluetoothBackground() async {
         defer { flushJournal() }
         log("Bluetooth background task started")
+        if !retiringSingleLinkGrant, let grant = activeSingleLink {
+            func isCurrent() -> Bool {
+                !Task.isCancelled && singleLinkReset == nil && !retiringSingleLinkGrant && activeSingleLink?.id == grant.id
+                    && activeSingleLink?.radio === grant.radio
+            }
+            log("Bluetooth wake routed to active single-link collection")
+            await recoverStalledReconnect(trigger: "Bluetooth wake")
+            guard isCurrent() else { return }
+            await grant.radio.handleBluetoothWake(isCurrent: isCurrent, log: log)
+            guard isCurrent() else { return }
+            uploadCoordinator.retryPendingUploads()
+            sync()
+            log("Bluetooth background task completed, single-link collection active")
+            return
+        }
         guard collectionIsEnabled else {
             sync()
             log("Bluetooth background task completed, collection inactive")
             return
         }
-        connect()
+        configuredRadio.connect()
         uploadCoordinator.retryPendingUploads()
         // Keep the granted task alive briefly for the asynchronous auth/time/glucose exchange.
         // This does not extend watchOS's Bluetooth budget or create additional runtime.
         for _ in 0..<15 {
             if Task.isCancelled || !collectionIsEnabled { break }
             do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { break }
-            // G7 has no G6 time-response tuple. Use the common completion flag so a finished
-            // G7 exchange does not keep every granted background task alive for all 15 seconds.
-            if cycleCompletedThisConnection && peripheral?.state != .connected && !uploadCoordinator.isUploading { break }
+            if configuredRadio.backgroundReadFinished && !uploadCoordinator.isUploading { break }
         }
         sync()
         log("Bluetooth background task completed")
     }
 
-    // These timers are installed on the collector's main run loop, so the
-    // callback can stay synchronous with the Bluetooth state it inspects.
-    private func scheduleTimer(after interval: TimeInterval, action: @escaping @MainActor @Sendable () -> Void) -> Timer {
-        Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { _ in
-            MainActor.assumeIsolated { action() }
+    private var resettableSingleLinkGrant: LiveSingleLinkGrant? {
+        guard singleLinkReset == nil, !retiringSingleLinkGrant, let grant = activeSingleLink, grant.radio.canReset else { return nil }
+        return grant
+    }
+
+    var singleLinkResetGrantID: DirectWatchPolicyControls.Grant.ID? { resettableSingleLinkGrant?.id }
+
+    private func lastFreshReading(for grant: LiveSingleLinkGrant) -> DirectWatchBgReading? {
+        readings.first {
+            !$0.isWatchBackfill &&
+                $0.belongsToSingleLinkCollection(grant.id.generation, physicalSensorSessionID: grant.radio.physicalSensorSessionId)
         }
     }
 
-    // MARK: - Connection and recovery
+    private func stalledReconnectCandidate() -> (grant: LiveSingleLinkGrant, peripheralID: UUID, reading: DirectWatchBgReading, deadline: Date)? {
+        guard let grant = resettableSingleLinkGrant, let peripheralID = grant.restart.peripheralID,
+              let reading = lastFreshReading(for: grant),
+              let deadline = DirectWatchSingleLinkPolicy.stalledReconnectDeadline(
+                isReconnecting: grant.radio.connection.state == .reconnecting, lastFreshReading: reading,
+                attemptedForReadingID: grant.restart.stalledReconnectAttemptedForReadingID
+              ) else { return nil }
+        return (grant, peripheralID, reading, deadline)
+    }
 
-    private func connect() {
-        guard let central, central.state == .poweredOn, collectionIsEnabled, !storageFailed, !g7AuthenticationBlocked, !connectionRequestBlocked else { return }
-        if pendingRecovery != nil {
-            if let peripheral {
-                if peripheral.state == .disconnected { completePendingRecovery(for: peripheral) }
-                else if isForeground && recoveryCallbackTimeout == nil { awaitPendingCancellation(of: peripheral, checksRemaining: 3) }
+    private func scheduleStalledReconnectCheck(trigger: String = "Bluetooth state") {
+        stalledReconnectCheck?.cancel()
+        stalledReconnectCheck = nil
+        guard let candidate = stalledReconnectCandidate() else { return }
+        let delay = candidate.deadline.timeIntervalSinceNow
+        if trigger == "Bluetooth state" {
+            log("Libre stalled reconnect check scheduled, eligibleAt=\(candidate.deadline.ISO8601Format())")
+        }
+        stalledReconnectCheck = Task { [weak self] in
+            // A timer can become due during suspension. Foreground and Bluetooth wakes also check it.
+            if delay > 0 {
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
             }
+            guard !Task.isCancelled, let self else { return }
+            self.stalledReconnectCheck = nil
+            await self.recoverStalledReconnect(trigger: delay > 0 ? "timer" : trigger)
+        }
+    }
+
+    private func recoverStalledReconnect(trigger: String) async {
+        guard !Task.isCancelled, let candidate = stalledReconnectCandidate(), candidate.deadline <= .now else { return }
+        var restart = candidate.grant.restart
+        // Record the attempt before touching Bluetooth, so a relaunch cannot repeat it.
+        restart.stalledReconnectAttemptedForReadingID = candidate.reading.id
+        let grant = candidate.grant.id.generation.uuidString.prefix(8)
+        guard saveSingleLinkRestart(restart) else {
+            log("Libre stalled reconnect recovery skipped, grant=\(grant), could not save attempt")
             return
         }
-        if let discoveryFallbackStartedAt {
-            if !isForeground || Date().timeIntervalSince(discoveryFallbackStartedAt) >= DirectWatchCollectionPolicy.discoveryFallbackLimit {
-                finishDiscoveryFallback(reason: isForeground ? "discovery window elapsed" : "Watch app backgrounded")
-            } else if !central.isScanning {
-                central.scanForPeripherals(withServices: [advertisement])
-                log("Resumed foreground discovery fallback, saved peripheral retained")
-            }
-            return
+        liveSingleLinkGrant?.restart = restart
+        let overdueSeconds = Int(max(0, -candidate.deadline.timeIntervalSinceNow))
+        log("Libre stalled reconnect recovery started, grant=\(grant), trigger=\(trigger), overdue=\(overdueSeconds)s")
+        recoveringStalledReconnect = true
+        let retry = Task {
+            guard !self.retiringSingleLinkGrant, self.activeSingleLink?.id == candidate.grant.id else { return false }
+            return await candidate.grant.radio.retryStalledReconnect(peripheralID: candidate.peripheralID)
         }
-        if let peripheral, peripheral.state == .connected {
-            if !connectionIsActive { centralManager(central, didConnect: peripheral) }
-            return
-        }
-        if let peripheral, peripheral.state == .connecting {
-            if connectionRequestedAt == nil {
-                connectionRequestedAt = .now
-                _ = save()
-            }
-            let recovery = DirectWatchCollectionPolicy.pendingRecovery(startedAt: connectionRequestedAt, now: .now,
-                                                                        isForeground: isForeground, savedRetryCount: savedPeripheralRetryCount)
-            if recovery == .wait { scheduleConnectionTimeout(for: peripheral) }
-            else { beginPendingRecovery(recovery, for: peripheral) }
-            return
-        }
-        if let peripheralID, let known = central.retrievePeripherals(withIdentifiers: [peripheralID]).first {
-            peripheral = known
-            known.delegate = self
-            if known.state == .connected { centralManager(central, didConnect: known) }
-            else { requestConnection(to: known) }
-            log("Pending reconnect to saved Watch peripheral")
+        singleLinkReset = retry
+        let submitted = await retry.value
+        singleLinkReset = nil
+        recoveringStalledReconnect = false
+        if submitted {
+            log("Libre stalled reconnect submitted a known peripheral connect, grant=\(grant)")
         } else {
-            central.scanForPeripherals(withServices: [advertisement])
-            log("Scanning for transmitter, saved peripheral available=\(peripheralID != nil), isScanning=\(central.isScanning)")
-        }
-    }
-
-    private func scheduleConnectionTimeout(for target: CBPeripheral) {
-        connectionTimeout?.invalidate()
-        connectionTimeout = nil
-        // Pending connects survive suspension. Timers are only useful in the foreground.
-        // Background recovery is checked on an actual wake, never by a suspended Timer.
-        guard isForeground, let startedAt = connectionRequestedAt else { return }
-        let remaining = max(0.1, DirectWatchCollectionPolicy.pendingConnectionLimit - Date().timeIntervalSince(startedAt))
-        connectionTimeout = scheduleTimer(after: remaining) { [weak self, weak target] in
-            guard let self, let target, self.peripheral === target, target.state == .connecting else { return }
-            self.connect()
-        }
-    }
-
-    private func requestConnection(to target: CBPeripheral) {
-        guard collectionIsEnabled, let central, central.state == .poweredOn, let configuration, !storageFailed, !g7AuthenticationBlocked, !connectionRequestBlocked else { return }
-        // Background callbacks and foreground refreshes may both reach this path.
-        // Never replace a queued delayed connection or reset its recovery deadline.
-        guard target.state == .disconnected else {
-            if target.state == .connecting {
-                if connectionRequestedAt == nil {
-                    connectionRequestedAt = .now
-                    _ = save()
-                }
-                scheduleConnectionTimeout(for: target)
-            }
-            return
-        }
-        let delay = delayOptionUnavailable ? 0 : DirectWatchCollectionPolicy.reconnectDelay(family: configuration.transmitterFamily,
-                                                              completedAt: lastCycleCompletedAt,
-                                                              failedAttempts: failedConnectionAttempts, now: .now)
-        connectionRequestedAt = Date().addingTimeInterval(delay)
-        guard save() else { return }
-        status = delay > 0 ? TextsDirectWatch.waitingCycle : TextsDirectWatch.connectingSaved
-        log("BLE reconnect queued, delay=\(Int(ceil(delay)))s, failedAttempts=\(failedConnectionAttempts), foreground=\(isForeground), authentication retained")
-        lastRequestUsedDelayOption = delay > 0
-        // Use integral seconds. If this Watch rejects the option, didFailToConnect
-        // disables it and retries once with no options rather than repeating the request.
-        central.connect(target, options: delay > 0 ? [CBConnectPeripheralOptionStartDelayKey: NSNumber(value: Int(ceil(delay)))] : nil)
-        scheduleConnectionTimeout(for: target)
-    }
-
-    private func beginPendingRecovery(_ action: DirectWatchCollectionPolicy.PendingRecovery, for target: CBPeripheral) {
-        guard action != .wait, pendingRecovery == nil else { return }
-        connectionTimeout?.invalidate()
-        connectionTimeout = nil
-        pendingRecovery = action
-        let pendingAge = connectionRequestedAt.map { Int(Date().timeIntervalSince($0)) } ?? -1
-        connectionRequestedAt = nil
-        _ = save()
-        status = action == .retrySavedPeripheral ? TextsDirectWatch.retryingSaved : TextsDirectWatch.checkingDiscovery
-        log("Pending connection stale, age=\(pendingAge)s, action=\(action), savedRetries=\(savedPeripheralRetryCount), foreground=\(isForeground), saved peripheral retained")
-        central?.cancelPeripheralConnection(target)
-        awaitPendingCancellation(of: target, checksRemaining: 3)
-    }
-
-    private func awaitPendingCancellation(of target: CBPeripheral, checksRemaining: Int) {
-        recoveryCallbackTimeout?.invalidate()
-        recoveryCallbackTimeout = scheduleTimer(after: 3) { [weak self, weak target] in
-            guard let self, let target, self.peripheral === target, self.pendingRecovery != nil else { return }
-            self.recoveryCallbackTimeout = nil
-            if target.state == .disconnected {
-                self.completePendingRecovery(for: target)
-            } else if !self.isForeground {
-                self.log("Pending cancellation recovery deferred until foreground, saved peripheral retained")
-            } else if checksRemaining > 1 {
-                self.log("Waiting for saved peripheral cancellation, state=\(target.state.rawValue)")
-                self.central?.cancelPeripheralConnection(target)
-                self.awaitPendingCancellation(of: target, checksRemaining: checksRemaining - 1)
-            } else {
-                // A missing CoreBluetooth cancellation callback must not require a Watch reboot.
-                self.log("Saved peripheral cancellation did not finish, recreating central manager and retaining identifier")
-                self.recoveryCallbackTimeout = nil
-                self.pendingRecovery = nil
-                self.peripheral = nil
-                self.connectionIsActive = false
-                self.connectionRequestedAt = nil
-                self.central = nil
-                self.start()
+            log("Libre stalled reconnect did not submit a connect, grant=\(grant), waiting for the next usable Bluetooth or app wake")
+            if !retiringSingleLinkGrant, let current = activeSingleLink, current.id == candidate.grant.id {
+                var restart = current.restart
+                restart.stalledReconnectAttemptedForReadingID = nil
+                if saveSingleLinkRestart(restart) { liveSingleLinkGrant?.restart = restart }
             }
         }
+        flushJournal()
     }
 
-    private func completePendingRecovery(for target: CBPeripheral) {
-        guard let action = pendingRecovery, peripheral === target else { return }
-        recoveryCallbackTimeout?.invalidate()
-        recoveryCallbackTimeout = nil
-        pendingRecovery = nil
-        if action == .discoverInForeground && isForeground,
-           let central, central.state == .poweredOn, peripheralID != nil {
-            startDiscoveryFallback(using: central)
-        } else {
-            savedPeripheralRetryCount += 1
-            status = TextsDirectWatch.retryingSaved
-            log("Retrying saved peripheral, attempt=\(savedPeripheralRetryCount), foreground=\(isForeground)")
-            requestConnection(to: target)
+    func resetSingleLinkBluetoothConnection(for id: DirectWatchPolicyControls.Grant.ID) async -> Bool {
+        guard let grant = resettableSingleLinkGrant, grant.id == id else { return false }
+        let reset = Task {
+            await DirectWatchSingleLinkPolicy.resetWatchConnection(
+                id, current: { self.watchGrant },
+                // Return fences the saved phase before joining this task. Revocation detaches first.
+                hasCurrentRadio: { self.activeSingleLink?.radio === grant.radio },
+                prepare: { await grant.radio.prepareForReset() },
+                startDiscovery: { grant.radio.startAfterReset() }
+            )
         }
+        singleLinkReset = reset
+        defer { singleLinkReset = nil }
+        log("Single-link Bluetooth Reset requested")
+        let started = await reset.value
+        log(started ? "Single-link Bluetooth Reset submitted discovery" : "Single-link Bluetooth Reset ended before discovery")
+        return started
     }
 
-    private func startDiscoveryFallback(using central: CBCentralManager) {
-        peripheral = nil
-        discoveryFallbackStartedAt = .now
-        status = TextsDirectWatch.scanningRetained
-        central.scanForPeripherals(withServices: [advertisement])
-        log("Foreground discovery fallback started, saved peripheral retained, isScanning=\(central.isScanning)")
-        discoveryFallbackTimeout?.invalidate()
-        discoveryFallbackTimeout = scheduleTimer(after: DirectWatchCollectionPolicy.discoveryFallbackLimit) { [weak self] in
-            self?.finishDiscoveryFallback(reason: "discovery window elapsed")
-        }
-    }
-
-    private func finishDiscoveryFallback(reason: String) {
-        guard discoveryFallbackStartedAt != nil else { return }
-        discoveryFallbackTimeout?.invalidate()
-        discoveryFallbackTimeout = nil
-        discoveryFallbackStartedAt = nil
-        central?.stopScan()
-        savedPeripheralRetryCount = 0
-        guard let central, central.state == .poweredOn, let peripheralID,
-              let known = central.retrievePeripherals(withIdentifiers: [peripheralID]).first else {
-            status = TextsDirectWatch.waitingDiscovery
-            log("Discovery fallback ended (\(reason)), saved peripheral unavailable to CoreBluetooth")
-            if isForeground { connect() }
-            return
-        }
-        peripheral = known
-        known.delegate = self
-        status = TextsDirectWatch.reconnectingSaved
-        log("Discovery fallback ended (\(reason)), reconnecting saved peripheral")
-        if known.state == .connected { centralManager(central, didConnect: known) }
-        else { requestConnection(to: known) }
-    }
-
-    /// Forget only this app's cached peripheral target. The Watch's system bond is managed by watchOS.
-    // Automatic recovery keeps the saved target and authentication. This user-requested path
-    // intentionally rediscovers the peripheral and, for G7, clears this slot's saved key.
     @discardableResult func resetBluetoothConnection() -> Bool {
-        guard collectionIsEnabled, !storageFailed else { return false }
-        connectionTimeout?.invalidate()
-        connectionTimeout = nil
-        recoveryCallbackTimeout?.invalidate()
-        recoveryCallbackTimeout = nil
-        discoveryFallbackTimeout?.invalidate()
-        discoveryFallbackTimeout = nil
-        pendingRecovery = nil
-        discoveryFallbackStartedAt = nil
-        savedPeripheralRetryCount = 0
-        failedConnectionAttempts = 0
-        connectionIsActive = false
-        lastCycleCompletedAt = nil
-        let recreateCentral = connectionRequestBlocked
-        connectionRequestBlocked = false
-        connectionRequestedAt = nil
-        timeout?.invalidate()
-        timeout = nil
-        central?.stopScan()
-        let previous = peripheral
-        peripheral = nil
-        peripheralID = nil
-        auth = nil
-        control = nil
-        authStream = nil
-        if configuration?.transmitterFamily == .g7 {
-            // This explicit action intentionally clears this Watch slot's confirmed key so an
-            // unused or reset G7 slot can run ownership bootstrap again.
-            g7AuthSession?.clearPersistedAuthentication()
-            log("Cleared saved G7 Watch authentication for pair again")
-        } else { g7AuthSession?.resetForConnection() }
-        g7AuthenticationBlocked = false
-        clock = nil
-        if let previous { central?.cancelPeripheralConnection(previous) }
-        if recreateCentral { central = nil }
-        guard save() else { return false }
-        status = TextsDirectWatch.scanningToPair
-        log("User requested Reset connection, cleared saved Watch peripheral and starting discovery")
-        if central == nil { start() }
-        else { connect() }
-        return true
+        guard DirectWatchPolicyControls.canReset(collectionAllowed: collectionIsEnabled, storageFailed: storageFailed) else { return false }
+        return configuredRadio.resetBluetoothConnection()
     }
 
-    // MARK: - CoreBluetooth callbacks
+    func setConfiguredRadioStatus(_ status: String) { self.status = status }
 
-    func centralManagerDidUpdateState(_ central: CBCentralManager) {
-        guard central === self.central else { return }
-        guard !isPaused else {
-            status = TextsDirectWatch.paused
-            return
-        }
-        log("Bluetooth state=\(central.state.rawValue)")
-        if central.state == .poweredOn { connect() }
-        else {
-            connectionIsActive = false
-            status = String(format: TextsDirectWatch.bluetoothUnavailableFormat, central.state.rawValue)
-        }
-    }
-
-    func centralManager(_ central: CBCentralManager, willRestoreState dict: [String: Any]) {
-        guard self.central == nil || central === self.central else { return }
-        guard collectionIsEnabled else {
-            for restored in (dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral]) ?? [] {
-                central.cancelPeripheralConnection(restored)
-            }
-            return
-        }
-        guard let restored = (dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral])?.first,
-              restored.identifier == peripheralID else { return }
-        peripheral = restored
-        restored.delegate = self
-        log("CoreBluetooth restored saved peripheral, state=\(restored.state.rawValue), pendingAge=\(connectionRequestedAt.map { Int(Date().timeIntervalSince($0)) } ?? -1)s")
-        if restored.state == .connecting {
-            if connectionRequestedAt == nil { connectionRequestedAt = .now }
-            scheduleConnectionTimeout(for: restored)
-        }
-        if restored.state == .connected && central.state == .poweredOn { self.centralManager(central, didConnect: restored) }
-    }
-
-    func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber) {
-        guard central === self.central else { return }
-        guard collectionIsEnabled, let configuration, self.peripheral == nil else { return }
-        let expected = configuration.transmitterFamily == .g7
-            ? configuration.transmitterID.uppercased()
-            : "DEXCOM" + configuration.transmitterID.suffix(2)
-        let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name
-        guard name?.uppercased() == expected else { return }
-        discoveryFallbackTimeout?.invalidate()
-        discoveryFallbackTimeout = nil
-        discoveryFallbackStartedAt = nil
-        savedPeripheralRetryCount = 0
-        self.peripheral = peripheral
-        peripheralID = peripheral.identifier
-        peripheral.delegate = self
-        guard save() else {
-            self.peripheral = nil
-            return
-        }
-        central.stopScan()
-        requestConnection(to: peripheral)
-        status = TextsDirectWatch.connectingTransmitter
-        let connectable = (advertisementData[CBAdvertisementDataIsConnectable] as? NSNumber)?.boolValue
-        log("Discovered transmitter, RSSI=\(RSSI), connectable=\(connectable.map { $0 ? "true" : "false" } ?? "unknown")")
-    }
-
-    func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
-        guard central === self.central else { return }
-        guard self.peripheral === peripheral, collectionIsEnabled else {
-            central.cancelPeripheralConnection(peripheral)
-            return
-        }
-        guard !connectionIsActive else {
-            log("Duplicate connected callback ignored")
-            return
-        }
-        connectionIsActive = true
-        cycleCompletedThisConnection = false
-        connectionTimeout?.invalidate()
-        connectionTimeout = nil
-        recoveryCallbackTimeout?.invalidate()
-        recoveryCallbackTimeout = nil
-        pendingRecovery = nil
-        savedPeripheralRetryCount = 0
-        connectionRequestedAt = nil
-        lastConnectedAt = Date()
-        _ = save()
-        auth = nil
-        control = nil
-        authStream = nil
-        authSent = false
-        challengeSent = false
-        g7Authenticated = false
-        g7GlucoseRequested = false
-        g7AuthSession?.resetForConnection()
-        clock = nil
-        status = TextsDirectWatch.authenticating
-        log("Connected, family=\(configuration?.transmitterFamily.rawValue ?? "none"), slot=\(configuration?.slot ?? 0)")
-        peripheral.discoverServices([service])
-        sync()
-        timeout?.invalidate()
-        timeout = scheduleTimer(after: 75) { [weak self] in
-            guard let self else { return }
-            self.log("Connection setup/read timed out")
-            self.status = TextsDirectWatch.transmitterTimeout
-            self.central?.cancelPeripheralConnection(peripheral)
-        }
-    }
-
-    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
-        guard central === self.central else { return }
-        guard self.peripheral === peripheral else { return }
-        connectionIsActive = false
-        if pendingRecovery != nil {
-            log("Saved peripheral cancellation completed, callback=disconnect")
-            completePendingRecovery(for: peripheral)
-            return
-        }
-        connectionTimeout?.invalidate()
-        connectionTimeout = nil
-        connectionRequestedAt = nil
-        timeout?.invalidate()
-        timeout = nil
-        if let error {
-            let detail = error as NSError
-            log("Disconnected: \(detail.localizedDescription), domain=\(detail.domain), code=\(detail.code)")
-        } else { log("Disconnected: normal") }
-        auth = nil
-        control = nil
-        authStream = nil
-        g7AuthSession?.resetForConnection()
-        if collectionIsEnabled && !storageFailed {
-            if !cycleCompletedThisConnection { failedConnectionAttempts = min(failedConnectionAttempts + 1, 5) }
-            status = TextsDirectWatch.waitingNextReading
-            if !g7AuthenticationBlocked { requestConnection(to: peripheral) }
-        }
-        sync()
-    }
-
-    func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
-        guard central === self.central else { return }
-        guard self.peripheral === peripheral else { return }
-        if pendingRecovery != nil {
-            log("Saved peripheral cancellation completed, callback=connect failure")
-            completePendingRecovery(for: peripheral)
-            return
-        }
-        connectionTimeout?.invalidate()
-        connectionTimeout = nil
-        if let error {
-            let detail = error as NSError
-            log("Connect failed: \(detail.localizedDescription), domain=\(detail.domain), code=\(detail.code)")
-        } else { log("Connect failed without error") }
-        connectionRequestedAt = nil
-        guard collectionIsEnabled, !storageFailed, !g7AuthenticationBlocked else { return }
-        let detail = error as NSError?
-        if detail?.domain == CBErrorDomain && detail?.code == CBError.invalidParameters.rawValue {
-            switch DirectWatchCollectionPolicy.invalidConnectionRecovery(usedDelayOption: lastRequestUsedDelayOption) {
-            case .retryWithoutOptions:
-                delayOptionUnavailable = true
-                lastRequestUsedDelayOption = false
-                log("Watch rejected delayed connection option, disabled persistently, retrying saved peripheral once without options")
-                guard save() else { return }
-                requestConnection(to: peripheral)
-            case .stopInvalidRequest:
-                connectionRequestBlocked = true
-                _ = save()
-                status = TextsDirectWatch.bluetoothRejected
-                log("Plain connection request rejected, automatic retries stopped to prevent an invalid-request loop")
-            }
-            sync()
-            return
-        }
-        savedPeripheralRetryCount += 1
-        failedConnectionAttempts = min(failedConnectionAttempts + 1, 5)
-        status = TextsDirectWatch.retryingSaved
-        log("Saved peripheral connection failed, retry=\(savedPeripheralRetryCount), identifier retained")
-        requestConnection(to: peripheral)
-    }
-
-    func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
-        guard self.peripheral === peripheral else { return }
-        if let error {
-            fail(error)
-            return
-        }
-        for service in peripheral.services ?? [] where service.uuid == self.service {
-            peripheral.discoverCharacteristics(configuration?.transmitterFamily == .g7
-                ? [authUUID, controlUUID, authStreamUUID] : [authUUID, controlUUID], for: service)
-        }
-    }
-
-    func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
-        guard self.peripheral === peripheral else { return }
-        if let error {
-            fail(error)
-            return
-        }
-        for characteristic in service.characteristics ?? [] {
-            if characteristic.uuid == authUUID { auth = characteristic }
-            if characteristic.uuid == controlUUID { control = characteristic }
-            if characteristic.uuid == authStreamUUID { authStream = characteristic }
-        }
-        if configuration?.transmitterFamily == .g7 {
-            if let auth, let authStream, control != nil {
-                g7AuthSession?.configure(receiveAuthentication: auth, authStream: authStream)
-            }
-        } else if let auth, control != nil { peripheral.setNotifyValue(true, for: auth) }
-    }
-
-    func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
-        guard collectionIsEnabled, self.peripheral === peripheral, let configuration else { return }
-        if let error {
-            fail(error)
-            return
-        }
-        guard characteristic.isNotifying else { return }
-        if configuration.transmitterFamily == .g7 {
-            if characteristic.uuid == authUUID || characteristic.uuid == authStreamUUID {
-                g7AuthSession?.notificationStateUpdated(for: characteristic)
-            } else if characteristic.uuid == controlUUID, g7Authenticated {
-                requestG7GlucoseIfReady()
-            }
-            return
-        }
-        if characteristic.uuid == authUUID && !authSent {
-            authSent = true
-            guard let slot = DexcomG6BluetoothSlot(rawValue: configuration.slot) else { return }
-            write(AuthRequestTxMessage(slot: slot).data, to: auth)
-        } else if characteristic.uuid == controlUUID {
-            write(DexcomG6WatchProtocol.command(0x24), to: control)
-        }
-    }
-
-    func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
-        guard self.peripheral === peripheral else { return }
-        if let error { fail(error) }
-    }
-
-    func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
-        guard collectionIsEnabled, self.peripheral === peripheral, let configuration else { return }
-        if let error {
-            fail(error)
-            return
-        }
-        guard let data = characteristic.value, let opcode = data.first else { return }
-        log("Received opcode=\(String(format: "%02X", opcode)), bytes=\(data.count)")
-        if configuration.transmitterFamily == .g7 {
-            if characteristic.uuid == authUUID { g7AuthSession?.receiveAuthentication(data) }
-            else if characteristic.uuid == authStreamUUID { g7AuthSession?.receiveAuthStream(data) }
-            else if characteristic.uuid == controlUUID { receiveG7Glucose(data, configuration: configuration) }
-            return
-        }
-        if characteristic.uuid == authUUID {
-            if opcode == 3, data.count >= 17, !challengeSent,
-               let hash = DexcomG6WatchProtocol.challengeHash(transmitterID: configuration.transmitterID, challenge: data.subdata(in: 9..<17)) {
-                challengeSent = true
-                write(Data([4]) + hash, to: auth)
-            } else if opcode == 5, data.count >= 3 {
-                guard data[1] == 1 else {
-                    status = TextsDirectWatch.g6AuthRejected
-                    log(status)
-                    return
-                }
-                if data[2] == 2 {
-                    status = TextsDirectWatch.acceptPairing
-                    write(Data([6, 60]), to: auth)
-                    write(Data([7]), to: auth)
-                } else if let control { peripheral.setNotifyValue(true, for: control) }
-            } else if opcode == 8, let control { peripheral.setNotifyValue(true, for: control) }
-            return
-        }
-        guard characteristic.uuid == controlUUID else { return }
-        if opcode == 0x25, data.count >= 12, DexcomG6WatchProtocol.hasValidCRC(data),
-           let seconds = DexcomWatchProtocol.uint32(data, at: 2), let start = DexcomWatchProtocol.uint32(data, at: 6),
-           start > 0, start <= seconds, seconds <= UInt32(Int32.max) {
-            clock = (seconds, start, Date().addingTimeInterval(-Double(seconds)))
-            write(DexcomG6WatchProtocol.command(0x30), to: control)
-        } else if let glucose = DexcomG6WatchProtocol.glucose(data), let clock,
-                  glucose.seconds <= clock.seconds + 60, glucose.seconds >= clock.start {
-            let reading = DirectWatchReading(transmitterID: configuration.transmitterID, sensorStartCounter: clock.start,
-                                         sensorStartDate: clock.epoch.addingTimeInterval(Double(clock.start)),
-                                         transmitterSeconds: glucose.seconds,
-                                         measuredAt: clock.epoch.addingTimeInterval(Double(glucose.seconds)), mgDl: glucose.value, state: glucose.state)
-            if reading.belongs(to: configuration) { accept(reading) }
-            else {
-                status = String(format: TextsDirectWatch.g6StateFormat, Int(glucose.state))
-                log("No usable reading: state=\(glucose.state), session match=\(abs(reading.sensorStartDate.timeIntervalSince(configuration.sensorStartDate)) <= 120)")
-            }
-            // Match the phone's existing G6 flow: release BLE after collecting this cycle.
-            lastCycleCompletedAt = .now
-            cycleCompletedThisConnection = true
-            failedConnectionAttempts = 0
-            _ = save()
-            central?.cancelPeripheralConnection(peripheral)
-        }
-    }
-
-    private func write(_ data: Data, to characteristic: CBCharacteristic?) {
-        guard collectionIsEnabled, let peripheral, let characteristic else { return }
-        log("Sending opcode=\(String(format: "%02X", data.first ?? 0))")
-        peripheral.writeValue(data, for: characteristic, type: .withResponse)
-    }
-
-    // MARK: - G7 authentication transport
-
-    /// Reuse the phone's G7 authentication implementation. Only this Watch slot's keys are
-    /// reset by the explicit Reset connection action. Ordinary reconnects retain ownership.
-    private func configureG7Authentication() {
-        guard let configuration, configuration.transmitterFamily == .g7,
-              let slot = DexcomG7BluetoothSlot(rawValue: configuration.slot) else {
-            g7AuthSession = nil
-            return
-        }
-        let session = DexcomG7AuthSession(transmitterID: configuration.transmitterID,
-                                         pairingCode: configuration.pairingCode, bluetoothSlot: slot)
-        session.transport = self
-        g7AuthSession = session
-        g7AuthenticationBlocked = false
-        log("G7 authentication prepared for slot \(configuration.slot)")
-    }
-
-    private func requestG7GlucoseIfReady() {
-        guard g7Authenticated, !g7GlucoseRequested, let control, control.isNotifying else { return }
-        g7GlucoseRequested = true
-        // Primary G7 data requests are a bare 0x4E byte, without the G6 CRC.
-        write(Data([0x4E]), to: control)
-    }
-
-    private func receiveG7Glucose(_ data: Data, configuration: DirectWatchConfiguration) {
-        guard data.first == 0x4E else { return }
-        cycleCompletedThisConnection = true
-        failedConnectionAttempts = 0
-        if let reading = DexcomG7WatchProtocol.reading(data, configuration: configuration) { accept(reading) }
-        else { log("G7 reading rejected: status=\(data.count > 1 ? data[1] : 0), state=\(data.count > 14 ? data[14] : 0), invalid or mismatched session") }
-        if let peripheral { central?.cancelPeripheralConnection(peripheral) }
-    }
-
-    func authSessionSetNotifyValue(_ enabled: Bool, for characteristic: CBCharacteristic) {
-        guard collectionIsEnabled else { return }
-        peripheral?.setNotifyValue(enabled, for: characteristic)
-    }
-
-    @discardableResult func authSessionWrite(_ data: Data, to characteristic: CBCharacteristic,
-                                             type: CBCharacteristicWriteType) -> Bool {
-        guard collectionIsEnabled, let peripheral, peripheral.state == .connected else { return false }
-        peripheral.writeValue(data, for: characteristic, type: type)
-        return true
-    }
-
-    func authSessionDidAuthenticate() {
-        guard collectionIsEnabled else { return }
-        g7Authenticated = true
-        status = TextsDirectWatch.g7Requesting
-        log(status)
-        if let control {
-            if control.isNotifying { requestG7GlucoseIfReady() }
-            else { peripheral?.setNotifyValue(true, for: control) }
-        }
-    }
-
-    func authSessionDidRejectPersistedKey() {
-        guard collectionIsEnabled else { return }
-        g7AuthenticationBlocked = true
-        status = TextsDirectWatch.g7KeyRejected
-        log(status)
-        if let peripheral { central?.cancelPeripheralConnection(peripheral) }
-    }
-
-    func authSessionRequiresCleanReconnect() {
-        guard collectionIsEnabled else { return }
-        log("G7 ownership needs a clean reconnect")
-        if let peripheral { central?.cancelPeripheralConnection(peripheral) }
-    }
-
-    func authSessionDidFail(_ message: String) {
-        guard collectionIsEnabled else { return }
-        status = TextsDirectWatch.g7AuthFailed
-        log("G7 authentication: \(message)")
-    }
-
-    func authSessionDidProgress(_ message: String) {
-        guard collectionIsEnabled else { return }
-        // Detailed protocol progress stays in the log. The visible state uses the Watch language.
-        status = TextsDirectWatch.authenticating
-        log(message)
-    }
-
-    func authSessionSchedule(after delay: TimeInterval, _ action: @escaping () -> Void) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            guard self?.collectionIsEnabled == true else { return }
-            action()
-        }
-    }
-
-    private func fail(_ error: Error) {
-        let detail = error as NSError
-        status = String(format: TextsDirectWatch.bluetoothErrorFormat, detail.localizedDescription)
-        log("\(status), domain=\(detail.domain), code=\(detail.code)")
-        if detail.domain == CBErrorDomain && (detail.code == CBError.Code.leGattNearBackgroundNotificationLimit.rawValue || detail.code == CBError.Code.leGattExceededBackgroundNotificationLimit.rawValue) {
-            status = TextsDirectWatch.backgroundLimit
-            log(status)
-        }
-        // Includes watchOS near/exceeded background-budget errors in the persistent journal.
-    }
+    func recordConfiguredConnection(at date: Date) { lastConnectedAt = date }
 
     // MARK: - Readings and local notifications
 
@@ -1186,10 +1311,17 @@ import WatchKit
     private func updateMissedReadingNotification() {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: DirectWatchCompatibility.missedReadingNotificationIDs)
-        guard missedReadingNotificationsEnabled, collectionIsEnabled, !storageFailed,
-              let configuration else { return }
-        let collectedAt = readings.first(where: { $0.belongs(to: configuration) })?.collectedAt
-        guard let reference = [collectedAt, collectionResumedAt, collectionSessions.last?.startedAt].compactMap({ $0 }).max() else { return }
+        guard missedReadingNotificationsEnabled, !storageFailed else { return }
+        let collectedAt = currentReadings().first { !$0.isWatchBackfill }?.watchCollectedAt
+        let reference: Date
+        if let activeSingleLink, activeSingleLink.alerts != nil {
+            reference = max(activeSingleLink.activatedAt, collectedAt ?? .distantPast)
+        } else {
+            guard collectionIsEnabled, configuration != nil,
+                  let configuredReference = [collectedAt, collectionResumedAt, collectionSessions.last?.startedAt]
+                    .compactMap({ $0 }).max() else { return }
+            reference = configuredReference
+        }
         let content = UNMutableNotificationContent()
         content.title = TextsDirectWatch.noRecentReading
         content.body = TextsDirectWatch.checkConnection
@@ -1199,42 +1331,120 @@ import WatchKit
                                         trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, deadline.timeIntervalSinceNow), repeats: false)))
     }
 
-    /// Commit the sample and pending identity together before publishing glucose or alarms.
-    /// A local storage failure stops collection instead of displaying an unsaved sample.
-    private func accept(_ incoming: DirectWatchReading) {
+    private func acceptSingleLinkReading(
+        _ incoming: DirectWatchBgReading, from radio: any DirectWatchSingleLinkRadio, grantID: DirectWatchPolicyControls.Grant.ID
+    ) {
+        // A guarded automatic reset may find that Bluetooth has just recovered. Keep a sample
+        // already delivered by the valid radio while its teardown check runs.
+        guard singleLinkReset == nil || recoveringStalledReconnect,
+              let activeSingleLink, activeSingleLink.id == grantID, activeSingleLink.radio === radio else {
+            log("Single-link reading skipped: grant or radio unavailable")
+            return
+        }
+        guard incoming.physicalSensorSessionId == radio.physicalSensorSessionId, storedReading(withID: incoming.id) == nil else {
+            log("Single-link reading skipped: session mismatch or duplicate")
+            return
+        }
+        guard DirectWatchCollectionSession.permitsBackfill(incoming, startedAt: activeSingleLink.collectionStartedAt) else { return }
         var reading = incoming
-        if reading.collectedAt == nil { reading.collectedAt = Date() }
-        guard collectionIsEnabled else { return }
-        guard !readings.contains(where: { $0.id == reading.id }) else { return }
+        reading.watchAdjustment = activeSingleLink.restart.watchCollectionAdjustment?.result(for: reading)
+        let rearmedRecovery = !reading.isWatchBackfill && activeSingleLink.restart.stalledReconnectAttemptedForReadingID
+            .map { $0 == lastFreshReading(for: activeSingleLink)?.id } == true
+        let saved = storeAndDeliver(reading, collectionSessionId: grantID.generation, alerts: alertSettings,
+                                    phoneSyncDisabled: activeSingleLink.settings?.phoneSyncDisabled == true) { [self] in
+            // An upgraded collecting grant gains a run with its first newly saved sample.
+            if collectionSessions.last?.id != grantID.generation {
+                DirectWatchCollectionSession.updateSingleLink(&collectionSessions, grantGeneration: grantID.generation,
+                                                              collecting: true, now: activeSingleLink.collectionStartedAt)
+                trimCollectionSessions()
+            }
+        }
+        guard saved, !retiringSingleLinkGrant else { return }
+        if rearmedRecovery { log("Libre stalled reconnect recovery rearmed after a fresh Watch reading") }
+        radio.readCurrentPeripheralID { [weak self, weak radio] peripheralID in
+            guard let self, let radio, self.singleLinkReset == nil, !self.retiringSingleLinkGrant,
+                  let grant = self.activeSingleLink, grant.id == grantID, grant.radio === radio,
+                  grant.restart.peripheralID != peripheralID, (try? self.readSingleLinkRestart()) == grant.restart else { return }
+            var restart = grant.restart
+            restart.peripheralID = peripheralID
+            if self.saveSingleLinkRestart(restart) {
+                self.liveSingleLinkGrant?.restart = restart
+                self.scheduleStalledReconnectCheck()
+            }
+        }
+    }
+
+    var readingsWithinSessions: [DirectWatchBgReading] {
+        DirectWatchCollectionSession.readingsWithinSessions(readings, sessions: collectionSessions)
+    }
+
+    func configuredBackfillContext(for sensorSessionID: String) -> (startedAt: Date, readingTimes: [Date])? {
+        guard let session = collectionSessions.last, session.endedAt == nil, session.connection == connectionIdentity,
+              session.connection != nil else { return nil }
+        let times = readings.compactMap { reading in
+            reading.collectionSessionId == session.id && reading.physicalSensorSessionId == sensorSessionID &&
+                reading.timeStamp >= session.startedAt ? reading.timeStamp : nil
+        }
+        return (session.startedAt, times)
+    }
+
+    @discardableResult func acceptConfiguredReading(_ incoming: DirectWatchBgReading) -> Bool {
+        var reading = incoming
+        if reading.watchCollectedAt == nil { reading.watchCollectedAt = Date() }
+        guard collectionIsEnabled, let admittedConfiguration = configuration else { return false }
+        let sessionId = activePhysicalSensorSessionId
+        if reading.watchBackfilled == true {
+            guard let session = collectionSessions.last, session.endedAt == nil,
+                  DirectWatchCollectionSession.permitsBackfill(reading, startedAt: session.startedAt) else { return false }
+            // A live replay can differ from its history packet by a few seconds.
+            guard sessionId == reading.physicalSensorSessionId,
+                  !readings.contains(where: {
+                      $0.physicalSensorSessionId == sessionId &&
+                          abs($0.timeStamp.timeIntervalSince(reading.timeStamp)) < ConstantsDirectWatch.nativeReadingDuplicateWindow
+                  }) else { return false }
+        }
+        let admittedBinding = SensorSessionBinding(physicalSensorSessionId: reading.physicalSensorSessionId,
+            connection: admittedConfiguration.connectionIdentity, sensorStartDate: admittedConfiguration.sensorStartDate)
+        if let stored = storedReading(withID: reading.id) {
+            // A validated replay can recover a missing binding without staging another upload.
+            guard sessionId == nil, stored.physicalSensorSessionId == reading.physicalSensorSessionId else { return false }
+            let previousBinding = sensorSessionBinding
+            sensorSessionBinding = admittedBinding
+            if save() { updateMissedReadingNotification() }
+            else { sensorSessionBinding = previousBinding }
+            return false
+        }
+        let collectionSessionId = collectionSessions.last.flatMap { $0.endedAt == nil ? $0.id : nil }
+        let alerts = alertSettings
+        let saved = storeAndDeliver(reading, collectionSessionId: collectionSessionId, alerts: alerts,
+            phoneSyncDisabled: UserDefaults.standard.bool(forKey: DirectWatchUploadSettings.blockPhoneSyncKey)) { [self] in
+            if sessionId == nil { sensorSessionBinding = admittedBinding }
+        }
+        if !saved { configuredRadio.stopScanning() }
+        return saved
+    }
+
+    private func recordFirstReading(of reading: DirectWatchBgReading) {
+        guard let index = collectionSessions.indices.last, collectionSessions[index].endedAt == nil,
+              collectionSessions[index].id == reading.collectionSessionId, collectionSessions[index].firstReadingID == nil,
+              !readings.contains(where: { $0.collectionSessionId == collectionSessions[index].id }) else { return }
+        // Older sessions without this field retain their existing, unknown first boundary.
+        collectionSessions[index].firstReadingID = reading.id
+    }
+
+    @discardableResult private func storeAndDeliver(_ incoming: DirectWatchBgReading, collectionSessionId: UUID?,
+                                                    alerts: GrantSettings.Alerts?, phoneSyncDisabled: Bool,
+                                                    updateSession: () -> Void) -> Bool {
+        var reading = incoming
+        reading.collectionSessionId = collectionSessionId
         let phoneReachable = WCSession.default.activationState == .activated && WCSession.default.isReachable
-        let phoneSyncDisabled = UserDefaults.standard.bool(forKey: DirectWatchUploadSettings.blockPhoneSyncKey)
-        reading.collectionSessionID = collectionSessions.last.flatMap { $0.endedAt == nil ? $0.id : nil }
         let ownership = uploadCoordinator.stageReading(reading, alongside: readings,
-            phoneReachable: phoneReachable, phoneSyncDisabled: phoneSyncDisabled)
+            phoneReachable: phoneReachable, phoneSyncDisabled: phoneSyncDisabled, services: stagingUploadServices)
         reading.watchNightscoutOwned = ownership.nightscout
         reading.watchDexcomShareOwned = ownership.dexcomShare
-        let previousReadings = readings
-        let previousPending = pendingIDs
-        let previousSessions = collectionSessions
-        if let index = collectionSessions.indices.last, collectionSessions[index].endedAt == nil,
-           collectionSessions[index].firstReadingID == nil,
-           !readings.contains(where: { $0.collectionSessionID == collectionSessions[index].id }) {
-            // Older sessions without this field retain their existing, unknown first boundary.
-            collectionSessions[index].firstReadingID = reading.id
-        }
-        readings.append(reading)
-        readings.sort { $0.measuredAt > $1.measuredAt }
-        pendingIDs.insert(reading.id)
-        readings.removeAll { $0.measuredAt < Date().addingTimeInterval(-ConstantsDirectWatch.localReadingRetention) && !pendingIDs.contains($0.id) }
-        guard save() else {
-            if ownership.nightscout || ownership.dexcomShare { uploadCoordinator.reconcileStagedReadings(in: []) }
-            readings = previousReadings
-            pendingIDs = previousPending
-            collectionSessions = previousSessions
-            storageFailed = true
+        guard commit(reading, updateSession: updateSession) else {
             clearNotifications(ConstantsDirectWatch.notificationIDs)
-            central?.stopScan()
-            return
+            return false
         }
         if ownership.nightscout || ownership.dexcomShare {
             uploadCoordinator.reconcileStagedReadings(in: [reading])
@@ -1242,19 +1452,20 @@ import WatchKit
         }
         let nightscout = uploadCoordinator.nightscoutUploader
         let share = uploadCoordinator.dexcomShareUploader
-        log("Cloud upload route: measuredAt=\(reading.measuredAt.ISO8601Format()), iPhoneReachable=\(phoneReachable), phoneSyncDisabled=\(phoneSyncDisabled), enabled=\(uploadCoordinator.cloudUploadEnabled), Nightscout(queued=\(ownership.nightscout), ready=\(nightscout.isReady), scheduleActive=\(nightscout.scheduleIsActive), pending=\(nightscout.pendingCount)), DexcomShare(queued=\(ownership.dexcomShare), ready=\(share.isReady), scheduleActive=\(share.scheduleIsActive), pending=\(share.pendingCount))")
-        status = TextsDirectWatch.readingReceived
-        log("Stored Watch reading at \(reading.measuredAt), mg/dL=\(reading.mgDl), pending=\(pendingCount)")
+        log("Cloud upload route: measuredAt=\(reading.timeStamp.ISO8601Format()), iPhoneReachable=\(phoneReachable), phoneSyncDisabled=\(phoneSyncDisabled), enabled=\(uploadCoordinator.cloudUploadEnabled), Nightscout(queued=\(ownership.nightscout), ready=\(nightscout.isReady), scheduleActive=\(nightscout.scheduleIsActive), pending=\(nightscout.pendingCount)), DexcomShare(queued=\(ownership.dexcomShare), ready=\(share.isReady), scheduleActive=\(share.scheduleIsActive), pending=\(share.pendingCount))")
+        reportStoredReading(reading)
         updateMissedReadingNotification()
         let now = Date()
-        if DirectWatchAlertPolicy.mayNotify(collecting: collectionIsEnabled && !storageFailed,
-                                            lastPhoneContact: lastPhoneContactAt, now: now), let configuration,
-           let alert = DirectWatchAlertPolicy.glucoseAlert(value: reading.mgDl, measuredAt: reading.measuredAt, now: now,
-                urgent: DirectWatchAlertEntry.current(in: configuration.urgentLowSchedule, at: now),
-                low: DirectWatchAlertEntry.current(in: configuration.lowSchedule, at: now),
+        if let alerts, DirectWatchAlertPolicy.mayNotify(collecting: (collectionIsEnabled || activeSingleLink != nil) && !storageFailed,
+                                                       lastPhoneContact: lastPhoneContactAt, now: now),
+           let alert = DirectWatchAlertPolicy.glucoseAlert(value: reading.effectiveGlucoseInMgDl, measuredAt: reading.timeStamp, now: now,
+                isBackfill: reading.isWatchBackfill,
+                urgent: DirectWatchAlertEntry.current(in: alerts.urgentLowSchedule, at: now),
+                low: DirectWatchAlertEntry.current(in: alerts.lowSchedule, at: now),
                 urgentEnabled: urgentLowNotificationsEnabled, lowEnabled: lowNotificationsEnabled,
                 lastUrgent: lastUrgentLowAlert, lastLow: lastLowAlert) {
-            let value = configuration.isMgDl ? String(format: "%.0f mg/dL", reading.mgDl) : String(format: "%.1f mmol/L", reading.mgDl / 18)
+            let value = alerts.isMgDl ? String(format: "%.0f mg/dL", reading.effectiveGlucoseInMgDl)
+                : String(format: "%.1f mmol/L", reading.effectiveGlucoseInMgDl / 18)
             notify(title: alert == .urgentLow ? TextsDirectWatch.urgentLowGlucose : TextsDirectWatch.lowGlucose,
                    body: value, identifier: "directWatch.\(alert.rawValue)")
             if alert == .urgentLow {
@@ -1266,6 +1477,43 @@ import WatchKit
             }
         }
         sync()
+        return true
+    }
+
+    private func storedReading(withID id: String) -> DirectWatchBgReading? {
+        readings.first { $0.id == id }
+    }
+
+    /// Save the reading and pending ID together. Restore staged state if the atomic write fails.
+    private func commit(_ reading: DirectWatchBgReading, updateSession: () -> Void) -> Bool {
+        let previousReadings = readings
+        let previousPending = pendingIDs
+        let previousSessions = collectionSessions
+        let previousBinding = sensorSessionBinding
+        updateSession()
+        recordFirstReading(of: reading)
+        readings.append(reading)
+        readings.sort { $0.timeStamp > $1.timeStamp }
+        pendingIDs.insert(reading.id)
+        readings.removeAll { $0.timeStamp < Date().addingTimeInterval(-ConstantsDirectWatch.localReadingRetention) && !pendingIDs.contains($0.id) }
+        guard save() else {
+            if reading.watchNightscoutOwned == true || reading.watchDexcomShareOwned == true {
+                uploadCoordinator.reconcileStagedReadings(in: [])
+            }
+            readings = previousReadings
+            pendingIDs = previousPending
+            collectionSessions = previousSessions
+            sensorSessionBinding = previousBinding
+            storageFailed = true
+            return false
+        }
+        return true
+    }
+
+    private func reportStoredReading(_ reading: DirectWatchBgReading) {
+        status = TextsDirectWatch.readingReceived
+        let adjustment = reading.watchAdjustment?.adjustedValue.map { ", adjusted mg/dL=\($0)" } ?? ""
+        log("Stored Watch reading at \(reading.timeStamp), mg/dL=\(reading.mgDl)\(adjustment), backfill=\(reading.isWatchBackfill), pending=\(pendingCount)")
     }
 
     private func notify(title: String, body: String, identifier: String) {
@@ -1285,20 +1533,33 @@ import WatchKit
 
     // MARK: - Phone sync and diagnostics
 
+    func sendStatus(replyHandler: @escaping ([String: Any]) -> Void = { _ in }) {
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isReachable else { return }
+        var payload: [String: Any] = ["directWatchStatus": "\(status); pending=\(pendingCount)"]
+        payload.merge(uploadCoordinator.statusPayload, uniquingKeysWith: { _, new in new })
+        payload.merge(collectionControl?.payload ?? [:], uniquingKeysWith: { _, new in new })
+        payload.merge(connectionEventPayload, uniquingKeysWith: { _, new in new })
+        if !retiringSingleLinkGrant, let grant = activeSingleLink {
+            let report = DirectWatchMessages.SingleLinkStatus(id: grant.id, connection: grant.radio.connection, reportedAt: .now)
+            payload.merge(report.payload, uniquingKeysWith: { _, new in new })
+        }
+        session.sendMessage(DirectWatchCompatibility.outgoing(payload), replyHandler: replyHandler, errorHandler: nil)
+    }
+
     /// Live messages provide immediate delivery. Queued transfers survive a missing phone.
     /// Keep only one live reading batch in flight, falling back after a bounded reply timeout.
     func sync() {
         publishCollectionControl()
-        let session = WCSession.default
-        if session.activationState == .activated && session.isReachable {
-            session.sendMessage(DirectWatchCompatibility.outgoing(["directWatchStatus": "\(status); pending=\(pendingCount)"].merging(uploadCoordinator.statusPayload, uniquingKeysWith: { _, new in new }).merging(collectionControl?.payload ?? [:], uniquingKeysWith: { _, new in new })
-                .merging(connectionEventPayload, uniquingKeysWith: { _, new in new })), replyHandler: { [weak self] response in
-                DispatchQueue.main.async {
-                    self?.recordLivePhoneContact()
-                    self?.receiveCollectionControl(response)
-                }
-            }, errorHandler: nil)
+        sendStatus { [weak self] response in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.recordLivePhoneContact()
+                DirectWatchMessages.processInboundPayload(response, receiveControl: self.receiveCollectionControl)
+            }
         }
+        let session = WCSession.default
+        offerLatestReadingContext()
         if let id = liveSyncID, let startedAt = liveSyncStartedAt, Date().timeIntervalSince(startedAt) >= DirectWatchCollectionPolicy.liveSyncReplyTimeout {
             expireLiveSync(id)
             return
@@ -1312,7 +1573,7 @@ import WatchKit
             liveSyncID = id
             liveSyncStartedAt = .now
             liveSyncTimeout?.invalidate()
-            liveSyncTimeout = scheduleTimer(after: DirectWatchCollectionPolicy.liveSyncReplyTimeout) { [weak self] in
+            liveSyncTimeout = scheduleDirectWatchTimer(after: DirectWatchCollectionPolicy.liveSyncReplyTimeout) { [weak self] in
                 self?.expireLiveSync(id)
             }
             log("Sending live batch, count=\(batch.count)")
@@ -1320,9 +1581,17 @@ import WatchKit
                 DispatchQueue.main.async {
                     guard let self else { return }
                     self.recordLivePhoneContact()
+                    let isCurrentBatch = self.liveSyncID == id
                     self.finishLiveSync(id)
-                    self.acknowledge(response)
-                    if (response["directWatchAcknowledged"] as? [String])?.isEmpty == true {
+                    let response = DirectWatchMessages.processInboundPayload(
+                        response, receiveControl: self.receiveCollectionControl, acknowledgeReadings: self.acknowledgeReadings
+                    )
+                    // A late save acknowledgement is still valid. Rejections from an older
+                    // attempt should not delay a batch that was sent after it timed out.
+                    guard isCurrentBatch else { return }
+                    if let ids = response["directWatchUnacknowledged"] as? [String] {
+                        self.deferUnacknowledgedReadings(ids)
+                    } else if (response["directWatchAcknowledged"] as? [String])?.isEmpty == true {
                         self.log("Phone did not acknowledge batch, verify active sensor and native transmitter configuration")
                     }
 
@@ -1336,6 +1605,38 @@ import WatchKit
                 }
             })
         } else { queueBatch(payload) }
+    }
+
+    private func offerLatestReadingContext() {
+        guard !readingContextInFlight, WCSession.default.activationState == .activated else { return }
+        let grantGeneration = activeSingleLink?.id.generation
+        // Select the latest in this collection scope before checking whether it is still pending.
+        let latest = currentReadings().first { grantGeneration == nil || $0.collectionSessionId == grantGeneration }
+        guard let reading = latest, pendingIDs.contains(reading.id), reading.id != lastReadingContextSubmissionID,
+              let data = DirectWatchBgReading.encodeSyncBatch([reading]) else { return }
+        let readingID = reading.id
+        readingContextInFlight = true
+        let complete: @MainActor @Sendable (Bool) -> Void = { [weak self] submitted in
+            guard let self else { return }
+            self.readingContextInFlight = false
+            guard submitted else {
+                self.log("Latest reading context submission failed")
+                return
+            }
+            self.lastReadingContextSubmissionID = readingID
+            self.log("Submitted latest reading context")
+            self.offerLatestReadingContext()
+        }
+        readingContextQueue.async {
+            let session = WCSession.default
+            var submitted = false
+            if session.activationState == .activated {
+                let context = DirectWatchCompatibility.outgoing(["directWatchReadings": data])
+                submitted = (try? session.updateApplicationContext(context)) != nil
+            }
+            let didSubmit = submitted
+            DispatchQueue.main.async { complete(didSubmit) }
+        }
     }
 
     // A late reply can still acknowledge its own saved identities, but must not end a newer
@@ -1355,16 +1656,53 @@ import WatchKit
         queuePendingBatch()
     }
 
-    /// Send oldest unsynced samples first, prioritising the active sensor. Never discard old
-    /// pending identities merely because their configuration is temporarily unavailable.
+    /// The phone can still import this sensor's history after a confirmed handback.
+    private var singleLinkSyncSensorID: String? {
+        if let activeSingleLink { return activeSingleLink.radio.physicalSensorSessionId }
+        guard let returnedUploadGrantID else { return nil }
+        return readings.first { $0.collectionSessionId == returnedUploadGrantID.generation }?.physicalSensorSessionId
+    }
+
+    /// An unanswered or rejected row stays pending. Give other readings a turn before retrying it.
+    func deferUnacknowledgedReadings(_ ids: [String]) {
+        let pending = pendingIDs.intersection(ids)
+        guard !pending.isEmpty else { return }
+        let retryAt = Date.now.addingTimeInterval(60)
+        for id in pending { deferredSyncReadingIDs[id] = retryAt }
+        log("Phone left \(pending.count) readings unacknowledged, retry deferred")
+        scheduleDeferredSyncRetry()
+        if pendingBatch() != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.sync() }
+        }
+    }
+
+    private func scheduleDeferredSyncRetry() {
+        deferredSyncRetryTimer?.invalidate()
+        deferredSyncRetryTimer = nil
+        let now = Date.now
+        guard let nextRetry = deferredSyncReadingIDs.lazy
+            .filter({ self.pendingIDs.contains($0.key) && $0.value > now })
+            .map(\.value).min() else { return }
+        // The last rejected batch still needs a retry when collection has stopped.
+        deferredSyncRetryTimer = scheduleDirectWatchTimer(after: nextRetry.timeIntervalSince(now)) { [weak self] in
+            guard let self else { return }
+            self.sync()
+            self.scheduleDeferredSyncRetry()
+        }
+    }
+
+    /// Send the oldest eligible readings for the verified sensor first, including across handoffs.
     private func pendingBatch() -> (count: Int, payload: [String: Any])? {
-        let pending = readings.filter { pendingIDs.contains($0.id) }
-        let current = pending.filter { reading in configuration.map { reading.belongs(to: $0) } ?? false }
-        let batch = Array((current.isEmpty ? pending : current).suffix(ConstantsDirectWatch.maximumSyncBatchReadings))
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        guard !batch.isEmpty, let data = try? encoder.encode(batch) else { return nil }
-        return (batch.count, ["directWatchReadings": data].merging(connectionEventPayload, uniquingKeysWith: { _, new in new }))
+        let now = Date.now
+        let pendingIDs = self.pendingIDs
+        deferredSyncReadingIDs = deferredSyncReadingIDs.filter { pendingIDs.contains($0.key) && $0.value > now }
+        let sensorID = singleLinkSyncSensorID ?? activePhysicalSensorSessionId
+        let batch = DirectWatchSingleLinkPolicy.pendingSyncBatch(
+            readings, pendingIDs: pendingIDs, deferredIDs: Set(deferredSyncReadingIDs.keys), preferredSensorID: sensorID, now: now
+        )
+        guard !batch.isEmpty, let data = DirectWatchBgReading.encodeSyncBatch(batch) else { return nil }
+        let payload: [String: Any] = ["directWatchReadings": data, "directWatchWantsBatchFeedback": true]
+        return (batch.count, payload.merging(connectionEventPayload, uniquingKeysWith: { _, new in new }))
     }
 
     private func queuePendingBatch() {
@@ -1387,14 +1725,12 @@ import WatchKit
 
     /// Transfer completion alone is not delivery confirmation: only the phone's post-save
     /// identities remove samples from the durable queue. Roll back the queue if saving fails.
-    func acknowledge(_ payload: [String: Any]) {
-        let payload = DirectWatchCompatibility.normalized(payload)
-        receiveCollectionControl(payload)
-        guard let ids = payload["directWatchAcknowledged"] as? [String], !ids.isEmpty else { return }
+    func acknowledgeReadings(_ ids: [String]) {
         let previous = pendingIDs
         pendingIDs.subtract(ids)
         guard pendingIDs != previous else { return }
         if save() {
+            scheduleDeferredSyncRetry()
             log("Phone acknowledged \(ids.count) readings, pending=\(pendingCount)")
             if pendingCount > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.sync() } }
         } else { pendingIDs = previous }
@@ -1404,7 +1740,7 @@ import WatchKit
         let now = ProcessInfo.processInfo.systemUptime
         if offset == 0 {
             log("Issue Report log requested")
-            reportLogSnapshot = (requestID, Data((journal.joined(separator: "\n") + "\n").utf8), now)
+            reportLogSnapshot = (requestID, DirectWatchLogReply.snapshot(lines: journal), now)
         }
         guard let snapshot = reportLogSnapshot, snapshot.id == requestID, now - snapshot.createdAt < DirectWatchLogReply.requestTimeout,
               let reply = DirectWatchLogReply.payload(data: snapshot.data, requestID: requestID, offset: offset) else {
@@ -1419,7 +1755,7 @@ import WatchKit
         log("Log export requested")
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Direct-to-Watch-\(UUID().uuidString).log")
         do {
-            try (journal.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
+            try DirectWatchLogReply.snapshot(lines: journal).write(to: url, options: .atomic)
             var metadata: [String: Any] = ["directWatchLog": true]
             metadata["directWatchLogRequestID"] = requestID
             WCSession.default.transferFile(url, metadata: DirectWatchCompatibility.outgoing(metadata))
