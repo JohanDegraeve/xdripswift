@@ -234,7 +234,10 @@ class Libre2BLEUtilities {
             // this should finally result in a missed reading alert. Normally the user should have had many low alerts before this happens
             // a limit of 3000 should be enough, the values reported in the issue go above 20000
             // in case libreMeasurement.temperatureAlgorithmGlucose, 3000 needs to be multiplied with ConstantsBloodGlucose.libreMultiplier
-            if newGlucoseValue.glucoseLevelRaw > (libreMeasurement.temperatureAlgorithmGlucose > 0 ? 3000 : 3000 * ConstantsBloodGlucose.libreMultiplier) {
+            // the limit is for the native algorithm only. With the xDrip algorithm the value is not in mg/dl yet, it is the raw sensor value
+            // multiplied with ConstantsBloodGlucose.libreMultiplier, which passes this limit from about 353 mg/dl before calibration. A reading
+            // that high is a true reading and must be kept, the calibrator limits the calibrated value
+            if libre1DerivedAlgorithmParameters != nil, newGlucoseValue.glucoseLevelRaw > (libreMeasurement.temperatureAlgorithmGlucose > 0 ? 3000 : 3000 * ConstantsBloodGlucose.libreMultiplier) {
                 return ParsedBLEData(
                     bleGlucose: [],
                     sensorTimeInMinutes: wearTimeMinutes,
