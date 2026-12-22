@@ -64,6 +64,8 @@ struct DirectWatchBgReading: Codable, Equatable, Identifiable {
     /// Ownership is recorded per upload service so the phone can continue other destinations.
     var watchNightscoutOwned: Bool? = nil
     var watchDexcomShareOwned: Bool? = nil
+    /// Only used by the Watch to restore its queue: the iPhone uploads every reading to OpenGlück.
+    var watchOpenGluckOwned: Bool? = nil
     var dexcom: DirectWatchReading? = nil
     var watchAdjustment: WatchReadingAdjustment? = nil
 
@@ -120,7 +122,7 @@ struct DirectWatchBgReading: Codable, Equatable, Identifiable {
 extension DirectWatchBgReading {
     private enum CodingKeys: String, CodingKey {
         case id, physicalSensorSessionId, timeStamp, mgDl, overlapWindow, watchCollectedAt, watchBackfilled,
-             collectionSessionId, watchNightscoutOwned, watchDexcomShareOwned, dexcom, watchAdjustment
+             collectionSessionId, watchNightscoutOwned, watchDexcomShareOwned, watchOpenGluckOwned, dexcom, watchAdjustment
     }
 
     init(from decoder: Decoder) throws {
@@ -142,6 +144,7 @@ extension DirectWatchBgReading {
         collectionSessionId = try values.decodeIfPresent(UUID.self, forKey: .collectionSessionId)
         watchNightscoutOwned = try values.decodeIfPresent(Bool.self, forKey: .watchNightscoutOwned)
         watchDexcomShareOwned = try values.decodeIfPresent(Bool.self, forKey: .watchDexcomShareOwned)
+        watchOpenGluckOwned = try values.decodeIfPresent(Bool.self, forKey: .watchOpenGluckOwned)
         dexcom = try values.decodeIfPresent(DirectWatchReading.self, forKey: .dexcom)
         watchAdjustment = try values.decodeIfPresent(WatchReadingAdjustment.self, forKey: .watchAdjustment)
     }
@@ -166,6 +169,7 @@ extension DirectWatchBgReading {
         try values.encodeIfPresent(collectionSessionId, forKey: .collectionSessionId)
         try values.encodeIfPresent(watchNightscoutOwned, forKey: .watchNightscoutOwned)
         try values.encodeIfPresent(watchDexcomShareOwned, forKey: .watchDexcomShareOwned)
+        try values.encodeIfPresent(watchOpenGluckOwned, forKey: .watchOpenGluckOwned)
         try values.encodeIfPresent(dexcom, forKey: .dexcom)
         try values.encodeIfPresent(watchAdjustment, forKey: .watchAdjustment)
     }

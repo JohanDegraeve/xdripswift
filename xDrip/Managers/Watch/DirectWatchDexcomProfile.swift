@@ -21,7 +21,7 @@ enum DirectWatchTransmitterFamily: String, Codable {
 
 /// Configuration shared by the phone and Watch, without Core Data or Bluetooth objects.
 struct DirectWatchDexcomProfile: Codable, DirectWatchSetup {
-    static let uploadServices: [DirectWatchUploadService] = [.nightscout, .dexcomShare]
+    static let uploadServices: [DirectWatchUploadService] = [.nightscout, .dexcomShare, .openGluck]
 
     var transmitterID: String
     let slot: UInt8

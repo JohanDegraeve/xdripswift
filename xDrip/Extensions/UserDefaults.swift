@@ -419,6 +419,7 @@ extension UserDefaults {
         case openGlückHostname = "openGlückHostname"
         case openGlückToken = "openGlückToken"
         case timeStampLatestOpenGlückBgReading = "openGlückLastUpload"
+        case openGlückUploadAgainSince = "openGlückUploadAgainSince"
 
         // Speak readings
 
@@ -2543,6 +2544,16 @@ extension UserDefaults {
         }
         set {
             set(newValue, forKey: Key.timeStampLatestOpenGlückBgReading.rawValue)
+        }
+    }
+
+    /// OpenGlück, oldest reading that arrived after more recent ones were uploaded, nil if there is none
+    var openGlückUploadAgainSince: Date? {
+        get {
+            return object(forKey: Key.openGlückUploadAgainSince.rawValue) as? Date
+        }
+        set {
+            set(newValue, forKey: Key.openGlückUploadAgainSince.rawValue)
         }
     }
 

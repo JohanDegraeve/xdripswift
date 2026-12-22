@@ -1197,6 +1197,7 @@ import AppIntents
         let live = !batch.historyOnly && prepared.contains {
             !$0.reading.isWatchBackfill && receivedAt.timeIntervalSince($0.reading.timeStamp) <= ConstantsDirectWatch.readingDelayedAfter
         }
+        if let oldest = data.last?.timeStamp { openGlückManager?.willStoreReadings(since: oldest) }
         processNewGlucoseData(glucoseData: &data, sensorAge: nil, allowLiveDownstream: live,
                               watchImportOverlap: overlap, watchImportSource: batch.source)
         // A saved duplicate is also acknowledged: it confirms secondary Watch collection

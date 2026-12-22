@@ -24,25 +24,32 @@ import Foundation
 
     let nightscoutUploader: DirectWatchNightscoutUploader
     let dexcomShareUploader: DirectWatchDexcomShareUploader
+    let openGluckUploader: DirectWatchOpenGluckUploader
     @Published private(set) var cloudUploadEnabled = false
 
     init(nightscoutUploader: DirectWatchNightscoutUploader? = nil,
-         dexcomShareUploader: DirectWatchDexcomShareUploader? = nil) {
+         dexcomShareUploader: DirectWatchDexcomShareUploader? = nil,
+         openGluckUploader: DirectWatchOpenGluckUploader? = nil) {
         let nightscoutUploader = nightscoutUploader ?? DirectWatchNightscoutUploader()
         let dexcomShareUploader = dexcomShareUploader ?? DirectWatchDexcomShareUploader()
         self.nightscoutUploader = nightscoutUploader
         self.dexcomShareUploader = dexcomShareUploader
+        let openGluckUploader = openGluckUploader ?? DirectWatchOpenGluckUploader()
+        self.openGluckUploader = openGluckUploader
         // Restore the switch so the Watch can resume uploads after a restart while the iPhone is away.
         cloudUploadEnabled = UserDefaults.standard.object(forKey: DirectWatchUploadSettings.enabledKey) as? Bool
-            ?? (nightscoutUploader.isConfiguredToUpload || dexcomShareUploader.isConfiguredToUpload)
+            ?? (nightscoutUploader.isConfiguredToUpload || dexcomShareUploader.isConfiguredToUpload
+                || openGluckUploader.isConfiguredToUpload)
         nightscoutUploader.onStatusChange = { [weak self] in self?.objectWillChange.send() }
         dexcomShareUploader.onStatusChange = { [weak self] in self?.objectWillChange.send() }
+        openGluckUploader.onStatusChange = { [weak self] in self?.objectWillChange.send() }
     }
 
-    var isUploading: Bool { nightscoutUploader.isUploading || dexcomShareUploader.isUploading }
+    var isUploading: Bool { nightscoutUploader.isUploading || dexcomShareUploader.isUploading || openGluckUploader.isUploading }
     var statusPayload: [String: Any] {
         [DirectWatchUploadSettings.statusKey: nightscoutUploader.statusPayload
-            .merging(dexcomShareUploader.statusPayload, uniquingKeysWith: { _, new in new })]
+            .merging(dexcomShareUploader.statusPayload, uniquingKeysWith: { _, new in new })
+            .merging(openGluckUploader.statusPayload, uniquingKeysWith: { _, new in new })]
     }
 
     func setupRows(for services: [DirectWatchUploadService], collectionAllowsUpload: Bool, isPaused: Bool) -> [DirectWatchUploadRow] {
@@ -54,6 +61,8 @@ import Foundation
                 provider = (TextsDirectWatch.nightscoutUpload, nightscoutUploader.isReady, nightscoutUploader.scheduleIsActive)
             case .dexcomShare:
                 provider = ("Dexcom", dexcomShareUploader.isReady, dexcomShareUploader.scheduleIsActive)
+            case .openGluck:
+                provider = ("OpenGlück", openGluckUploader.isReady, true)
             }
             let active = provider.ready && collectionAllowsUpload && provider.scheduleActive
             let paused = provider.ready && (isPaused || (collectionAllowsUpload && !provider.scheduleActive))
@@ -67,7 +76,9 @@ import Foundation
             (.init(service: .nightscout, title: TextsDirectWatch.nightscoutUpload,
                    status: nightscoutUploader.readingStatus(forId: reading.id)), reading.watchNightscoutOwned),
             (.init(service: .dexcomShare, title: TextsDirectWatch.dexcomShareUpload,
-                   status: dexcomShareUploader.readingStatus(forId: reading.id)), reading.watchDexcomShareOwned)
+                   status: dexcomShareUploader.readingStatus(forId: reading.id)), reading.watchDexcomShareOwned),
+            (.init(service: .openGluck, title: "OpenGlück",
+                   status: openGluckUploader.readingStatus(forId: reading.id)), reading.watchOpenGluckOwned)
         ]
         return candidates.compactMap { row, watchOwned in
             switch row.status {
@@ -102,6 +113,8 @@ import Foundation
             nightscoutUploader.receiveConfiguration($0, from: payload, requirePersistence: forReturnedGrant)
         } ?? false
         let savedShare = dexcomShareUploader.receiveConfiguration(payload, requirePersistence: forReturnedGrant)
+        // No returned grant for OpenGlück: once the iPhone collects again, it uploads these readings itself.
+        openGluckUploader.receiveConfiguration(payload)
         if forReturnedGrant, let revision = nightscout?.revision {
             let shareReady = savedShare && DirectWatchDexcomShareUploader.configuration(in: payload)?.returnedGrantID == nightscout?.returnedGrantID
                 && dexcomShareUploader.isReady(forRevision: revision)
@@ -119,6 +132,7 @@ import Foundation
         var services: Set<DirectWatchUploadService> = []
         if nightscoutUploader.isReady(forRevision: revision) { services.insert(.nightscout) }
         if dexcomShareUploader.isReady(forRevision: revision) { services.insert(.dexcomShare) }
+        if openGluckUploader.isReady(forRevision: revision) { services.insert(.openGluck) }
         return services
     }
 
@@ -141,8 +155,15 @@ import Foundation
         if let credentials = settings.dexcomShareCredentials {
             payload[DirectWatchUploadSettings.dexcomShareCredentialsKey] = try? encoder.encode(credentials)
         }
+        if let openGluck = settings.openGluck {
+            payload[DirectWatchUploadSettings.openGluckConfigurationKey] = try? encoder.encode(openGluck)
+        }
+        if let credentials = settings.openGluckCredentials {
+            payload[DirectWatchUploadSettings.openGluckCredentialsKey] = try? encoder.encode(credentials)
+        }
         _ = nightscoutUploader.receiveConfiguration(payload, requirePersistence: true)
         dexcomShareUploader.receiveConfiguration(payload, requirePersistence: true)
+        openGluckUploader.receiveConfiguration(payload)
         guard grantSaved else { return }
         restoreSingleLinkUploads(revision: settings.nightscout.revision)
         if cloudUploadEnabled { retryPendingUploads() }
@@ -157,23 +178,28 @@ import Foundation
             nightscout: services.contains(.nightscout) && nightscoutUploader.shouldOwnNewReading(
                 collectedAt: collectedAt, phoneReachable: phoneReachable, phoneSyncDisabled: phoneSyncDisabled),
             dexcomShare: services.contains(.dexcomShare) && dexcomShareUploader.shouldOwnNewReading(
+                collectedAt: collectedAt, phoneReachable: phoneReachable, phoneSyncDisabled: phoneSyncDisabled),
+            openGluck: services.contains(.openGluck) && openGluckUploader.shouldOwnNewReading(
                 collectedAt: collectedAt, phoneReachable: phoneReachable, phoneSyncDisabled: phoneSyncDisabled))
         let previous: () -> DirectWatchBgReading? = {
             readings.first { $0.timeStamp < reading.timeStamp && $0.physicalSensorSessionId == reading.physicalSensorSessionId }
         }
         let nightscout = candidate.nightscout && nightscoutUploader.stageReading(reading, previous: previous)
         let dexcomShare = candidate.dexcomShare && dexcomShareUploader.stageReading(reading, previous: previous)
-        return DirectWatchUploadOwnership(nightscout: nightscout, dexcomShare: dexcomShare)
+        let openGluck = candidate.openGluck && openGluckUploader.stageReading(reading)
+        return DirectWatchUploadOwnership(nightscout: nightscout, dexcomShare: dexcomShare, openGluck: openGluck)
     }
 
     // Only the matching ownership flag can confirm a staged upload after a restart.
     func reconcileStagedReadings(in readings: [DirectWatchBgReading]) {
         nightscoutUploader.reconcileStagedReadings(committedIDs: Set(readings.lazy.filter { $0.watchNightscoutOwned == true }.map(\.id)))
         dexcomShareUploader.reconcileStagedReadings(committedIDs: Set(readings.lazy.filter { $0.watchDexcomShareOwned == true }.map(\.id)))
+        openGluckUploader.reconcileStagedReadings(committedIDs: Set(readings.lazy.filter { $0.watchOpenGluckOwned == true }.map(\.id)))
     }
 
     func retryPendingUploads() {
         nightscoutUploader.retryPendingUploads()
         dexcomShareUploader.retryPendingUploads()
+        openGluckUploader.retryPendingUploads()
     }
 }

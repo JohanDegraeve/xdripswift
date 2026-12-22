@@ -36,7 +36,8 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         .nightscoutUrl, .nightscoutPort, .nightscoutAPIKey, .nightscoutToken, .nightscoutUseSchedule, .nightscoutSchedule,
         .nightscoutEnabled, .masterUploadDataToNightscout,
         .uploadReadingstoDexcomShare, .dexcomShareAccountName, .dexcomSharePassword, .dexcomShareUploadSerialNumber,
-        .useUSDexcomShareurl, .dexcomShareUploadUseSchedule, .dexcomShareUploadSchedule, .isMaster, .bloodGlucoseUnitIsMgDl
+        .useUSDexcomShareurl, .dexcomShareUploadUseSchedule, .dexcomShareUploadSchedule, .isMaster, .bloodGlucoseUnitIsMgDl,
+        .openGlückEnabled, .openGlückUploadEnabled, .openGlückHostname, .openGlückToken
     ]
     private var directWatchConfigurationSendScheduled = false
     private var directWatchConfigurationHasPublished = false
@@ -249,6 +250,9 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
             case .dexcomShare:
                 title = Texts_SettingsView.sectionTitleDexcomShareUpload
                 isReady = DirectWatchPhoneSettings.dexcomShareUploadSettings(defaults).isReady
+            case .openGluck:
+                title = Texts_SettingsView.sectionTitleOpenGlück
+                isReady = DirectWatchPhoneSettings.openGluckUploadSettings(defaults).isReady
             }
             let active = isReady && !isPaused && isAvailable
             let paused = isReady && isPaused
@@ -383,6 +387,12 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         if let shareCredentials, let data = try? encoder.encode(shareCredentials) {
             payload[DirectWatchUploadSettings.dexcomShareCredentialsKey] = data
         }
+
+        let (openGluck, openGluckCredentials) = DirectWatchPhoneSettings.openGluckConfiguration(defaults, cloudUploadEnabled: cloudUploadEnabled)
+        if let data = try? encoder.encode(openGluck) { payload[DirectWatchUploadSettings.openGluckConfigurationKey] = data }
+        if let openGluckCredentials, let data = try? encoder.encode(openGluckCredentials) {
+            payload[DirectWatchUploadSettings.openGluckCredentialsKey] = data
+        }
         payload = DirectWatchCompatibility.outgoing(payload)
         // Device crash reports show updateApplicationContext blocking inside WCSession's
         // synchronous applicationContext getter until iOS kills the main thread. Use the
@@ -394,7 +404,7 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
             }
         }
         configurationSender.enqueue(payload, sendIfCurrent: gate)
-        trace("Watch cloud upload configuration queued: revision=%{public}@, enabled=%{public}@, Nightscout=%{public}@, Dexcom Share=%{public}@", log: log, category: ConstantsLog.categoryWatchManager, type: .debug, nightscout.revision.description, cloudUploadEnabled.description, nightscout.enabled.description, share.enabled.description)
+        trace("Watch cloud upload configuration queued: revision=%{public}@, enabled=%{public}@, Nightscout=%{public}@, Dexcom Share=%{public}@, OpenGlück=%{public}@", log: log, category: ConstantsLog.categoryWatchManager, type: .debug, nightscout.revision.description, cloudUploadEnabled.description, nightscout.enabled.description, share.enabled.description, openGluck.enabled.description)
     }
 
     private func receiveDirectWatchPayload(
@@ -1189,6 +1199,27 @@ enum DirectWatchPhoneSettings {
         let token = defaults.nightscoutToken?.trimmingCharacters(in: .whitespacesAndNewlines).toNilIfLength0()
         let isReady = defaults.dataFlowPolicy.exportsGlucoseToNightscout && destination != nil && (apiKey != nil || token != nil)
         return (destination, apiKey, token, isReady)
+    }
+
+    static func openGluckConfiguration(
+        _ defaults: UserDefaults, cloudUploadEnabled: Bool, deviceID: String = OpenGlückManager.deviceId
+    ) -> (DirectWatchOpenGluckConfiguration, DirectWatchOpenGluckCredentials?) {
+        let (hostname, token, ready) = openGluckUploadSettings(defaults)
+        let masterEnabledSince = defaults.object(forKey: DirectWatchUploadSettings.enabledSinceKey) as? Date ?? .distantPast
+        let openGluckSince = providerEnabledSince(DirectWatchUploadSettings.openGluckEnabledSinceKey, eligible: ready, in: defaults)
+        let configuration = DirectWatchOpenGluckConfiguration(
+            version: DirectWatchOpenGluckConfiguration.version, revision: defaults.double(forKey: DirectWatchSettings.revisionKey),
+            enabled: cloudUploadEnabled && ready, hostname: hostname, uploadsGlucoseRecords: defaults.openGlückUploadEnabled,
+            deviceID: deviceID, enabledSince: max(masterEnabledSince, openGluckSince)
+        )
+        guard configuration.enabled, let token else { return (configuration, nil) }
+        return (configuration, .init(token: token))
+    }
+
+    static func openGluckUploadSettings(_ defaults: UserDefaults) -> (hostname: String?, token: String?, isReady: Bool) {
+        let hostname = defaults.openGlückHostname?.toNilIfLength0()
+        let token = defaults.openGlückToken?.toNilIfLength0()
+        return (hostname, token, defaults.openGlückEnabled && hostname != nil && token != nil)
     }
 
     private static func providerEnabledSince(_ key: String, eligible: Bool, in defaults: UserDefaults) -> Date {

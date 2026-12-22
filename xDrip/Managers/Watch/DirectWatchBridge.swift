@@ -292,6 +292,7 @@ struct DirectWatchDexcomShareCredentials: Codable, Equatable, Sendable {
 enum DirectWatchUploadService: String, Codable, CaseIterable {
     case nightscout
     case dexcomShare
+    case openGluck
 }
 
 struct DirectWatchUploadRow: Identifiable {
@@ -308,6 +309,9 @@ struct DirectWatchUploadRow: Identifiable {
 struct DirectWatchUploadOwnership {
     var nightscout = false
     var dexcomShare = false
+    var openGluck = false
+
+    var isEmpty: Bool { !nightscout && !dexcomShare && !openGluck }
 }
 
 enum DirectWatchUploadRouting {
@@ -321,6 +325,8 @@ enum DirectWatchUploadRouting {
         switch service {
         case .nightscout: return !watchNightscoutOwned
         case .dexcomShare: return !watchDexcomShareOwned
+        // The iPhone replaces what the Watch sent with its post-processed values.
+        case .openGluck: return true
         }
     }
 }
@@ -339,6 +345,9 @@ enum DirectWatchUploadSettings {
     static let dexcomShareConfigurationKey = "directWatch.dexcomShareConfiguration"
     static let dexcomShareCredentialsKey = "directWatch.dexcomShareCredentials"
     static let dexcomShareEnabledSinceKey = "directWatch.dexcomShareEnabledSince"
+    static let openGluckConfigurationKey = "directWatch.openGluckConfiguration"
+    static let openGluckCredentialsKey = "directWatch.openGluckCredentials"
+    static let openGluckEnabledSinceKey = "directWatch.openGluckEnabledSince"
     static let blockPhoneSyncKey = "directWatch.blockPhoneImport"
 }
 
