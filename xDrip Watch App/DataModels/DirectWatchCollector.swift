@@ -1512,8 +1512,8 @@ extension DirectWatchSingleLinkRadio {
             let now = Date()
             return lowNotificationsEnabled && lastUrgentLowAlert == previousUrgentLowAlert
                 && now.timeIntervalSince(measuredAt) <= ConstantsDirectWatch.readingDelayedAfter
-                && DirectWatchAlertPolicy.mayNotify(collecting: (collectionIsEnabled || activeSingleLink != nil) && !storageFailed,
-                                                    lastPhoneContact: lastPhoneContactAt, now: now)
+                // The Watch collected this reading, so the alert stays wanted when collection ended since then.
+                && DirectWatchAlertPolicy.mayNotify(collecting: !storageFailed, lastPhoneContact: lastPhoneContactAt, now: now)
         } schedule: { [self] delay in
             notify(title: TextsDirectWatch.lowGlucose, body: body, identifier: identifier, after: delay)
             setLastLowAlert(Date())
