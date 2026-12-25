@@ -50,10 +50,13 @@ class SettingsViewOpenGlückSettingsViewModel:SettingsViewModelProtocol {
             return SettingsSelectedRowAction.nothing
             
         case .openGlückHostname:
-            return SettingsSelectedRowAction.askText(title: Texts_SettingsView.labelOpenGlückHostname, message: Texts_SettingsView.giveOpenGlückHostname, keyboardType: .alphabet, text: UserDefaults.standard.openGlückHostname, placeHolder: nil, actionTitle: nil, cancelTitle: nil, actionHandler: {(hostname:String) in UserDefaults.standard.openGlückHostname = hostname.toNilIfLength0()}, cancelHandler: nil, inputValidator: nil)
+            return SettingsSelectedRowAction.askText(title: Texts_SettingsView.labelOpenGlückHostname, message: Texts_SettingsView.giveOpenGlückHostname, keyboardType: .credential, text: UserDefaults.standard.openGlückHostname, placeHolder: nil, actionTitle: nil, cancelTitle: nil, actionHandler: {(hostname:String) in UserDefaults.standard.openGlückHostname = DirectWatchOpenGluckConfiguration.normalizedHostname(hostname)}, cancelHandler: nil, inputValidator: {(hostname:String) in
+                // an empty value removes the hostname
+                hostname.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || DirectWatchOpenGluckConfiguration.normalizedHostname(hostname) != nil ? nil : Texts_SettingsView.invalidOpenGlückHostname
+            })
             
         case .openGlückToken:
-            return SettingsSelectedRowAction.askText(title: Texts_SettingsView.labelOpenGlückToken, message: Texts_SettingsView.giveOpenGlückToken, keyboardType: .alphabet, text: UserDefaults.standard.openGlückToken, placeHolder: nil, actionTitle: nil, cancelTitle: nil, actionHandler: {(token:String) in UserDefaults.standard.openGlückToken = token.toNilIfLength0()}, cancelHandler: nil, inputValidator: nil)
+            return SettingsSelectedRowAction.askText(title: Texts_SettingsView.labelOpenGlückToken, message: Texts_SettingsView.giveOpenGlückToken, keyboardType: .credential, text: UserDefaults.standard.openGlückToken, placeHolder: nil, actionTitle: nil, cancelTitle: nil, actionHandler: {(token:String) in UserDefaults.standard.openGlückToken = DirectWatchOpenGluckConfiguration.normalizedToken(token)}, cancelHandler: nil, inputValidator: nil)
                         
         }
     }

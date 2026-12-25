@@ -329,13 +329,21 @@ import Security
 
         let selection = OpenGluckRecordSelection.split(readings, now: now, timeStamp: \.timeStamp)
         let openSlots = Set(open.values.lazy.filter(\.awaitingHistoric).map { OpenGluckRecordSelection.slotStart(of: $0.timeStamp) })
-        let historics = selection.historics.filter { openSlots.contains(OpenGluckRecordSelection.slotStart(of: $0.timeStamp)) }
+        let historics = selection.historics.filter {
+            openSlots.contains(OpenGluckRecordSelection.slotStart(of: $0.timeStamp))
+                // already sent, or left to the iPhone
+                && store.deliveries[$0.id]?.awaitingHistoric != false
+        }
         // The iPhone already sent the scans that are not in the queue.
         let scans = selection.scans.filter { open[$0.id].map { $0.uploadedAt == nil } == true }
 
         let uploaded = Set((historics + scans).map(\.id)).intersection(open.keys)
         let historicSlots = Set(historics.map { OpenGluckRecordSelection.slotStart(of: $0.timeStamp) })
-        let settled = Set(open.lazy.filter { _, delivery in
+        // Recent readings that will be historic records themselves must stay in the queue until then.
+        let futureHistorics = Set(OpenGluckRecordSelection.split(readings, now: .distantFuture, timeStamp: \.timeStamp).historics
+            .filter { now.timeIntervalSince($0.timeStamp) < OpenGluckRecordSelection.historicAge }.map(\.id))
+        let settled = Set(open.lazy.filter { id, delivery in
+            guard !futureHistorics.contains(id) else { return false }
             let slot = OpenGluckRecordSelection.slotStart(of: delivery.timeStamp)
             // A past slot has no historic record of its own when it only holds a near-duplicate.
             return historicSlots.contains(slot)

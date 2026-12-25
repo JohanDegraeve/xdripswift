@@ -692,6 +692,10 @@ class Texts_SettingsView {
         return NSLocalizedString("settingsviews_openGlückHostname", tableName: filename, bundle: Bundle.main, value: "Enter OpenGlück Hostname", comment: "openglück settings, pop up that asks user to enter openglück hostname")
     }()
     
+    static let invalidOpenGlückHostname = {
+        return NSLocalizedString("settingsviews_invalidOpenGlückHostname", tableName: filename, bundle: Bundle.main, value: "This is not a valid hostname. Example: my.server.com", comment: "openglück settings, error when the hostname entered by the user is not valid")
+    }()
+    
     static let giveOpenGlückToken = {
         return NSLocalizedString("settingsviews_openGlückToken", tableName: filename, bundle: Bundle.main, value: "Enter OpenGlück Token", comment: "openglück settings, pop up that asks user to enter openglück token")
     }()

@@ -1217,8 +1217,8 @@ enum DirectWatchPhoneSettings {
     }
 
     static func openGluckUploadSettings(_ defaults: UserDefaults) -> (hostname: String?, token: String?, isReady: Bool) {
-        let hostname = defaults.openGlückHostname?.toNilIfLength0()
-        let token = defaults.openGlückToken?.toNilIfLength0()
+        let hostname = DirectWatchOpenGluckConfiguration.normalizedHostname(defaults.openGlückHostname)
+        let token = DirectWatchOpenGluckConfiguration.normalizedToken(defaults.openGlückToken)
         return (hostname, token, defaults.openGlückEnabled && hostname != nil && token != nil)
     }
 

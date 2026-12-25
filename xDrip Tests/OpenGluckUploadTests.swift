@@ -3,7 +3,10 @@
 //  xdripTests
 //
 
+import AVFoundation
+import CoreData
 import Security
+import UserNotifications
 import XCTest
 @testable import xdrip
 
@@ -63,7 +66,41 @@ final class OpenGluckUploadTests: XCTestCase {
         XCTAssertEqual(scans, [minute(0), minute(1)])
     }
 
+    func testFiveMinuteSensorKeepsBothReadingsOfASlot() {
+        let readings = [start.addingTimeInterval(1), start.addingTimeInterval(299), start.addingTimeInterval(601)]
+        XCTAssertEqual(OpenGluckRecordSelection.split(readings, now: minute(60), timeStamp: { $0 }).historics, readings)
+    }
+
     // MARK: - iPhone
+
+    func testHostnameIsCleanedUp() {
+        let normalized = DirectWatchOpenGluckConfiguration.normalizedHostname
+        for value in ["my.server.com", " my.server.com \n", "https://my.server.com", "HTTPS://my.server.com//"] {
+            XCTAssertEqual(normalized(value), "my.server.com")
+        }
+        XCTAssertEqual(normalized("http://192.168.1.2:8080/"), "http://192.168.1.2:8080")
+        XCTAssertEqual(normalized("my.server.com:8443/og"), "my.server.com:8443/og")
+        for value in [nil, "", " ", "https://", "my server.com", "https://https://my.server.com", "my.server.com?a=b"] {
+            XCTAssertNil(normalized(value), value ?? "nil")
+        }
+        XCTAssertEqual(DirectWatchOpenGluckConfiguration.normalizedToken(" abc\n"), "abc")
+        XCTAssertNil(DirectWatchOpenGluckConfiguration.normalizedToken(" "))
+    }
+
+    func testLowIsLoggedForThirtyMinutes() {
+        XCTAssertFalse(OpenGlückManager.isLogged(start, in: []))
+        XCTAssertTrue(OpenGlückManager.isLogged(minute(30), in: [start]))
+        XCTAssertFalse(OpenGlückManager.isLogged(minute(31), in: [start]))
+        XCTAssertFalse(OpenGlückManager.isLogged(minute(-1), in: [start]))
+    }
+
+    func testWaitStopsWhenTheServerDoesNotAnswer() async {
+        let begin = Date()
+        await OpenGlückManager.wait(atMost: 0.2) { try? await Task.sleep(nanoseconds: 3_000_000_000) }
+        XCTAssertLessThan(Date().timeIntervalSince(begin), 2)
+        await OpenGlückManager.wait(atMost: 30) {}
+        XCTAssertLessThan(Date().timeIntervalSince(begin), 5)
+    }
 
     func testPhoneUploadStartCoversLateReadings() {
         let now = minute(600)
@@ -203,6 +240,26 @@ final class OpenGluckUploadTests: XCTestCase {
         XCTAssertEqual(uploader.pendingCount, 0)
     }
 
+    @MainActor func testWatchSendsBothHistoricsOfASlot() async throws {
+        let server = Server(), clock = Clock()
+        let dates = [1.0, 299, 601].map { start.addingTimeInterval($0) }
+        let readings = dates.enumerated().map {
+            DirectWatchBgReading(id: "\($0.offset)", physicalSensorSessionId: "sensor", timeStamp: $0.element, mgDl: Double(100 + $0.offset), overlapWindow: 150)
+        }
+        let uploader = uploader(server, clock: clock) { readings }
+        uploader.receiveConfiguration(try configuration())
+        for reading in readings { XCTAssertTrue(uploader.stageReading(reading)) }
+        uploader.reconcileStagedReadings(committedIDs: ["0", "1", "2"])
+        // each reading becomes old enough in turn
+        for date in dates {
+            clock.now = date.addingTimeInterval(OpenGluckRecordSelection.historicAge + 1)
+            uploader.retryPendingUploads()
+            try await wait(uploader)
+        }
+        XCTAssertEqual(try server.requests.indices.flatMap { try server.records($0) },
+                       ["historic 100", "scan 101", "scan 102", "historic 101", "historic 102"])
+    }
+
     @MainActor func testWatchCatchesUpAfterBeingOffline() async throws {
         let server = Server(), clock = Clock()
         var collected: [DirectWatchBgReading] = []
@@ -316,5 +373,127 @@ final class OpenGluckUploadTests: XCTestCase {
         uploader.collectionAllowsUpload = { false }
         try await add(0, to: uploader, clock: clock)
         XCTAssertEqual(server.requests.count, 0)
+    }
+}
+
+/// A low that the user already logged must be completely silent, any other low must be raised.
+final class LowAlertSilencingTests: XCTestCase {
+    private final class Silencer: LowAlertSilencing {
+        var canSilenceLowAlerts = true
+        var asked = 0
+        private var answer: CheckedContinuation<Bool, Never>?
+
+        @MainActor func shouldDismissLow(at date: Date) async -> Bool {
+            asked += 1
+            return await withCheckedContinuation { answer = $0 }
+        }
+
+        @MainActor func reply(_ dismiss: Bool) async throws {
+            for _ in 0..<200 where answer == nil { try await Task.sleep(nanoseconds: 5_000_000) }
+            try XCTUnwrap(answer).resume(returning: dismiss)
+            answer = nil
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
+
+    private final class Audio: AlarmAudioPlaying {
+        var numberOfLoops = 0
+        weak var delegate: AVAudioPlayerDelegate?
+        func play() -> Bool { true }
+        func pause() {}
+        func stop() {}
+    }
+
+    private let center = TestAlertNotificationCenter()
+    private let silencer = Silencer()
+    private var core: CoreDataManager!
+    private var reading: BgReading!
+    private var sounds = 0
+
+    @MainActor private func makeManager(_ kind: AlertKind = .low, value: Double = 60) -> AlertManager {
+        let keys = [UserDefaults.Key.isMaster.rawValue, UserDefaults.Key.snoozeAllAlertsUntilDate.rawValue]
+        let saved = keys.map { UserDefaults.standard.object(forKey: $0) }
+        addTeardownBlock {
+            for (key, value) in zip(keys, saved) { UserDefaults.standard.set(value, forKey: key) }
+        }
+        UserDefaults.standard.isMaster = true
+        UserDefaults.standard.snoozeAllAlertsUntilDate = nil
+        core = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+        for entry in AlertEntriesAccessor(coreDataManager: core).getAllEntries(forAlertKind: nil, alertTypesAccessor: AlertTypesAccessor(coreDataManager: core)) {
+            entry.isDisabled = entry.alertkind != Int16(kind.rawValue)
+            guard !entry.isDisabled else { continue }
+            entry.value = 70
+            entry.alertType.enabled = true
+            entry.alertType.overridemute = true
+            entry.alertType.repeatSound = false
+            entry.alertType.vibrate = false
+            entry.alertType.soundname = "xDrip"
+        }
+        reading = BgReading(timeStamp: Date(), sensor: nil, calibration: nil, rawData: value, deviceName: nil, nsManagedObjectContext: core.mainManagedObjectContext)
+        reading.calculatedValue = value
+        let sound = SoundPlayer(activateSession: { $0(nil) }, makePlayer: { [unowned self] _ in
+            self.sounds += 1
+            return Audio()
+        }, scheduleVibration: { _ in {} })
+        return AlertManager(coreDataManager: core, soundPlayer: sound, lowAlertSilencer: silencer, notificationCenter: center)
+    }
+
+    private func isRaised(_ kind: AlertKind = .low) async -> Bool {
+        await center.pendingNotificationRequests().contains { $0.identifier == kind.notificationIdentifier() }
+    }
+
+    @MainActor func testLoggedLowIsCompletelySilent() async throws {
+        let manager = makeManager()
+        XCTAssertTrue(manager.checkAlerts(maxAgeOfLastBgReadingInSeconds: 60))
+        XCTAssertEqual(sounds, 0, "the sound must wait for the answer")
+        try await silencer.reply(true)
+        let raised = await isRaised()
+        XCTAssertFalse(raised)
+        XCTAssertEqual(sounds, 0)
+        XCTAssertTrue(manager.getSnoozeParameters(alertKind: .low).getSnoozeValue().isSnoozed)
+    }
+
+    @MainActor func testOtherLowIsRaisedOnce() async throws {
+        let manager = makeManager()
+        _ = manager.checkAlerts(maxAgeOfLastBgReadingInSeconds: 60)
+        _ = manager.checkAlerts(maxAgeOfLastBgReadingInSeconds: 60)
+        try await silencer.reply(false)
+        let raised = await isRaised()
+        XCTAssertTrue(raised)
+        XCTAssertEqual(sounds, 1)
+        XCTAssertEqual(silencer.asked, 1)
+    }
+
+    @MainActor func testLowSnoozedWhileWaitingIsNotRaised() async throws {
+        let manager = makeManager()
+        _ = manager.checkAlerts(maxAgeOfLastBgReadingInSeconds: 60)
+        manager.snooze(alertKind: .low, snoozePeriodInMinutes: 60, response: nil)
+        try await silencer.reply(false)
+        var raised = await isRaised()
+        XCTAssertFalse(raised)
+
+        manager.unSnooze(alertKind: .low)
+        _ = manager.checkAlerts(maxAgeOfLastBgReadingInSeconds: 60)
+        UserDefaults.standard.snoozeAllAlertsUntilDate = Date().addingTimeInterval(3600)
+        try await silencer.reply(false)
+        raised = await isRaised()
+        XCTAssertFalse(raised)
+        XCTAssertEqual(sounds, 0)
+    }
+
+    @MainActor func testUrgentLowAndLowWithoutOpenGluckDoNotWait() async throws {
+        var manager = makeManager(.verylow)
+        _ = manager.checkAlerts(maxAgeOfLastBgReadingInSeconds: 60)
+        var raised = await isRaised(.verylow)
+        XCTAssertTrue(raised)
+        XCTAssertEqual(sounds, 1)
+
+        silencer.canSilenceLowAlerts = false
+        manager = makeManager(.low)
+        _ = manager.checkAlerts(maxAgeOfLastBgReadingInSeconds: 60)
+        raised = await isRaised()
+        XCTAssertTrue(raised)
+        XCTAssertEqual(sounds, 2)
+        XCTAssertEqual(silencer.asked, 0)
     }
 }

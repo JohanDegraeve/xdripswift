@@ -14,6 +14,14 @@ protocol AlertNotificationScheduling: AnyObject {
 
 extension UNUserNotificationCenter: AlertNotificationScheduling {}
 
+/// Can tell that the user already took care of a low, in which case the low alert must stay completely silent.
+protocol LowAlertSilencing: AnyObject {
+    /// If false, the low alert is raised without asking.
+    var canSilenceLowAlerts: Bool { get }
+    /// Must answer within a few seconds.
+    @MainActor func shouldDismissLow(at date: Date) async -> Bool
+}
+
 /// has a function to check if an alert needs to be raised, and also raised the alert notification if needed.
 ///
 /// has all the logic but should be not or almost not aware of the kind of alerts that exists. The logic that is different per type of alert is defined in type AlertKind.
@@ -75,8 +83,11 @@ public class AlertManager: NSObject {
         return activeAlarm.kind.notificationIdentifier()
     }
 
-    /// openGlück manager instance
-    private var openGlückManager: OpenGlückManager?
+    /// asked before a low alert is raised
+    private let lowAlertSilencer: LowAlertSilencing?
+
+    /// true while waiting for the answer of lowAlertSilencer
+    private var isWaitingForLowAlertSilencer = false
 
     /// snooze parameters
     private var snoozeParameters = [SnoozeParameters]()
@@ -99,7 +110,7 @@ public class AlertManager: NSObject {
     
     // MARK: - initializer
     
-    init(coreDataManager: CoreDataManager, soundPlayer: SoundPlayer?, openGlückManager: OpenGlückManager? = nil, notificationCenter: AlertNotificationScheduling = UNUserNotificationCenter.current()) {
+    init(coreDataManager: CoreDataManager, soundPlayer: SoundPlayer?, lowAlertSilencer: LowAlertSilencing? = nil, notificationCenter: AlertNotificationScheduling = UNUserNotificationCenter.current()) {
         // initialize properties
         self.bgReadingsAccessor = BgReadingsAccessor(coreDataManager: coreDataManager)
         self.alertTypesAccessor = AlertTypesAccessor(coreDataManager: coreDataManager)
@@ -108,7 +119,7 @@ public class AlertManager: NSObject {
         self.sensorsAccessor = SensorsAccessor(coreDataManager: coreDataManager)
         self.blePeripheralAccessor = BLEPeripheralAccessor(coreDataManager: coreDataManager)
         self.soundPlayer = soundPlayer
-        self.openGlückManager = openGlückManager
+        self.lowAlertSilencer = lowAlertSilencer
         self.uNUserNotificationCenter = notificationCenter
         self.coreDataManager = coreDataManager
         
@@ -866,8 +877,40 @@ public class AlertManager: NSObject {
         }
     }
     
+    /// Asks if the user already took care of this low, then raises the low alert if not.
+    private func raiseLowAlertUnlessSilenced(by silencer: LowAlertSilencing, lastBgReading: BgReading, lastButOneBgReading: BgReading?, lastCalibration: Calibration?, transmitterBatteryInfo: TransmitterBatteryInfo?) {
+        guard !isWaitingForLowAlertSilencer else { return }
+        isWaitingForLowAlertSilencer = true
+        let date = lastBgReading.timeStamp
+        Task { @MainActor in
+            // the app can be suspended at any time when it was woken up by bluetooth
+            var backgroundTask = UIBackgroundTaskIdentifier.invalid
+            let endBackgroundTask = {
+                guard backgroundTask != .invalid else { return }
+                UIApplication.shared.endBackgroundTask(backgroundTask)
+                backgroundTask = .invalid
+            }
+            backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "LowAlert") { endBackgroundTask() }
+            defer { endBackgroundTask() }
+
+            let isSilenced = await silencer.shouldDismissLow(at: date)
+            self.isWaitingForLowAlertSilencer = false
+            if isSilenced {
+                trace("low alert not raised, the low is already logged in OpenGlück", log: self.log, category: ConstantsLog.categoryAlertManager, type: .info)
+                // same delay as after an alert, but keep a snooze the user set in the meantime
+                let snoozeParameters = self.getSnoozeParameters(alertKind: .low)
+                if !snoozeParameters.getSnoozeValue().isSnoozed {
+                    snoozeParameters.snooze(snoozePeriodInMinutes: ConstantsAlerts.defaultDelayBetweenAlertsOfSameKindInMinutes)
+                }
+                return
+            }
+            // check everything again, the user may have snoozed or disabled the alert in the meantime
+            _ = self.checkAlertAndFire(alertKind: .low, lastBgReading: lastBgReading, lastButOneBgReading: lastButOneBgReading, lastCalibration: lastCalibration, transmitterBatteryInfo: transmitterBatteryInfo, askLowAlertSilencer: false)
+        }
+    }
+
     /// will check if the alert of type alertKind needs to be fired and also fires it, plays the sound, and if yes returns true, otherwise false
-    private func checkAlertAndFire(alertKind: AlertKind, lastBgReading: BgReading?, lastButOneBgReading: BgReading?, lastCalibration: Calibration?, transmitterBatteryInfo: TransmitterBatteryInfo?, deviceStatus: NotLoopingDeviceStatus? = nil) -> Bool {
+    private func checkAlertAndFire(alertKind: AlertKind, lastBgReading: BgReading?, lastButOneBgReading: BgReading?, lastCalibration: Calibration?, transmitterBatteryInfo: TransmitterBatteryInfo?, deviceStatus: NotLoopingDeviceStatus? = nil, askLowAlertSilencer: Bool = true) -> Bool {
         /// This is only for missed reading alert. How many minutes between now and the moment the snooze expires (meaning when is it not snoozed anymore)
         ///
         /// will be initialized later
@@ -970,6 +1013,14 @@ public class AlertManager: NSObject {
         let alertMayFire = UserDefaults.standard.isMaster || (!UserDefaults.standard.isMaster && UserDefaults.standard.followerBackgroundKeepAliveType != .disabled)
         if alertNeeded && alertMayFire {
             // alert needs to be raised
+            
+            // Notification, sound and vibration all wait for the answer, so that a low the user already logged stays silent.
+            // No other alert waits.
+            if alertKind == .low, delayInSecondsToUse == 0, askLowAlertSilencer,
+               let lowAlertSilencer, lowAlertSilencer.canSilenceLowAlerts, let lastBgReading {
+                raiseLowAlertUnlessSilenced(by: lowAlertSilencer, lastBgReading: lastBgReading, lastButOneBgReading: lastButOneBgReading, lastCalibration: lastCalibration, transmitterBatteryInfo: transmitterBatteryInfo)
+                return true
+            }
             
             // the applicable alertentry
             var applicableAlertType = currentAlertEntry.alertType
@@ -1168,37 +1219,22 @@ public class AlertManager: NSObject {
             let notificationRequest = UNNotificationRequest(identifier: alertKind.notificationIdentifier(), content: content, trigger: trigger)
             
             // Add Request to User Notification Center
-            let lastBgReadingTimestamp = lastBgReading?.timeStamp
-            Task {
-                // check if current alert can be dismissed by third-party manager
-                switch alertKind {
-                case .low:
-                    // ask openglück
-                    if let lastBgReadingTimestamp, let openGlückManager, await openGlückManager.shouldDismissLow(at: lastBgReadingTimestamp) {
-                        trace("OpenGlück asked to dismiss a low notification", log: self.log, category: ConstantsLog.categoryAlertManager, type: .info)
-                        return
-                    }
-                default:
-                    // no possible dismissal
-                    break
-                }
-                uNUserNotificationCenter.add(notificationRequest) { error in
-                    if let error = error {
-                        trace("Unable to Add Notification Request %{public}@", log: self.log, category: ConstantsLog.categoryAlertManager, type: .error, error.localizedDescription)
-                        if !content.attachments.isEmpty {
-                            content.attachments = []
-                            let fallbackNotificationRequest = UNNotificationRequest(identifier: alertKind.notificationIdentifier(), content: content, trigger: notificationRequest.trigger)
-                            self.uNUserNotificationCenter.add(fallbackNotificationRequest) { fallbackError in
-                                if let fallbackError = fallbackError {
-                                    trace("Unable to Add Notification Request without attachment %{public}@", log: self.log, category: ConstantsLog.categoryAlertManager, type: .error, fallbackError.localizedDescription)
-                                } else {
-                                    trace("in checkAlert, added notification request without attachment for alert '%{public}@'", log: self.log, category: ConstantsLog.categoryAlertManager, type: .info, alertKind.descriptionForLogging())
-                                }
+            uNUserNotificationCenter.add(notificationRequest) { error in
+                if let error = error {
+                    trace("Unable to Add Notification Request %{public}@", log: self.log, category: ConstantsLog.categoryAlertManager, type: .error, error.localizedDescription)
+                    if !content.attachments.isEmpty {
+                        content.attachments = []
+                        let fallbackNotificationRequest = UNNotificationRequest(identifier: alertKind.notificationIdentifier(), content: content, trigger: notificationRequest.trigger)
+                        self.uNUserNotificationCenter.add(fallbackNotificationRequest) { fallbackError in
+                            if let fallbackError = fallbackError {
+                                trace("Unable to Add Notification Request without attachment %{public}@", log: self.log, category: ConstantsLog.categoryAlertManager, type: .error, fallbackError.localizedDescription)
+                            } else {
+                                trace("in checkAlert, added notification request without attachment for alert '%{public}@'", log: self.log, category: ConstantsLog.categoryAlertManager, type: .info, alertKind.descriptionForLogging())
                             }
                         }
-                    } else {
-                        trace("in checkAlert, added notification request for alert '%{public}@'", log: self.log, category: ConstantsLog.categoryAlertManager, type: .info, alertKind.descriptionForLogging())
                     }
+                } else {
+                    trace("in checkAlert, added notification request for alert '%{public}@'", log: self.log, category: ConstantsLog.categoryAlertManager, type: .info, alertKind.descriptionForLogging())
                 }
             }
             

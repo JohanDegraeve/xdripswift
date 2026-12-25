@@ -1003,7 +1003,7 @@ import AppIntents
         cgmTransmitterInfoChanged()
         
         // setup alertmanager
-        alertManager = AlertManager(coreDataManager: coreDataManager, soundPlayer: soundPlayer, openGlückManager: openGlückManager)
+        alertManager = AlertManager(coreDataManager: coreDataManager, soundPlayer: soundPlayer, lowAlertSilencer: openGlückManager)
         sensorExpiryIsReady = true
         reconcileSensorExpiryReminders()
         if let alertManager {
@@ -1286,6 +1286,7 @@ import AppIntents
                           log: log, category: ConstantsLog.categoryCGMG7, type: .info, glucoseData.count, acceptedReadings.count)
                     newReadingCreated = !acceptedReadings.isEmpty
                     if newReadingCreated { statisticsManager?.invalidate() }
+                    if let oldest = acceptedReadings.map(\.reading.timeStamp).min() { openGlückManager?.willStoreReadings(since: oldest) }
                 } catch {
                     trace("G7 Backfill storage received=%{public}d saved=false error=%{public}@",
                           log: log, category: ConstantsLog.categoryCGMG7, type: .error, glucoseData.count, error.localizedDescription)
@@ -3795,6 +3796,7 @@ extension RootApplicationCoordinator: @preconcurrency FollowerDelegate {
                 // save in core data
                 coreDataManager.saveChanges()
                 statisticsManager?.invalidate()
+                if let oldest = acceptedReadings.map(\.reading.timeStamp).min() { openGlückManager?.willStoreReadings(since: oldest) }
                 
                 let shouldProcessDownstream: Bool
                 if UserDefaults.standard.followerBackgroundKeepAliveType == .disabled, let firstCreatedBgReadingTimeStamp = firstCreatedBgReadingTimeStamp {

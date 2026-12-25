@@ -14,13 +14,32 @@ struct DirectWatchOpenGluckConfiguration: Codable, Equatable, Sendable {
     let version: Int
     let revision: Double
     let enabled: Bool
-    /// Host as typed in the settings. An http:// prefix is kept, anything else uses https.
+    /// Host as returned by normalizedHostname. An http:// prefix is kept, anything else uses https.
     let hostname: String?
     /// When off, only instant glucose records are sent, as the iPhone does.
     let uploadsGlucoseRecords: Bool
     /// The iPhone's device ID. The server matches readings per device, so both must use the same one.
     let deviceID: String
     let enabledSince: Date
+
+    /// Cleans up what the user typed: `https://` and trailing slashes are optional.
+    /// - returns: nil if this can't be a server
+    static func normalizedHostname(_ value: String?) -> String? {
+        guard var host = value?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+        if let scheme = host.range(of: "^https?://", options: [.regularExpression, .caseInsensitive]) {
+            let isPlain = host[scheme].lowercased() == "http://"
+            host = (isPlain ? "http://" : "") + host[scheme.upperBound...]
+        }
+        while host.hasSuffix("/") { host.removeLast() }
+        guard host.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
+              let url = URLComponents(string: origin(for: host)), url.host?.isEmpty == false, url.url != nil,
+              url.user == nil, url.query == nil, url.fragment == nil, !url.path.contains("//") else { return nil }
+        return host
+    }
+
+    static func normalizedToken(_ value: String?) -> String? {
+        value?.trimmingCharacters(in: .whitespacesAndNewlines).toNilIfLength0()
+    }
 
     /// Same rule as OpenGluckClient, so the iPhone and the Watch reach the same server.
     static func origin(for hostname: String) -> String {
@@ -39,8 +58,11 @@ struct DirectWatchOpenGluckCredentials: Codable, Equatable, Sendable {
 enum OpenGluckRecordSelection {
     static let modelName = "xdripswift"
     static let realTimeInterval = 60
-    /// There is one historic record per slot, the first reading of the slot.
+    /// The first reading of each slot is a historic record.
     static let slotDuration: TimeInterval = 5 * 60
+    /// Two readings of a five-minute sensor can fall in the same slot, 10:00:01 and 10:04:59 for example.
+    /// A reading this long after the previous one is a historic record as well.
+    static let maximumGap: TimeInterval = 4 * 60
     /// Readings more recent than this are scans.
     static let historicAge: TimeInterval = 20 * 60
     /// One-minute sensors do not deliver exactly every 60 seconds. Only drop readings that can't be
@@ -67,8 +89,13 @@ enum OpenGluckRecordSelection {
         let tipoff = now.addingTimeInterval(-historicAge)
         let readings = distinct(readings, timeStamp: timeStamp)
         var usedSlots: Set<Date> = []
-        let historics = readings.filter {
-            timeStamp($0) <= tipoff && usedSlots.insert(slotStart(of: timeStamp($0))).inserted
+        var previous: Date?
+        let historics = readings.filter { reading in
+            let date = timeStamp(reading)
+            guard date <= tipoff else { return false }
+            defer { previous = date }
+            let isFirstOfSlot = usedSlots.insert(slotStart(of: date)).inserted
+            return isFirstOfSlot || previous.map { date.timeIntervalSince($0) > maximumGap } == true
         }
         let latestHistoric = historics.last.map(timeStamp) ?? tipoff
         return (historics, readings.filter { timeStamp($0) > latestHistoric })
