@@ -132,6 +132,17 @@ import Security
         }
     }
 
+    private struct LastRecords: Decodable {
+        struct Low: Decodable {
+            let timestamp: String
+            let deleted: Bool
+        }
+
+        let lows: [Low]?
+
+        enum CodingKeys: String, CodingKey { case lows = "low-records" }
+    }
+
     private struct Batch {
         let path: String
         let body: Data
@@ -151,6 +162,8 @@ import Security
     private var storageReadFailed = false
     private var uploadStatus: DirectWatchUploadServiceStatus?
     private var retryTask: Task<Void, Never>?
+    /// Lows logged by the user, as last received from the server.
+    private(set) var loggedLows: [Date] = []
 
     // MARK: - Initialization
 
@@ -213,6 +226,7 @@ import Security
                 }
             }
         }
+        if previous?.hostname != next.hostname || !next.enabled { loggedLows = [] }
         let hadCredentialSaveFailure = store.credentialSaveFailedForRevision != nil
         store.configuration = next
         store.credentialSaveFailedForRevision = nil
@@ -460,6 +474,43 @@ import Security
         store.lastError = nil
     }
 
+    // MARK: - Logged lows
+
+    /// Asks the server for the lows the user logged.
+    /// - returns: nil if there is no answer within the given time
+    func fetchLoggedLows(timeout: TimeInterval) async -> [Date]? {
+        guard let hostname = store.configuration?.hostname, let token = readToken(hostname: hostname).token,
+              let url = URL(string: DirectWatchOpenGluckConfiguration.origin(for: hostname)
+                + "/opengluck/last?last_n_glucose=1&max_duration=\(Int(OpenGluckLoggedLow.silencesFor * 2))") else { return nil }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+        request.allowsCellularAccess = true
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+
+        let response = Task { try await sendRequest(request) }
+        let deadline = Task {
+            try await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+            response.cancel()
+        }
+        defer { deadline.cancel() }
+        do {
+            let (data, result) = try await response.value
+            guard (result as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            let lows = try (JSONDecoder().decode(LastRecords.self, from: data).lows ?? []).filter { !$0.deleted }.map { low in
+                // same as the OpenGlück library, which ignores fractions of a second
+                let timestamp = low.timestamp.replacingOccurrences(of: "\\.[0-9]+", with: "", options: .regularExpression)
+                guard let date = ISO8601DateFormatter().date(from: timestamp) else { throw URLError(.cannotParseResponse) }
+                return date
+            }
+            // The server can have changed in the meantime.
+            guard store.configuration?.hostname == hostname else { return nil }
+            loggedLows = lows
+            return lows
+        } catch {
+            diagnose("Logged lows not received: \((error as NSError).domain)/\((error as NSError).code)")
+            return nil
+        }
+    }
+
     // MARK: - Status and retries
 
     private func publish() {
@@ -538,5 +589,45 @@ import Security
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         guard status == errSecSuccess, let data = result as? Data else { return (nil, status) }
         return (String(data: data, encoding: .utf8), status)
+    }
+}
+
+/// Keeps the Watch silent for a low that the user already logged in OpenGlück.
+///
+/// watchOS can suspend the app before the server answers. The alert is therefore first scheduled a few seconds
+/// ahead, and cancelled if the low turns out to be logged. Without an answer, watchOS presents it.
+@MainActor final class DirectWatchLowAlertGate {
+    static let timeout: TimeInterval = 5
+    /// Longer than the timeout, so that an alert is never presented and then withdrawn.
+    static let fallbackDelay: TimeInterval = 8
+
+    private let now: () -> Date
+    private var askedAt: Date?
+
+    init(now: @escaping () -> Date = { Date() }) { self.now = now }
+
+    /// - parameters:
+    ///     - knownLows: lows received earlier, used when there is no answer
+    ///     - ask: returns the logged lows, nil if there is no answer
+    ///     - isStillWanted: checked after the answer, the iPhone can be back for example
+    ///     - schedule: presents the alert after a delay, and replaces the one scheduled before
+    ///     - cancel: cancels the alert if it is not presented yet
+    func raise(measuredAt: Date, knownLows: [Date], ask: @escaping @MainActor () async -> [Date]?,
+               isStillWanted: @escaping @MainActor () -> Bool,
+               schedule: @escaping @MainActor (_ delay: TimeInterval) -> Void, cancel: @escaping @MainActor () -> Void) {
+        let started = now()
+        // An answer that never came because the app was suspended must not block the next alert.
+        guard askedAt.map({ started.timeIntervalSince($0) >= Self.fallbackDelay }) ?? true else { return }
+        askedAt = started
+        let hasFallback = !OpenGluckLoggedLow.covers(measuredAt, in: knownLows)
+        if hasFallback { schedule(Self.fallbackDelay) }
+        Task {
+            let lows = await ask() ?? knownLows
+            guard askedAt == started else { return }
+            askedAt = nil
+            // watchOS already presented it
+            if hasFallback, now().timeIntervalSince(started) >= Self.fallbackDelay { return }
+            if isStillWanted(), !OpenGluckLoggedLow.covers(measuredAt, in: lows) { schedule(0) } else { cancel() }
+        }
     }
 }

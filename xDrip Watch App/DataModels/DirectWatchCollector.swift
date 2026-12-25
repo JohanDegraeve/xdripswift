@@ -287,6 +287,7 @@ extension DirectWatchSingleLinkRadio {
     private var lastReadingContextSubmissionID: String?
     // Separate timers let an Urgent Low alert follow a Low alert immediately.
     private var lastUrgentLowAlert = UserDefaults.standard.object(forKey: ConstantsDirectWatch.lastUrgentLowAlertKey) as? Date
+    private let lowAlertGate = DirectWatchLowAlertGate()
     private var lastLowAlert = UserDefaults.standard.object(forKey: ConstantsDirectWatch.lastLowAlertKey) as? Date
     private static let maximumJournalLines = 3000
     private static let journalFlushDelay: UInt64 = 1_000_000_000
@@ -1477,18 +1478,51 @@ extension DirectWatchSingleLinkRadio {
                 lastUrgent: lastUrgentLowAlert, lastLow: lastLowAlert) {
             let value = alerts.isMgDl ? String(format: "%.0f mg/dL", reading.effectiveGlucoseInMgDl)
                 : String(format: "%.1f mmol/L", reading.effectiveGlucoseInMgDl / 18)
-            notify(title: alert == .urgentLow ? TextsDirectWatch.urgentLowGlucose : TextsDirectWatch.lowGlucose,
-                   body: value, identifier: "directWatch.\(alert.rawValue)")
-            if alert == .urgentLow {
-                lastUrgentLowAlert = now
-                UserDefaults.standard.set(now, forKey: ConstantsDirectWatch.lastUrgentLowAlertKey)
+            if alert == .low, openGluck.isReady {
+                raiseLowAlertUnlessLogged(body: value, measuredAt: reading.timeStamp)
             } else {
-                lastLowAlert = now
-                UserDefaults.standard.set(now, forKey: ConstantsDirectWatch.lastLowAlertKey)
+                notify(title: alert == .urgentLow ? TextsDirectWatch.urgentLowGlucose : TextsDirectWatch.lowGlucose,
+                       body: value, identifier: "directWatch.\(alert.rawValue)")
+                if alert == .urgentLow {
+                    lastUrgentLowAlert = now
+                    UserDefaults.standard.set(now, forKey: ConstantsDirectWatch.lastUrgentLowAlertKey)
+                } else {
+                    setLastLowAlert(now)
+                }
             }
         }
         sync()
         return true
+    }
+
+    private func setLastLowAlert(_ date: Date?) {
+        lastLowAlert = date
+        UserDefaults.standard.set(date, forKey: ConstantsDirectWatch.lastLowAlertKey)
+    }
+
+    /// The user already took care of a low that is logged in OpenGlück. Urgent lows are never silenced.
+    private func raiseLowAlertUnlessLogged(body: String, measuredAt: Date) {
+        let openGluck = uploadCoordinator.openGluckUploader
+        let identifier = "directWatch.\(DirectWatchAlertPolicy.GlucoseAlert.low.rawValue)"
+        let previousLowAlert = lastLowAlert
+        let previousUrgentLowAlert = lastUrgentLowAlert
+        lowAlertGate.raise(measuredAt: measuredAt, knownLows: openGluck.loggedLows) {
+            await openGluck.fetchLoggedLows(timeout: DirectWatchLowAlertGate.timeout)
+        } isStillWanted: { [self] in
+            let now = Date()
+            return lowNotificationsEnabled && lastUrgentLowAlert == previousUrgentLowAlert
+                && now.timeIntervalSince(measuredAt) <= ConstantsDirectWatch.readingDelayedAfter
+                && DirectWatchAlertPolicy.mayNotify(collecting: (collectionIsEnabled || activeSingleLink != nil) && !storageFailed,
+                                                    lastPhoneContact: lastPhoneContactAt, now: now)
+        } schedule: { [self] delay in
+            notify(title: TextsDirectWatch.lowGlucose, body: body, identifier: identifier, after: delay)
+            setLastLowAlert(Date())
+        } cancel: { [self] in
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])
+            // the next reading asks again
+            setLastLowAlert(previousLowAlert)
+            log("Low alert not raised: logged in OpenGlück, or handled by the iPhone")
+        }
     }
 
     private func storedReading(withID id: String) -> DirectWatchBgReading? {
@@ -1527,13 +1561,14 @@ extension DirectWatchSingleLinkRadio {
         log("Stored Watch reading at \(reading.timeStamp), mg/dL=\(reading.mgDl)\(adjustment), backfill=\(reading.isWatchBackfill), pending=\(pendingCount)")
     }
 
-    private func notify(title: String, body: String, identifier: String) {
+    private func notify(title: String, body: String, identifier: String, after delay: TimeInterval = 0) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
-        log("Local alert queued: \(identifier), \(body)")
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: identifier, content: content,
+            trigger: delay > 0 ? UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false) : nil))
+        log("Local alert queued: \(identifier), \(body), delay=\(Int(delay))s")
     }
 
     var connectionEventPayload: [String: Any] {

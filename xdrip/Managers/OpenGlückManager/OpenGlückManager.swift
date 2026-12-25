@@ -25,8 +25,6 @@ public class OpenGlückManager: NSObject, LowAlertSilencing {
     /// reference to the OpenGlück client, should be used only if we're sure OpenGlück is supported on the device
     private var openGlückClient: OpenGluckClient?
     
-    /// dismisses low notifications 30m after low record
-    private static let dismissLowAfter: TimeInterval = 30 * 60 // 30m
     /// a low alert waits at most this long for OpenGlück
     private static let lowAlertTimeout: TimeInterval = 5
     /// lows logged by the user, as last received from OpenGlück, and the revision they belong to
@@ -211,11 +209,7 @@ public class OpenGlückManager: NSObject, LowAlertSilencing {
     @MainActor func shouldDismissLow(at date: Date) async -> Bool {
         guard canSilenceLowAlerts, let openGlückClient else { return false }
         await Self.wait(atMost: Self.lowAlertTimeout) { await self.refreshLoggedLows(from: openGlückClient) }
-        return Self.isLogged(date, in: loggedLows)
-    }
-
-    static func isLogged(_ date: Date, in lows: [Date]) -> Bool {
-        lows.contains { date >= $0 && date <= $0.addingTimeInterval(dismissLowAfter) }
+        return OpenGluckLoggedLow.covers(date, in: loggedLows)
     }
 
     @MainActor private func refreshLoggedLows(from client: OpenGluckClient) async {

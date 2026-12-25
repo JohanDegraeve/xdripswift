@@ -88,10 +88,10 @@ final class OpenGluckUploadTests: XCTestCase {
     }
 
     func testLowIsLoggedForThirtyMinutes() {
-        XCTAssertFalse(OpenGlückManager.isLogged(start, in: []))
-        XCTAssertTrue(OpenGlückManager.isLogged(minute(30), in: [start]))
-        XCTAssertFalse(OpenGlückManager.isLogged(minute(31), in: [start]))
-        XCTAssertFalse(OpenGlückManager.isLogged(minute(-1), in: [start]))
+        XCTAssertFalse(OpenGluckLoggedLow.covers(start, in: []))
+        XCTAssertTrue(OpenGluckLoggedLow.covers(minute(30), in: [start]))
+        XCTAssertFalse(OpenGluckLoggedLow.covers(minute(31), in: [start]))
+        XCTAssertFalse(OpenGluckLoggedLow.covers(minute(-1), in: [start]))
     }
 
     func testWaitStopsWhenTheServerDoesNotAnswer() async {
@@ -157,11 +157,12 @@ final class OpenGluckUploadTests: XCTestCase {
         var requests: [URLRequest] = []
         var status = 200
         var isOffline = false
+        var answer = #"{"success":true,"revision":1}"#
 
         func send(_ request: URLRequest) throws -> (Data, URLResponse) {
             requests.append(request)
             if isOffline { throw URLError(.notConnectedToInternet) }
-            return (Data(#"{"success":true,"revision":1}"#.utf8),
+            return (Data(answer.utf8),
                     HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
         }
 
@@ -207,6 +208,104 @@ final class OpenGluckUploadTests: XCTestCase {
     @MainActor private func wait(_ uploader: DirectWatchOpenGluckUploader) async throws {
         for _ in 0..<200 where uploader.isUploading { try await Task.sleep(nanoseconds: 5_000_000) }
         XCTAssertFalse(uploader.isUploading)
+    }
+
+    @MainActor func testWatchReadsLoggedLows() async throws {
+        let server = Server()
+        let uploader = uploader(server, clock: Clock())
+        var lows = await uploader.fetchLoggedLows(timeout: 5)
+        XCTAssertNil(lows, "not configured")
+        uploader.receiveConfiguration(try configuration())
+
+        server.answer = #"{"revision":1,"low-records":["#
+            + #"{"id":"a","timestamp":"2026-12-25T10:00:00.250000+01:00","sugar_in_grams":10,"deleted":false},"#
+            + #"{"id":"b","timestamp":"2026-12-25T09:30:00+00:00","sugar_in_grams":10,"deleted":true}]}"#
+        let expected = [try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-25T09:00:00Z"))]
+        lows = await uploader.fetchLoggedLows(timeout: 5)
+        XCTAssertEqual(lows, expected)
+        let request = try XCTUnwrap(server.requests.last)
+        XCTAssertEqual(request.url?.path, "/opengluck/last")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer token")
+
+        server.isOffline = true
+        lows = await uploader.fetchLoggedLows(timeout: 5)
+        XCTAssertNil(lows)
+        XCTAssertEqual(uploader.loggedLows, expected, "keep what was received earlier")
+
+        (server.isOffline, server.status) = (false, 500)
+        lows = await uploader.fetchLoggedLows(timeout: 5)
+        XCTAssertNil(lows)
+    }
+
+    @MainActor func testWatchDoesNotWaitForAServerThatDoesNotAnswer() async throws {
+        let uploader = DirectWatchOpenGluckUploader(directory: directory, send: { _ in
+            try await Task.sleep(nanoseconds: 20_000_000_000)
+            throw URLError(.timedOut)
+        })
+        uploader.receiveConfiguration(try configuration())
+        let begin = Date()
+        let lows = await uploader.fetchLoggedLows(timeout: 0.2)
+        XCTAssertNil(lows)
+        XCTAssertLessThan(Date().timeIntervalSince(begin), 5)
+    }
+
+    /// Returns what happened to the alert: a scheduled delay, or -1 when it is cancelled.
+    @MainActor private func lowAlert(known: [Date] = [], answer: [Date]?, answersAfter: TimeInterval = 1,
+                                     wanted: Bool = true) async throws -> [TimeInterval] {
+        let clock = Clock()
+        clock.now = minute(10)
+        var events: [TimeInterval] = [], asked = false
+        let gate = DirectWatchLowAlertGate(now: { clock.now })
+        gate.raise(measuredAt: minute(10), knownLows: known) {
+            clock.now += answersAfter
+            asked = true
+            return answer
+        } isStillWanted: { wanted } schedule: { events.append($0) } cancel: { events.append(-1) }
+        for _ in 0..<200 where !asked { try await Task.sleep(nanoseconds: 5_000_000) }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        return events
+    }
+
+    @MainActor func testWatchLowAlertAsksOpenGluck() async throws {
+        let fallback = DirectWatchLowAlertGate.fallbackDelay
+        XCTAssertGreaterThan(fallback, DirectWatchLowAlertGate.timeout)
+        let logged = [minute(0)]
+        var events = try await lowAlert(answer: logged)
+        XCTAssertEqual(events, [fallback, -1], "logged: cancelled before it is presented")
+        events = try await lowAlert(answer: [])
+        XCTAssertEqual(events, [fallback, 0], "not logged: presented at once")
+        events = try await lowAlert(answer: nil)
+        XCTAssertEqual(events, [fallback, 0], "no answer: presented")
+        events = try await lowAlert(known: logged, answer: nil)
+        XCTAssertEqual(events, [-1], "no answer, but known to be logged: silent")
+        events = try await lowAlert(known: logged, answer: [])
+        XCTAssertEqual(events, [0], "deleted in the meantime: presented")
+        events = try await lowAlert(answer: [], answersAfter: 60)
+        XCTAssertEqual(events, [fallback], "suspended: presented by watchOS, and only once")
+        events = try await lowAlert(answer: [], wanted: false)
+        XCTAssertEqual(events, [fallback, -1], "the iPhone is back")
+    }
+
+    @MainActor func testWatchLowAlertAsksOnceButIsNotBlockedAfterSuspension() async throws {
+        let clock = Clock()
+        var asked = 0, scheduled = 0
+        let gate = DirectWatchLowAlertGate(now: { clock.now })
+        let raise = {
+            gate.raise(measuredAt: clock.now, knownLows: []) {
+                asked += 1
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                return []
+            } isStillWanted: { true } schedule: { _ in scheduled += 1 } cancel: {}
+        }
+        raise()
+        raise()
+        XCTAssertEqual(scheduled, 1)
+        clock.now += 60
+        raise()
+        XCTAssertEqual(scheduled, 2)
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertEqual(asked, 2)
+        XCTAssertEqual(scheduled, 3, "only the last one is raised after the answer")
     }
 
     @MainActor func testWatchSendsSameRecordsAsThePhone() async throws {

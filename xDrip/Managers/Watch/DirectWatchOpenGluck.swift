@@ -47,6 +47,15 @@ struct DirectWatchOpenGluckConfiguration: Codable, Equatable, Sendable {
     }
 }
 
+/// A low that the user logged in OpenGlück silences the low alerts of the iPhone and the Watch for a while.
+enum OpenGluckLoggedLow {
+    static let silencesFor: TimeInterval = 30 * 60
+
+    static func covers(_ date: Date, in lows: [Date]) -> Bool {
+        lows.contains { date >= $0 && date <= $0.addingTimeInterval(silencesFor) }
+    }
+}
+
 struct DirectWatchOpenGluckCredentials: Codable, Equatable, Sendable {
     let token: String
 }
