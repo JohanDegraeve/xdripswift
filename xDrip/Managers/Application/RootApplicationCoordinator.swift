@@ -147,6 +147,9 @@ import AppIntents
     /// HealthKit manager instance
     private var healthKitManager:HealthKitManager?
     
+    /// OpenGlück manager instance
+    private var openGlückManager:OpenGlückManager?
+    
     /// BG post processing manager instance
     private var bgPostProcessingManager: BgPostProcessingManager?
 
@@ -802,6 +805,9 @@ import AppIntents
         // setup healthkitmanager
         healthKitManager = HealthKitManager(coreDataManager: coreDataManager)
         
+        // setup openGlückManager
+        openGlückManager = OpenGlückManager(coreDataManager: coreDataManager)
+        
         // setup bgPostProcessingManager
         bgPostProcessingManager = BgPostProcessingManager(coreDataManager: coreDataManager, nightscoutSyncManager: nightscoutSyncManager, healthKitManager: healthKitManager)
         if UserDefaults.standard.enableSmoothing || UserDefaults.standard.enableLatestReadingSmoothing {
@@ -997,7 +1003,7 @@ import AppIntents
         cgmTransmitterInfoChanged()
         
         // setup alertmanager
-        alertManager = AlertManager(coreDataManager: coreDataManager, soundPlayer: soundPlayer)
+        alertManager = AlertManager(coreDataManager: coreDataManager, soundPlayer: soundPlayer, lowAlertSilencer: openGlückManager)
         sensorExpiryIsReady = true
         reconcileSensorExpiryReminders()
         if let alertManager {
@@ -1191,6 +1197,7 @@ import AppIntents
         let live = !batch.historyOnly && prepared.contains {
             !$0.reading.isWatchBackfill && receivedAt.timeIntervalSince($0.reading.timeStamp) <= ConstantsDirectWatch.readingDelayedAfter
         }
+        if let oldest = data.last?.timeStamp { openGlückManager?.willStoreReadings(since: oldest) }
         processNewGlucoseData(glucoseData: &data, sensorAge: nil, allowLiveDownstream: live,
                               watchImportOverlap: overlap, watchImportSource: batch.source)
         // A saved duplicate is also acknowledged: it confirms secondary Watch collection
@@ -1279,6 +1286,7 @@ import AppIntents
                           log: log, category: ConstantsLog.categoryCGMG7, type: .info, glucoseData.count, acceptedReadings.count)
                     newReadingCreated = !acceptedReadings.isEmpty
                     if newReadingCreated { statisticsManager?.invalidate() }
+                    if let oldest = acceptedReadings.map(\.reading.timeStamp).min() { openGlückManager?.willStoreReadings(since: oldest) }
                 } catch {
                     trace("G7 Backfill storage received=%{public}d saved=false error=%{public}@",
                           log: log, category: ConstantsLog.categoryCGMG7, type: .error, glucoseData.count, error.localizedDescription)
@@ -1472,6 +1480,7 @@ import AppIntents
                     watchManager?.updateWatchApp(forceComplicationUpdate: false)
                     nightscoutSyncManager?.uploadLatestBgReadings(lastConnectionStatusChangeTimeStamp: lastConnectionStatusChangeTimeStamp())
                     healthKitManager?.storeBgReadings()
+                    openGlückManager?.storeBgReadings()
                     return
                 }
 
@@ -1529,6 +1538,7 @@ import AppIntents
                 nightscoutSyncManager?.syncAllWithNightscout()
                 
                 healthKitManager?.storeBgReadings()
+                openGlückManager?.storeBgReadings()
                 
                 bgReadingSpeaker?.speakNewReading(lastConnectionStatusChangeTimeStamp: lastConnectionStatusChangeTimeStamp())
                 
@@ -3786,6 +3796,7 @@ extension RootApplicationCoordinator: @preconcurrency FollowerDelegate {
                 // save in core data
                 coreDataManager.saveChanges()
                 statisticsManager?.invalidate()
+                if let oldest = acceptedReadings.map(\.reading.timeStamp).min() { openGlückManager?.willStoreReadings(since: oldest) }
                 
                 let shouldProcessDownstream: Bool
                 if UserDefaults.standard.followerBackgroundKeepAliveType == .disabled, let firstCreatedBgReadingTimeStamp = firstCreatedBgReadingTimeStamp {
@@ -3856,6 +3867,7 @@ extension RootApplicationCoordinator: @preconcurrency FollowerDelegate {
                 checkAlertsCreateNotificationAndSetAppBadge()
                 
                 healthKitManager?.storeBgReadings()
+                openGlückManager?.storeBgReadings()
                 
                 if let bgReadingSpeaker = bgReadingSpeaker {
                     bgReadingSpeaker.speakNewReading(lastConnectionStatusChangeTimeStamp: lastConnectionStatusChangeTimeStamp())

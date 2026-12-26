@@ -170,6 +170,9 @@ enum DirectWatchMessages {
 
             var dexcomShare: DirectWatchDexcomShareConfiguration? = nil
             var dexcomShareCredentials: DirectWatchDexcomShareCredentials? = nil
+            // The uploader validates these itself. They must never prevent a handoff.
+            var openGluck: DirectWatchOpenGluckConfiguration? = nil
+            var openGluckCredentials: DirectWatchOpenGluckCredentials? = nil
             var watchCollectionAdjustment: WatchCollectionAdjustment? = nil
 
             private var validDexcomShare: Bool {

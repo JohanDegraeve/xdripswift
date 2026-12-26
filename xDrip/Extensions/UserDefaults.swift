@@ -412,6 +412,14 @@ extension UserDefaults {
 
         /// timestamp of last bgreading that was stored in healthkit
         case timeStampLatestHealthKitStoreBgReading = "timeStampLatestHealthKitStoreBgReading"
+        
+        // OpenGlück
+        case openGlückEnabled = "openGlückEnabled"
+        case openGlückUploadEnabled = "openGlückUploadEnabled"
+        case openGlückHostname = "openGlückHostname"
+        case openGlückToken = "openGlückToken"
+        case timeStampLatestOpenGlückBgReading = "openGlückLastUpload"
+        case openGlückUploadAgainSince = "openGlückUploadAgainSince"
 
         // Speak readings
 
@@ -2484,6 +2492,68 @@ extension UserDefaults {
         }
         set {
             set(newValue, forKey: Key.storeReadingsInHealthkit.rawValue)
+        }
+    }
+    
+    // MARK: OpenGlück Settings
+
+    /// is OpenGlück enabled?
+    @objc dynamic var openGlückEnabled: Bool {
+        get {
+            return bool(forKey: Key.openGlückEnabled.rawValue)
+        }
+        set {
+            set(newValue, forKey: Key.openGlückEnabled.rawValue)
+        }
+    }
+
+    /// is OpenGlück upload enabled?
+    @objc dynamic var openGlückUploadEnabled: Bool {
+        get {
+            return bool(forKey: Key.openGlückUploadEnabled.rawValue)
+        }
+        set {
+            set(newValue, forKey: Key.openGlückUploadEnabled.rawValue)
+        }
+    }
+
+    /// OpenGlück hostname
+    @objc dynamic var openGlückHostname: String? {
+        get {
+            return string(forKey: Key.openGlückHostname.rawValue)
+        }
+        set {
+            set(newValue, forKey: Key.openGlückHostname.rawValue)
+        }
+    }
+
+    /// OpenGlück token
+    @objc dynamic var openGlückToken: String? {
+        get {
+            return string(forKey: Key.openGlückToken.rawValue)
+        }
+        set {
+            set(newValue, forKey: Key.openGlückToken.rawValue)
+        }
+    }
+
+    /// OpenGlück last upload
+    @objc dynamic var timeStampLatestOpenGlückBgReading: Date? {
+        get {
+            return object(forKey: Key.timeStampLatestOpenGlückBgReading.rawValue) as? Date
+        }
+        set {
+            set(newValue, forKey: Key.timeStampLatestOpenGlückBgReading.rawValue)
+        }
+    }
+
+    /// OpenGlück, oldest reading that arrived after more recent ones were uploaded, nil if there is none
+    var openGlückUploadAgainSince: Date? {
+        get {
+            return object(forKey: Key.openGlückUploadAgainSince.rawValue) as? Date
+        }
+        set {
+            set(newValue, forKey: Key.openGlückUploadAgainSince.rawValue)
         }
     }
 

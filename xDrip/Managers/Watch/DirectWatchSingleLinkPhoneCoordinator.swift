@@ -912,11 +912,13 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
         let cloudUploadEnabled = defaults.bool(forKey: DirectWatchUploadSettings.enabledKey)
         let (nightscout, credentials) = DirectWatchPhoneSettings.nightscoutConfiguration(defaults, cloudUploadEnabled: cloudUploadEnabled)
         let (share, shareCredentials) = DirectWatchPhoneSettings.dexcomShareConfiguration(defaults, cloudUploadEnabled: cloudUploadEnabled)
+        let (openGluck, openGluckCredentials) = DirectWatchPhoneSettings.openGluckConfiguration(defaults, cloudUploadEnabled: cloudUploadEnabled)
         return .init(
             alerts: DirectWatchPhoneSettings.directWatchAlertSettings(coreDataManager: coreDataManager),
             nightscout: nightscout, credentials: nightscout.enabled ? credentials : nil,
             phoneSyncDisabled: singleLinkSyncBlockedGrant == id,
             dexcomShare: share, dexcomShareCredentials: shareCredentials,
+            openGluck: openGluck, openGluckCredentials: openGluckCredentials,
             watchCollectionAdjustment: watchCollectionAdjustment
         )
     }
