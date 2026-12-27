@@ -762,7 +762,7 @@ public class AlertManager: NSObject {
         let repeatVibration: (() -> Void)? = alertType.vibrate ? { [weak alertType] in
             if alertType?.vibrate == true { AudioServicesPlaySystemSound(kSystemSoundID_Vibrate) }
         } : nil
-        soundPlayer.playSound(soundFileName: soundFileName ?? "xdripalert.aif", repeatSound: repeats, repeatVibration: repeatVibration) { [weak self] in
+        soundPlayer.playSound(soundFileName: soundFileName ?? "xdripalert.aif", repeatSound: repeats, repeatVibration: repeatVibration, minimumVolume: Float(UserDefaults.standard.alarmMinimumVolume) / 100) { [weak self] in
             guard let self, self.activeAlarm?.cycleID == cycleID else { return }
             self.activeAlarm = nil
         }

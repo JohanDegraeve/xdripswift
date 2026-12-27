@@ -56,6 +56,7 @@
 "settingsviews_row_alert_types" = "Τύποι ειδοποιήσεων";
 "settingsviews_row_alerts" = "Ειδοποιήσεις";
 "settingsviews_volume_tests_section_title" = "Δοκιμή έντασης συναγερμού";
+"settingsviews_alarm_minimum_volume" = "Ελάχιστη ένταση συναγερμού";
 "settingsviews_alert_types_section_footer" = "Οι Τύποι Συναγερμού ορίζουν πώς λειτουργούν οι συναγερμοί, συμπεριλαμβανομένων ήχου, δόνησης, αναβολής και παράκαμψης σίγασης.";
 "settingsviews_alerts_section_footer" = "Οι Συναγερμοί ορίζουν πότε η εφαρμογή πρέπει να σας ειδοποιεί για επίπεδα γλυκόζης, χαμένες μετρήσεις και άλλες συνθήκες.";
 "settingsviews_sectiontitlehealthkit" = "Apple Health (Υγεία)";

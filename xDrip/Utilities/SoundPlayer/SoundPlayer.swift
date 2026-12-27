@@ -1,5 +1,7 @@
 import Foundation
 import AVFoundation
+import MediaPlayer
+import UIKit
 import os
 
 /// Allows playback and cancellation to be tested without producing audio.
@@ -12,6 +14,79 @@ protocol AlarmAudioPlaying: AnyObject {
 }
 
 extension AVAudioPlayer: AlarmAudioPlaying {}
+
+/// Allows the alarm volume rules to be tested without changing the volume of a device.
+protocol SystemVolumeSetting: AnyObject {
+    /// System output volume between 0 and 1.
+    var current: Float { get }
+    /// True while sound plays from the device's own speaker and from nowhere else.
+    var usesBuiltInSpeaker: Bool { get }
+    /// Call `ready` once the volume can be set. A new call replaces one that is still waiting.
+    func prepare(_ ready: @escaping () -> Void)
+    /// Set the volume. Has no effect before `ready` or after `release()`.
+    func set(_ volume: Float)
+    /// Withdraw a waiting call to `prepare` and give up the means to set the volume.
+    func release()
+}
+
+/// Sets the system output volume through the slider of a hidden `MPVolumeView`. iOS has no API
+/// for this and the slider only works while its view is in a window, so the volume can stay as
+/// it is. The sound then keeps playing at that volume.
+final class SystemVolume: SystemVolumeSetting {
+    /// The slider ignores a value set before its view has been in a window for a moment.
+    private static let sliderDelay = 0.3
+
+    private let log = OSLog(subsystem: ConstantsLog.subSystem, category: ConstantsLog.categoryPlaySound)
+    private lazy var volumeView = MPVolumeView(frame: CGRect(x: -2000, y: -2000, width: 1, height: 1))
+    private var preparationID: UUID?
+
+    var current: Float { AVAudioSession.sharedInstance().outputVolume }
+
+    var usesBuiltInSpeaker: Bool {
+        let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+        return !outputs.isEmpty && outputs.allSatisfy { $0.portType == .builtInSpeaker }
+    }
+
+    func prepare(_ ready: @escaping () -> Void) {
+        if volumeView.window == nil {
+            guard let window = Self.window() else {
+                trace("could not prepare the system volume, no window available", log: log, category: ConstantsLog.categoryPlaySound, type: .error)
+                return
+            }
+            volumeView.alpha = 0.0001
+            volumeView.isUserInteractionEnabled = false
+            window.addSubview(volumeView)
+        }
+        let preparationID = UUID()
+        self.preparationID = preparationID
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.sliderDelay) { [weak self] in
+            guard let self, self.preparationID == preparationID else { return }
+            self.preparationID = nil
+            ready()
+        }
+    }
+
+    func set(_ volume: Float) {
+        guard volumeView.window != nil, let slider = volumeView.subviews.compactMap({ $0 as? UISlider }).first else {
+            trace("could not set the system volume, no volume slider available", log: log, category: ConstantsLog.categoryPlaySound, type: .error)
+            return
+        }
+        trace("setting the system volume from %{public}@ to %{public}@", log: log, category: ConstantsLog.categoryPlaySound, type: .info, current.description, volume.description)
+        slider.setValue(volume, animated: false)
+    }
+
+    func release() {
+        preparationID = nil
+        volumeView.removeFromSuperview()
+    }
+
+    /// The scene can be in the background when an alarm starts, so any window will do.
+    private static func window() -> UIWindow? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let active = scenes.first { $0.activationState == .foregroundActive }
+        return active?.windows.first { $0.isKeyWindow } ?? scenes.flatMap(\.windows).first
+    }
+}
 
 /// Plays audio through the playback session, overriding the silent switch.
 class SoundPlayer: NSObject, AVAudioPlayerDelegate {
@@ -29,19 +104,25 @@ class SoundPlayer: NSObject, AVAudioPlayerDelegate {
     private var repeatVibration: (() -> Void)?
     private var vibrationID: UUID?
     private var cancelVibration: (() -> Void)?
+    private var minimumVolume: Float = 0
+    private var volumeControlInUse = false
+    private var raisedVolume: (from: Float, to: Float)?
     private var observers = [NSObjectProtocol]()
     private let activateSession: (@escaping (Error?) -> Void) -> Void
     private let makePlayer: (URL) throws -> AlarmAudioPlaying
     private let scheduleVibration: (@escaping () -> Void) -> (() -> Void)
+    private let systemVolume: SystemVolumeSetting
 
     init(
         activateSession: @escaping (@escaping (Error?) -> Void) -> Void = SoundPlayer.activateAudioSession,
         makePlayer: @escaping (URL) throws -> AlarmAudioPlaying = { try AVAudioPlayer(contentsOf: $0) },
-        scheduleVibration: @escaping (@escaping () -> Void) -> (() -> Void) = SoundPlayer.scheduleRepeatedVibration
+        scheduleVibration: @escaping (@escaping () -> Void) -> (() -> Void) = SoundPlayer.scheduleRepeatedVibration,
+        systemVolume: SystemVolumeSetting = SystemVolume()
     ) {
         self.activateSession = activateSession
         self.makePlayer = makePlayer
         self.scheduleVibration = scheduleVibration
+        self.systemVolume = systemVolume
         super.init()
         observers.append(NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] notification in
             guard let rawType = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
@@ -78,10 +159,10 @@ class SoundPlayer: NSObject, AVAudioPlayerDelegate {
     }
 
     /// Play the file once unless repetition is requested.
-    func playSound(soundFileName: String, repeatSound: Bool = false, repeatVibration: (() -> Void)? = nil, onFinished: (() -> Void)? = nil) {
+    func playSound(soundFileName: String, repeatSound: Bool = false, repeatVibration: (() -> Void)? = nil, minimumVolume: Float = 0, onFinished: (() -> Void)? = nil) {
         guard Thread.isMainThread else {
             DispatchQueue.main.async { [weak self] in
-                self?.playSound(soundFileName: soundFileName, repeatSound: repeatSound, repeatVibration: repeatVibration, onFinished: onFinished)
+                self?.playSound(soundFileName: soundFileName, repeatSound: repeatSound, repeatVibration: repeatVibration, minimumVolume: minimumVolume, onFinished: onFinished)
             }
             return
         }
@@ -89,6 +170,7 @@ class SoundPlayer: NSObject, AVAudioPlayerDelegate {
         playbackID = UUID()
         repeats = repeatSound
         self.repeatVibration = repeatVibration
+        self.minimumVolume = minimumVolume
         completion = onFinished
         do {
             guard let url = Bundle.main.url(forResource: soundFileName, withExtension: "") else {
@@ -119,6 +201,7 @@ class SoundPlayer: NSObject, AVAudioPlayerDelegate {
                 } else if self.audioPlayer?.play() != true {
                     self.playbackFailed(CocoaError(.fileReadUnknown))
                 } else {
+                    self.raiseVolume()
                     self.startRepeatedVibration()
                 }
             }
@@ -143,6 +226,66 @@ class SoundPlayer: NSObject, AVAudioPlayerDelegate {
         vibrationID = nil
         cancelVibration?()
         cancelVibration = nil
+    }
+
+    /// Raise the system volume once per sound, and only when it is below the requested minimum.
+    private func raiseVolume() {
+        let minimum = minimumVolume
+        // A resumed sound must not raise a volume the user has lowered in the meantime.
+        minimumVolume = 0
+        guard minimum > 0, let playbackID else { return }
+        guard raisedVolume == nil else {
+            // The alarm that this sound replaced has raised the volume, so it can be set at once.
+            raiseVolume(to: minimum)
+            return
+        }
+        volumeControlInUse = true
+        // Read the volume only when it can be set, so that a volume turned up in the meantime is not lowered.
+        systemVolume.prepare { [weak self] in
+            guard let self, self.playbackID == playbackID else { return }
+            self.raiseVolume(to: minimum)
+            if self.raisedVolume == nil { self.putVolumeBack() }
+        }
+    }
+
+    /// Each output has its own volume. Only the speaker is raised, so that headphones are never left loud.
+    private func raiseVolume(to minimum: Float) {
+        guard systemVolume.usesBuiltInSpeaker else {
+            trace("system volume not raised, the sound does not play from the speaker", log: log, category: ConstantsLog.categoryPlaySound, type: .info)
+            return
+        }
+        let current = systemVolume.current
+        guard current < minimum else { return }
+        raisedVolume = (current, minimum)
+        systemVolume.set(minimum)
+    }
+
+    /// Put the volume back on the next turn of the main queue. A more urgent alarm can replace
+    /// this one in the same turn. It then keeps the raised volume, instead of relying on the
+    /// system to report the restored volume in time for the new alarm to raise it again.
+    private func restoreVolume() {
+        guard volumeControlInUse else { return }
+        // Capturing self keeps a player that is released on stop until the volume is back.
+        DispatchQueue.main.async {
+            if self.playbackID == nil { self.putVolumeBack() }
+        }
+    }
+
+    private func putVolumeBack() {
+        guard volumeControlInUse else { return }
+        volumeControlInUse = false
+        if let raisedVolume {
+            let onSpeaker = systemVolume.usesBuiltInSpeaker
+            let current = systemVolume.current
+            // Keep a volume that was changed while the sound was playing, and the volume of another output.
+            if onSpeaker, abs(current - raisedVolume.to) < 0.05 {
+                systemVolume.set(raisedVolume.from)
+            } else {
+                trace("system volume not put back, on the speaker: %{public}@, volume %{public}@, raised to %{public}@", log: log, category: ConstantsLog.categoryPlaySound, type: .info, onSpeaker.description, current.description, raisedVolume.to.description)
+            }
+        }
+        raisedVolume = nil
+        systemVolume.release()
     }
 
     /// Keep Speak Glucose suppressed while playback is pending or interrupted.
@@ -191,6 +334,7 @@ class SoundPlayer: NSObject, AVAudioPlayerDelegate {
         audioPlayer?.stop()
         audioPlayer?.delegate = nil
         audioPlayer = nil
+        restoreVolume()
         let onFinished = completion
         completion = nil
         repeats = false
@@ -242,5 +386,6 @@ class SoundPlayer: NSObject, AVAudioPlayerDelegate {
         cancelVibration?()
         observers.forEach(NotificationCenter.default.removeObserver)
         audioPlayer?.stop()
+        putVolumeBack()
     }
 }

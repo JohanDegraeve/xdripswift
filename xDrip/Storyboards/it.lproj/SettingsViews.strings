@@ -24,6 +24,7 @@
 /// alerting settings, row alerts
 "settingsviews_row_alerts" = "Alarms";
 "settingsviews_volume_tests_section_title" = "Test volume allarme";
+"settingsviews_alarm_minimum_volume" = "Volume minimo allarme";
 "settingsviews_alert_types_section_footer" = "I tipi di allarme definiscono il comportamento degli allarmi, inclusi suono, vibrazione, snooze e override della modalità silenziosa.";
 "settingsviews_alerts_section_footer" = "Gli allarmi definiscono quando l'app deve avvisarti per livelli di glucosio, letture mancanti e altre condizioni.";
 

@@ -21,6 +21,9 @@ fileprivate enum Setting:Int, CaseIterable {
 
     /// Selects the oversized picker for snoozing an active alarm.
     case preferLargeSnoozeScreen = 5
+
+    /// Lowest volume used for alarms played by the app.
+    case alarmMinimumVolume = 6
     
 }
 
@@ -80,7 +83,8 @@ struct SettingsViewAlertSettingsViewModel:SettingsViewModelProtocol {
                     id: "alerts.preferLargeSnoozeScreen",
                     index: Setting.preferLargeSnoozeScreen.rawValue,
                     sectionID: sectionID
-                )
+                ),
+                alarmMinimumVolumeRow(sectionID: sectionID)
             ]
         case .sensorHealth:
             return [
@@ -96,6 +100,26 @@ struct SettingsViewAlertSettingsViewModel:SettingsViewModelProtocol {
                 volumeTestRow(id: "alerts.volumeTestSoundPlayer", index: Setting.volumeTestSoundPlayer.rawValue, sectionID: sectionID, symbolName: "bell.slash")
             ]
         }
+    }
+
+    /// Minimum alarm volume choices in percent. 0 leaves the system volume alone.
+    private static let alarmMinimumVolumeOptions = Array(stride(from: 0, through: 100, by: 10))
+
+    /// Builds the minimum alarm volume row.
+    private func alarmMinimumVolumeRow(sectionID: Int) -> SettingsRow {
+        var row = nativeSettingsRow(id: "alerts.alarmMinimumVolume", index: Setting.alarmMinimumVolume.rawValue, sectionID: sectionID)
+        row.control = .menu(
+            options: {
+                Self.alarmMinimumVolumeOptions.map {
+                    SettingsMenuOption(title: $0 == 0 ? Texts_Common.disabled : "\($0)%", isSelected: $0 == UserDefaults.standard.alarmMinimumVolume)
+                }
+            },
+            selectOption: { index in
+                guard Self.alarmMinimumVolumeOptions.indices.contains(index) else { return }
+                UserDefaults.standard.alarmMinimumVolume = Self.alarmMinimumVolumeOptions[index]
+            }
+        )
+        return row
     }
 
     /// Builds the volume-test rows as visible action rows while keeping the original
@@ -150,6 +174,8 @@ struct SettingsViewAlertSettingsViewModel:SettingsViewModelProtocol {
             return .nothing
         case .preferLargeSnoozeScreen:
             return .nothing
+        case .alarmMinimumVolume:
+            return .nothing
             
         case .volumeTestSoundPlayer:
             
@@ -160,7 +186,7 @@ struct SettingsViewAlertSettingsViewModel:SettingsViewModelProtocol {
             let soundPlayer = SoundPlayer()
             
             // start playing the xdripalert.aif
-            soundPlayer.playSound(soundFileName: "xdripalert.aif")
+            soundPlayer.playSound(soundFileName: "xdripalert.aif", minimumVolume: Float(UserDefaults.standard.alarmMinimumVolume) / 100)
             
             return SettingsSelectedRowAction.showInfoText(title: Texts_Common.warning, message: Texts_SettingsView.volumeTestSoundPlayerExplanation, actionHandler: {
                 
@@ -218,6 +244,8 @@ struct SettingsViewAlertSettingsViewModel:SettingsViewModelProtocol {
             return Texts_SettingsView.sensorHealthNotifications
         case .preferLargeSnoozeScreen:
             return Texts_SettingsView.preferLargeSnoozeScreen
+        case .alarmMinimumVolume:
+            return Texts_SettingsView.alarmMinimumVolume
             
         case .volumeTestSoundPlayer:
             return Texts_SettingsView.volumeTestSoundPlayer
@@ -238,7 +266,7 @@ struct SettingsViewAlertSettingsViewModel:SettingsViewModelProtocol {
             
             return .disclosure
 
-        case .sensorHealthNotifications, .preferLargeSnoozeScreen:
+        case .sensorHealthNotifications, .preferLargeSnoozeScreen, .alarmMinimumVolume:
             return .none
             
         case .volumeTestSoundPlayer, .volumeTestiOSSound:

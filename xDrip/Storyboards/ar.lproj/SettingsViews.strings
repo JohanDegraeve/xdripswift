@@ -44,6 +44,7 @@
 "settingsviews_row_alert_types" = "أنواع التنبيهات";
 "settingsviews_row_alerts" = "التنبيهات";
 "settingsviews_volume_tests_section_title" = "اختبار صوت التنبيه";
+"settingsviews_alarm_minimum_volume" = "الحد الأدنى لصوت التنبيه";
 "settingsviews_alert_types_section_footer" = "تحدد أنواع التنبيهات كيفية عمل التنبيهات، بما في ذلك الصوت والاهتزاز والغفوة وتجاوز وضع الصامت.";
 "settingsviews_alerts_section_footer" = "تحدد التنبيهات متى يجب أن يرسل التطبيق إشعارًا بشأن مستويات الجلوكوز والقراءات المفقودة والحالات الأخرى.";
 "settingsviews_sectiontitlehealthkit" = "تطبيق صحتي";
