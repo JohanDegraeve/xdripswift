@@ -224,7 +224,10 @@ class BgPostProcessingManager {
         if let liveTrend {
             (liveTrend.reading.calculatedValueSlope, liveTrend.reading.hideSlope) = liveTrend.reading.calculateSlope(lastBgReadings: liveTrend.prior)
         }
-        recomputeSlopes(bgReadings: bgReadings, preservingSlopeFor: liveTrend?.reading)
+        // The other slopes in a selected window need the readings just before it as well. The automatic
+        // window already starts well before the readings it rewrites.
+        let earlierVisibleBgReadings = processingStartDateOverride == nil ? [] : visibleBgReadingsForSlopes(before: bgReadings[0], currentSensor: currentSensor)
+        recomputeSlopes(bgReadings: bgReadings, earlierVisibleBgReadings: earlierVisibleBgReadings, preservingSlopeFor: liveTrend?.reading)
 
         let shouldProcessDownstream = downstreamGate.shouldProcess(currentVisibleReadingTimeStamp: latestVisibleBgReading?.timeStamp)
         let automaticRewriteStartDate = latestVisibleBgReading?.timeStamp.addingTimeInterval(-ConstantsBgSmoothing.automaticDownstreamRewriteLookbackInterval)
@@ -1188,8 +1191,26 @@ class BgPostProcessingManager {
         return readingGapsInMinutes
     }
 
-    private func recomputeSlopes(bgReadings: [BgReading], preservingSlopeFor latestReading: BgReading?) {
-        var previousVisibleBgReadings = [BgReading]()
+    /// visible readings from just before the first reading of a selected processing window
+    ///
+    /// Without them the first readings of the window have no older reading far enough back
+    /// to give a trend, and a window shorter than that interval hides every trend in it.
+    /// Readings from before the apply-from time are left out, because a trend across it
+    /// would show a newly applied adjustment as a change in glucose.
+    private func visibleBgReadingsForSlopes(before firstBgReading: BgReading, currentSensor: Sensor?) -> [BgReading] {
+        let continuityStartDate = firstBgReading.timeStamp.addingTimeInterval(-TimeInterval(minutes: Double(ConstantsBGGraphBuilder.maxSlopeInMinutes)))
+        let configuredStartDate = UserDefaults.standard.postProcessingApplyFromTimeStamp ?? UserDefaults.standard.postProcessingStartTimeStamp ?? .distantPast
+
+        guard let startDate = startDateClampedToCurrentSensorSession(max(continuityStartDate, configuredStartDate), currentSensor: currentSensor), startDate < firstBgReading.timeStamp else { return [] }
+
+        return bgReadingsAccessor.getLatestBgReadings(
+            limit: nil, fromDate: startDate,
+            forSensor: nil, ignoreRawData: true, ignoreCalculatedValue: false, includingStartDate: true
+        ).filter { $0.timeStamp < firstBgReading.timeStamp && $0.calculatedValue > 0 }
+    }
+
+    private func recomputeSlopes(bgReadings: [BgReading], earlierVisibleBgReadings: [BgReading], preservingSlopeFor latestReading: BgReading?) {
+        var previousVisibleBgReadings = earlierVisibleBgReadings
         let maximumTimeInterval = TimeInterval(minutes: Double(ConstantsBGGraphBuilder.maxSlopeInMinutes))
 
         for bgReading in bgReadings where bgReading.objectID != latestReading?.objectID {
