@@ -21,7 +21,18 @@ fileprivate enum Setting:Int, CaseIterable {
 
     /// Selects the oversized picker for snoozing an active alarm.
     case preferLargeSnoozeScreen = 5
+
+    /// Lowest volume used for alarms played by the app.
+    case alarmMinimumVolume = 6
+
+    /// Rings alarms that override mute as Apple alarms.
+    case appleAlarms = 7
     
+}
+
+/// Lets a row redraw its section once an answer that iOS gives later has been stored.
+private final class SectionReload {
+    var reload: (() -> Void)?
 }
 
 enum AlertSettingsRowGroup {
@@ -35,6 +46,7 @@ enum AlertSettingsRowGroup {
 struct SettingsViewAlertSettingsViewModel:SettingsViewModelProtocol {
 
     private let rowGroup: AlertSettingsRowGroup
+    private let sectionReload = SectionReload()
 
     init(rowGroup: AlertSettingsRowGroup = .alertTypes) {
         self.rowGroup = rowGroup
@@ -58,7 +70,8 @@ struct SettingsViewAlertSettingsViewModel:SettingsViewModelProtocol {
         case .alertTypes:
             return Texts_SettingsView.alertTypesSectionFooter
         case .alerts:
-            return Texts_SettingsView.alertsSectionFooter
+            guard AppleAlarmManager.isAvailable else { return Texts_SettingsView.alertsSectionFooter }
+            return Texts_SettingsView.alertsSectionFooter + "\n\n" + Texts_SettingsView.appleAlarmsFooter
         case .sensorHealth:
             return Texts_SettingsView.sensorHealthNotificationsFooter
         case .volumeTests:
@@ -80,7 +93,9 @@ struct SettingsViewAlertSettingsViewModel:SettingsViewModelProtocol {
                     id: "alerts.preferLargeSnoozeScreen",
                     index: Setting.preferLargeSnoozeScreen.rawValue,
                     sectionID: sectionID
-                )
+                ),
+                alarmMinimumVolumeRow(sectionID: sectionID),
+                nativeSettingsRow(id: "alerts.appleAlarms", index: Setting.appleAlarms.rawValue, sectionID: sectionID, isVisible: AppleAlarmManager.isAvailable)
             ]
         case .sensorHealth:
             return [
@@ -96,6 +111,26 @@ struct SettingsViewAlertSettingsViewModel:SettingsViewModelProtocol {
                 volumeTestRow(id: "alerts.volumeTestSoundPlayer", index: Setting.volumeTestSoundPlayer.rawValue, sectionID: sectionID, symbolName: "bell.slash")
             ]
         }
+    }
+
+    /// Minimum alarm volume choices in percent. 0 leaves the system volume alone.
+    private static let alarmMinimumVolumeOptions = Array(stride(from: 0, through: 100, by: 10))
+
+    /// Builds the minimum alarm volume row.
+    private func alarmMinimumVolumeRow(sectionID: Int) -> SettingsRow {
+        var row = nativeSettingsRow(id: "alerts.alarmMinimumVolume", index: Setting.alarmMinimumVolume.rawValue, sectionID: sectionID)
+        row.control = .menu(
+            options: {
+                Self.alarmMinimumVolumeOptions.map {
+                    SettingsMenuOption(title: $0 == 0 ? Texts_Common.disabled : "\($0)%", isSelected: $0 == UserDefaults.standard.alarmMinimumVolume)
+                }
+            },
+            selectOption: { index in
+                guard Self.alarmMinimumVolumeOptions.indices.contains(index) else { return }
+                UserDefaults.standard.alarmMinimumVolume = Self.alarmMinimumVolumeOptions[index]
+            }
+        )
+        return row
     }
 
     /// Builds the volume-test rows as visible action rows while keeping the original
@@ -133,6 +168,17 @@ struct SettingsViewAlertSettingsViewModel:SettingsViewModelProtocol {
                 isOn: { UserDefaults.standard.preferLargeSnoozeScreen },
                 setIsOn: { UserDefaults.standard.preferLargeSnoozeScreen = $0 }
             )
+        case .appleAlarms:
+            return SettingsToggleControl(
+                isOn: { UserDefaults.standard.appleAlarmsEnabled },
+                setIsOn: { [sectionReload] isOn in
+                    // iOS may first ask the user to allow alarms, so the switch is redrawn once the answer is stored.
+                    Task { @MainActor in
+                        await AppleAlarmManager.shared.setEnabled(isOn)
+                        sectionReload.reload?()
+                    }
+                }
+            )
         default:
             return nil
         }
@@ -150,6 +196,8 @@ struct SettingsViewAlertSettingsViewModel:SettingsViewModelProtocol {
             return .nothing
         case .preferLargeSnoozeScreen:
             return .nothing
+        case .alarmMinimumVolume, .appleAlarms:
+            return .nothing
             
         case .volumeTestSoundPlayer:
             
@@ -160,7 +208,7 @@ struct SettingsViewAlertSettingsViewModel:SettingsViewModelProtocol {
             let soundPlayer = SoundPlayer()
             
             // start playing the xdripalert.aif
-            soundPlayer.playSound(soundFileName: "xdripalert.aif")
+            soundPlayer.playSound(soundFileName: "xdripalert.aif", minimumVolume: Float(UserDefaults.standard.alarmMinimumVolume) / 100)
             
             return SettingsSelectedRowAction.showInfoText(title: Texts_Common.warning, message: Texts_SettingsView.volumeTestSoundPlayerExplanation, actionHandler: {
                 
@@ -195,6 +243,10 @@ struct SettingsViewAlertSettingsViewModel:SettingsViewModelProtocol {
     }
     
     func storeRowReloadClosure(rowReloadClosure: ((Int) -> Void)) {}
+
+    func storeSectionReloadClosure(sectionReloadClosure: @escaping (() -> Void)) {
+        sectionReload.reload = sectionReloadClosure
+    }
     
     func sectionTitle() -> String? {
         return Texts_SettingsView.sectionTitleAlerting
@@ -218,6 +270,10 @@ struct SettingsViewAlertSettingsViewModel:SettingsViewModelProtocol {
             return Texts_SettingsView.sensorHealthNotifications
         case .preferLargeSnoozeScreen:
             return Texts_SettingsView.preferLargeSnoozeScreen
+        case .alarmMinimumVolume:
+            return Texts_SettingsView.alarmMinimumVolume
+        case .appleAlarms:
+            return Texts_SettingsView.appleAlarms
             
         case .volumeTestSoundPlayer:
             return Texts_SettingsView.volumeTestSoundPlayer
@@ -238,7 +294,7 @@ struct SettingsViewAlertSettingsViewModel:SettingsViewModelProtocol {
             
             return .disclosure
 
-        case .sensorHealthNotifications, .preferLargeSnoozeScreen:
+        case .sensorHealthNotifications, .preferLargeSnoozeScreen, .alarmMinimumVolume, .appleAlarms:
             return .none
             
         case .volumeTestSoundPlayer, .volumeTestiOSSound:

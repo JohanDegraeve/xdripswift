@@ -24,6 +24,10 @@
 /// alerting settings, row alerts
 "settingsviews_row_alerts" = "Alarms";
 "settingsviews_volume_tests_section_title" = "Test głośności alarmu";
+"settingsviews_alarm_minimum_volume" = "Minimalna głośność alarmu";
+"settingsviews_apple_alarms" = "Alarmy Apple";
+"settingsviews_apple_alarms_footer" = "Alarmy Apple dotyczą alarmów z aktywną opcją Override Mute.";
+"settingsviews_apple_alarms_stop" = "Zatrzymaj";
 "settingsviews_alert_types_section_footer" = "Typy alarmów określają zachowanie alarmów, w tym dźwięk, wibracje, drzemkę i pomijanie trybu cichego.";
 "settingsviews_alerts_section_footer" = "Alarmy określają, kiedy aplikacja powinna powiadamiać o poziomach glukozy, brakujących odczytach i innych warunkach.";
 

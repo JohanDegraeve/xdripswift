@@ -443,6 +443,7 @@
 		A93DD257332571AB2302D260 /* PairRequestTxMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8F971D323A5915900C3F17D /* PairRequestTxMessage.swift */; };
 		AB1900013014000200000001 /* LiveActivityWarmupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1900023014000200000001 /* LiveActivityWarmupTests.swift */; };
 		A77400013018000100000001 /* MissedReadingSnoozeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A77400023018000100000001 /* MissedReadingSnoozeTests.swift */; };
+		A19A00380000000000000003 /* AppleAlarmManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A19A00380000000000000004 /* AppleAlarmManagerTests.swift */; };
 		AB852EB5FF541C74ED44F7A7 /* Libre3ReceiverIDTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24211649560339B1DA365E8B /* Libre3ReceiverIDTests.swift */; };
 		ABF3E67AF35ABE4F660CD8EE /* Libre3LibreSensorGATT.swift in Sources */ = {isa = PBXBuildFile; fileRef = 614A12EB399C9C25791C5870 /* Libre3LibreSensorGATT.swift */; };
 		AE4B81D40515C0DEF287D04A /* Libre3CredentialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C485212BD6A40E6FD781747 /* Libre3CredentialStore.swift */; };
@@ -631,6 +632,7 @@
 		F821CF56229BF43A005C1E43 /* AlertKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = F821CF49229BF43A005C1E43 /* AlertKind.swift */; };
 		F821CF57229BF43A005C1E43 /* SnoozeParameters.swift in Sources */ = {isa = PBXBuildFile; fileRef = F821CF4A229BF43A005C1E43 /* SnoozeParameters.swift */; };
 		F821CF58229BF43A005C1E43 /* AlertManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F821CF4B229BF43A005C1E43 /* AlertManager.swift */; };
+		A19A00380000000000000001 /* AppleAlarmManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A19A00380000000000000002 /* AppleAlarmManager.swift */; };
 		F821CF5A229BF43A005C1E43 /* CoreDataManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F821CF4E229BF43A005C1E43 /* CoreDataManager.swift */; };
 		F821CF5D229BF43A005C1E43 /* NightscoutDateFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F821CF52229BF43A005C1E43 /* NightscoutDateFormatter.swift */; };
 		F821CF5E229BF43A005C1E43 /* BgReading+Nightscout.swift in Sources */ = {isa = PBXBuildFile; fileRef = F821CF53229BF43A005C1E43 /* BgReading+Nightscout.swift */; };
@@ -1630,6 +1632,7 @@
 		A9475ACF6F7D798F550BDF96 /* Libre3PhoneCert.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Libre3PhoneCert.swift; path = Libre3PhoneCert.swift; sourceTree = "<group>"; };
 		AB1900023014000200000001 /* LiveActivityWarmupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivityWarmupTests.swift; sourceTree = "<group>"; };
 		A77400023018000100000001 /* MissedReadingSnoozeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MissedReadingSnoozeTests.swift; sourceTree = "<group>"; };
+		A19A00380000000000000004 /* AppleAlarmManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleAlarmManagerTests.swift; sourceTree = "<group>"; };
 		ABA4DE8668C9A16DFF21A411 /* CareLinkTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CareLinkTests.swift; sourceTree = "<group>"; };
 		AC2A2C9102E6CAD34C48303E /* Libre3TestHelpers.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Libre3TestHelpers.swift; path = Libre3TestHelpers.swift; sourceTree = "<group>"; };
 		BF0821202612090000000001 /* ActionAlert.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActionAlert.swift; sourceTree = "<group>"; };
@@ -1911,6 +1914,7 @@
 		F821CF49229BF43A005C1E43 /* AlertKind.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AlertKind.swift; sourceTree = "<group>"; };
 		F821CF4A229BF43A005C1E43 /* SnoozeParameters.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SnoozeParameters.swift; sourceTree = "<group>"; };
 		F821CF4B229BF43A005C1E43 /* AlertManager.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AlertManager.swift; sourceTree = "<group>"; };
+		A19A00380000000000000002 /* AppleAlarmManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleAlarmManager.swift; sourceTree = "<group>"; };
 		F821CF4E229BF43A005C1E43 /* CoreDataManager.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CoreDataManager.swift; sourceTree = "<group>"; };
 		F821CF52229BF43A005C1E43 /* NightscoutDateFormatter.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = NightscoutDateFormatter.swift; sourceTree = "<group>"; };
 		F821CF53229BF43A005C1E43 /* BgReading+Nightscout.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "BgReading+Nightscout.swift"; sourceTree = "<group>"; };
@@ -3139,6 +3143,7 @@
 				4D800003301F000100000001 /* Libre2FrameAssemblerTests.swift */,
 				AB1900023014000200000001 /* LiveActivityWarmupTests.swift */,
 				A77400023018000100000001 /* MissedReadingSnoozeTests.swift */,
+				A19A00380000000000000004 /* AppleAlarmManagerTests.swift */,
 				BA0000020000000000000012 /* NightscoutFollowerGapFillTests.swift */,
 				9F0E0001000000000000000C /* NovoPenFixtures.swift */,
 				9F0E00010000000000000004 /* NovoPenLinkLayerTests.swift */,
@@ -3416,6 +3421,7 @@
 				F821CF49229BF43A005C1E43 /* AlertKind.swift */,
 				7E7760013000000100000002 /* SensorExpiryReminderManager.swift */,
 				F821CF4B229BF43A005C1E43 /* AlertManager.swift */,
+				A19A00380000000000000002 /* AppleAlarmManager.swift */,
 				47976E352BF536BA005E86EC /* AlertSnoozeStatus.swift */,
 				47CD642B2BEBEB0E002BDA68 /* AlertUrgencyType.swift */,
 				4734FF542BEFE3F200C7115A /* AlertNotificationDictionary.swift */,
@@ -5197,6 +5203,7 @@
 				4D7B00023014000200000001 /* CGMG5SensorSessionDetectionTests.swift in Sources */,
 				AB1900013014000200000001 /* LiveActivityWarmupTests.swift in Sources */,
 				A77400013018000100000001 /* MissedReadingSnoozeTests.swift in Sources */,
+				A19A00380000000000000003 /* AppleAlarmManagerTests.swift in Sources */,
 				4B0C00252F3B000100000001 /* DexcomG6SensorLabelTests.swift in Sources */,
 				4D7E00023017000200000001 /* DexcomG6BluetoothSlotTests.swift in Sources */,
 				CC1EA9B85F7A487E86867E63 /* DirectWatchBridgeTests.swift in Sources */,
@@ -5654,6 +5661,7 @@
 				F8E51D63244B3386001C9E5A /* MiaoMiaoResponseType.swift in Sources */,
 				F821CF6B229FC22D005C1E43 /* Endpoint.swift in Sources */,
 				F821CF58229BF43A005C1E43 /* AlertManager.swift in Sources */,
+				A19A00380000000000000001 /* AppleAlarmManager.swift in Sources */,
 				4F420001300A000100000002 /* Libre2Gen2.swift in Sources */,
 				4F420002300A000100000002 /* Libre2Gen2Credentials.swift in Sources */,
 				4F420003300A000100000002 /* Libre2Gen2Pairing.swift in Sources */,

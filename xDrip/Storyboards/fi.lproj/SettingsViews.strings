@@ -38,6 +38,10 @@
 "settingsviews_row_alert_types" = "Hälytystyypit";
 "settingsviews_row_alerts" = "Hälytykset";
 "settingsviews_volume_tests_section_title" = "Testaa hälytyksen äänenvoimakkuus";
+"settingsviews_alarm_minimum_volume" = "Hälytyksen vähimmäisäänenvoimakkuus";
+"settingsviews_apple_alarms" = "Apple-hälytykset";
+"settingsviews_apple_alarms_footer" = "Apple-hälytykset koskevat hälytyksiä, joissa 'Ohita mykistys' on käytössä.";
+"settingsviews_apple_alarms_stop" = "Lopeta";
 "settingsviews_alert_types_section_footer" = "Hälytystyypit määrittävät, miten hälytykset toimivat, mukaan lukien ääni, värinä, torkku ja mykistyksen ohitus.";
 "settingsviews_alerts_section_footer" = "Hälytykset määrittävät, milloin sovelluksen tulee ilmoittaa glukoositasoista, puuttuvista lukemista ja muista tilanteista.";
 "settingsviews_sectiontitlehealthkit" = "Apple Health";

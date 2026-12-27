@@ -288,6 +288,10 @@ extension UserDefaults {
         case snoozeAllAlertsUntilDate = "snoozeAllAlertsUntilDate"
         /// whether alert-triggered snooze sheets should use the oversized presentation
         case preferLargeSnoozeScreen = "preferLargeSnoozeScreen"
+        /// lowest volume in percent for alarms played by the app, 0 leaves the system volume alone
+        case alarmMinimumVolume = "alarmMinimumVolume"
+        /// should alarms that override mute ring as Apple alarms
+        case appleAlarmsEnabled = "appleAlarmsEnabled"
 
         // Housekeeper settings
 
@@ -1982,6 +1986,18 @@ extension UserDefaults {
         set {
             set(newValue, forKey: Key.preferLargeSnoozeScreen.rawValue)
         }
+    }
+
+    /// Lowest volume in percent for alarms played by the app. 0, the default, leaves the system volume alone.
+    var alarmMinimumVolume: Int {
+        get { integer(forKey: Key.alarmMinimumVolume.rawValue) }
+        set { set(newValue, forKey: Key.alarmMinimumVolume.rawValue) }
+    }
+
+    /// Should alarms that override mute ring as Apple alarms? Default false.
+    var appleAlarmsEnabled: Bool {
+        get { bool(forKey: Key.appleAlarmsEnabled.rawValue) }
+        set { set(newValue, forKey: Key.appleAlarmsEnabled.rawValue) }
     }
 
 

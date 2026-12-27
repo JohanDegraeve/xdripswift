@@ -997,11 +997,17 @@ import AppIntents
         cgmTransmitterInfoChanged()
         
         // setup alertmanager
-        alertManager = AlertManager(coreDataManager: coreDataManager, soundPlayer: soundPlayer)
+        alertManager = AlertManager(coreDataManager: coreDataManager, soundPlayer: soundPlayer, appleAlarmManager: .shared)
         sensorExpiryIsReady = true
         reconcileSensorExpiryReminders()
         if let alertManager {
             sensorHealthIssueManager.configure(oneOffAlarmRaiser: alertManager)
+        }
+
+        // A button pressed on an Apple alarm is handled like a tap on the alarm's notification.
+        AppleAlarmManager.shared.onButtonPressed { [weak self] button, alertKind in
+            guard let self, let pickerViewData = self.alertManager?.appleAlarmButtonPressed(button, alertKind: alertKind) else { return }
+            self.presentPicker(pickerViewData)
         }
         
         // setup calendarManager

@@ -50,6 +50,10 @@
 "settingsviews_row_alert_types" = "Uyarı Türleri";
 "settingsviews_row_alerts" = "Uyarılar";
 "settingsviews_volume_tests_section_title" = "Alarm sesini test et";
+"settingsviews_alarm_minimum_volume" = "Minimum Alarm Ses Seviyesi";
+"settingsviews_apple_alarms" = "Apple Alarmları";
+"settingsviews_apple_alarms_footer" = "Apple Alarmları, 'Sessiz modunu geçersiz kıl' etkin olan alarmlar için geçerlidir.";
+"settingsviews_apple_alarms_stop" = "Durdur";
 "settingsviews_alert_types_section_footer" = "Alarm Türleri, ses, titreşim, erteleme ve sessiz modu geçersiz kılma dahil alarmların nasıl davranacağını belirler.";
 "settingsviews_alerts_section_footer" = "Alarmlar, uygulamanın glukoz seviyeleri, eksik okumalar ve diğer durumlar için ne zaman bildirim göndereceğini belirler.";
 "settingsviews_sectiontitlehealthkit" = "Apple Sağlık";

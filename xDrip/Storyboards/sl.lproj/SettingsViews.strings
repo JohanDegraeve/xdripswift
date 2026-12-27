@@ -24,6 +24,10 @@
 /// alerting settings, row alerts
 "settingsviews_row_alerts" = "Alarms";
 "settingsviews_volume_tests_section_title" = "Preizkus glasnosti alarma";
+"settingsviews_alarm_minimum_volume" = "Najmanjša glasnost alarma";
+"settingsviews_apple_alarms" = "Alarmi Apple";
+"settingsviews_apple_alarms_footer" = "Alarmi Apple veljajo za alarme z vključeno možnostjo Override Mute.";
+"settingsviews_apple_alarms_stop" = "Ustavi";
 "settingsviews_alert_types_section_footer" = "Vrste alarmov določajo, kako se alarmi obnašajo, vključno z zvokom, vibriranjem, dremežem in preglasitvijo tihega načina.";
 "settingsviews_alerts_section_footer" = "Alarmi določajo, kdaj naj aplikacija obvesti o ravneh glukoze, manjkajočih odčitkih in drugih pogojih.";
 

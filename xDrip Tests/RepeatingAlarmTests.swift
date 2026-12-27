@@ -22,11 +22,44 @@ final class RepeatingAlarmTests: XCTestCase {
         func stop() { stops += 1 }
     }
 
+    private final class Volume: SystemVolumeSetting {
+        var level: Float = 0.2
+        var usesBuiltInSpeaker = true
+        var reads = 0
+        var preparations = 0
+        var requests = [Float]()
+        var releases = 0
+        private var ready: (() -> Void)?
+        var current: Float {
+            reads += 1
+            return level
+        }
+        func prepare(_ ready: @escaping () -> Void) {
+            preparations += 1
+            self.ready = ready
+        }
+        func set(_ volume: Float) {
+            requests.append(volume)
+            level = volume
+        }
+        func release() {
+            releases += 1
+            ready = nil
+        }
+        /// The volume can be set from now on.
+        func becomeReady() {
+            let ready = self.ready
+            self.ready = nil
+            ready?()
+        }
+    }
+
     private final class AudioHarness {
         var activations = [(Error?) -> Void]()
         var players = [Audio]()
         var vibrationEvents = [() -> Void]()
         var vibrationCancellations = 0
+        let volume = Volume()
         lazy var sound = SoundPlayer(activateSession: { [unowned self] in self.activations.append($0) }, makePlayer: { [unowned self] _ in
             let audio = Audio()
             self.players.append(audio)
@@ -34,7 +67,7 @@ final class RepeatingAlarmTests: XCTestCase {
         }, scheduleVibration: { [unowned self] action in
             self.vibrationEvents.append(action)
             return { [weak self] in self?.vibrationCancellations += 1 }
-        })
+        }, systemVolume: volume)
         func activate() { activations.removeFirst()(nil) }
     }
 
@@ -220,13 +253,13 @@ final class RepeatingAlarmTests: XCTestCase {
         XCTAssertEqual(h.players[1].starts, 0)
     }
 
-    private func setupAlarm(notificationCenter: TestAlertNotificationCenter = TestAlertNotificationCenter()) -> (CoreDataManager, AlertManager, AlertType, AudioHarness) {
+    private func setupAlarm(notificationCenter: TestAlertNotificationCenter = TestAlertNotificationCenter(), appleAlarmManager: AppleAlarmManager? = nil) -> (CoreDataManager, AlertManager, AlertType, AudioHarness) {
         let core = CoreDataManager(inMemoryModelName: "xdrip")
         let type = AlertType(enabled: true, name: "Repeating alarm", overrideMute: true, snooze: true,
                              snoozePeriod: 30, vibrate: false, soundName: "xDrip", alertEntries: nil,
                              nsManagedObjectContext: core.mainManagedObjectContext, repeatSound: true)
         let h = AudioHarness()
-        let manager = AlertManager(coreDataManager: core, soundPlayer: h.sound, notificationCenter: notificationCenter)
+        let manager = AlertManager(coreDataManager: core, soundPlayer: h.sound, notificationCenter: notificationCenter, appleAlarmManager: appleAlarmManager)
         return (core, manager, type, h)
     }
 
@@ -792,6 +825,425 @@ final class RepeatingAlarmTests: XCTestCase {
         editor.vibrate = false
         XCTAssertEqual(h.vibrationCancellations, 2)
         XCTAssertFalse(editor.isPreviewPlaying)
+    }
+
+    /// The volume is put back on the next turn of the main queue.
+    private func waitForVolumeRestore() {
+        let turn = expectation(description: "next main queue turn")
+        DispatchQueue.main.async { turn.fulfill() }
+        wait(for: [turn], timeout: 1)
+    }
+
+    /// Sets the minimum alarm volume for one test and returns the step that puts the setting back.
+    private func setMinimumAlarmVolume(_ percent: Int) -> () -> Void {
+        let key = UserDefaults.Key.alarmMinimumVolume.rawValue
+        let saved = UserDefaults.standard.object(forKey: key)
+        UserDefaults.standard.alarmMinimumVolume = percent
+        return {
+            if let saved { UserDefaults.standard.set(saved, forKey: key) }
+            else { UserDefaults.standard.removeObject(forKey: key) }
+        }
+    }
+
+    func testMinimumVolumeIsAppliedOnceTheVolumeCanBeSetAndRestoredOnStop() {
+        let h = AudioHarness()
+        h.sound.playSound(soundFileName: "xdripalert.aif", repeatSound: true, minimumVolume: 0.7)
+        h.activate()
+        XCTAssertTrue(h.volume.requests.isEmpty)
+        h.volume.becomeReady()
+        XCTAssertEqual(h.volume.requests, [0.7])
+        h.sound.stopPlaying()
+        waitForVolumeRestore()
+        XCTAssertEqual(h.volume.requests, [0.7, 0.2])
+        XCTAssertEqual(h.volume.releases, 1)
+    }
+
+    func testSoundWithoutAMinimumVolumeNeverTouchesTheVolume() {
+        let h = AudioHarness()
+        h.sound.playSound(soundFileName: "xdripalert.aif", repeatSound: true)
+        h.activate()
+        h.sound.stopPlaying()
+        waitForVolumeRestore()
+        XCTAssertEqual(h.volume.reads, 0)
+        XCTAssertEqual(h.volume.preparations, 0)
+        XCTAssertTrue(h.volume.requests.isEmpty)
+        XCTAssertEqual(h.volume.releases, 0)
+    }
+
+    func testMinimumVolumeNeverLowersALouderVolume() {
+        let h = AudioHarness()
+        h.volume.level = 0.9
+        h.sound.playSound(soundFileName: "xdripalert.aif", repeatSound: true, minimumVolume: 0.7)
+        h.activate()
+        h.volume.becomeReady()
+        XCTAssertTrue(h.volume.requests.isEmpty)
+        XCTAssertEqual(h.volume.releases, 1)
+        h.sound.stopPlaying()
+        waitForVolumeRestore()
+        XCTAssertTrue(h.volume.requests.isEmpty)
+        XCTAssertEqual(h.volume.releases, 1)
+    }
+
+    func testVolumeTurnedUpBeforeItCanBeSetIsNotLowered() {
+        let h = AudioHarness()
+        h.sound.playSound(soundFileName: "xdripalert.aif", repeatSound: true, minimumVolume: 0.7)
+        h.activate()
+        h.volume.level = 0.9
+        h.volume.becomeReady()
+        h.sound.stopPlaying()
+        waitForVolumeRestore()
+        XCTAssertEqual(h.volume.preparations, 1)
+        XCTAssertTrue(h.volume.requests.isEmpty)
+    }
+
+    func testMinimumVolumeIsNotAppliedToAnotherOutputThanTheSpeaker() {
+        let h = AudioHarness()
+        h.volume.usesBuiltInSpeaker = false
+        h.sound.playSound(soundFileName: "xdripalert.aif", repeatSound: true, minimumVolume: 0.7)
+        h.activate()
+        h.volume.becomeReady()
+        XCTAssertTrue(h.volume.requests.isEmpty)
+        XCTAssertEqual(h.volume.releases, 1)
+        h.sound.stopPlaying()
+        waitForVolumeRestore()
+        XCTAssertTrue(h.volume.requests.isEmpty)
+    }
+
+    func testVolumeIsNotPutBackOnAnotherOutputThatHappensToHaveTheRaisedVolume() {
+        let h = AudioHarness()
+        h.sound.playSound(soundFileName: "xdripalert.aif", repeatSound: true, minimumVolume: 0.7)
+        h.activate()
+        h.volume.becomeReady()
+        XCTAssertEqual(h.volume.requests, [0.7])
+        // Headphones are connected during the alarm and report the same volume.
+        h.volume.usesBuiltInSpeaker = false
+        h.sound.stopPlaying()
+        waitForVolumeRestore()
+        XCTAssertEqual(h.volume.requests, [0.7])
+        XCTAssertEqual(h.volume.releases, 1)
+    }
+
+    func testVolumeChangedDuringTheAlarmIsNotRestored() {
+        let h = AudioHarness()
+        h.sound.playSound(soundFileName: "xdripalert.aif", repeatSound: true, minimumVolume: 0.7)
+        h.activate()
+        h.volume.becomeReady()
+        h.volume.level = 0.4
+        h.sound.stopPlaying()
+        waitForVolumeRestore()
+        XCTAssertEqual(h.volume.requests, [0.7])
+        XCTAssertEqual(h.volume.releases, 1)
+    }
+
+    func testStoppingBeforeTheVolumeCanBeSetChangesNothing() {
+        let h = AudioHarness()
+        h.sound.playSound(soundFileName: "xdripalert.aif", repeatSound: true, minimumVolume: 0.7)
+        h.activate()
+        h.sound.stopPlaying()
+        // The volume can become settable before the turn that gives it up.
+        h.volume.becomeReady()
+        waitForVolumeRestore()
+        XCTAssertEqual(h.volume.preparations, 1)
+        XCTAssertTrue(h.volume.requests.isEmpty)
+        XCTAssertEqual(h.volume.releases, 1)
+    }
+
+    func testFailedPlaybackNeverTouchesTheVolume() {
+        let h = AudioHarness()
+        h.sound.playSound(soundFileName: "xdripalert.aif", repeatSound: true, minimumVolume: 0.7)
+        h.players[0].succeeds = false
+        h.activate()
+        waitForVolumeRestore()
+        XCTAssertEqual(h.volume.preparations, 0)
+        XCTAssertTrue(h.volume.requests.isEmpty)
+        XCTAssertEqual(h.volume.releases, 0)
+    }
+
+    func testResumedAlarmDoesNotRaiseTheVolumeAgain() {
+        let h = AudioHarness()
+        h.sound.playSound(soundFileName: "xdripalert.aif", repeatSound: true, minimumVolume: 0.7)
+        h.activate()
+        h.volume.becomeReady()
+        h.volume.level = 0.4
+        h.sound.handleInterruption(type: .began, shouldResume: false)
+        h.sound.handleInterruption(type: .ended, shouldResume: true)
+        h.activate()
+        h.volume.becomeReady()
+        XCTAssertEqual(h.volume.preparations, 1)
+        XCTAssertEqual(h.volume.requests, [0.7])
+        h.sound.stopPlaying()
+        waitForVolumeRestore()
+    }
+
+    func testInterruptedAlarmKeepsTheRaisedVolumeUntilItIsStopped() {
+        let h = AudioHarness()
+        h.sound.playSound(soundFileName: "xdripalert.aif", repeatSound: true, minimumVolume: 0.7)
+        h.activate()
+        h.volume.becomeReady()
+        // The alarm sounds again after the interruption, so the volume must not go back down meanwhile.
+        h.sound.handleInterruption(type: .began, shouldResume: false)
+        waitForVolumeRestore()
+        XCTAssertEqual(h.volume.requests, [0.7])
+        h.sound.handleInterruption(type: .ended, shouldResume: true)
+        h.activate()
+        waitForVolumeRestore()
+        XCTAssertEqual(h.volume.requests, [0.7])
+        h.sound.stopPlaying()
+        waitForVolumeRestore()
+        XCTAssertEqual(h.volume.requests, [0.7, 0.2])
+    }
+
+    func testPlayerReleasedWhileTheVolumeIsRaisedPutsItBack() {
+        let volume = Volume()
+        var activations = [(Error?) -> Void]()
+        var sound: SoundPlayer? = SoundPlayer(activateSession: { activations.append($0) }, makePlayer: { _ in Audio() }, systemVolume: volume)
+        sound?.playSound(soundFileName: "xdripalert.aif", repeatSound: true, minimumVolume: 0.7)
+        activations.removeFirst()(nil)
+        volume.becomeReady()
+        sound = nil
+        XCTAssertEqual(volume.requests, [0.7, 0.2])
+        XCTAssertEqual(volume.releases, 1)
+    }
+
+    func testMoreUrgentAlarmKeepsTheSavedMinimumVolumeOfTheAlarmItReplaces() {
+        let restoreSetting = setMinimumAlarmVolume(70)
+        defer { restoreSetting() }
+        let (core, manager, type, h) = setupAlarm()
+        defer { withExtendedLifetime(core) {} }
+        _ = present(manager, type, .verylow)
+        h.activate()
+        h.volume.becomeReady()
+        XCTAssertEqual(h.volume.requests, [0.7])
+        // The alert manager stops the alarm and starts the more urgent one in the same turn.
+        _ = present(manager, type, .fastdrop)
+        h.activate()
+        waitForVolumeRestore()
+        XCTAssertEqual(h.players.count, 2)
+        XCTAssertEqual(h.volume.requests, [0.7])
+        XCTAssertEqual(h.volume.releases, 0)
+        manager.stopAlarmSound()
+        waitForVolumeRestore()
+        XCTAssertEqual(h.volume.requests, [0.7, 0.2])
+        XCTAssertEqual(h.volume.releases, 1)
+    }
+
+    func testAlarmWithTheSettingNeverChosenLeavesTheVolumeAlone() {
+        let key = UserDefaults.Key.alarmMinimumVolume.rawValue
+        let saved = UserDefaults.standard.object(forKey: key)
+        UserDefaults.standard.removeObject(forKey: key)
+        defer { if let saved { UserDefaults.standard.set(saved, forKey: key) } }
+        let (core, manager, type, h) = setupAlarm()
+        defer { withExtendedLifetime(core) {} }
+        _ = present(manager, type, .verylow)
+        h.activate()
+        h.volume.becomeReady()
+        XCTAssertEqual(h.players.count, 1)
+        manager.stopAlarmSound()
+        waitForVolumeRestore()
+        XCTAssertEqual(h.volume.reads, 0)
+        XCTAssertEqual(h.volume.preparations, 0)
+        XCTAssertTrue(h.volume.requests.isEmpty)
+        XCTAssertEqual(h.volume.releases, 0)
+    }
+
+    func testMinimumAlarmVolumeTravelsInABackup() async throws {
+        let restoreSetting = setMinimumAlarmVolume(70)
+        defer { restoreSetting() }
+        let key = UserDefaults.Key.alarmMinimumVolume.rawValue
+        let service = BackupService(coreDataManager: CoreDataManager(inMemoryModelName: "xdrip"))
+        let created = try await service.createBackup(options: BackupOptions(includesSettings: true, includesAccounts: false, includesBgReadings: false, includesTreatments: false, passphrase: nil))
+        defer { try? FileManager.default.removeItem(at: created.url) }
+        let inspection = try service.inspectBackup(at: created.url)
+        let saved = try XCTUnwrap(inspection.payload.settings?[key])
+        UserDefaults.standard.alarmMinimumVolume = 0
+        // Restore only this setting so the test leaves the others alone.
+        let payload = BackupPayload(manifest: inspection.payload.manifest, settings: [key: saved], accounts: nil,
+                                    alertTypes: [], bgReadings: [], treatments: [], deviceStatuses: nil, profiles: nil)
+        _ = try await service.restore(inspection: BackupInspection(payload: payload), mode: .ignore,
+                                      restoresSettings: true, restoredAccountCategories: [])
+        XCTAssertEqual(UserDefaults.standard.alarmMinimumVolume, 70)
+    }
+
+    func testMinimumAlarmVolumeSettingOffersDisabledAndPercentagesAndStoresTheChoice() {
+        let restoreSetting = setMinimumAlarmVolume(0)
+        defer { restoreSetting() }
+        let viewModel = SettingsViewAlertSettingsViewModel(rowGroup: .alerts)
+        let row = viewModel.settingsRows(sectionID: 0).first { $0.id == "alerts.alarmMinimumVolume" }
+        guard case let .menu(options, selectOption)? = row?.control else {
+            return XCTFail("Minimum alarm volume should be a menu row.")
+        }
+        XCTAssertEqual(options().map(\.title), [Texts_Common.disabled, "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"])
+        XCTAssertEqual(options().filter(\.isSelected).map(\.title), [Texts_Common.disabled])
+        selectOption?(7)
+        XCTAssertEqual(UserDefaults.standard.alarmMinimumVolume, 70)
+        XCTAssertEqual(options().filter(\.isSelected).map(\.title), ["70%"])
+    }
+
+    // MARK: - Apple alarms
+
+    /// An alert manager whose Apple alarms go to a stand-in for Apple's alarm system.
+    private func setupAppleAlarm(switchedOn: Bool = true) -> (CoreDataManager, AlertManager, AlertType, AudioHarness, FakeAppleAlarmSystem) {
+        setAppleAlarms(switchedOn)
+        let system = FakeAppleAlarmSystem()
+        let (core, manager, type, h) = setupAlarm(appleAlarmManager: AppleAlarmManager(system: system, userDefaults: temporaryDefaults()))
+        return (core, manager, type, h, system)
+    }
+
+    func testWithAppleAlarmsOffAnAlarmPlaysItsOwnSoundAndAppleAlarmsAreNeverReached() async {
+        let (core, manager, type, h, system) = setupAppleAlarm(switchedOn: false)
+        defer {
+            manager.stopAlarmSound()
+            withExtendedLifetime(core) {}
+        }
+        _ = present(manager, type, .low)
+        h.activate()
+        XCTAssertEqual(h.players.first?.starts, 1)
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        _ = present(manager, type, .low)
+        manager.snooze(alertKind: .low, snoozePeriodInMinutes: 30, response: nil)
+        _ = manager.checkAlerts(maxAgeOfLastBgReadingInSeconds: 60)
+        await system.settled()
+        XCTAssertEqual(system.calls, 0)
+    }
+
+    func testWithAppleAlarmsOnAnOverrideMuteAlarmRingsAsAnAppleAlarmAndNotThroughTheSoundPlayer() async throws {
+        let (core, manager, type, h, system) = setupAppleAlarm()
+        defer { withExtendedLifetime((core, h)) {} }
+        let content = UNMutableNotificationContent()
+        content.title = "Low Alert"
+        manager.presentImmediateSound(alertKind: .low, alertType: type, entry: nil, soundFileName: "xdripalert.aif", content: content)
+        await system.settled()
+        XCTAssertEqual(system.scheduled.count, 1)
+        let alarm = try XCTUnwrap(system.scheduled.first)
+        XCTAssertEqual(alarm.kind, .low)
+        XCTAssertEqual(alarm.title, "Low Alert")
+        XCTAssertEqual(alarm.soundFileName, "xdripalert.aif")
+        XCTAssertTrue(h.players.isEmpty)
+        XCTAssertTrue(h.activations.isEmpty)
+        XCTAssertNil(manager.protectedAlarmNotificationIdentifier)
+    }
+
+    func testAlarmTypeWithoutOverrideMuteKeepsItsNotificationSoundWithAppleAlarmsOn() async {
+        let (core, manager, type, h, system) = setupAppleAlarm()
+        defer { withExtendedLifetime((core, h)) {} }
+        type.overridemute = false
+        let content = present(manager, type, .low)
+        await system.settled()
+        XCTAssertNotNil(content.sound)
+        XCTAssertTrue(h.players.isEmpty)
+        XCTAssertEqual(system.calls, 0)
+    }
+
+    func testWithoutPermissionForAppleAlarmsTheAlarmPlaysItsOwnSound() async {
+        let (core, manager, type, h, system) = setupAppleAlarm()
+        defer {
+            manager.stopAlarmSound()
+            withExtendedLifetime(core) {}
+        }
+        system.authorized = false
+        _ = present(manager, type, .low)
+        XCTAssertEqual(h.activations.count, 1)
+        h.activate()
+        XCTAssertEqual(h.players.first?.starts, 1)
+        await system.settled()
+        XCTAssertTrue(system.scheduled.isEmpty)
+    }
+
+    func testAlarmRefusedByIOSPlaysItsOwnSoundUnderTheCycleOfItsNotification() async {
+        let (core, manager, type, h, system) = setupAppleAlarm()
+        defer {
+            manager.stopAlarmSound()
+            withExtendedLifetime(core) {}
+        }
+        system.scheduleError = CocoaError(.featureUnsupported)
+        let content = present(manager, type, .low)
+        XCTAssertTrue(h.activations.isEmpty)
+        await system.settled()
+        XCTAssertEqual(h.activations.count, 1)
+        h.activate()
+        XCTAssertEqual(h.players.first?.starts, 1)
+        XCTAssertTrue(h.sound.isPlaying())
+        manager.stopAlarmSound(alertKind: .low, content: content)
+        XCTAssertFalse(h.sound.isPlaying())
+    }
+
+    func testRefusedLessUrgentAlarmDoesNotTakeOverFromAMoreUrgentRepeatingOne() async {
+        let (core, manager, type, h, system) = setupAppleAlarm()
+        defer {
+            manager.stopAlarmSound()
+            withExtendedLifetime(core) {}
+        }
+        system.scheduleError = CocoaError(.featureUnsupported)
+        system.heldBack = [.verylow, .low]
+        _ = present(manager, type, .verylow)
+        _ = present(manager, type, .low)
+        await system.settled()
+        XCTAssertTrue(h.players.isEmpty)
+        system.answer(.verylow)
+        await system.settled()
+        system.answer(.low)
+        await system.settled()
+        XCTAssertEqual(h.players.count, 1)
+        XCTAssertEqual(manager.protectedAlarmNotificationIdentifier, AlertKind.verylow.notificationIdentifier())
+    }
+
+    func testActingOnAnAlarmInTheAppSilencesItsRingingAppleAlarm() async throws {
+        let (core, manager, type, h, system) = setupAppleAlarm()
+        defer { withExtendedLifetime((core, h)) {} }
+        _ = present(manager, type, .low)
+        await system.settled()
+        let low = try XCTUnwrap(system.identifier(of: .low))
+        system.startRinging(low)
+        manager.snooze(alertKind: .high, snoozePeriodInMinutes: 30, response: nil)
+        XCTAssertTrue(system.stopped.isEmpty)
+        manager.snooze(alertKind: .low, snoozePeriodInMinutes: 30, response: nil)
+        XCTAssertEqual(system.stopped, [low])
+    }
+
+    func testCancellingTheSnoozePickerSilencesTheRingingAppleAlarm() async throws {
+        let (core, manager, type, h, system) = setupAppleAlarm()
+        defer { withExtendedLifetime((core, h)) {} }
+        _ = present(manager, type, .low)
+        await system.settled()
+        let low = try XCTUnwrap(system.identifier(of: .low))
+        system.startRinging(low)
+        manager.createPickerViewData(forAlertKind: .low, content: nil, actionHandler: nil, cancelHandler: nil).cancelHandler?()
+        XCTAssertEqual(system.stopped, [low])
+    }
+
+    func testOpeningTheAppSilencesRingingAppleAlarms() async throws {
+        let (core, manager, type, h, system) = setupAppleAlarm()
+        defer { withExtendedLifetime((core, h)) {} }
+        _ = present(manager, type, .low)
+        await system.settled()
+        let low = try XCTUnwrap(system.identifier(of: .low))
+        system.startRinging(low)
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        XCTAssertEqual(system.stopped, [low])
+        withExtendedLifetime(manager) {}
+    }
+
+    func testSnoozeAllSilencesRingingAppleAlarms() async throws {
+        let (core, manager, type, h, system) = setupAppleAlarm()
+        let saved = UserDefaults.standard.snoozeAllAlertsUntilDate
+        defer {
+            UserDefaults.standard.snoozeAllAlertsUntilDate = saved
+            withExtendedLifetime((core, h)) {}
+        }
+        _ = present(manager, type, .low)
+        await system.settled()
+        let low = try XCTUnwrap(system.identifier(of: .low))
+        system.startRinging(low)
+        UserDefaults.standard.snoozeAllAlertsUntilDate = Date().addingTimeInterval(3600)
+        XCTAssertEqual(system.stopped, [low])
+        withExtendedLifetime(manager) {}
+    }
+
+    func testSnoozeOnAnAppleAlarmOffersTheSnoozePickerAndStopDoesNot() {
+        let (core, manager, _, h, _) = setupAppleAlarm()
+        defer { withExtendedLifetime((core, h)) {} }
+        XCTAssertNil(manager.appleAlarmButtonPressed(.stop, alertKind: .low))
+        XCTAssertEqual(manager.appleAlarmButtonPressed(.snooze, alertKind: .low)?.mainTitle, AlertKind.low.configurationTitle())
     }
 
     func testLegacyBackupDefaultsToSinglePlaybackAndNewFieldRoundTrips() throws {

@@ -51,6 +51,10 @@
 "settingsviews_row_alert_types" = "Tipos de Alarmes";
 "settingsviews_row_alerts" = "Alarmes";
 "settingsviews_volume_tests_section_title" = "Testar volume do alarme";
+"settingsviews_alarm_minimum_volume" = "Volume mínimo do alarme";
+"settingsviews_apple_alarms" = "Alarmes Apple";
+"settingsviews_apple_alarms_footer" = "Os Alarmes Apple aplicam-se a alarmes com 'Sobrepor Silêncio' ativo.";
+"settingsviews_apple_alarms_stop" = "Parar";
 "settingsviews_alert_types_section_footer" = "Os Tipos de Alarme definem como os alarmes se comportam, incluindo som, vibração, repetição e sobrepor o modo silencioso.";
 "settingsviews_alerts_section_footer" = "Os Alarmes definem quando a app deve notificar sobre níveis de glicose, leituras em falta e outras condições.";
 "settingsviews_sectiontitlehealthkit" = "Apple Health";

@@ -26,6 +26,10 @@
 "settingsviews_row_alert_types" = "警报类型";
 "settingsviews_row_alerts" = "警报";
 "settingsviews_volume_tests_section_title" = "测试警报音量";
+"settingsviews_alarm_minimum_volume" = "最低警报音量";
+"settingsviews_apple_alarms" = "Apple 警报";
+"settingsviews_apple_alarms_footer" = "Apple 警报适用于已开启“覆盖静音模式”的警报。";
+"settingsviews_apple_alarms_stop" = "停止";
 "settingsviews_alert_types_section_footer" = "警报类型定义警报的行为，包括声音、振动、稍后提醒和覆盖静音模式。";
 "settingsviews_alerts_section_footer" = "警报定义应用何时针对血糖水平、缺失读数和其他情况通知你。";
 "settingsviews_sectiontitlehealthkit" = "苹果健康";

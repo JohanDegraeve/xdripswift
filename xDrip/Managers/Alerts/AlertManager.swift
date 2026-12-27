@@ -70,6 +70,9 @@ public class AlertManager: NSObject {
     private var activeAlarm: AlarmPlayback?
     private var alarmConfigurationObserver: NSObjectProtocol?
 
+    /// Rings alarms as Apple alarms. nil leaves every alarm to the app's own sound.
+    private let appleAlarmManager: AppleAlarmManager?
+
     var protectedAlarmNotificationIdentifier: String? {
         guard let activeAlarm, activeAlarm.repeats else { return nil }
         return activeAlarm.kind.notificationIdentifier()
@@ -96,7 +99,7 @@ public class AlertManager: NSObject {
     
     // MARK: - initializer
     
-    init(coreDataManager: CoreDataManager, soundPlayer: SoundPlayer?, notificationCenter: AlertNotificationScheduling = UNUserNotificationCenter.current()) {
+    init(coreDataManager: CoreDataManager, soundPlayer: SoundPlayer?, notificationCenter: AlertNotificationScheduling = UNUserNotificationCenter.current(), appleAlarmManager: AppleAlarmManager? = nil) {
         // initialize properties
         self.bgReadingsAccessor = BgReadingsAccessor(coreDataManager: coreDataManager)
         self.alertTypesAccessor = AlertTypesAccessor(coreDataManager: coreDataManager)
@@ -106,6 +109,7 @@ public class AlertManager: NSObject {
         self.blePeripheralAccessor = BLEPeripheralAccessor(coreDataManager: coreDataManager)
         self.soundPlayer = soundPlayer
         self.uNUserNotificationCenter = notificationCenter
+        self.appleAlarmManager = appleAlarmManager
         self.coreDataManager = coreDataManager
         
         // call super.init
@@ -123,6 +127,7 @@ public class AlertManager: NSObject {
         // Opening the app acknowledges any sound still playing.
         ApplicationManager.shared.addClosureToRunWhenAppWillEnterForeground(key: applicationManagerKeyStopPlayingSound, closure: { [weak self] in
             self?.stopAlarmSound()
+            self?.withAppleAlarms { $0.silence() }
         })
 
         // Saved settings can disable a repeating alarm between reading checks.
@@ -627,6 +632,23 @@ public class AlertManager: NSObject {
                               }, didSelectRowHandler: nil, largePresentationTitle: alertKind.largeSnoozeTitle())
     }
     
+    /// Handles a button pressed on an Apple alarm.
+    /// - returns:
+    ///     - PickerViewData : the snooze periods to pick from after Snooze, nil after Stop
+    func appleAlarmButtonPressed(_ button: AppleAlarmManager.Button, alertKind: AlertKind) -> PickerViewData? {
+        switch button {
+        case .snooze:
+            return createPickerViewData(forAlertKind: alertKind, content: nil, actionHandler: nil, cancelHandler: nil)
+        case .stop:
+            // as when the notification is swiped away: a reading alert goes off again in 5 minutes,
+            // and a missed reading alert is replanned in 5 minutes
+            if alertKind == .missedreading {
+                snooze(alertKind: .missedreading, snoozePeriodInMinutes: 5, response: nil)
+            }
+            return nil
+        }
+    }
+
     /// - if it's a missed reading alert, then reschedule with a delay of snoozePeriodInMinutes, also with a repeat every snoozePeriodInMinutes
     /// - other alerts are snoozed normal
     /// - parameters:
@@ -697,6 +719,7 @@ public class AlertManager: NSObject {
                 case UserDefaults.Key.snoozeAllAlertsUntilDate:
                     if let until = UserDefaults.standard.snoozeAllAlertsUntilDate, until > Date() {
                         stopAlarmSound()
+                        withAppleAlarms { $0.silence() }
                     }
 
                 case UserDefaults.Key.missedReadingAlertChanged:
@@ -730,15 +753,30 @@ public class AlertManager: NSObject {
         }
     }
 
+    /// Runs `body` when the user has switched Apple Alarms on. Otherwise, and off the main thread where the
+    /// Apple alarm manager cannot be reached, it is not run and alarms stay with the app's own sound.
+    @discardableResult
+    private func withAppleAlarms<T: Sendable>(_ body: @MainActor (AppleAlarmManager) -> T) -> T? {
+        guard let appleAlarmManager, UserDefaults.standard.appleAlarmsEnabled, Thread.isMainThread else { return nil }
+        return MainActor.assumeIsolated { body(appleAlarmManager) }
+    }
+
     /// Keep independent reminders and the active repeating alarm when rebuilding pending alerts.
     private func removePendingAlertsPreservingPlayback() {
         let protected = protectedAlarmNotificationIdentifier
         let identifiers = alertNotificationIdentifers + [AlertKind.notlooping.notificationIdentifier()]
         uNUserNotificationCenter.removePendingNotificationRequests(withIdentifiers: identifiers.filter { $0 != protected })
+        // Missed Reading is the only alarm planned ahead as an Apple alarm.
+        withAppleAlarms { $0.remove(kind: .missedreading) }
     }
 
     /// Keep a repeating alarm audible unless an equally urgent or more urgent sound replaces it.
     func presentImmediateSound(alertKind: AlertKind, alertType: AlertType, entry: AlertEntry?, soundFileName: String?, content: UNMutableNotificationContent) {
+        presentImmediateSound(alertKind: alertKind, alertType: alertType, entry: entry, soundFileName: soundFileName, content: content, cycleID: UUID().uuidString, asAppleAlarm: true)
+    }
+
+    /// `asAppleAlarm` is false when iOS did not set the Apple alarm, and the app then plays the sound itself under the same `cycleID`.
+    private func presentImmediateSound(alertKind: AlertKind, alertType: AlertType, entry: AlertEntry?, soundFileName: String?, content: UNMutableNotificationContent, cycleID: String, asAppleAlarm: Bool) {
         guard soundFileName != "" else { return }
         if let active = activeAlarm, active.repeats {
             if active.kind == alertKind {
@@ -754,15 +792,23 @@ public class AlertManager: NSObject {
             return
         }
         guard let soundPlayer else { return }
-        let cycleID = UUID().uuidString
+        // The notification is sent before iOS answers about an Apple alarm, so it carries the cycle from the start.
+        content.userInfo[Self.playbackCycleKey] = cycleID
+        if asAppleAlarm {
+            let rings = withAppleAlarms {
+                $0.ring(kind: alertKind, title: content.title, soundFileName: soundFileName ?? "xdripalert.aif") { [weak self] in
+                    self?.presentImmediateSound(alertKind: alertKind, alertType: alertType, entry: entry, soundFileName: soundFileName, content: content, cycleID: cycleID, asAppleAlarm: false)
+                }
+            }
+            if rings == true { return }
+        }
         let repeats = alertType.repeatSound && alertKind != .sensorTransmitterFailure
             && !alertKind.isSensorExpiryReminder && alertKind != .missedreading
         activeAlarm = AlarmPlayback(kind: alertKind, cycleID: cycleID, alertType: alertType, entry: entry, repeats: repeats)
-        content.userInfo[Self.playbackCycleKey] = cycleID
         let repeatVibration: (() -> Void)? = alertType.vibrate ? { [weak alertType] in
             if alertType?.vibrate == true { AudioServicesPlaySystemSound(kSystemSoundID_Vibrate) }
         } : nil
-        soundPlayer.playSound(soundFileName: soundFileName ?? "xdripalert.aif", repeatSound: repeats, repeatVibration: repeatVibration) { [weak self] in
+        soundPlayer.playSound(soundFileName: soundFileName ?? "xdripalert.aif", repeatSound: repeats, repeatVibration: repeatVibration, minimumVolume: Float(UserDefaults.standard.alarmMinimumVolume) / 100) { [weak self] in
             guard let self, self.activeAlarm?.cycleID == cycleID else { return }
             self.activeAlarm = nil
         }
@@ -771,6 +817,8 @@ public class AlertManager: NSObject {
     /// Ignore actions from notifications or pickers created for an older alarm.
     func stopAlarmSound(alertKind: AlertKind? = nil, cycleID: String? = nil, content: UNNotificationContent? = nil) {
         if let alertKind {
+            // An Apple alarm rings without an active alarm here, so it is silenced first.
+            withAppleAlarms { $0.silence(kind: alertKind) }
             guard let active = activeAlarm, active.kind == alertKind else { return }
             let expectedCycleID = cycleID ?? (content?.userInfo[Self.playbackCycleKey] as? String)
             if let expectedCycleID, expectedCycleID != active.cycleID { return }
@@ -823,6 +871,7 @@ public class AlertManager: NSObject {
         // Remove the previous schedule even if the alert is now disabled or no reading is available.
         uNUserNotificationCenter.removeDeliveredNotifications(withIdentifiers: [AlertKind.missedreading.notificationIdentifier()])
         uNUserNotificationCenter.removePendingNotificationRequests(withIdentifiers: [AlertKind.missedreading.notificationIdentifier()])
+        withAppleAlarms { $0.remove(kind: .missedreading) }
 
         // Ignore sensor and age so pre-snooze and unsnooze also work while readings are missing.
         let latestBgReadings = bgReadingsAccessor.getLatestBgReadings(limit: 1, howOld: nil, forSensor: nil, ignoreRawData: true, ignoreCalculatedValue: false)
@@ -845,6 +894,16 @@ public class AlertManager: NSObject {
 
         // remove any planned missed reading alerts
         uNUserNotificationCenter.removePendingNotificationRequests(withIdentifiers: [AlertKind.missedreading.notificationIdentifier()])
+
+        // The Apple alarm follows the notification to the end of the snooze.
+        withAppleAlarms { appleAlarms in
+            appleAlarms.remove(kind: .missedreading)
+            let alertType = alertEntriesAccessor.getCurrentAndNextAlertEntry(forAlertKind: .missedreading, forWhen: Date(), alertTypesAccessor: alertTypesAccessor).currentAlertEntry.alertType
+            let soundFileName = resolvedSoundFileName(for: alertType)
+            if alertType.overridemute, soundFileName != "" {
+                appleAlarms.plan(kind: .missedreading, title: content.title, soundFileName: soundFileName, afterSeconds: snoozePeriodInMinutes * 60)
+            }
+        }
         
         // replan missed reading alert, repeating with delay of snoozePeriodInMinutes
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(Double(snoozePeriodInMinutes) * 60.0), repeats: true)
@@ -1151,6 +1210,11 @@ public class AlertManager: NSObject {
                 }
             } else {
                 content.sound = UNNotificationSound(named: UNNotificationSoundName(""))
+            }
+
+            // A Missed Reading alarm that overrides mute is planned as an Apple alarm too, for the moment of its notification.
+            if alertKind == .missedreading, delayInSecondsToUse > 0, applicableAlertType.overridemute, soundToSet != "" {
+                withAppleAlarms { $0.plan(kind: .missedreading, title: content.title, soundFileName: soundToSet, afterSeconds: delayInSecondsToUse) }
             }
 
             // create the trigger, only for notifications with delay

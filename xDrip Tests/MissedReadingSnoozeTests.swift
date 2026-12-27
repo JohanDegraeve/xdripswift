@@ -141,6 +141,123 @@ final class MissedReadingSnoozeTests: XCTestCase {
         XCTAssertFalse(pending.contains { $0.identifier == AlertKind.missedreading.notificationIdentifier() })
     }
 
+    @MainActor func testMissedReadingIsPlannedAsAnAppleAlarmForTheMomentOfItsNotification() async throws {
+        let (manager, _, system, _) = makeManagerWithAppleAlarms(readingAge: 0)
+        defer { clearNotifications() }
+        _ = manager.checkAlerts(maxAgeOfLastBgReadingInSeconds: 60)
+        await system.settled()
+        let trigger = try await missedReadingTrigger()
+        let alarm = try XCTUnwrap(system.scheduled.last)
+        XCTAssertEqual(alarm.kind, .missedreading)
+        XCTAssertEqual(alarm.soundFileName, "xdripalert.aif")
+        XCTAssertEqual(alarm.fireDate.timeIntervalSinceNow, trigger.timeInterval, accuracy: 5)
+        XCTAssertEqual(Array(system.held.keys), [alarm.id])
+    }
+
+    @MainActor func testANewReadingMovesTheMissedReadingAppleAlarm() async throws {
+        let (manager, reading, system, _) = makeManagerWithAppleAlarms(readingAge: 0)
+        defer { clearNotifications() }
+        _ = manager.checkAlerts(maxAgeOfLastBgReadingInSeconds: 60)
+        await system.settled()
+        let first = try XCTUnwrap(system.identifier(of: .missedreading))
+        reading.timeStamp = Date()
+        _ = manager.checkAlerts(maxAgeOfLastBgReadingInSeconds: 60)
+        await system.settled()
+        let second = try XCTUnwrap(system.identifier(of: .missedreading))
+        XCTAssertNotEqual(first, second)
+        XCTAssertTrue(system.cancelled.contains(first))
+        XCTAssertEqual(Array(system.held.keys), [second])
+    }
+
+    @MainActor func testSnoozedMissedReadingPlansItsAppleAlarmForTheEndOfTheSnooze() async throws {
+        let (manager, _, system, _) = makeManagerWithAppleAlarms(readingAge: 35 * 60)
+        defer { clearNotifications() }
+        manager.snooze(alertKind: .missedreading, snoozePeriodInMinutes: 120, response: nil)
+        await system.settled()
+        let alarm = try XCTUnwrap(system.scheduled.last)
+        XCTAssertEqual(alarm.fireDate.timeIntervalSinceNow, 7200, accuracy: 5)
+        XCTAssertEqual(Array(system.held.keys), [alarm.id])
+    }
+
+    @MainActor func testSnoozeFromTheMissedReadingNotificationPlansItsAppleAlarmToo() async throws {
+        let (manager, _, system, _) = makeManagerWithAppleAlarms(readingAge: 35 * 60)
+        defer { clearNotifications() }
+        let content = UNMutableNotificationContent()
+        content.title = "Missed Reading"
+        let picker = manager.createPickerViewData(forAlertKind: .missedreading, content: content, actionHandler: nil, cancelHandler: nil)
+        picker.actionHandler(try XCTUnwrap(ConstantsAlerts.snoozeValueMinutes.firstIndex(of: 120)))
+        await system.settled()
+        let alarm = try XCTUnwrap(system.scheduled.last)
+        XCTAssertEqual(alarm.kind, .missedreading)
+        XCTAssertEqual(alarm.title, "Missed Reading")
+        XCTAssertEqual(alarm.soundFileName, "xdripalert.aif")
+        XCTAssertEqual(alarm.fireDate.timeIntervalSinceNow, 7200, accuracy: 5)
+        XCTAssertEqual(Array(system.held.keys), [alarm.id])
+    }
+
+    @MainActor func testMissedReadingWithoutOverrideMuteOrWithoutSoundHoldsNoAppleAlarm() async throws {
+        let (manager, reading, system, type) = makeManagerWithAppleAlarms(readingAge: 0)
+        defer { clearNotifications() }
+        _ = manager.checkAlerts(maxAgeOfLastBgReadingInSeconds: 60)
+        await system.settled()
+        XCTAssertEqual(system.held.count, 1)
+
+        type.overridemute = false
+        reading.timeStamp = Date()
+        _ = manager.checkAlerts(maxAgeOfLastBgReadingInSeconds: 60)
+        await system.settled()
+        XCTAssertTrue(system.held.isEmpty)
+        XCTAssertEqual(system.scheduled.count, 1)
+
+        type.overridemute = true
+        type.soundname = ""
+        reading.timeStamp = Date()
+        _ = manager.checkAlerts(maxAgeOfLastBgReadingInSeconds: 60)
+        let content = UNMutableNotificationContent()
+        let picker = manager.createPickerViewData(forAlertKind: .missedreading, content: content, actionHandler: nil, cancelHandler: nil)
+        picker.actionHandler(try XCTUnwrap(ConstantsAlerts.snoozeValueMinutes.firstIndex(of: 120)))
+        await system.settled()
+        XCTAssertTrue(system.held.isEmpty)
+        XCTAssertEqual(system.scheduled.count, 1)
+    }
+
+    @MainActor func testStopOnTheMissedReadingAppleAlarmPlansItAgainInFiveMinutes() async throws {
+        let (manager, _, system, _) = makeManagerWithAppleAlarms(readingAge: 35 * 60)
+        defer { clearNotifications() }
+        XCTAssertNil(manager.appleAlarmButtonPressed(.stop, alertKind: .missedreading))
+        await system.settled()
+        let trigger = try await missedReadingTrigger()
+        XCTAssertEqual(trigger.timeInterval, 300, accuracy: 2)
+        XCTAssertEqual(try XCTUnwrap(system.scheduled.last).fireDate.timeIntervalSinceNow, 300, accuracy: 5)
+        XCTAssertEqual(system.held.count, 1)
+    }
+
+    @MainActor func testSnoozeAllTakesThePlannedMissedReadingAppleAlarmAway() async throws {
+        let (manager, reading, system, _) = makeManagerWithAppleAlarms(readingAge: 0)
+        defer { clearNotifications() }
+        _ = manager.checkAlerts(maxAgeOfLastBgReadingInSeconds: 60)
+        await system.settled()
+        XCTAssertEqual(system.held.count, 1)
+        UserDefaults.standard.snoozeAllAlertsUntilDate = Date().addingTimeInterval(3600)
+        reading.timeStamp = Date()
+        _ = manager.checkAlerts(maxAgeOfLastBgReadingInSeconds: 60)
+        await system.settled()
+        XCTAssertTrue(system.held.isEmpty)
+    }
+
+    @MainActor func testWithAppleAlarmsOffMissedReadingNeverReachesAppleAlarms() async throws {
+        let (manager, _, system, _) = makeManagerWithAppleAlarms(readingAge: 0, switchedOn: false)
+        defer { clearNotifications() }
+        _ = manager.checkAlerts(maxAgeOfLastBgReadingInSeconds: 60)
+        manager.snooze(alertKind: .missedreading, snoozePeriodInMinutes: 120, response: nil)
+        let picker = manager.createPickerViewData(forAlertKind: .missedreading, content: UNMutableNotificationContent(), actionHandler: nil, cancelHandler: nil)
+        picker.actionHandler(try XCTUnwrap(ConstantsAlerts.snoozeValueMinutes.firstIndex(of: 120)))
+        _ = manager.appleAlarmButtonPressed(.stop, alertKind: .missedreading)
+        await system.settled()
+        _ = try await missedReadingTrigger()
+        XCTAssertEqual(system.calls, 0)
+    }
+
     @MainActor private func scheduleSensorExpiryReminders() async throws -> Set<String> {
         let suite = "ExpiryCleanupTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -164,7 +281,7 @@ final class MissedReadingSnoozeTests: XCTestCase {
         return reminderIDs
     }
 
-    @MainActor private func makeManager(readingAge: TimeInterval) -> (CoreDataManager, AlertManager, BgReading) {
+    @MainActor private func makeManager(readingAge: TimeInterval, appleAlarmManager: AppleAlarmManager? = nil) -> (CoreDataManager, AlertManager, BgReading) {
         // Keep these integration tests independent of the simulator app's saved alert settings.
         let keys = [UserDefaults.Key.isMaster.rawValue, UserDefaults.Key.snoozeAllAlertsUntilDate.rawValue]
         let saved = keys.map { UserDefaults.standard.object(forKey: $0) }
@@ -187,7 +304,18 @@ final class MissedReadingSnoozeTests: XCTestCase {
         missedReading.alertType.soundname = ""
         let reading = BgReading(timeStamp: Date().addingTimeInterval(-readingAge), sensor: nil, calibration: nil, rawData: 120, deviceName: nil, nsManagedObjectContext: core.mainManagedObjectContext)
         reading.calculatedValue = 120
-        return (core, AlertManager(coreDataManager: core, soundPlayer: nil, notificationCenter: center), reading)
+        return (core, AlertManager(coreDataManager: core, soundPlayer: nil, notificationCenter: center, appleAlarmManager: appleAlarmManager), reading)
+    }
+
+    /// A manager whose Missed Reading alert overrides mute, with Apple alarms going to a stand-in for Apple's alarm system.
+    @MainActor private func makeManagerWithAppleAlarms(readingAge: TimeInterval, switchedOn: Bool = true) -> (AlertManager, BgReading, FakeAppleAlarmSystem, AlertType) {
+        setAppleAlarms(switchedOn)
+        let system = FakeAppleAlarmSystem()
+        let (core, manager, reading) = makeManager(readingAge: readingAge, appleAlarmManager: AppleAlarmManager(system: system, userDefaults: temporaryDefaults()))
+        let type = AlertEntriesAccessor(coreDataManager: core).getAllEntries(forAlertKind: .missedreading, alertTypesAccessor: AlertTypesAccessor(coreDataManager: core))[0].alertType
+        type.overridemute = true
+        type.soundname = "xDrip Alert"
+        return (manager, reading, system, type)
     }
 
     private func missedReadingTrigger() async throws -> UNTimeIntervalNotificationTrigger {

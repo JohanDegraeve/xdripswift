@@ -56,6 +56,10 @@
 "settingsviews_row_alert_types" = "Типы сигналов тревоги";
 "settingsviews_row_alerts" = "Уведомления";
 "settingsviews_volume_tests_section_title" = "Проверить громкость сигнала";
+"settingsviews_alarm_minimum_volume" = "Минимальная громкость сигнала";
+"settingsviews_apple_alarms" = "Сигналы Apple";
+"settingsviews_apple_alarms_footer" = "Сигналы Apple применяются к сигналам с включённым параметром «Отменить отключение звука».";
+"settingsviews_apple_alarms_stop" = "Остановить";
 "settingsviews_alert_types_section_footer" = "Типы сигналов определяют поведение сигналов, включая звук, вибрацию, повтор и обход беззвучного режима.";
 "settingsviews_alerts_section_footer" = "Сигналы определяют, когда приложение должно уведомлять о уровнях глюкозы, пропущенных показаниях и других условиях.";
 "settingsviews_sectiontitlehealthkit" = "Apple Здоровье";
