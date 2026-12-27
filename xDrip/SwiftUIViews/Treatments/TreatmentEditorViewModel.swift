@@ -18,6 +18,12 @@ import OSLog
 
     static let maximumBasalInjectionUnits: Double = 150
 
+    /// A BG Check is a blood glucose meter reading. A meter reads from about 10 mg/dl, far below and above what a sensor reports.
+    static let minimumBgCheckValueInMgDl: Double = 10
+
+    /// High enough for any blood glucose meter and for a laboratory result, low enough to refuse a value typed without its decimal separator.
+    static let maximumBgCheckValueInMgDl: Double = 1000
+
     static let supportedTreatmentTypes: [TreatmentType] = [.Insulin, .Carbs, .BgCheck, .Exercise, .BasalInjection, .Ketones, .Note]
 
     // MARK: - @Published properties
@@ -150,7 +156,12 @@ import OSLog
     }
 
     private var invalidNumericValueMessage: String {
-        selectedType == .BasalInjection ? Texts_TreatmentsView.invalidBasalInjectionValueMessage : Texts_TreatmentsView.invalidValueMessage
+        if selectedType == .BgCheck {
+            let isMgDl = UserDefaults.standard.bloodGlucoseUnitIsMgDl
+            return String(format: Texts_TreatmentsView.invalidBgCheckValueMessage, Self.minimumBgCheckValueInMgDl.mgDlToMmolAndToString(mgDl: isMgDl), Self.maximumBgCheckValueInMgDl.mgDlToMmolAndToString(mgDl: isMgDl))
+        }
+
+        return selectedType == .BasalInjection ? Texts_TreatmentsView.invalidBasalInjectionValueMessage : Texts_TreatmentsView.invalidValueMessage
     }
 
     var canSaveTreatment: Bool {
@@ -364,10 +375,10 @@ import OSLog
         }
         guard value > 0 else { return nil }
         if selectedType == .BgCheck {
-            // Validate against the allowable BG range as per app constants.
+            // Validate against the range of a blood glucose meter, not the range of a sensor.
             let valueInMgDl = value.mmolToMgdl(mgDl: UserDefaults.standard.bloodGlucoseUnitIsMgDl)
-            guard valueInMgDl >= ConstantsGlucoseChart.absoluteMinimumChartValueInMgdl,
-                  valueInMgDl <= ConstantsCalibrationAlgorithms.maximumBgReadingCalculatedValue else { return nil }
+            guard valueInMgDl >= Self.minimumBgCheckValueInMgDl,
+                  valueInMgDl <= Self.maximumBgCheckValueInMgDl else { return nil }
         }
         // Validate again when saving because entry can also come from defaults or a direct edit.
         if selectedType == .BasalInjection,

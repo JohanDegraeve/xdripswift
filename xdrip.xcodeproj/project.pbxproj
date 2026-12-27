@@ -1058,6 +1058,7 @@
 		C7D46C6E8C7C4EE69303734C /* Libre3SensorLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC95CEE9854B691243696072 /* Libre3SensorLifecycle.swift */; };
 		CCC1B6306D21487DBAFCD53D /* Libre3SessionKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = D184A5AC2BBFEC04647F27B7 /* Libre3SessionKey.swift */; };
 		BBEFFA0415EA4BF78F9530F1 /* TextsLibre3.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5DB745379C8D9E0C71E5AD /* TextsLibre3.swift */; };
+		A3D390D984F164566980E9C0 /* BgCheckEntryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 852A6C0745C06D7E7A93CAA2 /* BgCheckEntryTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -2456,6 +2457,7 @@
 		3C893D049853481CAFD4A172 /* DirectWatchLibre3Profile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchLibre3Profile.swift; sourceTree = "<group>"; };
 		9E82260C08754C5A97D5151F /* DirectWatchLibre3Phone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchLibre3Phone.swift; sourceTree = "<group>"; };
 		50DFB14F67C04FA583AE58CA /* DirectWatchLibre3Radio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectWatchLibre3Radio.swift; sourceTree = "<group>"; };
+		852A6C0745C06D7E7A93CAA2 /* BgCheckEntryTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BgCheckEntryTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -3113,6 +3115,7 @@
 			children = (
 				C2BBCA83D24E98D08C260FC2 /* Libre3 */,
 				BA0709260000000000000002 /* BasalInjectionTests.swift */,
+				852A6C0745C06D7E7A93CAA2 /* BgCheckEntryTests.swift */,
 				4F3100153007000100000001 /* BatteryHistoryTests.swift */,
 				4F3200023008000100000001 /* BgReadingTrendTests.swift */,
 				D17EC7440000000000000017 /* CareSensTests.swift */,
@@ -5214,6 +5217,7 @@
 				9F0E00010000000000000011 /* NovoPenSessionTests.swift in Sources */,
 				9F0E00010000000000000015 /* NovoPenDoseImporterTests.swift in Sources */,
 				BA0709260000000000000001 /* BasalInjectionTests.swift in Sources */,
+				A3D390D984F164566980E9C0 /* BgCheckEntryTests.swift in Sources */,
 				4F2600023002000200000001 /* SensorHealthIssueManagerTests.swift in Sources */,
 				A19A00370000000000000001 /* RepeatingAlarmTests.swift in Sources */,
 				7E7760013000000100000003 /* SensorExpiryReminderManagerTests.swift in Sources */,
