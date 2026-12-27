@@ -27,6 +27,7 @@ struct WatchStatus: WatchPayload, Equatable {
     var lowLimitInMgDl: Double = 80
     var highLimitInMgDl: Double = 170
     var urgentHighLimitInMgDl: Double = 250
+    var highTextFromInMgDl: Double = ConstantsBloodGlucose.highTextFromInMgDl
     var activeSensorDescription: String?
     var phoneBLECollectionPaused: Bool = false
     var sensorAgeInMinutes: Double = 0

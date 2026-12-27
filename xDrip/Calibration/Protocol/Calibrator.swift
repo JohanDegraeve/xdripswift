@@ -11,6 +11,9 @@ protocol Calibrator {
 
     /// false for Libre, true for Dexcom
     var ageAdjustMentNeeded: Bool{get}
+
+    /// highest calculated value in mg/dl that is stored for a reading. Default is the highest value that Dexcom reports
+    var maximumCalculatedValue: Double {get}
     
     /// creates two calibrations, stored in the database, but context not saved. Also readings will be adpated, also not saved.
     /// - parameters:
@@ -51,6 +54,8 @@ protocol Calibrator {
 }
 
 extension Calibrator {
+    var maximumCalculatedValue: Double { ConstantsCalibrationAlgorithms.maximumBgReadingCalculatedValue }
+
     /// creates two calibrations, stored in the database, but context not saved. Also readings will be adpated, also not saved.
     ///
     /// - parameters:
@@ -503,7 +508,7 @@ extension Calibrator {
             bgReading.calculatedValue = ConstantsCalibrationAlgorithms.bgReadingErrorValue
             bgReading.hideSlope = true
         } else {
-            bgReading.calculatedValue = min(ConstantsCalibrationAlgorithms.maximumBgReadingCalculatedValue, max(ConstantsCalibrationAlgorithms.minimumBgReadingCalculatedValue, bgReading.calculatedValue))
+            bgReading.calculatedValue = min(maximumCalculatedValue, max(ConstantsCalibrationAlgorithms.minimumBgReadingCalculatedValue, bgReading.calculatedValue))
         }
     }
     

@@ -79,6 +79,8 @@ struct XDripWidgetAttributes: ActivityAttributes {
         var therapyMetrics: TherapyMetricsSnapshot? = nil
         // Optional so activities created before this preference still decode with metrics enabled.
         var showIOBCOB: Bool? = nil
+        // Optional so activities created before this value existed still show "HIGH" from 400 mg/dl.
+        var highTextFromInMgDl: Double? = nil
         var resolvedTherapyMetrics: TherapyMetricsSnapshot { therapyMetrics ?? .external(aidStatus) }
         var showsTherapyMetrics: Bool { showIOBCOB != false && resolvedTherapyMetrics.hasVisibleMetrics }
 
@@ -162,7 +164,7 @@ struct XDripWidgetAttributes: ActivityAttributes {
             if let bgReadingDate = bgReadingDate, bgReadingDate > Date().addingTimeInterval(-ConstantsWidgetExtension.bgReadingDateVeryStaleInMinutes), let bgValueInMgDl = bgValueInMgDl {
                 var returnValue: String
                 
-                if bgValueInMgDl >= 400 {
+                if bgValueInMgDl >= (highTextFromInMgDl ?? ConstantsBloodGlucose.highTextFromInMgDl) {
                     returnValue = Texts_Common.HIGH
                 } else if bgValueInMgDl >= 40 {
                     returnValue = bgValueInMgDl.mgDlToMmolAndToString(mgDl: isMgDl)

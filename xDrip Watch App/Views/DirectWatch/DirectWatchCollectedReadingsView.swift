@@ -136,7 +136,7 @@ struct DirectWatchCollectedReadingsView: View {
     private func collectedGlucoseText(_ reading: DirectWatchBgReading) -> String {
         let value = reading.effectiveGlucoseInMgDl
         if reading.watchAdjustment?.adjustedValue != nil {
-            if value >= ConstantsCalibrationAlgorithms.maximumBgReadingCalculatedValue { return Texts_Common.HIGH }
+            if value >= watchState.highTextFromInMgDl { return Texts_Common.HIGH }
             if value <= ConstantsCalibrationAlgorithms.minimumBgReadingCalculatedValue { return Texts_Common.LOW }
         }
         return "\(value.mgDlToMmolAndToString(mgDl: watchState.isMgDl)) \(watchState.bgUnitString())"

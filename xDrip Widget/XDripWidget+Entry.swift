@@ -36,6 +36,7 @@ extension XDripWidget.Entry {
         var dataSourceDescription: String
         var allowStandByHighContrast: Bool
         var forceStandByBigNumbers: Bool
+        var highTextFromInMgDl: Double
         var followerPatientName: String?
         var keepAliveDisabledMessage: String?
         
@@ -46,7 +47,7 @@ extension XDripWidget.Entry {
         var bgValueInMgDl: Double?
         var bgReadingDate: Date?
                 
-        init(bgReadingValues: [Double]? = nil, bgReadingDates: [Date]? = nil, isMgDl: Bool? = true, slopeOrdinal: Int? = 0, deltaValueInUserUnit: Double? = nil, urgentLowLimitInMgDl: Double? = 60, lowLimitInMgDl: Double? = 80, highLimitInMgDl: Double? = 180, urgentHighLimitInMgDl: Double? = 250, dataSourceDescription: String? = "", followerPatientName: String?, keepAliveDisabledMessage: String? = nil, aidStatus: AIDStatus? = nil, therapyMetrics: TherapyMetricsSnapshot? = nil, allowStandByHighContrast: Bool? = true, forceStandByBigNumbers: Bool? = false) {
+        init(bgReadingValues: [Double]? = nil, bgReadingDates: [Date]? = nil, isMgDl: Bool? = true, slopeOrdinal: Int? = 0, deltaValueInUserUnit: Double? = nil, urgentLowLimitInMgDl: Double? = 60, lowLimitInMgDl: Double? = 80, highLimitInMgDl: Double? = 180, urgentHighLimitInMgDl: Double? = 250, dataSourceDescription: String? = "", followerPatientName: String?, keepAliveDisabledMessage: String? = nil, aidStatus: AIDStatus? = nil, therapyMetrics: TherapyMetricsSnapshot? = nil, allowStandByHighContrast: Bool? = true, forceStandByBigNumbers: Bool? = false, highTextFromInMgDl: Double? = nil) {
             self.bgReadingValues = bgReadingValues
             self.bgReadingDates = bgReadingDates
             self.isMgDl = isMgDl ?? true
@@ -59,6 +60,7 @@ extension XDripWidget.Entry {
             self.dataSourceDescription = dataSourceDescription ?? ""
             self.allowStandByHighContrast = allowStandByHighContrast ?? true
             self.forceStandByBigNumbers = forceStandByBigNumbers ?? false
+            self.highTextFromInMgDl = highTextFromInMgDl ?? ConstantsBloodGlucose.highTextFromInMgDl
             self.followerPatientName = followerPatientName
             self.keepAliveDisabledMessage = keepAliveDisabledMessage
             
@@ -76,7 +78,7 @@ extension XDripWidget.Entry {
             if let bgReadingDate = bgReadingDate, bgReadingDate > Date().addingTimeInterval(-ConstantsWidgetExtension.bgReadingDateVeryStaleInMinutes), let bgValueInMgDl = bgValueInMgDl {
                 var returnValue: String
                 
-                if bgValueInMgDl >= 400 {
+                if bgValueInMgDl >= highTextFromInMgDl {
                     returnValue = Texts_Common.HIGH
                 } else if bgValueInMgDl >= 40 {
                     returnValue = bgValueInMgDl.mgDlToMmolAndToString(mgDl: isMgDl)
