@@ -845,6 +845,33 @@ final class BasalInjectionTests: XCTestCase {
         }
     }
 
+    /// Follower recovery checks, inserts and saves on main in one step. That step can run while
+    /// this import awaits its private lookup. Its save leaves no pending object and does not
+    /// advance the import revision, so the lookup's result is stale when the import resumes.
+    @MainActor func testNightscoutImportDoesNotDuplicateTreatmentSavedOnMainDuringLookup() async throws {
+        try await withRestoredDefaults {
+            UserDefaults.standard.nightscoutEnabled = true
+            UserDefaults.standard.therapyDataSourceType = .nightscout
+            let coreDataManager = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+            let main = coreDataManager.mainManagedObjectContext
+            let manager = NightscoutSyncManager(coreDataManager: coreDataManager, messageHandler: nil)
+            let response = TreatmentNSResponse(id: "same-note", createdAt: Date(), eventType: .Note, nightscoutEventType: nil, value: 1, valueSecondary: nil, enteredBy: "Test", notes: nil)
+            // A treatment only this import brings must still be saved.
+            let newResponse = TreatmentNSResponse(id: "new-note", createdAt: Date(), eventType: .Note, nightscoutEventType: nil, value: 2, valueSecondary: nil, enteredBy: "Test", notes: nil)
+            let task = Task { try await manager.newTreatmentsIfRequired(treatmentNSResponses: [response, newResponse]) }
+            await Task.yield()
+            // The lookup is queued on the private context. Let it finish while this test still
+            // holds main, so the import cannot resume before the other importer has saved.
+            coreDataManager.privateManagedObjectContext.performAndWait {}
+            _ = response.asNewTreatmentEntry(nsManagedObjectContext: main)
+            try main.save()
+            XCTAssertTrue(main.insertedObjects.isEmpty)
+            let count = try await task.value
+            XCTAssertEqual(count, 1)
+            XCTAssertEqual(TreatmentEntryAccessor(coreDataManager: coreDataManager).getLatestTreatments(howOld: nil).map(\.id).sorted(), ["new-note", "same-note"])
+        }
+    }
+
     /// Use the incident's treatment volume in a real SQLite store, with a small selected day.
     /// This exercises the app methods rather than a separate approximation of their SQL queries.
     @MainActor func testLargeSQLiteHistoryLoadsOneDayAndImportsWithoutDuplicates() async throws {

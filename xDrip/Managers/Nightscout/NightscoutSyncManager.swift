@@ -2351,6 +2351,17 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
             }
         }
         var knownIDs = Set(existingIDs.values)
+        // Follower recovery inserts and saves on main while the lookup above is awaited. Its
+        // save leaves no pending object and does not advance treatmentImportRevision. Nothing
+        // suspends from here to the insertions, so confirm the remaining IDs on main, where
+        // saved and pending treatments are both visible.
+        let candidateIDs = Set(downloadedIDs).subtracting(knownIDs)
+        if !candidateIDs.isEmpty {
+            let request: NSFetchRequest<TreatmentEntry> = TreatmentEntry.fetchRequest()
+            request.predicate = NSPredicate(format: "id IN %@", candidateIDs)
+            request.returnsObjectsAsFaults = false
+            knownIDs.formUnion(try mainContext.fetch(request).map(\.id))
+        }
         // A retry can find the upload in the download before the original reply arrived.
         let acknowledgedIDs = acknowledgeUploadedTreatments(pendingDeviceUploads, responses: treatmentNSResponses, excluding: knownIDs)
         knownIDs.formUnion(acknowledgedIDs)
