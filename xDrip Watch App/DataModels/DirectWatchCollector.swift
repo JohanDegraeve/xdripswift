@@ -381,6 +381,8 @@ extension DirectWatchSingleLinkRadio {
         var watchGrant: DirectWatchPolicyControls.Grant?
     }
 
+    private lazy var archive = DirectWatchArchive<Store>(url: storeURL)
+
     // MARK: - Initialization and stored data
 
     init(
@@ -413,17 +415,47 @@ extension DirectWatchSingleLinkRadio {
             DispatchQueue.main.async { self?.log("Dexcom Share: \(message)") }
         }
         do {
-            let data = try Data(contentsOf: storeURL)
-            restore(try JSONDecoder().decode(Store.self, from: data))
-        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
-            // The first launch has no snapshot.
+            try readArchive()
         } catch {
             storageFailed = true
             status = TextsDirectWatch.storageReadFailed
         }
         if let text = try? String(contentsOf: logURL, encoding: .utf8) { journal = text.components(separatedBy: "\n").filter { !$0.isEmpty } }
+        if archive.wasDamaged { log("The saved state was damaged. It is kept as a copy, and the Watch starts from nothing") }
+        startFromArchive()
+        // Replace any legacy eleven-minute request, or cancel it for the default-off setting.
+        updateMissedReadingNotification()
+    }
+
+    private func readArchive() throws {
+        // The first launch has no snapshot.
+        if let store = try archive.read() { restore(store) }
+        storageFailed = false
+    }
+
+    /// Tries again when the storage failed. Returns false while the saved state can't be read. Until then nothing is known
+    /// about it, so nothing is changed.
+    @discardableResult func openArchive() -> Bool {
+        if archive.isRead {
+            // After a failed save, the state in memory is still complete.
+            if storageFailed, save() { updateMissedReadingNotification() }
+            return true
+        }
+        guard (try? readArchive()) != nil else { return false }
+        status = TextsDirectWatch.collectionOff
+        log("The saved state can be read again\(archive.wasDamaged ? ", but it was damaged" : "")")
+        startFromArchive()
+        updateMissedReadingNotification()
+        // The messages that were ignored until now.
+        sync()
+        return true
+    }
+
+    /// Starts what the saved state asks for.
+    private func startFromArchive() {
         if !storageFailed {
-            self.uploadCoordinator.reconcileStagedReadings(in: readings)
+            uploadCoordinator.readQueuesAgain()
+            uploadCoordinator.reconcileStagedReadings(in: readings)
         }
         configuredRadio.applyConfiguration()
         if configuration == nil && isConfigured { status = TextsDirectWatch.suspendedCheckPhone }
@@ -437,15 +469,13 @@ extension DirectWatchSingleLinkRadio {
             updateCollectionSessions()
             if save() { start() }
         }
-        if singleLinkBlocksConfiguredRadio { self.uploadCoordinator.restoreSingleLinkUploads(revision: nil) }
+        if singleLinkBlocksConfiguredRadio { uploadCoordinator.restoreSingleLinkUploads(revision: nil) }
         restoreSingleLinkRadio()
-        if returnedUploadGrantID != nil { self.uploadCoordinator.retryPendingUploads() }
+        if returnedUploadGrantID != nil { uploadCoordinator.retryPendingUploads() }
         // Old automatic high and sensor alerts are no longer part of the Watch alert settings.
         clearNotifications(collectionIsEnabled && !storageFailed
                            ? ConstantsDirectWatch.glucoseNotificationIDs + ConstantsDirectWatch.sensorNotificationIDs
                            : ConstantsDirectWatch.notificationIDs)
-        // Replace any legacy eleven-minute request, or cancel it for the default-off setting.
-        updateMissedReadingNotification()
     }
 
     // A single snapshot defines both the on-disk format and rollback after a failed save.
@@ -489,7 +519,8 @@ extension DirectWatchSingleLinkRadio {
     /// A completed atomic write is the boundary for changing controls and acknowledging samples.
     @discardableResult func save() -> Bool {
         do {
-            try DirectWatchSettings.writeJSONAtomically(storedState, to: storeURL)
+            try archive.write(storedState)
+            storageFailed = false
             pendingCount = pendingIDs.count
             return true
         } catch {
@@ -1094,6 +1125,7 @@ extension DirectWatchSingleLinkRadio {
     }
 
     func foreground() {
+        openArchive()
         configuredRadio.foreground()
         log("App active, status=\(status)")
         scheduleStalledReconnectCheck(trigger: "foreground")
@@ -1110,6 +1142,8 @@ extension DirectWatchSingleLinkRadio {
     @MainActor func handleBluetoothBackground() async {
         defer { flushJournal() }
         log("Bluetooth background task started")
+        // Without its request nothing may wake the app again, so this wake is used to try again.
+        for _ in 0..<10 where !openArchive() { try? await Task.sleep(for: .seconds(1)) }
         if !retiringSingleLinkGrant, let grant = activeSingleLink {
             func isCurrent() -> Bool {
                 !Task.isCancelled && singleLinkReset == nil && !retiringSingleLinkGrant && activeSingleLink?.id == grant.id

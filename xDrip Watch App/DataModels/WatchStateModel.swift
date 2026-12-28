@@ -879,6 +879,7 @@ private struct WatchAGPProfilePoint {
     }
 
     private func processWatchPayloadFromDictionary(dictionary: [String: Any]) {
+        directWatchCollector.openArchive()
         let dictionary = DirectWatchMessages.processInboundPayload(
             dictionary, receiveControl: directWatchCollector.receiveCollectionControl,
             acknowledgeReadings: directWatchCollector.acknowledgeReadings,

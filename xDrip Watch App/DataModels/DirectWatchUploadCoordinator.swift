@@ -122,6 +122,12 @@ import Foundation
         return services
     }
 
+    /// Until its queue can be read, an uploader accepts nothing.
+    func readQueuesAgain() {
+        _ = nightscoutUploader.readStoreAgain()
+        _ = dexcomShareUploader.readStoreAgain()
+    }
+
     func restoreSingleLinkUploads(revision: Double?) {
         cloudUploadEnabled = revision.map { !singleLinkReadyServices(revision: $0).isEmpty } ?? false
     }
