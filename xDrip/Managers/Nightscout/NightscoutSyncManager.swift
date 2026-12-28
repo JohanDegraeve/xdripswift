@@ -566,7 +566,7 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
             self.saveHistoricalBgQueue()
 
             // Wait for Nightscout to acknowledge a newer direct upload before changing its current reading.
-            await self.deleteBgReadingEntriesAtNightscout(timeStamps: deletions)
+            await self.deleteBgReadingEntriesAtNightscout(timeStamps: deletions, destination: destination)
             let latestUploaded = UserDefaults.standard.timeStampLatestNightscoutUploadedBgReading ?? .distantPast
             let scheduleAllowsWrites = self.historicalBgUploadScheduleAllowsWrites
             let eligible = self.pendingHistoricalBgReplacements.values
@@ -903,9 +903,11 @@ public class NightscoutSyncManager: NSObject, ObservableObject {
 
     /// Deletes only the exact SGV timestamps hidden by a user-requested five-minute cadence rebuild.
     /// Chunking keeps historical Apply requests below common proxy URL limits.
-    @MainActor private func deleteBgReadingEntriesAtNightscout(timeStamps: [Date]) async {
+    @MainActor private func deleteBgReadingEntriesAtNightscout(timeStamps: [Date], destination: String) async {
         let maximumTimeStampsPerRequest = 50
         for chunkStartIndex in stride(from: 0, to: timeStamps.count, by: maximumTimeStampsPerRequest) {
+            // Another address can have readings of its own at these times.
+            guard bgUploadDestination == destination else { return }
             let chunkEndIndex = min(chunkStartIndex + maximumTimeStampsPerRequest, timeStamps.count)
             var queries = [URLQueryItem(name: "find[type]", value: "sgv")]
             queries.append(contentsOf: timeStamps[chunkStartIndex..<chunkEndIndex].map {
