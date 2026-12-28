@@ -100,6 +100,7 @@ import Security
     private var storageReadFailed = false
     private(set) var isUploading = false
     private var retryTask: Task<Void, Never>?
+    private var pause = DirectWatchUploadPause()
 
     // MARK: - Initialization
 
@@ -201,6 +202,7 @@ import Security
             }
         }
         let saved = save()
+        pause.allowAttempt()
         publish()
         uploadNextReading()
         return saved
@@ -234,6 +236,7 @@ import Security
             publish()
             return false
         }
+        pause.allowAttempt()
         return true
     }
 
@@ -277,7 +280,7 @@ import Security
     }
 
     private func uploadNextReading() {
-        guard !isUploading, let configuration = store.configuration, configuration.enabled,
+        guard !isUploading, pause.isOver(), let configuration = store.configuration, configuration.enabled,
               configuration.scheduleIsOn(at: .now),
               let delivery = nextDelivery(at: .now, for: configuration.returnedGrantID) else { return }
         let canReadCredentials = delivery.destination != configuration.destination
@@ -352,13 +355,26 @@ import Security
         }
     }
 
+    private func send(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        do {
+            let answer = try await sendRequest(request)
+            let isOutage = DirectWatchUploadPause.isOutage(answer)
+            // While it accepts no entries, it can still answer questions about them.
+            if isOutage || request.httpMethod == "POST" { pause.requestEnded(hasAnswer: !isOutage) }
+            return answer
+        } catch {
+            pause.requestEnded(hasAnswer: false)
+            throw error
+        }
+    }
+
     private func perform(delivery: Delivery, request: URLRequest,
                          credentials: DirectWatchNightscoutCredentials) async {
         var accepted = false
         var authenticationFailure = false
         var failure = "Nightscout did not confirm this reading"
         do {
-            let (data, response) = try await sendRequest(request)
+            let (data, response) = try await send(request)
             guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
             if [401, 403].contains(http.statusCode) {
                 authenticationFailure = true
@@ -408,8 +424,13 @@ import Security
     }
 
     private func nextDelivery(at date: Date, for returnedGrantID: DirectWatchPolicyControls.Grant.ID?) -> Delivery? {
-        pendingDeliveries(for: returnedGrantID).lazy.filter { $0.retryAt.map { $0 <= date } ?? true }
-            .min { $0.payload.date < $1.payload.date }
+        let pending = pendingDeliveries(for: returnedGrantID)
+        func isEarlier(_ delivery: Delivery) -> Bool { delivery.destination != store.configuration?.destination }
+        // After a failure at an earlier address, the current one goes first. Otherwise the earlier one would hold it up while it is down.
+        let hasEarlierFailed = pending.contains { isEarlier($0) && $0.error != nil }
+        func waits(_ delivery: Delivery) -> Int { hasEarlierFailed && isEarlier(delivery) ? 1 : 0 }
+        return pending.lazy.filter { DirectWatchUploadRetry.isDue($0.retryAt, at: date) }
+            .min { (waits($0), $0.payload.date) < (waits($1), $1.payload.date) }
     }
 
     private func pendingDeliveries(for returnedGrantID: DirectWatchPolicyControls.Grant.ID?) -> [Delivery] {
@@ -434,7 +455,7 @@ import Security
         components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         request.url = components.url
         do {
-            let (data, response) = try await sendRequest(request)
+            let (data, response) = try await send(request)
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
                   let entries = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return .uncertain }
             result = Self.contains(delivery.payload, in: entries) ? .found : .absent
@@ -509,7 +530,7 @@ import Security
         guard !isUploading, let configuration = store.configuration, configuration.enabled,
               let next = pendingDeliveries(for: configuration.returnedGrantID)
                 .min(by: { ($0.retryAt ?? .distantPast) < ($1.retryAt ?? .distantPast) }) else { return }
-        let retryDelay = max(1, (next.retryAt ?? .now).timeIntervalSinceNow)
+        let retryDelay = max(1, max(next.retryAt ?? .now, pause.until ?? .now).timeIntervalSinceNow)
         let delay = configuration.scheduleIsOn(at: .now) ? min(retryDelay, DirectWatchUploadRetry.maximumDelay)
             : DirectWatchUploadRetry.scheduleCheckInterval
         retryTask = Task { [weak self] in

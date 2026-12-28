@@ -343,6 +343,43 @@ final class DirectWatchBridgeTests: XCTestCase {
         XCTAssertEqual(uploader.readingStatus(forId: reading.id), .uploaded)
     }
 
+    /// Readings of a manual handoff keep their address. An old one that is down must not hold up the current one.
+    @MainActor func testAnEarlierNightscoutAddressThatIsDownDoesNotHoldUpTheCurrentOne() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let first = "https://\(UUID().uuidString.lowercased()).example"
+        let second = "https://\(UUID().uuidString.lowercased()).example"
+        defer {
+            deleteWatchUploadTestCredentials(destination: first)
+            deleteWatchUploadTestCredentials(destination: second)
+        }
+        let uploader = DirectWatchNightscoutUploader(directory: directory) { request in
+            let url = try XCTUnwrap(request.url)
+            guard second.hasSuffix(try XCTUnwrap(url.host)) else { throw URLError(.cannotConnectToHost) }
+            return (request.httpBody ?? Data("[]".utf8), try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+        }
+        func collect(_ minutes: [Double]) async throws -> [DirectWatchServiceReadingStatus] {
+            let ids = minutes.map { "reading-\($0)" }
+            for (id, minute) in zip(ids, minutes) {
+                XCTAssertTrue(uploader.stageReading(id: id, timeStamp: start.addingTimeInterval(minute * 60), mgDl: 100) { nil })
+            }
+            uploader.reconcileStagedReadings(committedIDs: Set(ids))
+            uploader.retryPendingUploads()
+            try await waitForWatchUpload(uploader)
+            return ids.map(uploader.readingStatus)
+        }
+        uploader.receiveConfiguration(try watchUploadTestConfiguration(destination: first, revision: 1, enabled: true))
+        let earlier = try await collect((0..<10).map { Double($0) })
+        XCTAssertEqual(earlier.filter { $0 == .pending }.count, 9, "only one was tried")
+        uploader.receiveConfiguration(try watchUploadTestConfiguration(destination: second, revision: 2, enabled: true))
+        try await waitForWatchUpload(uploader)
+        for minutes in [[30.0], [35], [40, 45, 50, 55]] {
+            let statuses = try await collect(minutes)
+            XCTAssertEqual(statuses, minutes.map { _ in .uploaded })
+        }
+        XCTAssertEqual(uploader.pendingCount, 10)
+    }
+
     private func watchUploadTestConfiguration(destination: String, revision: Double, enabled: Bool, token: String = "test") throws -> [String: Any] {
         let configuration = DirectWatchNightscoutConfiguration(version: 1, revision: revision, enabled: enabled,
             destination: destination, schedule: nil, enabledSince: start)
@@ -1110,6 +1147,48 @@ final class DirectWatchBridgeTests: XCTestCase {
         XCTAssertEqual(authenticationAccounts, [firstAccount, firstAccount, secondAccount])
         XCTAssertEqual(postedSessions, [firstSession, secondSession])
         XCTAssertEqual(uploader.pendingCount, 0)
+    }
+
+    @MainActor func testAnEarlierShareAccountThatFailsDoesNotHoldUpTheCurrentOne() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let first = "test-\(UUID().uuidString)"
+        let second = "test-\(UUID().uuidString)"
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+            for username in [first, second] {
+                let account = SHA256.hash(data: Data("\(ConstantsDexcomShare.usBaseShareUrl)|\(username)".utf8))
+                    .map { String(format: "%02x", $0) }.joined()
+                SecItemDelete([kSecClass: kSecClassGenericPassword, kSecAttrService: "xdrip.directWatch.dexcomShare",
+                               kSecAttrAccount: account] as CFDictionary)
+            }
+        }
+        let uploader = DirectWatchDexcomShareUploader(directory: directory) { request in
+            let body = (try? JSONSerialization.jsonObject(with: request.httpBody ?? Data())) as? [String: Any]
+            if body?["accountName"] as? String == first { throw URLError(.cannotConnectToHost) }
+            let response = try XCTUnwrap(HTTPURLResponse(url: try XCTUnwrap(request.url), statusCode: 200, httpVersion: nil, headerFields: nil))
+            return (try JSONEncoder().encode(UUID().uuidString), response)
+        }
+        func collect(_ minutes: [Double]) async throws -> [DirectWatchServiceReadingStatus] {
+            let ids = minutes.map { "reading-\($0)" }
+            for (id, minute) in zip(ids, minutes) {
+                let date = start.addingTimeInterval(minute * 60)
+                XCTAssertTrue(uploader.stageReading(id: id, timeStamp: date, mgDl: 100, collectedAt: date) { nil })
+            }
+            uploader.reconcileStagedReadings(committedIDs: Set(ids))
+            uploader.retryPendingUploads()
+            try await waitForShareUpload(uploader)
+            return ids.map(uploader.readingStatus)
+        }
+        uploader.receiveConfiguration(try shareUploadTestConfiguration(username: first, revision: 1, enabled: true))
+        let earlier = try await collect((0..<10).map { Double($0 * 5) })
+        XCTAssertEqual(earlier.filter { $0 == .pending }.count, 9, "only one was tried")
+        uploader.receiveConfiguration(try shareUploadTestConfiguration(username: second, revision: 2, enabled: true))
+        try await waitForShareUpload(uploader)
+        for minutes in [[60.0], [65], [70, 75, 80, 85]] {
+            let statuses = try await collect(minutes)
+            XCTAssertEqual(statuses, minutes.map { _ in .uploaded })
+        }
+        XCTAssertEqual(uploader.pendingCount, 10)
     }
 
     private func shareUploadTestConfiguration(username: String, revision: Double, enabled: Bool) throws -> [String: Any] {

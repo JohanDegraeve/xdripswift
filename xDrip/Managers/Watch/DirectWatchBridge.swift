@@ -363,6 +363,35 @@ enum DirectWatchUploadRetry {
     static func delay(afterFailures failures: Int) -> TimeInterval {
         min(maximumDelay, pow(2, Double(min(failures, 11))) * 15)
     }
+
+    /// A later time than any delay is from before the clock was set back.
+    static func isDue(_ date: Date?, at now: Date) -> Bool {
+        date.map { $0 <= now || $0 > now.addingTimeInterval(maximumDelay) } ?? true
+    }
+}
+
+/// Without a network or while the service is down, every waiting reading would fail on its own. One attempt is enough to notice
+/// whether it is back.
+struct DirectWatchUploadPause {
+    static let longest: TimeInterval = 15 * 60
+    private var failures = 0
+    private(set) var until: Date?
+
+    mutating func requestEnded(hasAnswer: Bool, at now: Date = .now) {
+        failures = hasAnswer ? 0 : failures + 1
+        until = hasAnswer ? nil : now.addingTimeInterval(min(Self.longest, DirectWatchUploadRetry.delay(afterFailures: failures)))
+    }
+
+    /// The service itself is down or wants fewer requests. Dexcom Share also uses 500 for answers about one request, with a code.
+    static func isOutage(_ answer: (data: Data, response: URLResponse)) -> Bool {
+        guard let status = (answer.response as? HTTPURLResponse)?.statusCode, status == 429 || status >= 500 else { return false }
+        return status != 500 || ((try? JSONSerialization.jsonObject(with: answer.data)) as? [String: Any])?["Code"] == nil
+    }
+
+    /// For a new reading or changed settings.
+    mutating func allowAttempt() { until = nil }
+
+    func isOver(at now: Date = .now) -> Bool { DirectWatchUploadRetry.isDue(until, at: now) }
 }
 
 enum DirectWatchServiceReadingStatus: Equatable {

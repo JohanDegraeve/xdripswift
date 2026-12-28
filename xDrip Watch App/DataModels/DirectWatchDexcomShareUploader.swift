@@ -94,6 +94,7 @@ import Security
     private var storageReadFailed = false
     private var session: (account: Account, id: String)?
     private var retryTask: Task<Void, Never>?
+    private var pause = DirectWatchUploadPause()
     private var uploadStatus: DirectWatchUploadServiceStatus?
 
     // MARK: - Initialization
@@ -210,6 +211,7 @@ import Security
         diagnose("Configuration applied: enabled=\(next.enabled), scheduleActive=\(scheduleIsActive), pending=\(pendingCount)")
         let saved = save()
         if requirePersistence, !saved { store.credentialSaveFailedForRevision = next.revision }
+        pause.allowAttempt()
         publish()
         uploadNextReading()
         return saved || !requirePersistence
@@ -260,6 +262,7 @@ import Security
             publish()
             return false
         }
+        pause.allowAttempt()
         return true
     }
 
@@ -292,7 +295,7 @@ import Security
     // MARK: - Delivery
 
     private func uploadNextReading() {
-        guard !isUploading, let configuration = store.configuration, configuration.enabled,
+        guard !isUploading, pause.isOver(), let configuration = store.configuration, configuration.enabled,
               configuration.revision != store.credentialSaveFailedForRevision,
               configuration.scheduleIsOn(at: .now), let delivery = nextDelivery(configuration: configuration) else { return }
         guard let credentials = loadCredentials(baseURL: delivery.baseURL, username: delivery.username) else {
@@ -386,6 +389,17 @@ import Security
             body: body, query: [URLQueryItem(name: "sessionId", value: sessionID)])
     }
 
+    private func send(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        do {
+            let answer = try await sendRequest(request)
+            pause.requestEnded(hasAnswer: !DirectWatchUploadPause.isOutage(answer))
+            return answer
+        } catch {
+            pause.requestEnded(hasAnswer: false)
+            throw error
+        }
+    }
+
     private func request(_ delivery: Delivery, revision: Double, path: String, body: [String: Any]? = nil,
                          query: [URLQueryItem] = [], authentication: Bool = false) async throws -> Data {
         try requireCurrentConfiguration(revision, delivery: delivery)
@@ -410,7 +424,7 @@ import Security
         diagnose("POST \(path) started: measuredAt=\(measuredAt)")
         let (data, response): (Data, URLResponse)
         do {
-            (data, response) = try await sendRequest(request)
+            (data, response) = try await send(request)
         } catch {
             diagnose("POST \(path) failed: measuredAt=\(measuredAt), error=\(Self.diagnosticCode(error))")
             throw error
@@ -433,11 +447,15 @@ import Security
     }
 
     private func nextDelivery(configuration: DirectWatchDexcomShareConfiguration) -> Delivery? {
-        store.deliveries.values.filter {
+        let pending = store.deliveries.values.filter {
             $0.awaitingReadingCommit != true && $0.uploadedAt == nil && !$0.authenticationBlocked
                 && mayDeliver($0.payload.sampleID, configuration: configuration)
-                && ($0.retryAt.map { $0 <= .now } ?? true)
-        }.min { $0.payload.date < $1.payload.date }
+        }
+        func isEarlier(_ delivery: Delivery) -> Bool { delivery.baseURL != configuration.baseURL || delivery.username != configuration.username }
+        // After a failure at an earlier account, the current one goes first. Otherwise the earlier one would hold it up while it is down.
+        let hasEarlierFailed = pending.contains { isEarlier($0) && $0.error != nil }
+        func waits(_ delivery: Delivery) -> Int { hasEarlierFailed && isEarlier(delivery) ? 1 : 0 }
+        return pending.filter { DirectWatchUploadRetry.isDue($0.retryAt, at: .now) }.min { (waits($0), $0.payload.date) < (waits($1), $1.payload.date) }
     }
 
     private func fail(_ delivery: Delivery, _ message: String, authentication: Bool) {
@@ -445,7 +463,10 @@ import Security
         current.failures += 1
         current.error = message
         current.authenticationBlocked = authentication
-        current.retryAt = authentication ? nil : Date().addingTimeInterval(DirectWatchUploadRetry.delay(afterFailures: current.failures))
+        // Without a network, it must not wait longer than the uploader itself.
+        let longestDelay = pause.until == nil ? DirectWatchUploadRetry.maximumDelay : DirectWatchUploadPause.longest
+        let delay = min(longestDelay, DirectWatchUploadRetry.delay(afterFailures: current.failures))
+        current.retryAt = authentication ? nil : Date().addingTimeInterval(delay)
         store.deliveries[delivery.payload.sampleID] = current
         store.lastError = message
         _ = save()
@@ -497,7 +518,7 @@ import Security
                       && mayDeliver($0.payload.sampleID, configuration: configuration)
               })
                 .min(by: { ($0.retryAt ?? .distantPast) < ($1.retryAt ?? .distantPast) }) else { return }
-        let retryDelay = max(1, (next.retryAt ?? .now).timeIntervalSinceNow)
+        let retryDelay = max(1, max(next.retryAt ?? .now, pause.until ?? .now).timeIntervalSinceNow)
         let delay = configuration.scheduleIsOn(at: .now) ? min(retryDelay, DirectWatchUploadRetry.maximumDelay)
             : DirectWatchUploadRetry.scheduleCheckInterval
         retryTask = Task { [weak self] in
