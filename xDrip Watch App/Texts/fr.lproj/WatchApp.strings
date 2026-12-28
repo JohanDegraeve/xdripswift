@@ -46,17 +46,17 @@
 "directWatchCGMType" = "Type de MCG";
 
 // Direct to Watch setup and diagnosis
-"directWatchAcceptPairing" = "Acceptez le jumelage Bluetooth sur le Watch";
-"directWatchAddOnPhone" = "Ajoutez le Watch depuis l’écran de l’émetteur sur l’iPhone.";
+"directWatchAcceptPairing" = "Acceptez le jumelage Bluetooth sur la Watch";
+"directWatchAddOnPhone" = "Ajoutez la Watch depuis l’écran de l’émetteur sur l’iPhone.";
 "directWatchAuthenticating" = "Authentification de l’émetteur";
 "directWatchAway" = "Hors portée";
 "directWatchBackgroundLimit" = "Limite Bluetooth en arrière-plan de watchOS atteinte. Ouvrez cette app pour la réinitialiser.";
 "directWatchBlePaused" = "BLE en pause";
 "directWatchBluetoothErrorFormat" = "Bluetooth de l’émetteur : %@";
 "directWatchBluetoothRejected" = "Connexion Bluetooth refusée , utilisez %@";
-"directWatchBluetoothUnavailableFormat" = "Bluetooth du Watch indisponible (%d)";
+"directWatchBluetoothUnavailableFormat" = "Bluetooth de la Watch indisponible (%d)";
 "directWatchCgm" = "MCG";
-"directWatchCheckConnection" = "Ouvrez %@ sur le Watch pour vérifier la connexion.";
+"directWatchCheckConnection" = "Ouvrez %@ sur la Watch pour vérifier la connexion.";
 "directWatchCheckSensor" = "Vérifiez le capteur actif dans %@ sur l’iPhone.";
 "directWatchChecking" = "Vérification";
 "directWatchCheckingDiscovery" = "Vérification de la détection";
