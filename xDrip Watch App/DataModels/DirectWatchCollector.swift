@@ -1478,6 +1478,8 @@ extension DirectWatchSingleLinkRadio {
         reading.watchDexcomShareOwned = ownership.dexcomShare
         guard commit(reading, updateSession: updateSession) else {
             clearNotifications(ConstantsDirectWatch.notificationIDs)
+            // A low must be noticed also when it can't be saved.
+            alertIfLow(reading, alerts: alerts)
             return false
         }
         if ownership.nightscout || ownership.dexcomShare {
@@ -1489,8 +1491,14 @@ extension DirectWatchSingleLinkRadio {
         log("Cloud upload route: measuredAt=\(reading.timeStamp.ISO8601Format()), iPhoneReachable=\(phoneReachable), phoneSyncDisabled=\(phoneSyncDisabled), enabled=\(uploadCoordinator.cloudUploadEnabled), Nightscout(queued=\(ownership.nightscout), ready=\(nightscout.isReady), scheduleActive=\(nightscout.scheduleIsActive), pending=\(nightscout.pendingCount)), DexcomShare(queued=\(ownership.dexcomShare), ready=\(share.isReady), scheduleActive=\(share.scheduleIsActive), pending=\(share.pendingCount))")
         reportStoredReading(reading)
         updateMissedReadingNotification()
+        alertIfLow(reading, alerts: alerts)
+        sync()
+        return true
+    }
+
+    private func alertIfLow(_ reading: DirectWatchBgReading, alerts: GrantSettings.Alerts?) {
         let now = Date()
-        if let alerts, DirectWatchAlertPolicy.mayNotify(collecting: (collectionIsEnabled || activeSingleLink != nil) && !storageFailed,
+        if let alerts, DirectWatchAlertPolicy.mayNotify(collecting: collectionIsEnabled || liveSingleLinkGrant != nil,
                                                        lastPhoneContact: lastPhoneContactAt, now: now),
            let alert = DirectWatchAlertPolicy.glucoseAlert(value: reading.effectiveGlucoseInMgDl, measuredAt: reading.timeStamp, now: now,
                 isBackfill: reading.isWatchBackfill,
@@ -1510,8 +1518,6 @@ extension DirectWatchSingleLinkRadio {
                 UserDefaults.standard.set(now, forKey: ConstantsDirectWatch.lastLowAlertKey)
             }
         }
-        sync()
-        return true
     }
 
     private func storedReading(withID id: String) -> DirectWatchBgReading? {
