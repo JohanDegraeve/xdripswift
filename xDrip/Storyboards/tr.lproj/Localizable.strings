@@ -138,6 +138,21 @@
 "directWatchOpenWatchForHandoff" = "Geçiş, Watch erişilebilir olduğunda başlar. Tamamlanana kadar xDrip4iOS’i ve Watch ekranını açık tutun.";
 "directWatchCheckWatchForStandby" = "Watch’un eşlendiğini ve xDrip4iOS’in yüklü olduğunu kontrol edin.";
 "directWatchChecking" = "Kontrol ediliyor";
+"directWatchAutoAgeUnknown" = "Otomatik devir: iPhone’un sonraki ölçümü bekleniyor.";
+"directWatchAutoHandoff" = "Otomatik devir";
+"directWatchAutoHandoffAdvice" = "Ölçümleri iPhone toplar. Sensörü kaybederse Watch birkaç dakika içinde devralır ve iPhone yeniden toplayabildiğinde sensörü geri verir. Başka bir Watch’a geçmeden önce bunu kapatın ve eski Watch’ta xDrip’i açın.";
+"directWatchAutoHandoffNotSaved" = "Değişiklik kaydedilemedi. Lütfen tekrar deneyin.";
+"directWatchAutoNoAnswer" = "Watch bekleniyor. Watch’ta xDrip’i bir kez açın.";
+"directWatchAutoNoSensor" = "Kullanılabilir bir Libre 2 sensörü bekleniyor.";
+"directWatchAutoNotMet" = "Watch bu sensörü henüz tanımıyor. Sensörün ve iPhone’un yakınındayken Watch’ta xDrip’i bir dakika açık tutun.";
+"directWatchAutoNotStarted" = "Otomatik devir başlatılamadı. Kapatıp yeniden açın.";
+"directWatchAutoOtherSetup" = "Watch hâlâ bir Dexcom sensörüne bağlı. Otomatik devri kullanmak için bu Watch bağlantısını kaldırın.";
+"directWatchAutoOtherVersion" = "Watch uygulamasının sürümü farklı. iPhone’dan yeniden yükleyin.";
+"directWatchAutoPaused" = "Elle geçişten sonra iPhone sensörü geri alana kadar duraklatıldı.";
+"directWatchAutoPhoneHas" = "Sensör iPhone’da. Watch devralmaya hazır.";
+"directWatchAutoSearching" = "Sensör bekleniyor.";
+"directWatchAutoTurningOff" = "Kapalı. Watch’ın onayı bekleniyor.";
+"directWatchAutoWatchHas" = "Sensör Watch’ta.";
 
 // Libre 2 setup and diagnostics
 "Add Libre 2 Type" = "Libre 2 türü ekle";

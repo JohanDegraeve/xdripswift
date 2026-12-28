@@ -138,6 +138,21 @@
 "directWatchOpenWatchForHandoff" = "يبدأ التبديل عندما تصبح الساعة متاحة للاتصال. اترك xDrip4iOS مفتوحًا وشاشة الساعة مضاءة حتى يكتمل.";
 "directWatchCheckWatchForStandby" = "تحقّق من إقران الساعة وتثبيت تطبيق xDrip4iOS عليها.";
 "directWatchChecking" = "جارٍ التحقق";
+"directWatchAutoAgeUnknown" = "التسليم التلقائي: في انتظار القراءة التالية من iPhone.";
+"directWatchAutoHandoff" = "التسليم التلقائي";
+"directWatchAutoHandoffAdvice" = "يجمع iPhone القراءات. إذا فقد iPhone الاتصال بالمستشعر، يتولى Watch الجمع خلال دقائق، ثم يعيد المستشعر عندما يتمكن iPhone من الجمع مجددًا. قبل الانتقال إلى Watch آخر، أوقف هذا الخيار وافتح xDrip على القديم.";
+"directWatchAutoHandoffNotSaved" = "تعذّر حفظ التغيير. حاول مرة أخرى.";
+"directWatchAutoNoAnswer" = "في انتظار Watch. افتح xDrip عليه مرة واحدة.";
+"directWatchAutoNoSensor" = "في انتظار مستشعر Libre 2 صالح للاستخدام.";
+"directWatchAutoNotMet" = "لا يعرف Watch هذا المستشعر بعد. افتح xDrip على Watch لمدة دقيقة بالقرب من المستشعر وiPhone.";
+"directWatchAutoNotStarted" = "تعذّر بدء التسليم التلقائي. أوقفه ثم شغّله مجددًا.";
+"directWatchAutoOtherSetup" = "لا يزال Watch متصلًا بمستشعر Dexcom. أزل اتصال Watch هذا لاستخدام التسليم التلقائي.";
+"directWatchAutoOtherVersion" = "إصدار تطبيق Watch مختلف. ثبّته مجددًا من iPhone.";
+"directWatchAutoPaused" = "متوقف مؤقتًا حتى يستعيد iPhone المستشعر بعد التبديل اليدوي.";
+"directWatchAutoPhoneHas" = "المستشعر لدى iPhone. ‏Watch جاهز لتولي الجمع.";
+"directWatchAutoSearching" = "في انتظار المستشعر.";
+"directWatchAutoTurningOff" = "متوقف. في انتظار تأكيد Watch.";
+"directWatchAutoWatchHas" = "المستشعر لدى Watch.";
 
 // Libre 2 setup and diagnostics
 "Add Libre 2 Type" = "إضافة نوع Libre 2";

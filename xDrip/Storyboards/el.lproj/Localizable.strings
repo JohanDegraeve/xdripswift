@@ -138,6 +138,21 @@
 "directWatchOpenWatchForHandoff" = "Η μεταφορά ξεκινά όταν το Watch είναι προσβάσιμο. Κρατήστε το xDrip4iOS ανοιχτό και την οθόνη ενεργή μέχρι να ολοκληρωθεί.";
 "directWatchCheckWatchForStandby" = "Ελέγξτε ότι το Watch είναι ζευγοποιημένο και ότι το xDrip4iOS είναι εγκατεστημένο.";
 "directWatchChecking" = "Έλεγχος";
+"directWatchAutoAgeUnknown" = "Αυτόματη παράδοση: αναμονή για την επόμενη μέτρηση του iPhone.";
+"directWatchAutoHandoff" = "Αυτόματη παράδοση";
+"directWatchAutoHandoffAdvice" = "Το iPhone συλλέγει τις μετρήσεις. Αν χάσει τον αισθητήρα, το Watch αναλαμβάνει μέσα σε λίγα λεπτά και τον επιστρέφει όταν το iPhone μπορεί ξανά να συλλέξει. Πριν αλλάξετε Watch, απενεργοποιήστε αυτή τη λειτουργία και ανοίξτε το xDrip στο παλιό Watch.";
+"directWatchAutoHandoffNotSaved" = "Δεν ήταν δυνατή η αποθήκευση της αλλαγής. Δοκιμάστε ξανά.";
+"directWatchAutoNoAnswer" = "Αναμονή για το Watch. Ανοίξτε σε αυτό το xDrip μία φορά.";
+"directWatchAutoNoSensor" = "Αναμονή για αισθητήρα Libre 2 που μπορεί να χρησιμοποιηθεί.";
+"directWatchAutoNotMet" = "Το Watch δεν γνωρίζει ακόμη αυτόν τον αισθητήρα. Ανοίξτε το xDrip στο Watch για ένα λεπτό, κοντά στον αισθητήρα και στο iPhone.";
+"directWatchAutoNotStarted" = "Δεν ήταν δυνατή η έναρξη της αυτόματης παράδοσης. Απενεργοποιήστε και ενεργοποιήστε την ξανά.";
+"directWatchAutoOtherSetup" = "Το Watch είναι ακόμη συνδεδεμένο με αισθητήρα Dexcom. Αφαιρέστε αυτή τη σύνδεση του Watch για να χρησιμοποιήσετε την αυτόματη παράδοση.";
+"directWatchAutoOtherVersion" = "Η εφαρμογή Watch έχει διαφορετική έκδοση. Εγκαταστήστε την ξανά από το iPhone.";
+"directWatchAutoPaused" = "Σε παύση μέχρι το iPhone να πάρει πίσω τον αισθητήρα μετά τη χειροκίνητη αλλαγή.";
+"directWatchAutoPhoneHas" = "Το iPhone έχει τον αισθητήρα. Το Watch είναι έτοιμο να αναλάβει.";
+"directWatchAutoSearching" = "Αναμονή για τον αισθητήρα.";
+"directWatchAutoTurningOff" = "Ανενεργή. Αναμονή για επιβεβαίωση από το Watch.";
+"directWatchAutoWatchHas" = "Το Watch έχει τον αισθητήρα.";
 
 // Libre 2 setup and diagnostics
 "Add Libre 2 Type" = "Προσθήκη τύπου Libre 2";

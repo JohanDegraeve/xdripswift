@@ -138,6 +138,21 @@
 "directWatchOpenWatchForHandoff" = "Bytet börjar när klockan är nåbar. Håll xDrip4iOS öppet och klockans skärm tänd tills bytet är klart.";
 "directWatchCheckWatchForStandby" = "Kontrollera att klockan är parkopplad och att xDrip4iOS är installerat på den.";
 "directWatchChecking" = "Kontrollerar";
+"directWatchAutoAgeUnknown" = "Automatisk överlämning: väntar på nästa värde från iPhone.";
+"directWatchAutoHandoff" = "Automatisk överlämning";
+"directWatchAutoHandoffAdvice" = "iPhone samlar in värdena. Om den tappar sensorn tar Watch över inom några minuter och lämnar tillbaka sensorn när iPhone kan samla in igen. Innan du byter till en annan Watch ska du stänga av detta och öppna xDrip på den gamla.";
+"directWatchAutoHandoffNotSaved" = "Ändringen kunde inte sparas. Försök igen.";
+"directWatchAutoNoAnswer" = "Väntar på Watch. Öppna xDrip på den en gång.";
+"directWatchAutoNoSensor" = "Väntar på en användbar Libre 2-sensor.";
+"directWatchAutoNotMet" = "Watch känner inte till den här sensorn än. Öppna xDrip på Watch i en minut, nära sensorn och iPhone.";
+"directWatchAutoNotStarted" = "Automatisk överlämning kunde inte starta. Stäng av och slå på den igen.";
+"directWatchAutoOtherSetup" = "Watch är fortfarande ansluten till en Dexcom-sensor. Ta bort den Watch-anslutningen för att använda automatisk överlämning.";
+"directWatchAutoOtherVersion" = "Watch-appen har en annan version. Installera den igen från iPhone.";
+"directWatchAutoPaused" = "Pausad tills iPhone har fått tillbaka sensorn efter det manuella bytet.";
+"directWatchAutoPhoneHas" = "iPhone har sensorn. Watch är redo att ta över.";
+"directWatchAutoSearching" = "Väntar på sensorn.";
+"directWatchAutoTurningOff" = "Av. Väntar på bekräftelse från Watch.";
+"directWatchAutoWatchHas" = "Watch har sensorn.";
 
 // Libre 2 setup and diagnostics
 "Add Libre 2 Type" = "Lägg till Libre 2-typ";

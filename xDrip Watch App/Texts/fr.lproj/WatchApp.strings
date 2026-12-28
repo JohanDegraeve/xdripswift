@@ -140,3 +140,14 @@
 "directWatchPending" = "En attente";
 "directWatchKeepWatchAwakeForHandoff" = "Gardez cet écran allumé jusqu’à la fin du transfert.";
 "directWatchOpenPhoneForHandoff" = "Ouvrez xDrip4iOS sur l’iPhone et gardez les deux appareils à proximité.";
+"directWatchAutoAgeUnknown" = "Relais automatique : en attente de la prochaine mesure de l’iPhone.";
+"directWatchAutoHolding" = "Relais automatique : la Watch collecte.";
+"directWatchAutoNotMet" = "La Watch ne connaît pas encore ce capteur. Ouvrez xDrip sur la Watch pendant une minute, près du capteur et de l’iPhone.";
+"directWatchAutoOff" = "Le relais automatique est désactivé.";
+"directWatchAutoRefusedLow" = "L’iPhone garde le capteur tant que la glycémie est basse. La Watch réessaiera plus tard.";
+"directWatchAutoRefusedNoReading" = "L’iPhone n’a pas de mesure récente. La Watch réessaiera dans une minute.";
+"directWatchAutoRefusedNotConnected" = "L’iPhone n’est pas connecté au capteur. La Watch réessaiera dans une minute.";
+"directWatchAutoRefusedTooSoon" = "L’iPhone a libéré le capteur il y a quelques minutes. La Watch réessaiera plus tard.";
+"directWatchAutoReleased" = "Relais automatique : en attente que l’iPhone reprenne le capteur.";
+"directWatchAutoUnreadable" = "Le relais automatique s’est arrêté, car son état enregistré n’a pas pu être lu. Désactivez-le puis réactivez-le sur l’iPhone.";
+"directWatchAutoWaiting" = "Relais automatique : prêt à prendre le relais de l’iPhone.";

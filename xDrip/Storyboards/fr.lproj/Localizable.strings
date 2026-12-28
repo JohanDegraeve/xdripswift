@@ -138,6 +138,21 @@
 "directWatchOpenWatchForHandoff" = "Le transfert démarre quand la Watch est joignable. Laissez xDrip4iOS ouvert et l’écran de la Watch allumé jusqu’à la fin.";
 "directWatchCheckWatchForStandby" = "Vérifiez que la Watch est jumelée et que l’app xDrip4iOS y est installée.";
 "directWatchChecking" = "Vérification";
+"directWatchAutoAgeUnknown" = "Relais automatique : en attente de la prochaine mesure de l’iPhone.";
+"directWatchAutoHandoff" = "Relais automatique";
+"directWatchAutoHandoffAdvice" = "L’iPhone collecte les mesures. S’il perd le capteur, la Watch prend le relais en quelques minutes, puis rend le capteur dès que l’iPhone peut à nouveau collecter. Avant de changer de Watch, désactivez cette option et ouvrez xDrip sur l’ancienne.";
+"directWatchAutoHandoffNotSaved" = "La modification n’a pas pu être enregistrée. Veuillez réessayer.";
+"directWatchAutoNoAnswer" = "En attente de la Watch. Ouvrez-y xDrip une fois.";
+"directWatchAutoNoSensor" = "En attente d’un capteur Libre 2 utilisable.";
+"directWatchAutoNotMet" = "La Watch ne connaît pas encore ce capteur. Ouvrez xDrip sur la Watch pendant une minute, près du capteur et de l’iPhone.";
+"directWatchAutoNotStarted" = "Le relais automatique n’a pas pu démarrer. Désactivez-le puis réactivez-le.";
+"directWatchAutoOtherSetup" = "La Watch est encore connectée à un capteur Dexcom. Supprimez cette connexion de la Watch pour utiliser le relais automatique.";
+"directWatchAutoOtherVersion" = "L’app Watch est d’une version différente. Réinstallez-la depuis l’iPhone.";
+"directWatchAutoPaused" = "En pause jusqu’à ce que l’iPhone récupère le capteur après le passage manuel.";
+"directWatchAutoPhoneHas" = "L’iPhone a le capteur. La Watch est prête à prendre le relais.";
+"directWatchAutoSearching" = "En attente du capteur.";
+"directWatchAutoTurningOff" = "Désactivé. En attente de la confirmation de la Watch.";
+"directWatchAutoWatchHas" = "La Watch a le capteur.";
 
 // Libre 2 setup and diagnostics
 "Add Libre 2 Type" = "Ajouter un type de Libre 2";
