@@ -384,6 +384,22 @@ enum DirectWatchUploadRetry {
     }
 }
 
+/// Readings of an automatic handoff that a service didn't accept. The uploads go on with the others. After an hour, it gets them again.
+struct DirectWatchRefusedReadings {
+    static var retryDelay: TimeInterval = 60 * 60
+    private(set) var dates = Set<Date>()
+    private var retryAt: Date?
+
+    mutating func insert(_ date: Date) {
+        if dates.isEmpty { retryAt = Date(timeIntervalSinceNow: Self.retryDelay) }
+        dates.insert(date)
+    }
+
+    mutating func forgetWhenDue() {
+        if DirectWatchUploadRetry.isDue(retryAt, at: .now) { self = .init() }
+    }
+}
+
 /// Without a network or while the service is down, every waiting reading would fail on its own. One attempt is enough to notice
 /// whether it is back.
 struct DirectWatchUploadPause {

@@ -279,7 +279,11 @@ class BgPostProcessingManager {
 
         let bgReadingsToReplaceDownstream: [BgReading]
         if shouldRewriteFullDownstreamWindow {
-            bgReadingsToReplaceDownstream = bgReadings.filter { $0.calculatedValue > 0 && !$0.isSuppressedByFiveMinuteCadence && $0.objectID != latestVisibleBgReading?.objectID }
+            // The normal upload and storage bring the newest reading, but not when it is from an automatic handoff.
+            bgReadingsToReplaceDownstream = bgReadings.filter {
+                $0.calculatedValue > 0 && !$0.isSuppressedByFiveMinuteCadence
+                    && ($0.objectID != latestVisibleBgReading?.objectID || $0.isAutomaticWatchReading)
+            }
         } else if let latestVisibleBgReading = latestVisibleBgReading, let automaticRewriteStartDate = automaticRewriteStartDate {
             let automaticRewriteCandidates = bgReadings.filter { bgReading in
                 return bgReading.timeStamp >= automaticRewriteStartDate
@@ -643,6 +647,22 @@ class BgPostProcessingManager {
         return WatchCollectionAdjustment(adjustments: appliedAdjustments(for: sourceID))
     }
 
+    /// What the iPhone's adjustments say about a reading that the Watch adjusted itself. Nil when that isn't known: a removed
+    /// adjustment has no record of when it ended, unless that was the last change.
+    func adjustmentForWatchReadings(forSensorID sensorID: String) -> ((DirectWatchBgReading) -> WatchReadingAdjustment?)? {
+        guard let current = watchCollectionAdjustment(forSensorID: sensorID), let sensor = sensorsAccessor.fetchActiveSensor() else { return nil }
+        let lastChange = UserDefaults.standard.postProcessingApplyFromTimeStamp ?? .distantFuture
+        let sourceID = Self.masterSourceContextIdentifier(sensorID: sensor.id, startDate: sensor.startDate)
+        let records = shouldAllowBgAdjustmentForCurrentSource()
+            ? bgAdjustmentsAccessor.getBgAdjustments(forSourceContextIdentifier: sourceID, on: coreDataManager.mainManagedObjectContext) : []
+        return { reading in
+            if reading.timeStamp >= lastChange { return current.result(for: reading) }
+            guard let record = records.filter({ $0.applyFromTimeStamp <= reading.timeStamp }).max(by: { $0.timeStamp < $1.timeStamp }),
+                  record.isEnabled else { return nil }
+            return WatchCollectionAdjustment(adjustments: [Self.parameters(of: record)]).result(for: reading)
+        }
+    }
+
     var boundsAdjustmentsToLibreRange: Bool {
         let transmitter = UserDefaults.standard.cgmTransmitterType
         return UserDefaults.standard.isMaster && (transmitter == .Libre2 || transmitter == .Libre3)
@@ -923,11 +943,13 @@ class BgPostProcessingManager {
         return bgAdjustmentsAccessor.getBgAdjustments(forSourceContextIdentifier: sourceContextIdentifier,
                                                        on: coreDataManager.mainManagedObjectContext)
             .filter(\.isEnabled)
-            .map { adjustment in
-                let shape = BgAdjustmentShapeType(rawValue: adjustment.adjustmentShapeType) ?? ConstantsBgAdjustment.defaultShapeType
-                return .init(effectiveFrom: adjustment.applyFromTimeStamp, slope: adjustment.slope,
-                             offsetInMgDl: adjustment.intercept, curveCenterInMgDl: shape.scaleCenterInMgDl)
-            }
+            .map(Self.parameters)
+    }
+
+    private static func parameters(of adjustment: BgAdjustment) -> GlucoseAdjustmentParameters {
+        let shape = BgAdjustmentShapeType(rawValue: adjustment.adjustmentShapeType) ?? ConstantsBgAdjustment.defaultShapeType
+        return .init(effectiveFrom: adjustment.applyFromTimeStamp, slope: adjustment.slope,
+                     offsetInMgDl: adjustment.intercept, curveCenterInMgDl: shape.scaleCenterInMgDl)
     }
 
     private func recomputeAdjustedValues(bgReadings: [BgReading], sourceContextIdentifier: String, replaceWatchAdjustmentsFrom: Date?) {
@@ -1086,6 +1108,27 @@ class BgPostProcessingManager {
         }
     }
 
+    /// Readings of the Watch can arrive after the automatic processing has passed their time. The new ones then follow the
+    /// five-minute setting here, and what was stored before stays as it is.
+    static func hideExtraReadings(_ new: [BgReading], among stored: [BgReading], defaults: UserDefaults = .standard, now: Date = Date()) {
+        guard defaults.useFiveMinuteReadings else { return }
+        let start = defaults.fiveMinuteReadingsStartTimeStamp ?? defaults.postProcessingStartTimeStamp ?? .distantPast
+        let spacing = ConstantsBgSmoothing.fiveMinuteCadenceMinimumTimeBetweenReadingsInMinutes * 60
+        var visible = stored.filter { !new.contains($0) && !$0.isSuppressedByFiveMinuteCadence }.map(\.timeStamp)
+        // The current one first, and the live ones before the recovered ones. Otherwise the alerts would use an older value.
+        func isLive(_ reading: BgReading) -> Bool { reading.watchCollectedLive?.boolValue == true }
+        let current = new.filter { isLive($0) && now.timeIntervalSince($0.timeStamp) <= ConstantsDirectWatch.readingDelayedAfter }
+            .max { $0.timeStamp < $1.timeStamp }
+        func rank(_ reading: BgReading) -> Int { reading === current ? 0 : isLive(reading) ? 1 : 2 }
+        for reading in new.sorted(by: { (rank($0), $0.timeStamp) < (rank($1), $1.timeStamp) }) where reading.timeStamp >= start {
+            if visible.contains(where: { abs($0.timeIntervalSince(reading.timeStamp)) < spacing }) {
+                reading.isSuppressedByFiveMinuteCadence = true
+            } else {
+                visible.append(reading.timeStamp)
+            }
+        }
+    }
+
     /// Keep all source readings in Core Data, but suppress the extra visible points
     /// when the user has chosen to reduce a faster CGM stream down to 5 minute output.
     /// This way the original values are still available for overlays, reprocessing and
@@ -1128,7 +1171,13 @@ class BgPostProcessingManager {
                 }
 
                 if let existingLatestVisibleReadingTimeStamp = latestVisibleReadingTimeStamp {
-                    if bgReading.timeStamp.timeIntervalSince(existingLatestVisibleReadingTimeStamp) < minimumTimeBetweenVisibleReadingsInSeconds {
+                    // A late automatic reading of the Watch that was hidden stays hidden when it is close to a later one, which may already
+                    // have been uploaded. Showing it would hide that one instead.
+                    let isBeforeVisibleReading = !rebuildCadenceFromStart && bgReading.isAutomaticWatchReading && bgReading.isSuppressedByFiveMinuteCadence
+                        && bgReadings[(readingIndex + 1)...].prefix { $0.timeStamp.timeIntervalSince(bgReading.timeStamp) < minimumTimeBetweenVisibleReadingsInSeconds }
+                            .contains { !$0.isSuppressedByFiveMinuteCadence }
+                    if isBeforeVisibleReading
+                        || bgReading.timeStamp.timeIntervalSince(existingLatestVisibleReadingTimeStamp) < minimumTimeBetweenVisibleReadingsInSeconds {
                         bgReading.isSuppressedByFiveMinuteCadence = true
                     } else {
                         bgReading.isSuppressedByFiveMinuteCadence = false

@@ -19,8 +19,12 @@ public class GlucoseData {
     var watchCollectedAt: Date?
     var watchNightscoutOwned = false
     var watchDexcomShareOwned = false
+    /// Only for a reading of an automatic handoff.
+    var automaticWatchIDPrefix: String?
     #if os(iOS)
     var watchAdjustment: WatchReadingAdjustment?
+    /// The Watch used an adjustment that the user has changed on the iPhone since then.
+    var hasOutdatedWatchAdjustment = false
     #endif
 
     init(timeStamp:Date, glucoseLevelRaw:Double, backfilledAt: Date? = nil) {

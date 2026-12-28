@@ -1052,6 +1052,32 @@ final class DirectWatchAutoHandoffPhoneTests: XCTestCase {
         XCTAssertEqual(DirectWatchLibre2Phone.isLinkEnabled([libre2(false), libre2(true)]), true)
     }
 
+    /// An hour of the Watch arrives after its newest reading. Stored: 0, 5 (hidden), 60. New: every minute between them.
+    func testLateReadingsFollowTheFiveMinuteSetting() throws {
+        let context = try makeContext()
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func row(_ minute: Int) -> BgReading {
+            BgReading(timeStamp: at(Double(minute)), sensor: nil, calibration: nil, rawData: 100, deviceName: nil, nsManagedObjectContext: context)
+        }
+        let stored = [row(0), row(5), row(60)]
+        stored[1].isSuppressedByFiveMinuteCadence = true
+        let new = (1..<60).filter { $0 != 5 }.map(row)
+        BgPostProcessingManager.hideExtraReadings(new, among: stored + new, defaults: defaults)
+        XCTAssertTrue(new.allSatisfy { !$0.isSuppressedByFiveMinuteCadence }, "the setting is off")
+        defaults.useFiveMinuteReadings = true
+        defaults.fiveMinuteReadingsStartTimeStamp = at(20)
+        BgPostProcessingManager.hideExtraReadings(new, among: stored + new, defaults: defaults)
+        XCTAssertTrue(new.filter { $0.timeStamp < at(20) }.allSatisfy { !$0.isSuppressedByFiveMinuteCadence }, "from before the setting")
+        defaults.fiveMinuteReadingsStartTimeStamp = nil
+        new.forEach { $0.isSuppressedByFiveMinuteCadence = false }
+        BgPostProcessingManager.hideExtraReadings(new, among: stored + new, defaults: defaults)
+        let visible = (stored + new).filter { !$0.isSuppressedByFiveMinuteCadence }.map(\.timeStamp).sorted()
+        XCTAssertTrue(zip(visible, visible.dropFirst()).allSatisfy { (285...600).contains($1.timeIntervalSince($0)) }, "\(visible)")
+        XCTAssertEqual(stored.map(\.isSuppressedByFiveMinuteCadence), [false, true, false])
+    }
+
     private func makeContext() throws -> NSManagedObjectContext {
         let model = try XCTUnwrap(NSManagedObjectModel.mergedModel(from: [Bundle(for: BgReading.self)]))
         let coordinator = NSPersistentStoreCoordinator(managedObjectModel: model)
@@ -1059,6 +1085,36 @@ final class DirectWatchAutoHandoffPhoneTests: XCTestCase {
         let context = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
         context.persistentStoreCoordinator = coordinator
         return context
+    }
+
+    func testReadingsOfAnEarlierSensorAreStoredOnceWithTheirOwnSensor() throws {
+        let context = try makeContext()
+        let old = Sensor(startDate: at(-5_000), nsManagedObjectContext: context)
+        old.endDate = at(-1)
+        _ = Sensor(startDate: at(-1), nsManagedObjectContext: context)
+        try context.save()
+        var readings = (0..<3).map {
+            DirectWatchBgReading(id: "\($0)", physicalSensorSessionId: "session", timeStamp: at(Double($0) - 10), mgDl: 100 + Double($0), overlapWindow: 30,
+                                 watchCollectedAt: at(Double($0) - 10), isAutomatic: true)
+        }
+        func insert() throws -> (confirmed: [String], inserted: [BgReading])? {
+            try RootApplicationCoordinator.insertEarlierWatchReadings(readings, sensorID: old.id, deviceName: "device", receivedAt: now, context: context)
+        }
+        let result = try XCTUnwrap(insert())
+        XCTAssertEqual(result.confirmed, ["0", "1", "2"])
+        XCTAssertEqual(result.inserted.map(\.calculatedValue), [100, 101, 102])
+        XCTAssertTrue(result.inserted.allSatisfy { $0.sensor == old && $0.valueIsFromWatch && $0.isAutomaticWatchReading })
+        try context.save()
+        // The same batch again is confirmed, but adds nothing.
+        readings[0].watchNightscoutOwned = true
+        readings[0].uploadDestinations = [DirectWatchUploadDestination.name(DirectWatchPhoneSettings.nightscoutUploadSettings(.standard).destination)]
+        let again = try XCTUnwrap(insert())
+        XCTAssertEqual(again.confirmed, ["0", "1", "2"])
+        XCTAssertTrue(again.inserted.isEmpty)
+        XCTAssertTrue(result.inserted[0].watchNightscoutOwned)
+        context.delete(old)
+        try context.save()
+        XCTAssertNil(try RootApplicationCoordinator.insertEarlierWatchReadings(readings, sensorID: "gone", deviceName: "device", receivedAt: now, context: context))
     }
 
     func testAReplyThatStartsTheModeHasTheAlerts() throws {

@@ -1345,6 +1345,21 @@ enum DirectWatchPhoneSettings {
         return (destination, apiKey, token, isReady)
     }
 
+    /// The Watch may have sent an automatic reading to the address before a change. The new one doesn't have it.
+    static func isSent(_ reading: DirectWatchBgReading, to service: DirectWatchUploadService, _ defaults: UserDefaults = .standard) -> Bool {
+        guard (service == .nightscout ? reading.watchNightscoutOwned : reading.watchDexcomShareOwned) == true else { return false }
+        guard reading.isAutomatic == true else { return true }
+        let destination: String
+        switch service {
+        case .nightscout:
+            destination = DirectWatchUploadDestination.name(nightscoutUploadSettings(defaults).destination)
+        case .dexcomShare:
+            let share = dexcomShareUploadSettings(defaults)
+            destination = DirectWatchUploadDestination.name(share.baseURL, share.username, share.serialNumber)
+        }
+        return reading.uploadDestinations?.contains(destination) == true
+    }
+
     private static func providerEnabledSince(_ key: String, eligible: Bool, in defaults: UserDefaults) -> Date {
         guard eligible else {
             defaults.removeObject(forKey: key)

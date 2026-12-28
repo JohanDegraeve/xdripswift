@@ -3,6 +3,43 @@ import CoreData
 
 public class BgReading: NSManagedObject {
 
+    /// Starts the id of a row that an automatic handoff created. For these rows, `watchNightscoutOwned` and
+    /// `watchDexcomShareOwned` only say that the service has the reading, sent by either device.
+    static let automaticWatchIDPrefix = "watch-auto:"
+
+    var isAutomaticWatchReading: Bool { id.hasPrefix(Self.automaticWatchIDPrefix) }
+
+    /// Starts the id of the row for this reading. It has the sensor minute, but not the hardware id of the sensor. Nil for others.
+    static func automaticWatchIDPrefix(for reading: DirectWatchBgReading) -> String? {
+        guard reading.isAutomatic == true else { return nil }
+        let minute = reading.id.components(separatedBy: ":").last.flatMap(UInt16.init)
+        return automaticWatchIDPrefix + (minute.map { "\($0):" } ?? "")
+    }
+
+    /// After a change of the clock, two readings can have the same time. False only when both have a sensor minute, and another one.
+    func canBeReading(withIDPrefix prefix: String?) -> Bool {
+        guard let prefix, prefix != Self.automaticWatchIDPrefix, isAutomaticWatchReading, id.components(separatedBy: ":").count > 2 else { return true }
+        return id.hasPrefix(prefix)
+    }
+
+    /// Leaves out what is too close to `taken` or to an earlier reading. The result is oldest first.
+    static func spaced<Reading>(_ readings: [Reading], by date: KeyPath<Reading, Date>, taken: [Date], minutesApart: Double) -> [Reading] {
+        let taken = taken.sorted()
+        var next = 0
+        var last = Date.distantPast
+        return readings.sorted { $0[keyPath: date] < $1[keyPath: date] }.filter { reading in
+            let date = reading[keyPath: date]
+            while next < taken.count, taken[next] <= date {
+                last = max(last, taken[next])
+                next += 1
+            }
+            guard date.timeIntervalSince(last) >= minutesApart * 60,
+                  next == taken.count || taken[next].timeIntervalSince(date) >= minutesApart * 60 else { return false }
+            last = date
+            return true
+        }
+    }
+
     func recordWatchAdjustment(_ adjustment: WatchReadingAdjustment) {
         usesWatchCollectedAdjustment = true
         watchAdjustedValue = adjustment.adjustedValue.map { NSNumber(value: $0) }
@@ -419,6 +456,7 @@ public struct BgReadingSnapshot: Sendable, Hashable {
     public let id: String
     public let deviceName: String?
     var isLibre2Gen2: Bool { deviceName == CGMTransmitterType.Libre2Gen2.rawValue }
+    var isAutomaticWatchReading: Bool { id.hasPrefix(BgReading.automaticWatchIDPrefix) }
     public let calibrationSnapshot: CalibrationSnapshot?
     public let sensorID: String?
     public let objectID: NSManagedObjectID

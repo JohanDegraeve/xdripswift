@@ -23,6 +23,134 @@ class BgReadingsAccessor: ObservableObject {
 
     // MARK: - public functions
 
+    func saveChanges() { coreDataManager.saveChangesSynchronously() }
+
+    /// The readings of an automatic handoff that a service doesn't have and should get now, oldest first. The rows themselves are
+    /// the queue: this is decided again before each upload. Empty while the state of the service can't be read or saved.
+    /// The `refused` ones are left out first, so that a neighbour can take their place.
+    func automaticReadingsToUpload(to service: DirectWatchUploadService, destination: String, since earliest: Date, lastUpload: Date?,
+                                   minutesApart: Double, refused: Set<Date> = []) -> [BgReading] {
+        // One interval more, for the neighbours of the first one.
+        guard let (nearby, uploads, changedAt) = checkedReadings(for: service, destination: destination,
+                                                      since: earliest.addingTimeInterval(-minutesApart * 60), lastUpload: lastUpload) else { return [] }
+        let sent = Self.sentFlag(of: service)
+        let waiting = nearby.filter {
+            $0.timeStamp >= earliest && $0.isAutomaticWatchReading && !$0[keyPath: sent] && !$0.isSuppressedByFiveMinuteCadence && $0.calculatedValue > 0
+                && !refused.contains($0.timeStamp)
+        }.filter { row in
+            // Unless they may be close together, none fits between two uploads of a period, also when the Watch took over for a moment.
+            2 * minutesApart <= ServiceState.longestPause || !uploads.contains { $0.contains(row.timeStamp) }
+        }
+        // A reading of a manual handoff keeps its flag, but an earlier destination got it.
+        let taken = nearby.filter { $0[keyPath: sent] && ($0.isAutomaticWatchReading || $0.timeStamp >= changedAt) }.map(\.timeStamp)
+        return BgReading.spaced(waiting, by: \.timeStamp, taken: taken + uploads.flatMap { [$0.start, $0.end] }, minutesApart: minutesApart)
+    }
+
+    /// What is known about a service apart from the flags of the rows. Saved only once an automatic handoff has delivered readings.
+    private struct ServiceState: Codable, Equatable {
+        /// A digest, because an address can contain a password.
+        var destination: String
+        /// The iPhone's last upload before the destination changed. The new one doesn't have it.
+        var ignoredUpload: Date?
+        var changedAt: Date?
+        /// The periods in which the iPhone uploaded without a longer interruption.
+        var uploads: [DateInterval] = []
+        /// Rows of the iPhone that count as sent only because the Watch sent its copy in an automatic handoff.
+        var sentByWatch: Set<Date>? = []
+        /// In minutes, between two uploads of the same period.
+        static let longestPause = 6.0
+
+        mutating func add(_ upload: Date) {
+            guard let last = uploads.last else { return uploads = [.init(start: upload, end: upload)] }
+            guard upload > last.end else { return }
+            if upload.timeIntervalSince(last.end) <= Self.longestPause * 60 {
+                uploads[uploads.count - 1].end = upload
+            } else {
+                uploads.append(.init(start: upload, end: upload))
+            }
+        }
+    }
+
+    static func stateKey(of service: DirectWatchUploadService) -> String { "automaticReadings.\(service.rawValue)" }
+
+    private static func sentFlag(of service: DirectWatchUploadService) -> ReferenceWritableKeyPath<BgReading, Bool> {
+        service == .nightscout ? \.watchNightscoutOwned : \.watchDexcomShareOwned
+    }
+
+    /// Whether a reading of an automatic handoff ever arrived for this service.
+    static func hasUploadState(for service: DirectWatchUploadService) -> Bool { savedState(of: service) != nil }
+
+    /// The iPhone's own rows of which the service has the Watch's copy, possibly with a time some seconds apart.
+    static func sentByWatch(to service: DirectWatchUploadService) -> Set<Date> { savedState(of: service)?.sentByWatch ?? [] }
+
+    private static func savedState(of service: DirectWatchUploadService) -> ServiceState? {
+        UserDefaults.standard.data(forKey: stateKey(of: service)).flatMap { try? JSONDecoder().decode(ServiceState.self, from: $0) }
+    }
+
+    /// The Watch says which services have its copy of a reading.
+    static func markAsSent(_ row: BgReading, nightscout: Bool, dexcomShare: Bool, isAutomatic: Bool, defaults: UserDefaults = .standard) {
+        for (service, isSent, lastUpload) in [(DirectWatchUploadService.nightscout, nightscout, defaults.timeStampLatestNightscoutUploadedBgReading),
+                                              (.dexcomShare, dexcomShare, defaults.timeStampLatestDexcomShareUploadedBgReading)] where isSent {
+            if isAutomatic {
+                // The iPhone's own row counts as sent once its upload has come that far. Then it also corrects it.
+                guard row.isAutomaticWatchReading || row.timeStamp > lastUpload ?? .distantPast else { continue }
+                // Nightscout's copy of a hidden one may have been deleted since. Otherwise it would keep its neighbours out.
+                if service == .nightscout, row.isAutomaticWatchReading, row.isSuppressedByFiveMinuteCadence { continue }
+            }
+            if isAutomatic, !row.isAutomaticWatchReading, !row[keyPath: sentFlag(of: service)], var state = savedState(of: service) {
+                state.sentByWatch = (state.sentByWatch ?? []).union([row.timeStamp])
+                defaults.set(try? JSONEncoder().encode(state), forKey: stateKey(of: service))
+            }
+            row[keyPath: sentFlag(of: service)] = true
+        }
+    }
+
+    /// The flags belong to one address or account. When there is another one, it gets the readings, too. Returns the rows and the
+    /// iPhone's own uploads that this destination has, or nil when that is not certain now.
+    /// `beforeImport`: the first readings are about to arrive.
+    func checkedReadings(for service: DirectWatchUploadService, destination: String, since earliest: Date,
+                         lastUpload: Date?, beforeImport: Bool = false) -> (rows: [BgReading], uploads: [DateInterval], changedAt: Date)? {
+        let defaults = UserDefaults.standard
+        let key = Self.stateKey(of: service)
+        // Also those just before the period, because they keep out their neighbours in it.
+        guard let rows = try? automaticOrSentReadings(since: earliest.addingTimeInterval(-ServiceState.longestPause * 60)) else { return nil }
+        let saved = Self.savedState(of: service)
+        guard saved != nil || beforeImport || rows.contains(where: \.isAutomaticWatchReading) else { return ([], [], .distantPast) }
+        let digest = destination.sha256()
+        var state = saved ?? .init(destination: digest)
+        // Without a saved state, nobody knows who got them.
+        if saved?.destination != digest {
+            // Those of a manual handoff keep their flag, as without an automatic one.
+            rows.filter { $0.isAutomaticWatchReading || saved?.sentByWatch?.contains($0.timeStamp) == true }
+                .forEach { $0[keyPath: Self.sentFlag(of: service)] = false }
+            guard coreDataManager.saveChangesSynchronously() else { return nil }
+            if saved != nil { state = .init(destination: digest, ignoredUpload: lastUpload, changedAt: Date()) }
+        }
+        if lastUpload != state.ignoredUpload {
+            state.ignoredUpload = nil
+            if let lastUpload { state.add(lastUpload) }
+        }
+        state.uploads.removeAll { $0.end < earliest }
+        state.sentByWatch = state.sentByWatch?.filter { $0 >= earliest }
+        if state != saved { defaults.set(try? JSONEncoder().encode(state), forKey: key) }
+        return (rows, state.uploads, state.changedAt ?? .distantPast)
+    }
+
+    func automaticReadingsInNightscout(since earliest: Date) -> [BgReading] {
+        ((try? automaticReadings(since: earliest)) ?? []).filter(\.watchNightscoutOwned)
+    }
+
+    func automaticReadings(since earliest: Date) throws -> [BgReading] {
+        try automaticOrSentReadings(since: earliest).filter(\.isAutomaticWatchReading)
+    }
+
+    private func automaticOrSentReadings(since earliest: Date) throws -> [BgReading] {
+        let request: NSFetchRequest<BgReading> = BgReading.fetchRequest()
+        request.predicate = NSPredicate(format: "timeStamp >= %@ AND (id BEGINSWITH %@ OR watchNightscoutOwned == YES OR watchDexcomShareOwned == YES)",
+                                        earliest as NSDate, BgReading.automaticWatchIDPrefix)
+        return try coreDataManager.mainManagedObjectContext.fetch(request)
+    }
+
 
     /// - Gives 2 latest readings with calculatedValue != 0, minimum time between the two readings specified by minimumTimeIntervalInMinutes
     ///
@@ -184,7 +312,7 @@ class BgReadingsAccessor: ObservableObject {
     ///     - if ignoreCalculatedValue = true, then value of calculatedValue will be ignored
     /// - returns: an array with 'Snapshot" readings, can be empty array.
     ///     Order by timestamp, descending meaning the reading at index 0 is the youngest
-    func getLatestBgReadingSnapshots(limit: Int?, fromDate: Date?, forSensor sensor: Sensor?, ignoreRawData: Bool, ignoreCalculatedValue: Bool, includingSuppressed: Bool = false) -> [BgReadingSnapshot] {
+    func getLatestBgReadingSnapshots(limit: Int?, fromDate: Date?, forSensor sensor: Sensor?, ignoreRawData: Bool, ignoreCalculatedValue: Bool, includingSuppressed: Bool = false, includingAutomatic: Bool = true) -> [BgReadingSnapshot] {
         var returnValue: [BgReadingSnapshot] = []
 
         // Core Data contexts are not thread-safe. We must run fetches/updates inside
@@ -204,6 +332,11 @@ class BgReadingsAccessor: ObservableObject {
 
             if !includingSuppressed {
                 subPredicates.append(NSPredicate(format: "isSuppressedByFiveMinuteCadence == NO"))
+            }
+
+            // Before the limit, so that those of an automatic handoff don't take the place of others.
+            if !includingAutomatic {
+                subPredicates.append(NSPredicate(format: "NOT (id BEGINSWITH %@)", BgReading.automaticWatchIDPrefix))
             }
 
             if subPredicates.count > 0 {
