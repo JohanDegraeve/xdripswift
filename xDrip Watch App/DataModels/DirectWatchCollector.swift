@@ -1598,8 +1598,21 @@ extension DirectWatchSingleLinkRadio {
                 DirectWatchMessages.processInboundPayload(response, receiveControl: self.receiveCollectionControl)
             }
         }
-        let session = WCSession.default
         offerLatestReadingContext()
+        sendPendingBatch()
+    }
+
+    /// At once, because watchOS can suspend the app after this answer. It ends when each reading is confirmed, refused or deferred.
+    private func sendNextBatch() {
+        // First the rest of the answer is handled, which can defer readings.
+        DispatchQueue.main.async { [weak self] in
+            self?.lastSync = .distantPast
+            self?.sendPendingBatch()
+        }
+    }
+
+    private func sendPendingBatch() {
+        let session = WCSession.default
         if let id = liveSyncID, let startedAt = liveSyncStartedAt, Date().timeIntervalSince(startedAt) >= DirectWatchCollectionPolicy.liveSyncReplyTimeout {
             expireLiveSync(id)
             return
@@ -1711,9 +1724,7 @@ extension DirectWatchSingleLinkRadio {
         for id in pending { deferredSyncReadingIDs[id] = retryAt }
         log("Phone left \(pending.count) readings unacknowledged, retry deferred")
         scheduleDeferredSyncRetry()
-        if pendingBatch() != nil {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.sync() }
-        }
+        sendNextBatch()
     }
 
     private func scheduleDeferredSyncRetry() {
@@ -1740,12 +1751,14 @@ extension DirectWatchSingleLinkRadio {
         let batch = DirectWatchSingleLinkPolicy.pendingSyncBatch(
             readings, pendingIDs: pendingIDs, deferredIDs: Set(deferredSyncReadingIDs.keys), preferredSensorID: sensorID, now: now
         )
-        guard !batch.isEmpty, let data = DirectWatchBgReading.encodeSyncBatch(batch) else { return nil }
-        let payload: [String: Any] = ["directWatchReadings": data, "directWatchWantsBatchFeedback": true]
-        return (batch.count, payload.merging(connectionEventPayload, uniquingKeysWith: { _, new in new }))
+        guard !batch.isEmpty, let encoded = DirectWatchBgReading.encodeSyncBatch(
+            newestFirst: Array(batch), maximumBytes: ConstantsDirectWatch.maximumSyncBatchBytes) else { return nil }
+        let payload: [String: Any] = ["directWatchReadings": encoded.data, "directWatchWantsBatchFeedback": true]
+        return (encoded.count, payload.merging(connectionEventPayload, uniquingKeysWith: { _, new in new }))
     }
 
-    private func queuePendingBatch() {
+    /// The next batch waits for the end of the transfer before it.
+    func queuePendingBatch() {
         if let batch = pendingBatch() { queueBatch(batch.payload) }
     }
 
@@ -1772,7 +1785,7 @@ extension DirectWatchSingleLinkRadio {
         if save() {
             scheduleDeferredSyncRetry()
             log("Phone acknowledged \(ids.count) readings, pending=\(pendingCount)")
-            if pendingCount > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.sync() } }
+            sendNextBatch()
         } else { pendingIDs = previous }
     }
 

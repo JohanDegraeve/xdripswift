@@ -81,6 +81,16 @@ struct DirectWatchBgReading: Codable, Equatable, Identifiable {
         return try? encoder.encode(Array(readings))
     }
 
+    /// As many as fit in one message: the oldest ones.
+    static func encodeSyncBatch(newestFirst readings: [Self], maximumBytes: Int) -> (count: Int, data: Data)? {
+        var batch = readings
+        while let data = encodeSyncBatch(batch) {
+            guard data.count > maximumBytes, batch.count > 1 else { return (batch.count, data) }
+            batch = batch.suffix(max(1, batch.count * maximumBytes / data.count - 1))
+        }
+        return nil
+    }
+
     /// Reads the optional lower measurement bound only for rows in the verified session.
     func matchesImportSession(
         _ sessionId: String, latestAllowedMeasurement: Date,

@@ -1150,6 +1150,11 @@ extension WatchStateModel: WCSessionDelegate {
         DispatchQueue.main.async { self.processWatchPayloadFromDictionary(dictionary: applicationContext) }
     }
 
+    nonisolated func session(_ session: WCSession, didFinish userInfoTransfer: WCSessionUserInfoTransfer, error: Error?) {
+        guard error == nil, DirectWatchCompatibility.normalized(userInfoTransfer.userInfo)["directWatchReadings"] != nil else { return }
+        DispatchQueue.main.async { self.directWatchCollector.queuePendingBatch() }
+    }
+
     nonisolated func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
         let metadata = DirectWatchCompatibility.normalized(fileTransfer.file.metadata ?? [:])
         guard metadata["directWatchLog"] as? Bool == true else { return }
