@@ -190,6 +190,15 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     
     /// centralManager
     private var centralManager: CBCentralManager?
+
+    /// Nil while it isn't known yet.
+    var isBluetoothOn: Bool? {
+        switch centralManager?.state {
+        case .poweredOn: return true
+        case .poweredOff, .unauthorized, .unsupported: return false
+        default: return nil
+        }
+    }
     
     /// peripheral, gets value during connect
     private var peripheral: CBPeripheral?

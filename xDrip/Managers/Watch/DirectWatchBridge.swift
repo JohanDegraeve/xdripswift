@@ -260,7 +260,7 @@ struct DirectWatchDexcomShareConfiguration: Codable, Equatable, Sendable {
     let version: Int
     let revision: Double
     let enabled: Bool
-    let baseURL: String?
+    var baseURL: String?
     let username: String?
     let serialNumber: String?
     let schedule: String?
@@ -340,6 +340,7 @@ enum DirectWatchUploadRouting {
 
 enum DirectWatchUploadSettings {
     static let enabledKey = "directWatch.cloudUploadEnabled"
+    static let allowedKey = "directWatchCloudUploadAllowed"
     static let enabledSinceKey = "directWatch.cloudUploadEnabledSince"
     static let changed = Notification.Name("DirectWatchCloudUploadSettingsChanged")
     static let statusKey = "directWatchUploadStatus"

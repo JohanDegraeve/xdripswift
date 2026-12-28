@@ -907,15 +907,51 @@ final class DirectWatchSingleLinkPhoneCoordinator: @unchecked Sendable {
 
     @MainActor private func makeSingleLinkGrantSettings(for id: DirectWatchPolicyControls.Grant.ID,
                                                         watchCollectionAdjustment: WatchCollectionAdjustment? = nil) -> DirectWatchMessages.GrantRequest.Settings {
-        let defaults = UserDefaults.standard
-        DirectWatchSettings.advanceRevision(in: defaults)
+        DirectWatchSettings.advanceRevision()
+        return Self.makeSettings(alerts: DirectWatchPhoneSettings.directWatchAlertSettings(coreDataManager: coreDataManager),
+                                 phoneSyncDisabled: singleLinkSyncBlockedGrant == id, watchCollectionAdjustment: watchCollectionAdjustment)
+    }
+
+    /// The same settings for the automatic handoff. The revision stays, so equal data means that nothing changed.
+    @MainActor func automaticHandoffSettings(for binding: DirectWatchPolicyControls.Binding) -> Data? {
+        if UserDefaults.standard.double(forKey: DirectWatchSettings.revisionKey) <= 0 { DirectWatchSettings.advanceRevision() }
+        let settings = Self.makeAutomaticSettings(alerts: DirectWatchPhoneSettings.directWatchAlertSettings(coreDataManager: coreDataManager),
+                                                  watchCollectionAdjustment: readWatchCollectionAdjustment?(binding))
+        guard settings.isValid else { return nil }
+        return try? DirectWatchConfigurationSender.encoder().encode(settings)
+    }
+
+    @MainActor func automaticHandoffEssentials(for binding: DirectWatchPolicyControls.Binding) -> DirectWatchAutoHandoff.EssentialSettings {
+        .init(alerts: DirectWatchPhoneSettings.directWatchAlertSettings(coreDataManager: coreDataManager),
+              adjustment: readWatchCollectionAdjustment?(binding))
+    }
+
+    @MainActor static func makeAutomaticSettings(alerts: DirectWatchMessages.GrantRequest.Settings.Alerts,
+                                                 watchCollectionAdjustment: WatchCollectionAdjustment?) -> DirectWatchMessages.GrantRequest.Settings {
+        var settings = makeSettings(alerts: alerts, phoneSyncDisabled: false, watchCollectionAdjustment: watchCollectionAdjustment)
+        settings.uploadSpacing = uploadSpacing()
+        // Also while Dexcom Share is off, because what the Watch sent to one region is missing in the other one.
+        settings.dexcomShare?.baseURL = DirectWatchPhoneSettings.dexcomShareUploadSettings(.standard).baseURL
+        return settings
+    }
+
+    static func uploadSpacing(_ defaults: UserDefaults = .standard) -> DirectWatchUploadSpacing {
+        .init(nightscoutMinutes: defaults.storeFrequentReadingsInNightscout && !defaults.useFiveMinuteReadings
+                ? ConstantsNightscout.minimiumTimeBetweenTwoReadingsInMinutesFrequentUploads : ConstantsNightscout.minimiumTimeBetweenTwoReadingsInMinutes,
+              dexcomShareMinutes: ConstantsDexcomShare.minimiumTimeBetweenTwoReadingsInMinutes)
+    }
+
+    /// One place for manual and automatic handoffs, so that both upload to the same services.
+    @MainActor static func makeSettings(alerts: DirectWatchMessages.GrantRequest.Settings.Alerts, defaults: UserDefaults = .standard,
+                                        phoneSyncDisabled: Bool,
+                                        watchCollectionAdjustment: WatchCollectionAdjustment?) -> DirectWatchMessages.GrantRequest.Settings {
         let cloudUploadEnabled = defaults.bool(forKey: DirectWatchUploadSettings.enabledKey)
         let (nightscout, credentials) = DirectWatchPhoneSettings.nightscoutConfiguration(defaults, cloudUploadEnabled: cloudUploadEnabled)
         let (share, shareCredentials) = DirectWatchPhoneSettings.dexcomShareConfiguration(defaults, cloudUploadEnabled: cloudUploadEnabled)
         return .init(
-            alerts: DirectWatchPhoneSettings.directWatchAlertSettings(coreDataManager: coreDataManager),
+            alerts: alerts,
             nightscout: nightscout, credentials: nightscout.enabled ? credentials : nil,
-            phoneSyncDisabled: singleLinkSyncBlockedGrant == id,
+            phoneSyncDisabled: phoneSyncDisabled,
             dexcomShare: share, dexcomShareCredentials: shareCredentials,
             watchCollectionAdjustment: watchCollectionAdjustment
         )

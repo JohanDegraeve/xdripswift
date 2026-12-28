@@ -100,6 +100,48 @@ struct DirectWatchSingleLinkSelection {
         activePeripheral(manager: manager)?.objectID
     }
 
+    /// The sensor the automatic handoff may use. The iPhone keeps its transmitter, so nothing is captured or stopped here.
+    /// `savedSerial` is the one of the saved mode.
+    static func automaticSensor(manager: BluetoothPeripheralManaging?, readActiveSensor: () throws -> Sensor?,
+                                watchID: String?, savedSerial: @autoclosure () -> String?) -> DirectWatchAutoHandoffPhone.Sensor {
+        let defaults = UserDefaults.standard
+        guard defaults.isMaster, !defaults.suppressUnLockPayLoad else { return .unavailable }
+        let activeSensor: Sensor?
+        // Without this, a failed read would turn the mode off on a Watch that collects.
+        do { activeSensor = try readActiveSensor() } catch { return .unknown }
+        guard let sensor = activeSensor else { return .unavailable }
+        guard let manager, let watchID else { return .unknown }
+        guard let transmitter = manager.getCGMTransmitter() else {
+            // Without a transmitter it is turned off, being replaced or removed. Only a removed one is gone from the store.
+            guard let savedSerial = savedSerial(), let entries = try? sensor.managedObjectContext?.fetch(Libre2.fetchRequest()) else { return .unknown }
+            return entries.contains { $0.blePeripheral.sensorSerialNumber == savedSerial } ? .unknown : .unavailable
+        }
+        guard let libre2 = transmitter as? CGMLibre2Transmitter, !libre2.usesGen2, libre2.isWebOOPEnabled() else { return .unavailable }
+        guard let binding = binding(for: manager.getBluetoothPeripheral(for: libre2) as? Libre2, sensor: sensor, watchID: watchID),
+              let name = libre2.deviceName, let uid = defaults.libreSensorUID, let patchInfo = defaults.librePatchInfo,
+              let parameters = defaults.libre1DerivedAlgorithmParameters else { return .unknown }
+        // The unlock number changes with every connection and travels separately.
+        let profile = DirectWatchLibre2Profile(
+            binding: binding, sensorStartDate: sensor.startDate, sensorUID: uid, patchInfo: patchInfo, advertisementName: name,
+            unlockCode: defaults.libreActiveSensorUnlockCode, unlockCounter: 0, nonFixedSlopeEnabled: libre2.isNonFixedSlopeEnabled(),
+            webOOPEnabled: true, parameters: parameters
+        )
+        // During a scan, parts of the old and the new sensor can be mixed.
+        return profile.matches(binding) ? .ready(profile) : .unknown
+    }
+
+    /// Nil before the saved sensors are loaded. A removed sensor counts as off.
+    static func isLinkEnabled(_ peripherals: [BluetoothPeripheral]?) -> Bool? {
+        peripherals?.contains { ($0 as? Libre2).map { !$0.usesGen2 && $0.blePeripheral.shouldconnect } == true }
+    }
+
+    // The name is not compared, so this also answers before the iPhone has seen the sensor.
+    static func isInUse(_ profile: DirectWatchLibre2Profile, sensorSessionID: String, watchID: String?, defaults: UserDefaults = .standard) -> Bool {
+        defaults.isMaster && profile.binding.sensorSessionID == sensorSessionID && profile.binding.watchID == watchID
+            && profile.sensorUID == defaults.libreSensorUID && profile.patchInfo == defaults.librePatchInfo
+            && profile.unlockCode == defaults.libreActiveSensorUnlockCode
+    }
+
     static func canPrepare(for peripheralID: NSManagedObjectID, manager: BluetoothPeripheralManaging?) -> Bool {
         guard let manager, let associated = activePeripheral(manager: manager) else { return false }
         return associated.blePeripheral.shouldconnect && associated.objectID == peripheralID
