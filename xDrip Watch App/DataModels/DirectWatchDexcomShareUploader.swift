@@ -23,6 +23,7 @@ import Security
     private static let credentialsKey = DirectWatchUploadSettings.dexcomShareCredentialsKey
     private static let keychainService = "xdrip.directWatch.dexcomShare"
     private static let maximumPendingReadings = 2016
+    private static let lookback: TimeInterval = 8 * 60 * 60
 
     var isReady: Bool { uploadStatus?.isReady == true }
     var pendingCount: Int { uploadStatus?.pending ?? 0 }
@@ -63,6 +64,8 @@ import Security
         let baseURL: String
         let username: String
         let serialNumber: String
+        /// Of an automatic handoff. The iPhone uploads it when the destination changes, so it never goes to the old one.
+        var isAutomatic: Bool?
         var awaitingReadingCommit: Bool?
         var failures = 0
         var retryAt: Date?
@@ -118,6 +121,11 @@ import Security
         return !storageReadFailed
     }
 
+    /// They were in a queue that was damaged. Not while it can't be read for a moment.
+    var hasNoSettings: Bool { !storageReadFailed && store.configuration == nil }
+
+    var settingsRevision: Double? { store.configuration.flatMap { $0.returnedGrantID == nil ? $0.revision : nil } }
+
     private func readStore() {
         do {
             store = try JSONDecoder().decode(Store.self, from: Data(contentsOf: storeURL))
@@ -127,7 +135,7 @@ import Security
             store = Store()
             storageReadFailed = false
         } catch is DecodingError where DirectWatchSettings.setAside(storeURL) {
-            // It would never be readable.
+            // It would never be readable. The iPhone uploads what was not sent.
             store = Store()
             storageReadFailed = false
         } catch {
@@ -149,6 +157,11 @@ import Security
     var canAcceptNewReading: Bool { pendingCount < Self.maximumPendingReadings }
     var isConfiguredToUpload: Bool { store.configuration?.enabled == true }
     var scheduleIsActive: Bool { store.configuration?.scheduleIsOn(at: .now) ?? false }
+
+    func hasOtherDestination(than payload: [String: Any]) -> Bool {
+        guard let current = store.configuration, current.enabled, let next = Self.configuration(in: payload) else { return false }
+        return (current.baseURL, current.username, current.serialNumber) != (next.baseURL, next.username, next.serialNumber)
+    }
 
     static func configuration(in payload: [String: Any]) -> DirectWatchDexcomShareConfiguration? {
         guard let data = payload[configurationKey] as? Data, data.count <= 4096,
@@ -185,6 +198,7 @@ import Security
                   let credentials, credentials.username == username,
                   !credentialsChanged || saveCredentials(credentials, baseURL: baseURL, username: username) else {
                 store.configuration = next
+                dropAutomaticDeliveriesToOtherAccounts()
                 store.credentialSaveFailedForRevision = next.revision
                 store.lastError = "Dexcom Share credentials could not be saved"
                 diagnose("Configuration not ready: credentials missing or Keychain write failed")
@@ -196,6 +210,7 @@ import Security
         if hadCredentialSaveFailure { store.lastError = nil }
         store.credentialSaveFailedForRevision = nil
         store.configuration = next
+        dropAutomaticDeliveriesToOtherAccounts()
         if credentialsChanged, session?.account.baseURL == next.baseURL, session?.account.username == next.username {
             session = nil
         }
@@ -217,6 +232,16 @@ import Security
         return saved || !requirePersistence
     }
 
+    /// Also the ones that were sent, because the new account doesn't have them. While Dexcom Share is off, a missing part is unknown.
+    private func dropAutomaticDeliveriesToOtherAccounts() {
+        guard let configuration = store.configuration else { return }
+        func matches(_ old: String, _ new: String?) -> Bool { new.map { $0 == old } ?? !configuration.enabled }
+        store.deliveries = store.deliveries.filter {
+            $0.value.isAutomatic != true || (matches($0.value.baseURL, configuration.baseURL) && matches($0.value.username, configuration.username)
+                && matches($0.value.serialNumber, configuration.serialNumber))
+        }
+    }
+
     func shouldOwnNewReading(collectedAt: Date, phoneReachable: Bool, phoneSyncDisabled: Bool) -> Bool {
         guard (!phoneReachable || phoneSyncDisabled), let configuration = store.configuration,
               configuration.returnedGrantID == nil else { return false }
@@ -226,20 +251,21 @@ import Security
     }
 
     func stageReading(_ reading: DirectWatchBgReading, previous: () -> DirectWatchBgReading?) -> Bool {
-        stageReading(id: reading.id, timeStamp: reading.timeStamp, mgDl: reading.effectiveGlucoseInMgDl, collectedAt: reading.watchCollectedAt) {
+        stageReading(id: reading.id, timeStamp: reading.timeStamp, mgDl: reading.effectiveGlucoseInMgDl, collectedAt: reading.watchCollectedAt,
+                     isAutomatic: reading.isAutomatic) {
             previous().map { ($0.timeStamp, $0.effectiveGlucoseInMgDl) }
         }
     }
 
     /// Save the pending upload before the collector marks the reading as Watch-owned.
     /// Wait for the collector to save the reading before sending it.
-    func stageReading(id: String, timeStamp: Date, mgDl: Double, collectedAt: Date?,
+    func stageReading(id: String, timeStamp: Date, mgDl: Double, collectedAt: Date?, isAutomatic: Bool? = nil,
                       previous: () -> (timeStamp: Date, mgDl: Double)?) -> Bool {
         guard let value = Int(exactly: mgDl.rounded()), let configuration = store.configuration, configuration.enabled,
               let baseURL = configuration.baseURL, let username = configuration.username,
               let serialNumber = configuration.serialNumber, !serialNumber.isEmpty,
               let credentials = loadCredentials(baseURL: baseURL, username: username),
-              let collectedAt, collectedAt >= configuration.enabledSince,
+              let collectedAt, isAutomatic == true || collectedAt >= configuration.enabledSince,
               store.deliveries[id] == nil else { return false }
         guard canAcceptNewReading else {
             store.lastError = "Dexcom Share upload queue is full"
@@ -256,7 +282,7 @@ import Security
         let trend = DirectWatchGlucoseTrend.classify(slopeMgDlPerMinute: slope)
         let payload = Payload(sampleID: id, date: timeStamp, value: value, trend: trend.ordinal, direction: trend.direction)
         store.deliveries[id] = Delivery(payload: payload, baseURL: baseURL, username: credentials.username,
-            serialNumber: serialNumber, awaitingReadingCommit: true)
+            serialNumber: serialNumber, isAutomatic: isAutomatic, awaitingReadingCommit: true)
         guard save() else {
             store.deliveries.removeValue(forKey: id)
             publish()
@@ -278,6 +304,24 @@ import Security
         publish()
     }
 
+    /// The iPhone has saved these readings and uploads the ones that were not sent. A request that is running may still finish.
+    func giveBack(_ ids: Set<String>) {
+        let waiting = ids.filter { store.deliveries[$0].map { $0.uploadedAt == nil } == true }
+        guard !waiting.isEmpty else { return }
+        for id in waiting { store.deliveries.removeValue(forKey: id) }
+        if store.deliveries.values.allSatisfy({ $0.error == nil || $0.uploadedAt != nil }) { store.lastError = nil }
+        _ = save()
+        publish()
+    }
+
+    /// Not before `date`, because the iPhone may take over the reading at once.
+    func holdDelivery(_ id: String, until date: Date) { store.deliveries[id]?.retryAt = date }
+
+    /// Nil when it was not sent.
+    func sentDestination(of id: String) -> String? {
+        store.deliveries[id].flatMap { $0.uploadedAt == nil ? nil : DirectWatchUploadDestination.name($0.baseURL, $0.username, $0.serialNumber) }
+    }
+
     func readingStatus(forId id: String) -> DirectWatchServiceReadingStatus {
         guard let delivery = store.deliveries[id] else { return isReady ? .notTracked : .disabled }
         if delivery.uploadedAt != nil { return .uploaded }
@@ -294,8 +338,18 @@ import Security
 
     // MARK: - Delivery
 
+    /// Like the iPhone, which only sends the last eight hours. The iPhone still gets the older ones.
+    private func dropOldAutomaticDeliveries() {
+        let earliest = Date(timeIntervalSinceNow: -Self.lookback)
+        let old = store.deliveries.filter { $0.value.isAutomatic == true && $0.value.uploadedAt == nil && $0.value.payload.date < earliest }
+        guard !old.isEmpty else { return }
+        giveBack(Set(old.keys))
+    }
+
     private func uploadNextReading() {
-        guard !isUploading, pause.isOver(), let configuration = store.configuration, configuration.enabled,
+        guard !isUploading else { return }
+        dropOldAutomaticDeliveries()
+        guard pause.isOver(), let configuration = store.configuration, configuration.enabled,
               configuration.revision != store.credentialSaveFailedForRevision,
               configuration.scheduleIsOn(at: .now), let delivery = nextDelivery(configuration: configuration) else { return }
         guard let credentials = loadCredentials(baseURL: delivery.baseURL, username: delivery.username) else {
@@ -350,7 +404,9 @@ import Security
 
     /// Recheck collection, schedule and settings before each request. Any of them can change during login.
     private func requireCurrentConfiguration(_ revision: Double, delivery: Delivery) throws {
+        // An automatic reading can be given back or dropped while its request is prepared.
         guard let configuration = store.configuration, configuration.enabled, configuration.revision == revision,
+              delivery.isAutomatic != true || store.deliveries[delivery.payload.sampleID] != nil,
               mayDeliver(delivery.payload.sampleID, configuration: configuration),
               revision != store.credentialSaveFailedForRevision, configuration.scheduleIsOn(at: .now) else {
             throw CancellationError()

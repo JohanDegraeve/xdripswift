@@ -454,8 +454,8 @@ extension DirectWatchSingleLinkRadio {
     /// Starts what the saved state asks for.
     private func startFromArchive() {
         if !storageFailed {
-            uploadCoordinator.readQueuesAgain()
-            uploadCoordinator.reconcileStagedReadings(in: readings)
+            uploadCoordinator.readQueuesAgain(in: readings, pendingIDs: pendingIDs)
+            uploadCoordinator.compareQueues(with: readings, pendingIDs: pendingIDs)
         }
         configuredRadio.applyConfiguration()
         if configuration == nil && isConfigured { status = TextsDirectWatch.suspendedCheckPhone }
