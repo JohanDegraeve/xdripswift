@@ -25,6 +25,15 @@ class SensorsAccessor {
     ///
     ///
     func fetchActiveSensor() -> Sensor? {
+        do { return try activeSensor() } catch {
+            let fetchError = error as NSError
+            trace("Unable to Execute Sensor Fetch Request : %{public}@", log: self.log, category: ConstantsLog.categoryApplicationDataSensors, type: .error, fetchError.localizedDescription)
+            return nil
+        }
+    }
+
+    /// The same, for a decision that must not take an error for "no sensor".
+    func activeSensor() throws -> Sensor? {
         // create fetchRequest
         let fetchRequest: NSFetchRequest<Sensor> = Sensor.fetchRequest()
         fetchRequest.sortDescriptors = [NSSortDescriptor(key: #keyPath(Sensor.startDate), ascending: false)]
@@ -35,24 +44,15 @@ class SensorsAccessor {
         // only sensors with endDate nil, ie not started, should be only one in the end
         fetchRequest.predicate = NSPredicate(format: "endDate == nil")
 
-        // define returnvalue
-        var returnValue:Sensor?
-        
-        coreDataManager.mainManagedObjectContext.performAndWait {
-            do {
-                // Execute Fetch Request
-                let sensors = try fetchRequest.execute()
-                
-                if let sensor = sensors.first {
-                    returnValue = sensor
-                }
-            } catch {
-                let fetchError = error as NSError
-                trace("Unable to Execute Sensor Fetch Request : %{public}@", log: self.log, category: ConstantsLog.categoryApplicationDataSensors, type: .error, fetchError.localizedDescription)
-            }
-        }
-        
-        return returnValue
+        return try coreDataManager.mainManagedObjectContext.performAndWait { try fetchRequest.execute().first }
+    }
+    
+    /// Nil when there is no sensor with this id
+    static func sensor(id: String, in context: NSManagedObjectContext) throws -> Sensor? {
+        let fetchRequest: NSFetchRequest<Sensor> = Sensor.fetchRequest()
+        fetchRequest.predicate = NSPredicate(format: "id == %@", id)
+        fetchRequest.fetchLimit = 1
+        return try context.fetch(fetchRequest).first
     }
 }
 
