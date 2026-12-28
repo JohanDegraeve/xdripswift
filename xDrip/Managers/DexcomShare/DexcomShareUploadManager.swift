@@ -52,6 +52,10 @@ struct DexcomShareBackfillReading {
     private var loginTaskID: UUID?
     private var uploadTask: Task<Void, Never>?
     private var needsAnotherUploadPass = false
+    /// Own readings that were refused once when they were sent one by one. That can also be a passing problem.
+    private var refusedOnce = Set<String>()
+    /// So that an outage in the middle doesn't start all over again.
+    private var sentOneByOne = Set<String>()
     /// Invalidates responses started before the account, mode or enable setting changed.
     private var generation = UUID()
     private var configuration: Configuration
@@ -141,9 +145,11 @@ struct DexcomShareBackfillReading {
                 timeStampLastProcessedBgReading: fromDate
             )
             guard let latest = readings.first else { return nil }
+            // A recovered reading that is sent here becomes a Watch reading when the Watch delivers its live copy later.
+            let recovered = Set(readings.filter { $0.phoneCollectedLive?.boolValue == false }.map(\.timeStamp))
             // Keep the normal cadence decision for rows already considered by the forward upload.
             let evaluated = eligibleReadings.compactMap { reading in
-                (reading.valueIsFromWatch || canUploadBehindCursor(reading)) && reading.timeStamp <= latest.timeStamp
+                (reading.valueIsFromWatch || canUploadBehindCursor(reading) || recovered.contains(reading.timeStamp)) && reading.timeStamp <= latest.timeStamp
                     ? reading.timeStamp : nil
             }
             return DexcomShareUploadBatch(readings: readings.map { payload(for: $0) },
@@ -256,6 +262,8 @@ struct DexcomShareBackfillReading {
         uploadTask?.cancel()
         uploadTask = nil
         needsAnotherUploadPass = false
+        refusedOnce = []
+        sentOneByOne = []
         state.reset()
         return true
     }
@@ -392,7 +400,24 @@ struct DexcomShareBackfillReading {
                 )
                 break
             } catch let error as ShareError {
-                if error.code == "DuplicateEgvPosted" { break }
+                if error.code == "DuplicateEgvPosted" {
+                    // One known reading refuses the whole request. Sent one by one, the others arrive. One that is refused gets a
+                    // second chance with the next upload. After that, it must not hold back the others.
+                    var refusal: ShareError?
+                    for reading in readings where readings.count > 1 {
+                        let time = reading["ST"] as? String ?? ""
+                        guard !sentOneByOne.contains(time) else { continue }
+                        do {
+                            try await postReadings([reading], configuration: config, generation: currentGeneration, token: &token)
+                            sentOneByOne.insert(time)
+                        } catch let error as ShareError where error.isAboutReadings {
+                            if refusedOnce.insert(time).inserted { refusal = error }
+                        }
+                    }
+                    if let refusal { throw refusal }
+                    if readings.count > 1 { (refusedOnce, sentOneByOne) = ([], []) }
+                    break
+                }
                 if ["SessionNotValid", "SessionIdNotFound"].contains(error.code), !retriedSession {
                     retriedSession = true
                     trace("Dexcom Share upload retry: renewing expired session", log: log,
@@ -458,6 +483,14 @@ struct DexcomShareBackfillReading {
     private struct ShareError: Error {
         let code: String
         var httpStatus: Int? = nil
+
+        /// Dexcom answers with status 500 and a code of its own when it refuses a reading. Without such a code, only these statuses
+        /// are about what was sent. Everything else is an outage or an account problem, which the next request would have, too.
+        var isAboutReadings: Bool {
+            if let httpStatus, httpStatus == 429 || httpStatus > 500 { return false }
+            if ["HTTP 400", "HTTP 413", "HTTP 422"].contains(code) { return true }
+            return !["HTTP ", "InvalidResponse", "InvalidLoginResponse", "Session", "Monitor", "SSO_"].contains { code.hasPrefix($0) }
+        }
     }
 
     /// Only known codes are safe to put in developer traces. Error descriptions, userInfo,
