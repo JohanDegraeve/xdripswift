@@ -1,5 +1,7 @@
+import Combine
 import CoreBluetooth
 import CoreData
+import SwiftUI
 import XCTest
 @testable import xdrip
 
@@ -1305,6 +1307,52 @@ final class DirectWatchAutoHandoffPhoneTests: XCTestCase {
         func isUnavailable(_ sensor: DirectWatchAutoHandoffPhone.Sensor) -> Bool { if case .unavailable = sensor { return true } else { return false } }
         XCTAssertFalse(isUnavailable(DirectWatchLibre2Phone.automaticSensor(manager: nil, readActiveSensor: failed, watchID: "watch", savedSerial: "1")))
         XCTAssertTrue(isUnavailable(DirectWatchLibre2Phone.automaticSensor(manager: nil, readActiveSensor: { nil }, watchID: "watch", savedSerial: "1")))
+    }
+
+    func testTheSetupScreenCanWaitForAQueueThatWritesASetting() throws {
+        let key = "DirectWatchAutoHandoffPhoneTests.setting"
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        let timer = PassthroughSubject<Void, Never>()
+        let isDone = expectation(description: "The screen was refreshed")
+        var result: DispatchTimeoutResult?
+        let screen = SettingScreen(key: key, timer: timer.eraseToAnyPublisher()) {
+            let isWritten = DispatchSemaphore(value: 0)
+            DispatchQueue.global().async {
+                UserDefaults.standard.set(1, forKey: key)
+                isWritten.signal()
+            }
+            result = isWritten.wait(timeout: .now() + 2)
+            isDone.fulfill()
+        }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: screen)
+        window.isHidden = false
+        window.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+
+        timer.send()
+
+        wait(for: [isDone], timeout: 5)
+        window.isHidden = true
+        XCTAssertEqual(result, .success)
+    }
+}
+
+/// As the app does, it shows a setting, so SwiftUI observes all of them.
+private struct SettingScreen: View {
+    @AppStorage private var setting: Int
+    private let timer: AnyPublisher<Void, Never>
+    private let refresh: () -> Void
+
+    init(key: String, timer: AnyPublisher<Void, Never>, refresh: @escaping () -> Void) {
+        _setting = AppStorage(wrappedValue: 0, key)
+        self.timer = timer
+        self.refresh = refresh
+    }
+
+    var body: some View {
+        Text("\(setting)").onReceiveOutsideUpdate(timer, perform: refresh)
     }
 }
 

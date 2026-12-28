@@ -6,7 +6,16 @@
 //  Copyright © 2026 Johan Degraeve. All rights reserved.
 //
 
+import Combine
 import SwiftUI
+
+extension View {
+    /// SwiftUI holds a lock during the action of `onReceive`, and needs the same lock when a setting changes. The app would hang if the
+    /// action waits for the Bluetooth queue while that queue writes a setting.
+    func onReceiveOutsideUpdate<P: Publisher>(_ publisher: P, perform action: @escaping () -> Void) -> some View where P.Failure == Never {
+        onReceive(publisher.receive(on: DispatchQueue.main)) { _ in DispatchQueue.main.async(execute: action) }
+    }
+}
 
 enum DirectWatchSensorReadiness {
     case warmingUp
@@ -254,12 +263,12 @@ struct DirectWatchSingleLinkSetupView: View {
         }
         .directWatchSetupFormStyle()
         .onAppear(perform: refreshStatus)
-        .onReceive(NotificationCenter.default.publisher(for: DirectWatchSettings.statusChanged).receive(on: DispatchQueue.main)) { _ in refreshStatus() }
-        .onReceive(Timer.publish(every: 5, on: .main, in: .common).autoconnect()) { _ in refreshStatus() }
-        .onReceive(UserDefaults.standard.publisher(for: \.activeSensorStartDate).receive(on: DispatchQueue.main)) { _ in refreshStatus() }
-        .onReceive(UserDefaults.standard.publisher(for: \.isMaster).receive(on: DispatchQueue.main)) { _ in refreshStatus() }
+        .onReceiveOutsideUpdate(NotificationCenter.default.publisher(for: DirectWatchSettings.statusChanged), perform: refreshStatus)
+        .onReceiveOutsideUpdate(Timer.publish(every: 5, on: .main, in: .common).autoconnect(), perform: refreshStatus)
+        .onReceiveOutsideUpdate(UserDefaults.standard.publisher(for: \.activeSensorStartDate), perform: refreshStatus)
+        .onReceiveOutsideUpdate(UserDefaults.standard.publisher(for: \.isMaster), perform: refreshStatus)
         .onChange(of: scenePhase) { phase in
-            if phase == .active { refreshStatus() }
+            if phase == .active { DispatchQueue.main.async(execute: refreshStatus) }
         }
     }
 
@@ -721,16 +730,16 @@ private struct DirectWatchToolsView: View {
         .colorScheme(.dark)
         .navigationTitle(TextsDirectWatch.testingLogs)
         .onAppear(perform: reload)
-        .onReceive(NotificationCenter.default.publisher(for: DirectWatchSettings.changed)) { _ in reload() }
-        .onReceive(NotificationCenter.default.publisher(for: DirectWatchSettings.statusChanged)) { _ in reload() }
-        .onReceive(NotificationCenter.default.publisher(for: DirectWatchSettings.logsChanged)) { _ in
+        .onReceiveOutsideUpdate(NotificationCenter.default.publisher(for: DirectWatchSettings.changed), perform: reload)
+        .onReceiveOutsideUpdate(NotificationCenter.default.publisher(for: DirectWatchSettings.statusChanged), perform: reload)
+        .onReceiveOutsideUpdate(NotificationCenter.default.publisher(for: DirectWatchSettings.logsChanged)) {
             let previous = lastLogsReceivedAt
             reload()
             if let receivedAt = lastLogsReceivedAt, receivedAt != previous {
                 highlightedReceipt = receivedAt
             }
         }
-        .onReceive(Timer.publish(every: 5, on: .main, in: .common).autoconnect()) { _ in reload() }
+        .onReceiveOutsideUpdate(Timer.publish(every: 5, on: .main, in: .common).autoconnect(), perform: reload)
         .task(id: requestThrottled) {
             guard requestThrottled else { return }
             do {
