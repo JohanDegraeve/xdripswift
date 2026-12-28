@@ -365,7 +365,13 @@ enum DirectWatchSingleLinkPolicy {
         let preferred = preferredSensorID.map { sensorID in
             eligible.filter { $0.physicalSensorSessionId == sensorID && $0.timeStamp <= latestMeasurement }
         } ?? []
-        return (preferred.isEmpty ? eligible : preferred).suffix(ConstantsDirectWatch.maximumSyncBatchReadings)
+        let candidates = preferred.isEmpty ? eligible : preferred
+        let oldest = candidates.suffix(ConstantsDirectWatch.maximumSyncBatchReadings)
+        // In an automatic handoff the newest live one always goes along. Otherwise a recovered one that arrives before it could
+        // take its place, and the iPhone would miss a low.
+        guard let live = candidates.first(where: { !$0.isWatchBackfill && $0.timeStamp <= latestMeasurement }), live.isAutomatic == true,
+              !oldest.contains(where: { $0.id == live.id }) else { return oldest }
+        return [live] + oldest.dropFirst()
     }
 
     @MainActor static func resetWatchConnection(

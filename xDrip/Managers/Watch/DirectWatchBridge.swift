@@ -179,6 +179,8 @@ struct DirectWatchCollectionSession: Codable, Equatable, Identifiable {
     ) -> [DirectWatchBgReading] {
         let starts = Dictionary(sessions.map { ($0.id, $0.startedAt) }, uniquingKeysWith: { first, _ in first })
         return readings.filter { reading in
+            // The automatic handoff already accepted this history, from after the iPhone's last reading.
+            if reading.isAutomatic == true { return true }
             guard let id = reading.collectionSessionId, let start = starts[id] else { return true }
             return permitsBackfill(reading, startedAt: start)
         }
@@ -284,6 +286,11 @@ enum DirectWatchUploadSchedule {
     }
 }
 
+/// Names an address or account in the messages about sent readings, without showing it.
+enum DirectWatchUploadDestination {
+    static func name(_ parts: String?...) -> String { String(parts.map { $0 ?? "" }.joined(separator: "\n").sha256().prefix(16)) }
+}
+
 struct DirectWatchDexcomShareCredentials: Codable, Equatable, Sendable {
     let username: String
     let password: String
@@ -292,6 +299,12 @@ struct DirectWatchDexcomShareCredentials: Codable, Equatable, Sendable {
 enum DirectWatchUploadService: String, Codable, CaseIterable {
     case nightscout
     case dexcomShare
+}
+
+/// Which readings of an automatic handoff are uploaded. The iPhone decides it, and the Watch follows it.
+struct DirectWatchUploadSpacing: Codable, Equatable {
+    let nightscoutMinutes: Double
+    let dexcomShareMinutes: Double
 }
 
 struct DirectWatchUploadRow: Identifiable {
@@ -698,6 +711,16 @@ enum DirectWatchGlucoseTrend {
         case ...3.5: return (2, "SingleUp")
         default: return (1, "DoubleUp")
         }
+    }
+
+    /// The change between the two newest points in mg/dL. Nil when the iPhone's own trend counts. In the automatic handoff
+    /// that is so when both points come from the iPhone, because older Watch points stay in the chart for hours.
+    static func newestChange(in points: [(date: Date, value: Double, fromWatch: Bool)], ignoresPhoneTrend: Bool,
+                             isAutomatic: Bool) -> (delta: Double, perMinute: Double)? {
+        guard points.count > 1, ignoresPhoneTrend || points.prefix(isAutomatic ? 2 : points.count).contains(where: \.fromWatch) else { return nil }
+        let minutes = points[0].date.timeIntervalSince(points[1].date) / 60
+        let delta = points[0].value - points[1].value
+        return (delta, minutes > 0 ? delta / minutes : 0)
     }
 }
 

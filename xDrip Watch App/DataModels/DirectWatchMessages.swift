@@ -171,6 +171,8 @@ enum DirectWatchMessages {
             var dexcomShare: DirectWatchDexcomShareConfiguration? = nil
             var dexcomShareCredentials: DirectWatchDexcomShareCredentials? = nil
             var watchCollectionAdjustment: WatchCollectionAdjustment? = nil
+            /// Only for the automatic handoff. A manual collection uploads each reading.
+            var uploadSpacing: DirectWatchUploadSpacing? = nil
 
             private var validDexcomShare: Bool {
                 guard let dexcomShare else { return dexcomShareCredentials == nil }
