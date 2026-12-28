@@ -184,6 +184,7 @@ class Libre2BLEUtilities {
         }
         
         let storedHistory = storedRawValueHistory()
+        let receivedIndexes = Set(rawGlucoseValues.indices.filter { rawGlucoseValues[$0] > 0 })
 
         // append previous rawvalues
         appendPreviousValues(
@@ -229,6 +230,8 @@ class Libre2BLEUtilities {
                 backfilledAt: index == 0 ? nil : newestReadingDate
             )
             
+            newGlucoseValue.isReconstructed = !receivedIndexes.contains(index)
+
             // to handle issue 502 https://github.com/JohanDegraeve/xdripswift/issues/502
             // if the raw glucose value > 3000 mg/dl, then something is seriously wrong, return an empty array.
             // this should finally result in a missed reading alert. Normally the user should have had many low alerts before this happens
