@@ -141,3 +141,14 @@
 "directWatchPending" = "Pending";
 "directWatchKeepWatchAwakeForHandoff" = "Keep this screen awake until the switch finishes.";
 "directWatchOpenPhoneForHandoff" = "Open the iPhone app and keep both devices nearby.";
+"directWatchAutoAgeUnknown" = "Automatic handoff: waiting for the next reading of the iPhone.";
+"directWatchAutoHolding" = "Automatic handoff: the Watch is collecting.";
+"directWatchAutoNotMet" = "The Watch doesn't know this sensor yet. Open xDrip on the Watch for a minute, close to the sensor and the iPhone.";
+"directWatchAutoOff" = "Automatic handoff is off.";
+"directWatchAutoRefusedLow" = "The iPhone keeps the sensor while glucose is low. The Watch tries again later.";
+"directWatchAutoRefusedNoReading" = "The iPhone has no recent reading. The Watch tries again in a minute.";
+"directWatchAutoRefusedNotConnected" = "The iPhone isn't connected to the sensor. The Watch tries again in a minute.";
+"directWatchAutoRefusedTooSoon" = "The iPhone let go of the sensor a few minutes ago. The Watch tries again later.";
+"directWatchAutoReleased" = "Automatic handoff: waiting for the iPhone to take the sensor back.";
+"directWatchAutoUnreadable" = "Automatic handoff stopped, because its saved state could not be read. Turn it off and on again on the iPhone.";
+"directWatchAutoWaiting" = "Automatic handoff: ready to take over from the iPhone.";

@@ -85,8 +85,11 @@ struct DirectWatchCollectionView: View {
                         }
                         .padding(.top, 10)
                         if status.isInStandby {
-                            DirectWatchCollectorLabel(watchStatus: nil)
-                                .font(.footnote).foregroundStyle(.secondary).padding(.top, 6)
+                            // With the automatic handoff, its own text below says what is known.
+                            if !collector.showsAutoHandoff {
+                                DirectWatchCollectorLabel(watchStatus: nil)
+                                    .font(.footnote).foregroundStyle(.secondary).padding(.top, 6)
+                            }
                         } else if let connection {
                             DirectWatchCollectorLabel(watchStatus: connection.readingStatus(at: timeline.date))
                                 .font(.footnote).foregroundStyle(.secondary).padding(.top, 6)
@@ -146,7 +149,7 @@ struct DirectWatchCollectionView: View {
                                                                     isPaused: collector.isPaused),
                             sensorDetails: collector.connectionDetails
                         ))
-                    } else {
+                    } else if !collector.showsAutoHandoff {
                         DirectWatchStatusBanner(isConfigured: collector.isConfigured,
                                                 isSuspended: collector.isConfigured, isPaused: collector.isPaused,
                                                 latestReadingAt: nil, lastConnectedAt: collector.lastConnectedAt,
@@ -162,6 +165,12 @@ struct DirectWatchCollectionView: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .padding(.top, 6)
+                    }
+                    if let state = collector.autoHandoff.displayedState(at: timeline.date), state != .off {
+                        Text(TextsDirectWatch.autoHandoffOnWatch(state)).font(.footnote).foregroundStyle(.secondary).padding(.top, 6)
+                        if state == .notMet, let refusal = collector.meetingRefusal {
+                            Text(TextsDirectWatch.autoHandoffRefusal(refusal)).font(.footnote).foregroundStyle(.secondary).padding(.top, 6)
+                        }
                     }
                     Divider().padding(.vertical, 9)
                     Button(action: onAlerts) {

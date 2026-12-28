@@ -56,6 +56,14 @@ enum DirectWatchAlertPolicy {
         collecting && (lastPhoneContact.map { now.timeIntervalSince($0) > DirectWatchCollectionPolicy.phoneLinkTimeout } ?? true)
     }
 
+    /// The limit that a value is below. The lower one counts first.
+    static func level(value: Double, urgent: DirectWatchAlertEntry?, low: DirectWatchAlertEntry?,
+                      urgentEnabled: Bool, lowEnabled: Bool) -> GlucoseAlert? {
+        if urgentEnabled, let urgent, value < urgent.threshold { return .urgentLow }
+        if lowEnabled, let low, value < low.threshold { return .low }
+        return nil
+    }
+
     static func glucoseAlert(value: Double, measuredAt: Date, now: Date, isBackfill: Bool = false,
                              urgent: DirectWatchAlertEntry?, low: DirectWatchAlertEntry?,
                              urgentEnabled: Bool, lowEnabled: Bool,
@@ -67,13 +75,12 @@ enum DirectWatchAlertPolicy {
         func cooledDown(_ date: Date?) -> Bool {
             date.map { now.timeIntervalSince($0) >= ConstantsDirectWatch.glucoseAlertRepeatInterval } ?? true
         }
-        if urgentEnabled, let urgent, value < urgent.threshold {
-            // Never downgrade an urgent condition to Low while its repeat timer is active.
-            return cooledDown(lastUrgent) ? .urgentLow : nil
+        switch level(value: value, urgent: urgent, low: low, urgentEnabled: urgentEnabled, lowEnabled: lowEnabled) {
+        // Never downgrade an urgent condition to Low while its repeat timer is active.
+        case .urgentLow: return cooledDown(lastUrgent) ? .urgentLow : nil
+        case .low: return cooledDown(lastLow) && cooledDown(lastUrgent) ? .low : nil
+        case nil: return nil
         }
-        if lowEnabled, let low, value < low.threshold,
-           cooledDown(lastLow), cooledDown(lastUrgent) { return .low }
-        return nil
     }
 
     /// A pending OS notification cannot run a reachability check at delivery time. Move its

@@ -89,8 +89,9 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
     }
 
     /// The caller saves the grant before invoking this method. The stock initializer starts its Bluetooth central.
-    func start() {
-        guard transmitter == nil, retiringTransmitter == nil else { return }
+    func start() -> Bool {
+        guard transmitter == nil else { return true }
+        guard retiringTransmitter == nil else { return false }
         // Also when a file can't be read now, because the iPhone has let go already. The transmitter checks both files before it unlocks.
         let known = Self.highestNumber(for: profile) ?? max(
             Self.numberStore(for: profile).highestReadable(), DirectWatchAutoHandoff.liveWatchNumber(sensorUID: profile.sensorUID))
@@ -102,6 +103,7 @@ final class DirectWatchLibre2Radio: DirectWatchSingleLinkRadio, DirectWatchSingl
         defaults.libreActiveSensorUnlockCount = profile.startingCounter(reserved: known)
         defaults.libre1DerivedAlgorithmParameters = profile.parameters
         startTransmitter(peripheralID: nil)
+        return true
     }
 
     /// Validate the local provisions before opening the stock central, which owns future counter advances.
