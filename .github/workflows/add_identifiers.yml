@@ -4,14 +4,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  validate:
-    name: Validate
-    uses: ./.github/workflows/validate_secrets.yml
-    secrets: inherit
-  
   identifiers:
     name: Add Identifiers
-    needs: validate
     runs-on: macos-15
     steps:
       # Uncomment to manually select latest Xcode if needed
