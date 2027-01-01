@@ -140,3 +140,14 @@
 "directWatchPending" = "In wachtrij";
 "directWatchKeepWatchAwakeForHandoff" = "Houd dit scherm aan totdat de overschakeling is voltooid.";
 "directWatchOpenPhoneForHandoff" = "Open xDrip4iOS op de iPhone en houd beide apparaten bij elkaar.";
+"directWatchAutoAgeUnknown" = "Automatische overdracht: wachten op de volgende waarde van de iPhone.";
+"directWatchAutoHolding" = "Automatische overdracht: de Watch verzamelt.";
+"directWatchAutoNotMet" = "De Watch kent deze sensor nog niet. Open xDrip een minuut op de Watch, dicht bij de sensor en de iPhone.";
+"directWatchAutoOff" = "Automatische overdracht staat uit.";
+"directWatchAutoRefusedLow" = "De iPhone houdt de sensor zolang de glucose laag is. De Watch probeert het later opnieuw.";
+"directWatchAutoRefusedNoReading" = "De iPhone heeft geen recente waarde. De Watch probeert het over een minuut opnieuw.";
+"directWatchAutoRefusedNotConnected" = "De iPhone is niet verbonden met de sensor. De Watch probeert het over een minuut opnieuw.";
+"directWatchAutoRefusedTooSoon" = "De iPhone heeft de sensor een paar minuten geleden losgelaten. De Watch probeert het later opnieuw.";
+"directWatchAutoReleased" = "Automatische overdracht: wachten tot de iPhone de sensor terugneemt.";
+"directWatchAutoUnreadable" = "De automatische overdracht is gestopt, omdat de opgeslagen status niet kon worden gelezen. Zet deze op de iPhone uit en weer aan.";
+"directWatchAutoWaiting" = "Automatische overdracht: klaar om het van de iPhone over te nemen.";

@@ -66,6 +66,10 @@ struct DirectWatchBgReading: Codable, Equatable, Identifiable {
     var watchDexcomShareOwned: Bool? = nil
     var dexcom: DirectWatchReading? = nil
     var watchAdjustment: WatchReadingAdjustment? = nil
+    /// Collected by the automatic handoff, which has other rules than a manual one.
+    var isAutomatic: Bool? = nil
+    /// Where the Watch sent an automatic reading, for the services whose flag is set. The iPhone can have changed an address since.
+    var uploadDestinations: [String]? = nil
 
     var effectiveGlucoseInMgDl: Double { watchAdjustment?.adjustedValue ?? mgDl }
 
@@ -79,6 +83,17 @@ struct DirectWatchBgReading: Codable, Equatable, Identifiable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         return try? encoder.encode(Array(readings))
+    }
+
+    /// As many as fit in one message: the oldest ones, and in an automatic handoff also the current one, which is the first.
+    static func encodeSyncBatch(newestFirst readings: [Self], maximumBytes: Int) -> (count: Int, data: Data)? {
+        var batch = readings
+        while let data = encodeSyncBatch(batch) {
+            guard data.count > maximumBytes, batch.count > 1 else { return (batch.count, data) }
+            let count = max(1, batch.count * maximumBytes / data.count - 1)
+            batch = batch[0].isAutomatic == true ? [batch[0]] + batch.suffix(count - 1) : batch.suffix(count)
+        }
+        return nil
     }
 
     /// Reads the optional lower measurement bound only for rows in the verified session.
@@ -119,6 +134,7 @@ struct DirectWatchBgReading: Codable, Equatable, Identifiable {
 
 extension DirectWatchBgReading {
     private enum CodingKeys: String, CodingKey {
+        case isAutomatic, uploadDestinations
         case id, physicalSensorSessionId, timeStamp, mgDl, overlapWindow, watchCollectedAt, watchBackfilled,
              collectionSessionId, watchNightscoutOwned, watchDexcomShareOwned, dexcom, watchAdjustment
     }
@@ -144,6 +160,8 @@ extension DirectWatchBgReading {
         watchDexcomShareOwned = try values.decodeIfPresent(Bool.self, forKey: .watchDexcomShareOwned)
         dexcom = try values.decodeIfPresent(DirectWatchReading.self, forKey: .dexcom)
         watchAdjustment = try values.decodeIfPresent(WatchReadingAdjustment.self, forKey: .watchAdjustment)
+        isAutomatic = try values.decodeIfPresent(Bool.self, forKey: .isAutomatic)
+        uploadDestinations = try values.decodeIfPresent([String].self, forKey: .uploadDestinations)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -168,5 +186,7 @@ extension DirectWatchBgReading {
         try values.encodeIfPresent(watchDexcomShareOwned, forKey: .watchDexcomShareOwned)
         try values.encodeIfPresent(dexcom, forKey: .dexcom)
         try values.encodeIfPresent(watchAdjustment, forKey: .watchAdjustment)
+        try values.encodeIfPresent(isAutomatic, forKey: .isAutomatic)
+        try values.encodeIfPresent(uploadDestinations, forKey: .uploadDestinations)
     }
 }

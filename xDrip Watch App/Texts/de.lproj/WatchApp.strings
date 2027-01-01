@@ -140,3 +140,14 @@
 "directWatchPending" = "Ausstehend";
 "directWatchKeepWatchAwakeForHandoff" = "Lass dieses Display bis zum Ende des Wechsels eingeschaltet.";
 "directWatchOpenPhoneForHandoff" = "Öffne xDrip4iOS auf dem iPhone und halte beide Geräte in der Nähe.";
+"directWatchAutoAgeUnknown" = "Automatische Übergabe: Warte auf den nächsten Messwert des iPhones.";
+"directWatchAutoHolding" = "Automatische Übergabe: Die Watch erfasst.";
+"directWatchAutoNotMet" = "Die Watch kennt diesen Sensor noch nicht. Öffne xDrip auf der Watch für eine Minute, in der Nähe des Sensors und des iPhones.";
+"directWatchAutoOff" = "Die automatische Übergabe ist aus.";
+"directWatchAutoRefusedLow" = "Das iPhone behält den Sensor, solange die Glukose niedrig ist. Die Watch versucht es später erneut.";
+"directWatchAutoRefusedNoReading" = "Das iPhone hat keinen aktuellen Messwert. Die Watch versucht es in einer Minute erneut.";
+"directWatchAutoRefusedNotConnected" = "Das iPhone ist nicht mit dem Sensor verbunden. Die Watch versucht es in einer Minute erneut.";
+"directWatchAutoRefusedTooSoon" = "Das iPhone hat den Sensor erst vor wenigen Minuten freigegeben. Die Watch versucht es später erneut.";
+"directWatchAutoReleased" = "Automatische Übergabe: Warte darauf, dass das iPhone den Sensor zurücknimmt.";
+"directWatchAutoUnreadable" = "Die automatische Übergabe wurde beendet, weil ihr gespeicherter Zustand nicht gelesen werden konnte. Schalte sie auf dem iPhone aus und wieder ein.";
+"directWatchAutoWaiting" = "Automatische Übergabe: Bereit, vom iPhone zu übernehmen.";

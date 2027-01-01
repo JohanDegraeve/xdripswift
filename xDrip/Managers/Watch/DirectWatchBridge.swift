@@ -56,6 +56,14 @@ enum DirectWatchAlertPolicy {
         collecting && (lastPhoneContact.map { now.timeIntervalSince($0) > DirectWatchCollectionPolicy.phoneLinkTimeout } ?? true)
     }
 
+    /// The limit that a value is below. The lower one counts first.
+    static func level(value: Double, urgent: DirectWatchAlertEntry?, low: DirectWatchAlertEntry?,
+                      urgentEnabled: Bool, lowEnabled: Bool) -> GlucoseAlert? {
+        if urgentEnabled, let urgent, value < urgent.threshold { return .urgentLow }
+        if lowEnabled, let low, value < low.threshold { return .low }
+        return nil
+    }
+
     static func glucoseAlert(value: Double, measuredAt: Date, now: Date, isBackfill: Bool = false,
                              urgent: DirectWatchAlertEntry?, low: DirectWatchAlertEntry?,
                              urgentEnabled: Bool, lowEnabled: Bool,
@@ -67,13 +75,12 @@ enum DirectWatchAlertPolicy {
         func cooledDown(_ date: Date?) -> Bool {
             date.map { now.timeIntervalSince($0) >= ConstantsDirectWatch.glucoseAlertRepeatInterval } ?? true
         }
-        if urgentEnabled, let urgent, value < urgent.threshold {
-            // Never downgrade an urgent condition to Low while its repeat timer is active.
-            return cooledDown(lastUrgent) ? .urgentLow : nil
+        switch level(value: value, urgent: urgent, low: low, urgentEnabled: urgentEnabled, lowEnabled: lowEnabled) {
+        // Never downgrade an urgent condition to Low while its repeat timer is active.
+        case .urgentLow: return cooledDown(lastUrgent) ? .urgentLow : nil
+        case .low: return cooledDown(lastLow) && cooledDown(lastUrgent) ? .low : nil
+        case nil: return nil
         }
-        if lowEnabled, let low, value < low.threshold,
-           cooledDown(lastLow), cooledDown(lastUrgent) { return .low }
-        return nil
     }
 
     /// A pending OS notification cannot run a reachability check at delivery time. Move its
@@ -81,6 +88,11 @@ enum DirectWatchAlertPolicy {
     static func missedReadingDeadline(collectedAt: Date, lastPhoneContact: Date?) -> Date {
         let missed = collectedAt.addingTimeInterval(ConstantsDirectWatch.missedReadingNotificationDelay)
         return max(missed, lastPhoneContact?.addingTimeInterval(DirectWatchCollectionPolicy.phoneLinkTimeout + 1) ?? missed)
+    }
+
+    /// An alert that is overdue was already shown, unless the user has just turned these alerts on.
+    static func schedulesMissedReading(deadline: Date, turnedOnAt: Date?, now: Date) -> Bool {
+        deadline > now || turnedOnAt.map { $0 >= deadline && (0..<60).contains(now.timeIntervalSince($0)) } == true
     }
 }
 
@@ -179,6 +191,8 @@ struct DirectWatchCollectionSession: Codable, Equatable, Identifiable {
     ) -> [DirectWatchBgReading] {
         let starts = Dictionary(sessions.map { ($0.id, $0.startedAt) }, uniquingKeysWith: { first, _ in first })
         return readings.filter { reading in
+            // The automatic handoff already accepted this history, from after the iPhone's last reading.
+            if reading.isAutomatic == true { return true }
             guard let id = reading.collectionSessionId, let start = starts[id] else { return true }
             return permitsBackfill(reading, startedAt: start)
         }
@@ -258,7 +272,7 @@ struct DirectWatchDexcomShareConfiguration: Codable, Equatable, Sendable {
     let version: Int
     let revision: Double
     let enabled: Bool
-    let baseURL: String?
+    var baseURL: String?
     let username: String?
     let serialNumber: String?
     let schedule: String?
@@ -284,6 +298,11 @@ enum DirectWatchUploadSchedule {
     }
 }
 
+/// Names an address or account in the messages about sent readings, without showing it.
+enum DirectWatchUploadDestination {
+    static func name(_ parts: String?...) -> String { String(parts.map { $0 ?? "" }.joined(separator: "\n").sha256().prefix(16)) }
+}
+
 struct DirectWatchDexcomShareCredentials: Codable, Equatable, Sendable {
     let username: String
     let password: String
@@ -292,6 +311,12 @@ struct DirectWatchDexcomShareCredentials: Codable, Equatable, Sendable {
 enum DirectWatchUploadService: String, Codable, CaseIterable {
     case nightscout
     case dexcomShare
+}
+
+/// Which readings of an automatic handoff are uploaded. The iPhone decides it, and the Watch follows it.
+struct DirectWatchUploadSpacing: Codable, Equatable {
+    let nightscoutMinutes: Double
+    let dexcomShareMinutes: Double
 }
 
 struct DirectWatchUploadRow: Identifiable {
@@ -327,6 +352,7 @@ enum DirectWatchUploadRouting {
 
 enum DirectWatchUploadSettings {
     static let enabledKey = "directWatch.cloudUploadEnabled"
+    static let allowedKey = "directWatchCloudUploadAllowed"
     static let enabledSinceKey = "directWatch.cloudUploadEnabledSince"
     static let changed = Notification.Name("DirectWatchCloudUploadSettingsChanged")
     static let statusKey = "directWatchUploadStatus"
@@ -363,6 +389,51 @@ enum DirectWatchUploadRetry {
     static func delay(afterFailures failures: Int) -> TimeInterval {
         min(maximumDelay, pow(2, Double(min(failures, 11))) * 15)
     }
+
+    /// A later time than any delay is from before the clock was set back.
+    static func isDue(_ date: Date?, at now: Date) -> Bool {
+        date.map { $0 <= now || $0 > now.addingTimeInterval(maximumDelay) } ?? true
+    }
+}
+
+/// Readings of an automatic handoff that a service didn't accept. The uploads go on with the others. After an hour, it gets them again.
+struct DirectWatchRefusedReadings {
+    static var retryDelay: TimeInterval = 60 * 60
+    private(set) var dates = Set<Date>()
+    private var retryAt: Date?
+
+    mutating func insert(_ date: Date) {
+        if dates.isEmpty { retryAt = Date(timeIntervalSinceNow: Self.retryDelay) }
+        dates.insert(date)
+    }
+
+    mutating func forgetWhenDue() {
+        if DirectWatchUploadRetry.isDue(retryAt, at: .now) { self = .init() }
+    }
+}
+
+/// Without a network or while the service is down, every waiting reading would fail on its own. One attempt is enough to notice
+/// whether it is back.
+struct DirectWatchUploadPause {
+    static let longest: TimeInterval = 15 * 60
+    private var failures = 0
+    private(set) var until: Date?
+
+    mutating func requestEnded(hasAnswer: Bool, at now: Date = .now) {
+        failures = hasAnswer ? 0 : failures + 1
+        until = hasAnswer ? nil : now.addingTimeInterval(min(Self.longest, DirectWatchUploadRetry.delay(afterFailures: failures)))
+    }
+
+    /// The service itself is down or wants fewer requests. Dexcom Share also uses 500 for answers about one request, with a code.
+    static func isOutage(_ answer: (data: Data, response: URLResponse)) -> Bool {
+        guard let status = (answer.response as? HTTPURLResponse)?.statusCode, status == 429 || status >= 500 else { return false }
+        return status != 500 || ((try? JSONSerialization.jsonObject(with: answer.data)) as? [String: Any])?["Code"] == nil
+    }
+
+    /// For a new reading or changed settings.
+    mutating func allowAttempt() { until = nil }
+
+    func isOver(at now: Date = .now) -> Bool { DirectWatchUploadRetry.isDue(until, at: now) }
 }
 
 enum DirectWatchServiceReadingStatus: Equatable {
@@ -670,6 +741,16 @@ enum DirectWatchGlucoseTrend {
         default: return (1, "DoubleUp")
         }
     }
+
+    /// The change between the two newest points in mg/dL. Nil when the iPhone's own trend counts. In the automatic handoff
+    /// that is so when both points come from the iPhone, because older Watch points stay in the chart for hours.
+    static func newestChange(in points: [(date: Date, value: Double, fromWatch: Bool)], ignoresPhoneTrend: Bool,
+                             isAutomatic: Bool) -> (delta: Double, perMinute: Double)? {
+        guard points.count > 1, ignoresPhoneTrend || points.prefix(isAutomatic ? 2 : points.count).contains(where: \.fromWatch) else { return nil }
+        let minutes = points[0].date.timeIntervalSince(points[1].date) / 60
+        let delta = points[0].value - points[1].value
+        return (delta, minutes > 0 ? delta / minutes : 0)
+    }
 }
 
 /// Reading freshness is shared by both status banners. Communication alone cannot reset it.
@@ -714,5 +795,48 @@ enum DirectWatchReadingStatus: Equatable {
         case .delayed: TextsDirectWatch.delayed
         case .overdue: TextsDirectWatch.overdue
         }
+    }
+}
+
+extension DirectWatchSettings {
+    /// Keeps a damaged file under another name, so that a new one can start. Returns false when that isn't possible now.
+    static func setAside(_ url: URL) -> Bool {
+        let damaged = url.appendingPathExtension("damaged")
+        try? FileManager.default.removeItem(at: damaged)
+        return (try? FileManager.default.moveItem(at: url, to: damaged)) != nil
+    }
+}
+
+/// A file that is only written after it was read. Reading can fail for a moment, for example before the first unlock after a
+/// restart, and what is in it must not be replaced with an empty state.
+struct DirectWatchArchive<Contents: Codable> {
+    let url: URL
+    private(set) var isRead = false
+    /// The file was read but makes no sense. It never will, so it is set aside, and the state starts from nothing.
+    private(set) var wasDamaged = false
+    var damagedURL: URL { url.appendingPathExtension("damaged") }
+
+    enum Failure: Error { case notRead }
+
+    init(url: URL) { self.url = url }
+
+    /// Nil when nothing was saved. After an error it can be tried again.
+    mutating func read() throws -> Contents? {
+        let contents: Contents?
+        do { contents = try JSONDecoder().decode(Contents.self, from: Data(contentsOf: url)) }
+        catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile { contents = nil }
+        catch is DecodingError {
+            // Without a copy the file isn't replaced, and this is tried again.
+            try Data(contentsOf: url).write(to: damagedURL, options: .atomic)
+            contents = nil
+            wasDamaged = true
+        }
+        isRead = true
+        return contents
+    }
+
+    func write(_ contents: @autoclosure () -> Contents) throws {
+        guard isRead else { throw Failure.notRead }
+        try DirectWatchSettings.writeJSONAtomically(contents(), to: url)
     }
 }

@@ -138,6 +138,21 @@
 "directWatchOpenWatchForHandoff" = "Watch 可连接时会开始切换。在切换完成前，请在 Watch 上保持 xDrip4iOS 打开并让屏幕保持亮起。";
 "directWatchCheckWatchForStandby" = "请确认 Watch 已配对且已安装 xDrip4iOS。";
 "directWatchChecking" = "正在检查";
+"directWatchAutoAgeUnknown" = "自动交接：正在等待 iPhone 的下一个读数。";
+"directWatchAutoHandoff" = "自动交接";
+"directWatchAutoHandoffAdvice" = "由 iPhone 采集读数。如果 iPhone 与传感器断开，Watch 会在几分钟内接管，并在 iPhone 可以再次采集时交还传感器。更换 Watch 前，请先关闭此功能，并在旧 Watch 上打开 xDrip。";
+"directWatchAutoHandoffNotSaved" = "无法保存更改，请重试。";
+"directWatchAutoNoAnswer" = "正在等待 Watch。请在 Watch 上打开一次 xDrip。";
+"directWatchAutoNoSensor" = "正在等待可用的 Libre 2 传感器。";
+"directWatchAutoNotMet" = "Watch 尚未识别此传感器。请在传感器和 iPhone 附近，在 Watch 上打开 xDrip 一分钟。";
+"directWatchAutoNotStarted" = "无法启动自动交接。请将其关闭后再重新打开。";
+"directWatchAutoOtherSetup" = "Watch 仍连接着 Dexcom 传感器。要使用自动交接，请移除该 Watch 连接。";
+"directWatchAutoOtherVersion" = "Watch 应用的版本不同。请从 iPhone 重新安装。";
+"directWatchAutoPaused" = "已暂停，直到手动切换后 iPhone 重新获得传感器。";
+"directWatchAutoPhoneHas" = "传感器由 iPhone 连接。Watch 已准备好接管。";
+"directWatchAutoSearching" = "正在等待传感器。";
+"directWatchAutoTurningOff" = "已关闭。正在等待 Watch 确认。";
+"directWatchAutoWatchHas" = "传感器由 Watch 连接。";
 
 // Libre 2 setup and diagnostics
 "Add Libre 2 Type" = "添加 Libre 2 类型";

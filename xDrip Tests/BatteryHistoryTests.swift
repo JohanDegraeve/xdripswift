@@ -27,6 +27,7 @@ final class BatteryHistoryTests: XCTestCase {
         for key in ["nightscoutFollowerGapFillCoverageV2", "nightscoutFollowerGapFillSite",
                     "nightscoutFollowerGapFillLastAuditEndDate", "careLinkTimestampRepairCompleted",
                     "careLinkPatientAliases", "pendingHealthKitReplacements", "healthKitSyncVersion",
+                    BgReadingsAccessor.stateKey(of: .nightscout), BgReadingsAccessor.stateKey(of: .dexcomShare), HealthKitManager.missedWatchReadingsKey,
                     "dexcomG7PairingCode-ABC", "dexcomG7BluetoothSlot-ABC", "m5StackWiFiPassword1",
                     "m5StackWiFiPassword2", "m5StackWiFiPassword3", "careLinkPassword",
                     "directWatch.configuration.v1", "g6Watch.configuration.v1", "directWatch.blockPhoneImport",

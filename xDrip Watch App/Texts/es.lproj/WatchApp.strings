@@ -140,3 +140,14 @@
 "directWatchPending" = "Pendientes";
 "directWatchKeepWatchAwakeForHandoff" = "Mantén esta pantalla encendida hasta que finalice el cambio.";
 "directWatchOpenPhoneForHandoff" = "Abre xDrip4iOS en el iPhone y mantén ambos dispositivos cerca.";
+"directWatchAutoAgeUnknown" = "Traspaso automático: esperando la próxima lectura del iPhone.";
+"directWatchAutoHolding" = "Traspaso automático: el Watch está recogiendo lecturas.";
+"directWatchAutoNotMet" = "El Watch aún no conoce este sensor. Abre xDrip en el Watch durante un minuto, cerca del sensor y del iPhone.";
+"directWatchAutoOff" = "El traspaso automático está desactivado.";
+"directWatchAutoRefusedLow" = "El iPhone conserva el sensor mientras la glucosa está baja. El Watch lo intentará de nuevo más tarde.";
+"directWatchAutoRefusedNoReading" = "El iPhone no tiene una lectura reciente. El Watch lo intentará de nuevo en un minuto.";
+"directWatchAutoRefusedNotConnected" = "El iPhone no está conectado al sensor. El Watch lo intentará de nuevo en un minuto.";
+"directWatchAutoRefusedTooSoon" = "El iPhone liberó el sensor hace unos minutos. El Watch lo intentará de nuevo más tarde.";
+"directWatchAutoReleased" = "Traspaso automático: esperando a que el iPhone recupere el sensor.";
+"directWatchAutoUnreadable" = "El traspaso automático se detuvo porque no se pudo leer su estado guardado. Desactívalo y vuelve a activarlo en el iPhone.";
+"directWatchAutoWaiting" = "Traspaso automático: listo para tomar el relevo del iPhone.";

@@ -190,6 +190,15 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     
     /// centralManager
     private var centralManager: CBCentralManager?
+
+    /// Nil while it isn't known yet.
+    var isBluetoothOn: Bool? {
+        switch centralManager?.state {
+        case .poweredOn: return true
+        case .poweredOff, .unauthorized, .unsupported: return false
+        default: return nil
+        }
+    }
     
     /// peripheral, gets value during connect
     private var peripheral: CBPeripheral?
@@ -363,7 +372,7 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         self.peripheral = peripheral
         peripheral.delegate = self
         if shouldTimeoutStalledConnectionSetup() { scheduleConnectTimeout(forgetDeviceOnTimeout: false) }
-        central.connect(peripheral, options: connectOptions)
+        requestConnection(to: peripheral, using: central)
     }
 
     @discardableResult private func finishKnownPeripheralRetry(_ peripheral: CBPeripheral, using central: CBCentralManager) -> Bool {
@@ -382,11 +391,26 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         retry?.finish(false)
     }
 
+    /// Every connect request of this class goes through here. Subclasses can delay or postpone it.
+    func requestConnection(to peripheral: CBPeripheral, using central: CBCentralManager) {
+        submitConnection(to: peripheral, using: central, startDelay: connectionStartDelay)
+    }
+
+    /// In seconds, for the next connect request.
+    var connectionStartDelay: Int { 0 }
+
+    /// With a start delay in seconds, the system waits that long before it looks for the peripheral.
+    final func submitConnection(to peripheral: CBPeripheral, using central: CBCentralManager, startDelay: Int = 0) {
+        var options = connectOptions
+        if startDelay > 0 { options[CBConnectPeripheralOptionStartDelayKey] = NSNumber(value: startDelay) }
+        central.connect(peripheral, options: options)
+    }
+
     /// Reconnect after an unexpected disconnect. Subclasses can override the
     /// policy without duplicating the disconnect bookkeeping in this base class.
     func reconnectAfterDisconnect(_ central: CBCentralManager) {
         if let ownPeripheral = self.peripheral {
-            central.connect(ownPeripheral, options: connectOptions)
+            requestConnection(to: ownPeripheral, using: central)
         }
     }
 
@@ -692,9 +716,11 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         if peripheral.state == .disconnected {
             trace("in stopScanAndconnect, trying to connect", log: log, category: ConstantsLog.categoryBlueToothTransmitter, type: .info, troubleshooting: .detailed(.bluetooth(.connecting)))
             
-            scheduleConnectTimeout(forgetDeviceOnTimeout: forgetDeviceOnTimeout)
+            // The system carries out a delayed request in its own time. The timeout would cancel it and start again without an end.
+            if connectionStartDelay == 0 { scheduleConnectTimeout(forgetDeviceOnTimeout: forgetDeviceOnTimeout) }
+            else { cancelConnectionTimer() }
             
-            centralManager?.connect(peripheral, options: connectOptions)
+            if let centralManager { requestConnection(to: peripheral, using: centralManager) }
             
         } else {
             if let newCentralManager = centralManager {
@@ -937,7 +963,7 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         }
         
         if !finishKnownPeripheralRetry(peripheral, using: central) {
-            centralManager?.connect(peripheral, options: connectOptions)
+            if let centralManager { requestConnection(to: peripheral, using: centralManager) }
         }
         
     }
@@ -1136,7 +1162,7 @@ class BluetoothTransmitter: NSObject, CBCentralManagerDelegate, CBPeripheralDele
                 break
             default:
                 // Reconnect restored peripheral to resume subscriptions after OS restore
-                central.connect(restoredPeripheral, options: connectOptions)
+                requestConnection(to: restoredPeripheral, using: central)
             }
         }
     }

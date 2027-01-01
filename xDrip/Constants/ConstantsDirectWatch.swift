@@ -38,6 +38,8 @@ enum ConstantsDirectWatch {
     static let nativeReadingDuplicateWindow: TimeInterval = 2.5 * 60
     static let localReadingRetention: TimeInterval = 12 * 3600
     static let maximumSyncBatchReadings = 72
+    /// A message holds 65,536 bytes. It has the readings twice, for older versions, and a few other things.
+    static let maximumSyncBatchBytes = 26_000
     static let maximumRecentCollectionSessions = 200
     static let minimumWatchBackfillAge: TimeInterval = 5 * 60
 

@@ -30,6 +30,62 @@ final class Libre2FrameAssemblerTests: XCTestCase {
         XCTAssertTrue(previous.isHistoricalCollection)
     }
 
+    private func withoutRawValueHistory(_ body: () throws -> Void) rethrows {
+        let defaults = UserDefaults.standard
+        let before = (defaults.previousRawGlucoseValues, defaults.previousRawTemperatureValues, defaults.previousTemperatureAdjustmentValues)
+        defer {
+            (defaults.previousRawGlucoseValues, defaults.previousRawTemperatureValues, defaults.previousTemperatureAdjustmentValues) = before
+        }
+        (defaults.previousRawGlucoseValues, defaults.previousRawTemperatureValues, defaults.previousTemperatureAdjustmentValues) = (nil, nil, nil)
+        try body()
+    }
+
+    /// The readings of one frame, by sensor minute.
+    private func readings(_ minute: Int, keepsHistory: Bool = true, raw: (Int) -> Int) -> [Int: GlucoseData] {
+        var frame = Data(repeating: 0, count: 44)
+        for (i, offset) in [0, 2, 4, 6, 7, 12, 15].enumerated() {
+            (frame[i * 4], frame[i * 4 + 1]) = (UInt8(raw(minute - offset) & 0xFF), UInt8(raw(minute - offset) >> 8))
+        }
+        frame[40] = UInt8(minute)
+        let arrival = Date(timeIntervalSince1970: 1_700_000_000)
+        let parsed = Libre2BLEUtilities.parseBLEData(frame, libre1DerivedAlgorithmParameters: nil, newestReadingDate: arrival)
+        if keepsHistory { Libre2BLEUtilities.commitRawValueHistory(from: parsed) }
+        return Dictionary(uniqueKeysWithValues: parsed.bleGlucose.map { (minute - Int((arrival.timeIntervalSince($0.timeStamp) / 60).rounded()), $0) })
+    }
+
+    func testReconstructedMinutesAreMeasuredInOneOfTheNextFrames() throws {
+        func raw(_ minute: Int) -> Int { 500 + minute * 37 % 1000 }
+        for keepsHistory in [false, true] {
+            try withoutRawValueHistory {
+                var measured: [Int: Double] = [:]
+                for minute in 102...106 {
+                    let readings = readings(minute, keepsHistory: keepsHistory, raw: raw)
+                    if minute == 102 { XCTAssertEqual(Set(readings.filter(\.value.isReconstructed).keys), [101, 99, 97]) }
+                    XCTAssertEqual(readings[minute]?.isReconstructed, false)
+                    for (minute, reading) in readings where !reading.isReconstructed { measured[minute] = measured[minute] ?? reading.glucoseLevelRaw }
+                }
+                for minute in 87...106 {
+                    XCTAssertEqual(try XCTUnwrap(measured[minute]), Double(raw(minute)) * ConstantsBloodGlucose.libreMultiplier, accuracy: 0.001, "\(minute)")
+                }
+            }
+        }
+    }
+
+    /// The frame of minute 101 is missed, and minute 102 has the same value as minute 94. The comparison then takes minute 93 for 101.
+    func testAValueOfAnotherMinuteIsNotAMeasuredOne() throws {
+        let special = [93: 1093, 94: 1094, 101: 1101, 102: 1094]
+        func raw(_ minute: Int) -> Int { special[minute] ?? 500 + minute * 37 % 1000 }
+        try withoutRawValueHistory {
+            _ = readings(100, raw: raw)
+            let wrong = try XCTUnwrap(readings(102, raw: raw)[101])
+            XCTAssertEqual(wrong.glucoseLevelRaw, 1093 * ConstantsBloodGlucose.libreMultiplier, accuracy: 0.001, "as before for the iPhone")
+            XCTAssertTrue(wrong.isReconstructed)
+            let right = try XCTUnwrap(readings(103, raw: raw)[101])
+            XCTAssertEqual(right.glucoseLevelRaw, 1101 * ConstantsBloodGlucose.libreMultiplier, accuracy: 0.001)
+            XCTAssertFalse(right.isReconstructed)
+        }
+    }
+
     func testFrameHistoryUsesTheSameSensorMinuteAsAnEarlierLiveFrame() {
         let earlierFrame = Date(timeIntervalSince1970: 1_700_000_000.25)
         let newerFrame = earlierFrame.addingTimeInterval(122)

@@ -6,7 +6,16 @@
 //  Copyright © 2026 Johan Degraeve. All rights reserved.
 //
 
+import Combine
 import SwiftUI
+
+extension View {
+    /// SwiftUI holds a lock during the action of `onReceive`, and needs the same lock when a setting changes. The app would hang if the
+    /// action waits for the Bluetooth queue while that queue writes a setting.
+    func onReceiveOutsideUpdate<P: Publisher>(_ publisher: P, perform action: @escaping () -> Void) -> some View where P.Failure == Never {
+        onReceive(publisher.receive(on: DispatchQueue.main)) { _ in DispatchQueue.main.async(execute: action) }
+    }
+}
 
 enum DirectWatchSensorReadiness {
     case warmingUp
@@ -76,6 +85,8 @@ struct DirectWatchSingleLinkSetupView: View {
         let syncOverride: @MainActor () -> Bool?
         let setSyncBlocked: @MainActor (Bool) -> Void
         let cancelQueuedHandoff: @MainActor () -> Void
+        /// Only for a Libre 2 sensor.
+        var autoHandoff: DirectWatchAutoHandoffPhone?
     }
 
     typealias Status = DirectWatchSingleLinkPhoneCoordinator.PhoneSetupStatus
@@ -91,6 +102,16 @@ struct DirectWatchSingleLinkSetupView: View {
     @State private var standbyAction: DirectWatchSingleLinkPolicy.StandbyAction?
     @State private var waitingForHandoff = false
     @State private var failedStandbyAction: DirectWatchSingleLinkPolicy.StandbyAction?
+    @State private var autoHandoff = AutoHandoff()
+
+    private struct AutoHandoff {
+        var isAvailable = false
+        var isOn = false
+        var status: String?
+        /// The Dexcom screen with its own button can be gone.
+        var canRemoveOtherSetup = false
+        var couldNotSave = false
+    }
 
     var body: some View {
         let (status, canExchange, handoffDirection, canHandoff, handoffQueued, queuedHandoffFailure, requiresNativeAlgorithm) = displayedStatus ?? readStatus()
@@ -185,14 +206,38 @@ struct DirectWatchSingleLinkSetupView: View {
                     else if readiness == nil && standbyAction == nil { Text(TextsDirectWatch.waitForPhoneSensor) }
                 }
             }
-            if status.isPrepared {
+            if autoHandoff.isAvailable {
+                Section {
+                    Toggle(TextsDirectWatch.autoHandoff, isOn: Binding(get: { autoHandoff.isOn }, set: { isOn in
+                        autoHandoff.isOn = isOn
+                        // Waits for the Bluetooth queue, so not during the action of a view. See `onReceiveOutsideUpdate`.
+                        DispatchQueue.main.async {
+                            let saved = liveControls.autoHandoff?.setOn(isOn) == true
+                            refreshStatus()
+                            autoHandoff.couldNotSave = !saved
+                        }
+                    }))
+                    if autoHandoff.canRemoveOtherSetup {
+                        Button(TextsDirectWatch.removeConnection, role: .destructive) {
+                            DispatchQueue.main.async {
+                                DirectWatchSettings.removeConnection()
+                                refreshStatus()
+                            }
+                        }
+                    }
+                } footer: {
+                    if autoHandoff.couldNotSave { Text(TextsDirectWatch.autoHandoffNotSaved) }
+                    else { Text(autoHandoff.status ?? TextsDirectWatch.autoHandoffAdvice) }
+                }
+            }
+            if status.isPrepared || autoHandoff.isOn {
                 DirectWatchUploadReadingsSection(
                     enabled: Binding(get: { cloudUploadEnabled }, set: { DirectWatchUploadReadingsSection.setEnabled($0) }),
                     rows: {
                         WatchManager.directWatchUploadRows(
                             for: liveControls.uploadServices,
-                            isPaused: status.phase == .standby || status.phase == .suspended || status.phase == .returned || status.phase == .returnConfirmationPending,
-                            isAvailable: liveControls.syncOverride() != nil
+                            isPaused: !autoHandoff.isOn && (status.phase == .standby || status.phase == .suspended || status.phase == .returned || status.phase == .returnConfirmationPending),
+                            isAvailable: autoHandoff.isOn || liveControls.syncOverride() != nil
                         )
                     }
                 )
@@ -223,13 +268,13 @@ struct DirectWatchSingleLinkSetupView: View {
             }
         }
         .directWatchSetupFormStyle()
-        .onAppear(perform: refreshStatus)
-        .onReceive(NotificationCenter.default.publisher(for: DirectWatchSettings.statusChanged).receive(on: DispatchQueue.main)) { _ in refreshStatus() }
-        .onReceive(Timer.publish(every: 5, on: .main, in: .common).autoconnect()) { _ in refreshStatus() }
-        .onReceive(UserDefaults.standard.publisher(for: \.activeSensorStartDate).receive(on: DispatchQueue.main)) { _ in refreshStatus() }
-        .onReceive(UserDefaults.standard.publisher(for: \.isMaster).receive(on: DispatchQueue.main)) { _ in refreshStatus() }
+        .onAppear { DispatchQueue.main.async(execute: refreshStatus) }
+        .onReceiveOutsideUpdate(NotificationCenter.default.publisher(for: DirectWatchSettings.statusChanged), perform: refreshStatus)
+        .onReceiveOutsideUpdate(Timer.publish(every: 5, on: .main, in: .common).autoconnect(), perform: refreshStatus)
+        .onReceiveOutsideUpdate(UserDefaults.standard.publisher(for: \.activeSensorStartDate), perform: refreshStatus)
+        .onReceiveOutsideUpdate(UserDefaults.standard.publisher(for: \.isMaster), perform: refreshStatus)
         .onChange(of: scenePhase) { phase in
-            if phase == .active { refreshStatus() }
+            if phase == .active { DispatchQueue.main.async(execute: refreshStatus) }
         }
     }
 
@@ -238,6 +283,11 @@ struct DirectWatchSingleLinkSetupView: View {
         displayedStatus = status
         connectionReport = status.policy.phase == .collecting ? liveControls.connectionReport() : nil
         statusNow = .now
+        if let phone = liveControls.autoHandoff {
+            autoHandoff = .init(isAvailable: phone.isAvailable, isOn: phone.isOn,
+                                 status: phone.status.map(TextsDirectWatch.autoHandoffOnPhone),
+                                 canRemoveOtherSetup: phone.status == .otherSetup)
+        }
     }
 
     private func changeStandby(_ requested: DirectWatchSingleLinkPolicy.StandbyAction) {
@@ -686,16 +736,16 @@ private struct DirectWatchToolsView: View {
         .colorScheme(.dark)
         .navigationTitle(TextsDirectWatch.testingLogs)
         .onAppear(perform: reload)
-        .onReceive(NotificationCenter.default.publisher(for: DirectWatchSettings.changed)) { _ in reload() }
-        .onReceive(NotificationCenter.default.publisher(for: DirectWatchSettings.statusChanged)) { _ in reload() }
-        .onReceive(NotificationCenter.default.publisher(for: DirectWatchSettings.logsChanged)) { _ in
+        .onReceiveOutsideUpdate(NotificationCenter.default.publisher(for: DirectWatchSettings.changed), perform: reload)
+        .onReceiveOutsideUpdate(NotificationCenter.default.publisher(for: DirectWatchSettings.statusChanged), perform: reload)
+        .onReceiveOutsideUpdate(NotificationCenter.default.publisher(for: DirectWatchSettings.logsChanged)) {
             let previous = lastLogsReceivedAt
             reload()
             if let receivedAt = lastLogsReceivedAt, receivedAt != previous {
                 highlightedReceipt = receivedAt
             }
         }
-        .onReceive(Timer.publish(every: 5, on: .main, in: .common).autoconnect()) { _ in reload() }
+        .onReceiveOutsideUpdate(Timer.publish(every: 5, on: .main, in: .common).autoconnect(), perform: reload)
         .task(id: requestThrottled) {
             guard requestThrottled else { return }
             do {

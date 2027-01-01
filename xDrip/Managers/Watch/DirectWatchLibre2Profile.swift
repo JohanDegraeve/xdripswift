@@ -35,6 +35,9 @@ struct DirectWatchLibre2Profile: Codable {
         counter >= unlockCounter && counter < UInt16.max
     }
 
+    /// A collection starts above what the iPhone used and above what this Watch reserved before, manually or automatically.
+    func startingCounter(reserved: UInt16?) -> UInt16 { max(unlockCounter, reserved ?? 0) }
+
     static func decode(_ data: Data, for binding: DirectWatchPolicyControls.Binding) -> Self? {
         guard let profile = try? JSONDecoder().decode(Self.self, from: data),
               profile.matches(binding) else { return nil }

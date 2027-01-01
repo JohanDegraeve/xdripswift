@@ -48,7 +48,11 @@ import Foundation
         return profile.matches(record)
     }
 
-    func start() { _ = resume(peripheralID: nil) }
+    /// A failure is logged, and trying again would not help.
+    func start() -> Bool {
+        _ = resume(peripheralID: nil)
+        return true
+    }
 
     func setBackfillStart(_ startedAt: Date) { backfillStart = startedAt }
 

@@ -4,6 +4,7 @@ import os
 
 #if canImport(CoreNFC)
 import CoreNFC
+import UIKit
 #endif
 
 @objcMembers
@@ -234,6 +235,15 @@ class CGMLibre2Transmitter: BluetoothTransmitter, CGMTransmitter {
     }
 
     #endif
+    override func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        #if os(iOS)
+        // Without Bluetooth the connection is gone, and no callback says so.
+        if central.state != .poweredOn { isUnlocked = false }
+        DirectWatchAutoHandoff.PhoneEvent.post(.bluetooth(isOn: central.state == .poweredOn))
+        #endif
+        super.centralManagerDidUpdateState(central)
+    }
+
     override func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         guard !isReleased else { return }
         #if os(iOS)
@@ -381,19 +391,34 @@ class CGMLibre2Transmitter: BluetoothTransmitter, CGMTransmitter {
             return
         }
 
+        #if os(iOS)
+        if DirectWatchAutoHandoff.isUnlockedAlready(isUnlocked, sensorUID: libreSensorUID,
+                                                     modeSensorUID: DirectWatchAutoHandoff.PhoneNumbers.shared.current?.sensorUID) {
+            trace("automatic handoff: this connection is unlocked already", log: log, category: ConstantsLog.categoryCGMLibre2, type: .info)
+            return
+        }
+        #endif
+
         let defaults = UserDefaults.standard
         let current = defaults.libreActiveSensorUnlockCount
-        guard current < UInt16.max, UInt32(current) + 1 <= UInt32.max - defaults.libreActiveSensorUnlockCode,
-              reserveNextUnlockCounter(current + 1) else {
+        guard current < UInt16.max else {
+            disconnect()
+            return
+        }
+        guard let next = nextUnlockCounter(after: current, sensorUID: libreSensorUID),
+              UInt32(next) <= UInt32.max - defaults.libreActiveSensorUnlockCode, reserveNextUnlockCounter(next) else {
             disconnect()
             return
         }
 
         #if os(iOS)
+        isUnlocked = true
+        refusalPacing.reset()
+        DirectWatchAutoHandoff.PhoneEvent.post(.unlock(next, previous: current))
         trace("sensorid as data =  %{public}@, patchinfo = %{public}@, unlockcode = %{public}@, unlockcount = %{public}@", log: log, category: ConstantsLog.categoryCGMLibre2, type: .info, libreSensorUID.hexEncodedString(), librePatchInfo.hexEncodedString(), UserDefaults.standard.libreActiveSensorUnlockCode.description, UserDefaults.standard.libreActiveSensorUnlockCount.description)
         
         #endif
-        let unLockPayLoad = Data(Libre2BLEUtilities.streamingUnlockPayload(sensorUID: libreSensorUID, info: librePatchInfo, enableTime: UserDefaults.standard.libreActiveSensorUnlockCode, unlockCount: UserDefaults.standard.libreActiveSensorUnlockCount))
+        let unLockPayLoad = Data(Libre2BLEUtilities.streamingUnlockPayload(sensorUID: libreSensorUID, info: librePatchInfo, enableTime: UserDefaults.standard.libreActiveSensorUnlockCode, unlockCount: next))
 
         // Queue the unlock directly after the notification subscription. Waiting for CoreBluetooth's
         // notification-state callback can delay it long enough for Libre 2 to disconnect.
@@ -405,6 +430,26 @@ class CGMLibre2Transmitter: BluetoothTransmitter, CGMTransmitter {
         }
     }
     
+    /// Returns nil when no safe number is known. The connection is then closed without an unlock.
+    func nextUnlockCounter(after current: UInt16, sensorUID: Data) -> UInt16? {
+        #if os(iOS)
+        switch DirectWatchAutoHandoff.PhoneNumbers.shared.next(
+            after: current, sensorUID: sensorUID, unlockCode: UserDefaults.standard.libreActiveSensorUnlockCode,
+            sensorStartDate: UserDefaults.standard.activeSensorStartDate
+        ) {
+        case .stock: break
+        case .number(let number): return number
+        case .refused(let refusal):
+            trace("automatic handoff: no unlock, %{public}@", log: log, category: ConstantsLog.categoryCGMLibre2, type: .info, refusal.rawValue)
+            DirectWatchAutoHandoff.PhoneEvent.post(.refused(refusal))
+            waitsBeforeReconnect = true
+            refusalPacing.refused(refusal)
+            return nil
+        }
+        #endif
+        return current + 1
+    }
+
     func reserveNextUnlockCounter(_ counter: UInt16) -> Bool {
         UserDefaults.standard.libreActiveSensorUnlockCount = counter
         return true
@@ -426,6 +471,16 @@ class CGMLibre2Transmitter: BluetoothTransmitter, CGMTransmitter {
         return super.matchesExpectedAdvertisement(peripheral, advertisementData: advertisementData, expectedName: expectedName)
     }
 
+    #if os(iOS)
+    /// Set while the iPhone lets go of the sensor for the Watch, or waits after a refused number without background time. Only used on the Bluetooth queue.
+    private var letsGoUntil: Date?
+    /// Set when no unlock number was available. Without a pause, the next connections would fail within the same minute.
+    private var waitsBeforeReconnect = false
+    private var refusalPacing = DirectWatchAutoHandoff.RefusalPacing()
+    /// An unlock number was sent on the current connection.
+    private var isUnlocked = false
+    #endif
+
     // A Core Bluetooth restoration can leave notifications enabled, but the
     // decryption session belongs to the old process. Reconnect for a fresh challenge.
     override func shouldReconnectRestoredPeripheral() -> Bool { usesGen2 }
@@ -436,13 +491,91 @@ class CGMLibre2Transmitter: BluetoothTransmitter, CGMTransmitter {
 
     override func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         guard !isReleased else { return }
+        #if os(iOS)
+        isUnlocked = false
+        #endif
         if usesGen2 {
             resetGen2Connection()
         }
+        DirectWatchAutoHandoff.PhoneEvent.post(.disconnected(DirectWatchAutoHandoff.describe(error)))
         super.centralManager(central, didDisconnectPeripheral: peripheral, error: error)
     }
 
+    #if os(iOS)
+    /// Lets the Watch see the sensor. The next request is submitted at once with a start delay, so iOS carries it out even
+    /// when the app is suspended. The caller ends the pause with `takeBack`. Nothing is saved: after a relaunch the iPhone
+    /// connects without a delay. Returns false when it isn't connected.
+    func letGo(for duration: TimeInterval) -> Bool {
+        runOnCentralQueueSync {
+            guard getConnectionStatus() == .connected else { return false }
+            letsGoUntil = Date().addingTimeInterval(duration)
+            disconnect()
+            return true
+        }
+    }
+
+    /// Replaces the delayed request with a normal one.
+    func takeBack() {
+        runOnCentralQueue { [weak self] in
+            guard let self, self.letsGoUntil != nil else { return }
+            self.letsGoUntil = nil
+            self.replaceDelayedRequest()
+        }
+    }
+
+    /// Without a request yet, the disconnect callback asks without a delay.
+    private func replaceDelayedRequest() {
+        guard getConnectionStatus() == .connecting, let id = deviceAddress.flatMap(UUID.init(uuidString:)) else { return }
+        Task { _ = await self.retryKnownPeripheralConnection(id) }
+    }
+
+    override var connectionStartDelay: Int {
+        let remaining = max(min(letsGoUntil?.timeIntervalSinceNow ?? 0, DirectWatchAutoHandoff.Limits.meetingPause), refusalPacing.startDelay)
+        return max(0, Int(remaining.rounded(.up)))
+    }
+
+    override func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        // The delay may be the reason. The stock class asks again after this.
+        letsGoUntil = nil
+        refusalPacing.reset()
+        isUnlocked = false
+        super.centralManager(central, didFailToConnect: peripheral, error: error)
+    }
+    #endif
+
+    /// The pause runs in the app and not as a start delay, because the system can carry out a delayed request minutes late.
+    private func reconnectAfterRefusal(_ central: CBCentralManager) {
+        let reconnect = { [weak self, weak central] (end: @escaping @MainActor () -> Void) in
+            // The request has to reach the system before the app is suspended.
+            defer { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { end() } }
+            guard let self, let central, !self.isReleased, self.getConnectionStatus() == .disconnected else { return }
+            self.reconnectAfterDisconnect(central)
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            // Without a request, nothing would wake the app again.
+            let time = DirectWatchAutoHandoff.BackgroundTime("Libre 2 reconnect") { [weak self] end in
+                guard let self else { return end() }
+                self.runOnCentralQueue { reconnect(end) }
+            }
+            let delay = DirectWatchAutoHandoff.Limits.refusedReconnectDelay
+            guard time.isRunning else {
+                // iOS can suspend the app at once, so it gets the request now, with a start delay.
+                return self.runOnCentralQueue {
+                    self.letsGoUntil = max(self.letsGoUntil ?? .distantPast, Date().addingTimeInterval(delay))
+                    reconnect {}
+                }
+            }
+            self.runOnCentralQueue(after: delay) { reconnect { time.end() } }
+        }
+    }
+
     override func reconnectAfterDisconnect(_ central: CBCentralManager) {
+        if waitsBeforeReconnect {
+            waitsBeforeReconnect = false
+            // A start delay needs no waiting app.
+            if refusalPacing.startDelay == 0 { return reconnectAfterRefusal(central) }
+        }
         guard gen2WaitingForCredentials else {
             super.reconnectAfterDisconnect(central)
             return
@@ -588,6 +721,8 @@ class CGMLibre2Transmitter: BluetoothTransmitter, CGMTransmitter {
             // teardown must not start another Libre session.
             self.isReleased = true
             #if os(iOS)
+            // No disconnect callback comes after this.
+            if self.isUnlocked { DirectWatchAutoHandoff.PhoneEvent.post(.disconnected(", released by the app")) }
             self.resetGen2Connection()
             #endif
             self.frameAssembler.reset()
@@ -683,6 +818,17 @@ class CGMLibre2Transmitter: BluetoothTransmitter, CGMTransmitter {
     ) {
         do {
             let decryptedFrame = Data(try Libre2BLEUtilities.decryptBLE(sensorUID: sensorUID, data: encryptedFrame))
+            if decryptedFrame.count > 41 {
+                #if os(watchOS)
+                if let id = deviceAddress.flatMap(UUID.init(uuidString:)) {
+                    let sensor = DirectWatchAutoHandoff.KnownSensor(uid: sensorUID, peripheralID: id)
+                    if DirectWatchAutoHandoff.KnownSensor.load() != sensor { sensor.save() }
+                }
+                #else
+                DirectWatchAutoHandoff.PhoneNumbers.shared.frameReceived(
+                    sensorMinute: UInt16(decryptedFrame[40...41]), sensorUID: sensorUID, at: frameArrivalDate)
+                #endif
+            }
 
             // Keep parser history and its downstream delegates on the main queue. Capturing the
             // arrival date above prevents a scheduling delay here from giving the frame a later
@@ -692,6 +838,7 @@ class CGMLibre2Transmitter: BluetoothTransmitter, CGMTransmitter {
 
                 self.processFrameOnMain(
                     decryptedFrame,
+                    sensorUID: sensorUID,
                     frameArrivalDate: frameArrivalDate,
                     assemblyDuration: assemblyDuration
                 )
@@ -705,6 +852,7 @@ class CGMLibre2Transmitter: BluetoothTransmitter, CGMTransmitter {
 
     private func processFrameOnMain(
         _ decryptedFrame: Data,
+        sensorUID: Data,
         frameArrivalDate: Date,
         assemblyDuration: TimeInterval
     ) {
@@ -745,6 +893,13 @@ class CGMLibre2Transmitter: BluetoothTransmitter, CGMTransmitter {
         var copy = parsedBLEData.bleGlucose
         cgmTransmitterDelegate?.cgmTransmitterInfoReceived(glucoseData: &copy, transmitterBatteryInfo: nil, sensorAge: TimeInterval(minutes: Double(parsedBLEData.sensorTimeInMinutes)))
         cGMLibre2TransmitterDelegate?.received(sensorTimeInMinutes: Int(parsedBLEData.sensorTimeInMinutes), from: self)
+        #if os(iOS)
+        // A frame without a usable value doesn't show that the iPhone can collect.
+        if let newest = parsedBLEData.bleGlucose.first, newest.glucoseLevelRaw > 0 {
+            DirectWatchAutoHandoff.PhoneNumbers.shared.readingAccepted(sensorUID: sensorUID, at: frameArrivalDate)
+        }
+        DirectWatchAutoHandoff.PhoneEvent.post(.frame(sensorMinute: parsedBLEData.sensorTimeInMinutes))
+        #endif
     }
 
     private func formatted(_ value: TimeInterval?) -> String {
@@ -836,6 +991,13 @@ extension CGMLibre2Transmitter: LibreNFCDelegate {
             UserDefaults.standard.libreSensorUID = sensorUID
             UserDefaults.standard.librePatchInfo = patchInfo
             UserDefaults.standard.libreActiveSensorUnlockCount = 0
+            #if os(iOS)
+            // The scan can have repaired what the pause was for.
+            let isPaused = self.letsGoUntil != nil || self.refusalPacing.startDelay > 0
+            self.letsGoUntil = nil
+            self.refusalPacing.reset()
+            if isPaused { self.replaceDelayedRequest() }
+            #endif
 
             var calibrationFRAM = fram
             if fromSetup || sensorType.decryptIfPossibleAndNeeded(rxBuffer: &calibrationFRAM, headerLength: 0, log: self.log,

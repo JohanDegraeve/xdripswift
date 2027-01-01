@@ -10,6 +10,7 @@ import Combine
 import CoreData
 import Foundation
 import OSLog
+import UIKit
 import WatchConnectivity
 import WidgetKit
 
@@ -31,6 +32,8 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
     /// Returns only identities confirmed in the phone's persistent glucose store.
     var importDirectWatchReadings: (([DirectWatchBgReading]) -> [String])?
     private var directWatchObservers: [NSObjectProtocol] = []
+    /// Runs while the iPhone lets go of the sensor for the Watch.
+    @MainActor private var meetingPause: Task<Void, Never>?
     private var lastWatchUploadStatus: [DirectWatchUploadService: DirectWatchUploadServiceStatus] = [:]
     private static let directWatchUploadSettingsKeys: [UserDefaults.Key] = [
         .nightscoutUrl, .nightscoutPort, .nightscoutAPIKey, .nightscoutToken, .nightscoutUseSchedule, .nightscoutSchedule,
@@ -38,11 +41,16 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         .uploadReadingstoDexcomShare, .dexcomShareAccountName, .dexcomSharePassword, .dexcomShareUploadSerialNumber,
         .useUSDexcomShareurl, .dexcomShareUploadUseSchedule, .dexcomShareUploadSchedule, .isMaster, .bloodGlucoseUnitIsMgDl
     ]
+    /// They change how often the Watch uploads during an automatic handoff.
+    private static let uploadSpacingKeys: [UserDefaults.Key] = [.storeFrequentReadingsInNightscout, .useFiveMinuteReadings]
     private var directWatchConfigurationSendScheduled = false
     private var directWatchConfigurationHasPublished = false
     @MainActor private var lastPublishedLibreStandbyGeneration: String?
     private var singleLinkSettingsRefreshPending = false
     let singleLink: DirectWatchSingleLinkPhoneCoordinator
+    let autoHandoff: DirectWatchAutoHandoffPhone
+    private var autoHandoffTransfer: WCSessionUserInfoTransfer?
+    private var autoHandoffMessages = 0
 
     // MARK: - private properties
 
@@ -134,8 +142,15 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         self.singleLink = DirectWatchSingleLinkPhoneCoordinator(
             session: session, coreDataManager: coreDataManager, sensorsAccessor: sensorsAccessor
         )
+        // Created on main, like the rest of this class.
+        self.autoHandoff = MainActor.assumeIsolated {
+            DirectWatchAutoHandoffPhone(directory: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
+                                         numbers: .shared)
+        }
 
         super.init()
+
+        MainActor.assumeIsolated { connectAutoHandoff() }
 
         singleLink.requestConfigurationRefresh = { [weak self] in
             self?.sendDirectWatchConfiguration(refreshSingleLink: true)
@@ -153,7 +168,7 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         // add observer to sync to the watch once the device status was updated
         UserDefaults.standard.addObserver(self, forKeyPath: UserDefaults.Key.nightscoutDeviceStatusWasUpdated.rawValue, options: .new, context: nil)
         UserDefaults.standard.addObserver(self, forKeyPath: UserDefaults.Key.activeSensorTransmitterId.rawValue, options: .new, context: nil)
-        for key in Self.directWatchUploadSettingsKeys {
+        for key in Self.directWatchUploadSettingsKeys + Self.uploadSpacingKeys {
             UserDefaults.standard.addObserver(self, forKeyPath: key.rawValue, options: .new, context: nil)
         }
 
@@ -161,6 +176,7 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
             guard let self else { return }
             self.singleLink.fenceRecovery()
             Task { await self.retrySingleLinkRevocation() }
+            DispatchQueue.main.async { self.autoHandoff.sensorWasScanned() }
         }
 
         careLinkStatusObserver = CareLinkAccountState.shared.$snapshot
@@ -204,6 +220,124 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         })
     }
 
+    /// Later, because a sensor that the user removes is still there during the callback.
+    func sensorLinkMayHaveChanged() {
+        DispatchQueue.main.async { [weak self] in self?.autoHandoff.linkMayHaveChanged() }
+    }
+
+    @MainActor private func connectAutoHandoff() {
+        autoHandoff.readSensor = { [weak self] in
+            guard let self else { return .unknown }
+            return DirectWatchLibre2Phone.automaticSensor(
+                manager: self.bluetoothPeripheralManager, readActiveSensor: { try self.sensorsAccessor.activeSensor() },
+                watchID: DirectWatchSingleLinkPhoneCoordinator.selectedWatchID(for: self.session),
+                savedSerial: self.autoHandoff.savedSerial)
+        }
+        autoHandoff.isManualHandoffActive = { DirectWatchSettings.requiresLibreReturnBeforePhoneConnection }
+        autoHandoff.hasOtherSetup = { DirectWatchSettings.configuration != nil }
+        autoHandoff.readLink = { [weak self] in DirectWatchLibre2Phone.isLinkEnabled(self?.bluetoothPeripheralManager?.getBluetoothPeripherals()) }
+        autoHandoff.readBluetooth = { [weak self] in
+            (self?.bluetoothPeripheralManager?.getCGMTransmitter() as? CGMLibre2Transmitter)?.isBluetoothOn
+        }
+        autoHandoff.isStillInUse = { [weak self] profile in
+            guard let self, let sensor = self.sensorsAccessor.fetchActiveSensor() else { return false }
+            return DirectWatchLibre2Phone.isInUse(profile, sensorSessionID: sensor.id, watchID: DirectWatchSingleLinkPhoneCoordinator.selectedWatchID(for: self.session))
+        }
+        autoHandoff.readSettings = { [weak self] in
+            guard let self, let profile = self.autoHandoff.settingsProfile else { return nil }
+            return self.singleLink.automaticHandoffSettings(for: profile.binding)
+        }
+        autoHandoff.readEssentials = { [weak self] in
+            guard let self, let profile = self.autoHandoff.settingsProfile else { return nil }
+            return self.singleLink.automaticHandoffEssentials(for: profile.binding)
+        }
+        autoHandoff.readSensorTime = { [weak self] id in
+            guard let self else { throw CancellationError() }
+            return try SensorsAccessor.sensor(id: id, in: self.coreDataManager.mainManagedObjectContext).map { ($0.startDate, $0.endDate) }
+        }
+        autoHandoff.latestReading = { [weak self] in
+            guard let self, let sensor = self.sensorsAccessor.fetchActiveSensor() else { return nil }
+            return self.bgReadingsAccessor.last(forSensor: sensor, includingSuppressed: true).map { ($0.finalValue, $0.timeStamp) }
+        }
+        autoHandoff.lowLimit = { [weak self] in
+            // Zero until the user changes it.
+            let mark = UserDefaults.standard.lowMarkValue
+            let limit = mark > 0 ? mark : ConstantsBGGraphBuilder.defaultLowMarkInMgdl
+            guard let self else { return limit }
+            let alerts = DirectWatchPhoneSettings.directWatchAlertSettings(coreDataManager: self.coreDataManager)
+            return [alerts.lowSchedule, alerts.urgentLowSchedule].compactMap { DirectWatchAlertEntry.current(in: $0, at: Date())?.threshold }
+                .reduce(limit, max)
+        }
+        autoHandoff.letGo = { [weak self] duration in
+            guard let transmitter = self?.bluetoothPeripheralManager?.getCGMTransmitter() as? CGMLibre2Transmitter,
+                  transmitter.letGo(for: duration) else { return false }
+            // Otherwise iOS could suspend the app at once, and carry out the delayed request minutes late.
+            let time = DirectWatchAutoHandoff.BackgroundTime("Libre 2 pause")
+            let start = Date()
+            self?.meetingPause = Task { @MainActor in
+                while !Task.isCancelled, !DirectWatchAutoHandoff.endsMeeting(startedAt: start, now: Date(),
+                                                                              backgroundTime: UIApplication.shared.backgroundTimeRemaining) {
+                    try? await Task.sleep(for: .seconds(1))
+                }
+                if !Task.isCancelled {
+                    self?.autoHandoff.journal.write("asking for the sensor again after \(Int(Date().timeIntervalSince(start))) s", at: Date())
+                    self?.autoHandoff.takeBack()
+                }
+                time.end()
+            }
+            return true
+        }
+        autoHandoff.takeBack = { [weak self] in
+            self?.meetingPause?.cancel()
+            guard let transmitter = self?.bluetoothPeripheralManager?.getCGMTransmitter() as? CGMLibre2Transmitter else { return }
+            // Replacing the request takes a few seconds, and the app must not be suspended before it is done.
+            let time = DirectWatchAutoHandoff.BackgroundTime("Libre 2 reconnect")
+            transmitter.takeBack()
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(6))
+                time.end()
+            }
+        }
+        autoHandoff.readStockNumber = { sensorUID, unlockCode in
+            let defaults = UserDefaults.standard
+            return defaults.libreSensorUID == sensorUID && defaults.libreActiveSensorUnlockCode == unlockCode ? defaults.libreActiveSensorUnlockCount : 0
+        }
+        autoHandoff.raiseStockNumber = { number, sensorUID in
+            let defaults = UserDefaults.standard
+            guard defaults.libreSensorUID == sensorUID else { return }
+            defaults.libreActiveSensorUnlockCount = max(defaults.libreActiveSensorUnlockCount, number)
+        }
+        autoHandoff.send = { [weak self] payload in
+            guard let self, self.session.activationState == .activated else { return false }
+            self.autoHandoffMessages += 1
+            let message = self.autoHandoffMessages
+            // The queued copy survives a Watch that is away. Only the newest one matters.
+            self.autoHandoffTransfer?.cancel()
+            self.autoHandoffTransfer = nil
+            guard self.session.isReachable else {
+                self.autoHandoffTransfer = self.session.transferUserInfo(payload)
+                return true
+            }
+            self.session.sendMessage(payload, replyHandler: nil, errorHandler: { [weak self] _ in
+                DispatchQueue.main.async {
+                    // A newer message replaces this one.
+                    guard let self, self.autoHandoffMessages == message else { return }
+                    self.autoHandoffTransfer = self.session.transferUserInfo(payload)
+                }
+            })
+            return true
+        }
+        autoHandoff.sendLive = { [weak self] payload in
+            guard let self, self.session.activationState == .activated, self.session.isReachable else { return }
+            self.session.sendMessage(payload, replyHandler: nil, errorHandler: nil)
+        }
+        directWatchObservers.append(NotificationCenter.default.addObserver(
+            forName: DirectWatchAutoHandoff.PhoneEvent.notification, object: nil, queue: .main) { [weak self] notification in
+            guard let event = notification.userInfo?["event"] as? DirectWatchAutoHandoff.PhoneEvent else { return }
+            MainActor.assumeIsolated { self?.autoHandoff.handle(event) }
+        })
+    }
+
     private func requestReportLog(requestID: String, deadline: TimeInterval, data: Data = Data(), totalBytes: Int? = nil) {
         guard ProcessInfo.processInfo.systemUptime < deadline else { return }
         let payload: [String: Any] = ["directWatchRequestLogs": true, DirectWatchLogReply.requestIDKey: requestID,
@@ -229,8 +363,13 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
     private func importDirectWatchLog(_ data: Data, requestID: String?) {
         do {
             guard !data.isEmpty, data.count <= DirectWatchLogReply.maximumBytes else { throw CocoaError(.fileReadCorruptFile) }
-            try data.write(to: DirectWatchSettings.receivedLogURL, options: .atomic)
-            DispatchQueue.main.async { DirectWatchSettings.recordLogsReceived(requestID: requestID, data: data) }
+            DispatchQueue.main.async {
+                let data = self.autoHandoff.journal.appended(to: data)
+                do {
+                    try data.write(to: DirectWatchSettings.receivedLogURL, options: .atomic)
+                    DirectWatchSettings.recordLogsReceived(requestID: requestID, data: data)
+                } catch { DirectWatchSettings.recordLogRequest(queued: false, requestID: requestID) }
+            }
         } catch {
             DispatchQueue.main.async { DirectWatchSettings.recordLogRequest(queued: false, requestID: requestID) }
             trace("Direct to Watch log import failed: %{public}@", log: log, category: ConstantsLog.categoryWatchManager, type: .error, error.localizedDescription)
@@ -333,6 +472,7 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         ) {
         case .refresh(let change):
             DirectWatchSettings.saveSetup(change)
+            autoHandoff.refresh()
             return
         case .publish(let availableConfiguration, let hasSetup, let availabilityChanged):
             configuration = availableConfiguration
@@ -345,6 +485,8 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
             // override a newer ready configuration received through another WCSession channel.
             DirectWatchSettings.advanceRevision()
         }
+        // Its settings need the final revision. The Watch would refuse them after the general ones below.
+        autoHandoff.refresh()
         UserDefaults.standard.set(unavailableReason, forKey: DirectWatchSettings.unavailableReasonKey)
         if advanceAvailabilityRevision {
             NotificationCenter.default.post(name: DirectWatchSettings.statusChanged, object: nil)
@@ -369,6 +511,8 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
         let cloudUploadRequested = defaults.bool(forKey: DirectWatchUploadSettings.enabledKey)
         let cloudUploadEnabled = (isConfigured || returnedGrant != nil) && cloudUploadRequested
         payload[DirectWatchUploadSettings.enabledKey] = cloudUploadEnabled
+        // The value above is also false when only the setup is missing. This one is the user's choice.
+        payload[DirectWatchUploadSettings.allowedKey] = cloudUploadRequested
 
         let (nightscout, credentials) = DirectWatchPhoneSettings.nightscoutConfiguration(
             defaults, cloudUploadEnabled: cloudUploadEnabled, returnedGrantID: returnedGrant?.id
@@ -427,10 +571,14 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
             if let services = payload[DirectWatchUploadSettings.statusKey] as? [String: [String: Any]] {
                 self.traceWatchUploadStatus(services)
             }
+            let autoReport = DirectWatchAutoHandoff.WatchReport.decode(payload)
+            if let autoReport { self.autoHandoff.receive(autoReport) }
+            if let request = DirectWatchAutoHandoff.MeetingRequest.decode(payload) { self.autoHandoff.receive(request) }
             guard let data = payload["directWatchReadings"] as? Data, data.count <= 100_000,
                   let readings = try? JSONDecoder().decode([DirectWatchBgReading].self, from: data),
                   contextFence == nil ? readings.count <= ConstantsDirectWatch.maximumSyncBatchReadings : readings.count == 1 else {
-                reply?(DirectWatchCompatibility.outgoing(DirectWatchSettings.collectionControl?.payload ?? [:]))
+                reply?(DirectWatchCompatibility.outgoing(DirectWatchSettings.collectionControl?.payload ?? [:])
+                    .merging(self.autoHandoff.replyPayload(to: autoReport), uniquingKeysWith: { _, new in new }))
                 return
             }
             let singleLinkGrant = self.singleLink.verifiedCollectingSingleLinkGrant()
@@ -457,7 +605,11 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
                           readings.filter(\.isWatchBackfill).count.description, blocked.description,
                           max(0, readings.count - blocked - acknowledged.count).description)
                 }
+                let refused = DirectWatchSettings.readingImportBlocked ? [] : self.autoHandoff.sort(
+                    admitted, activeSensorID: self.sensorsAccessor.fetchActiveSensor()?.id).refused
                 let response = DirectWatchCompatibility.outgoing(feedback.merging(DirectWatchSettings.collectionControl?.payload ?? [:], uniquingKeysWith: { _, new in new }))
+                    .merging(self.autoHandoff.replyPayload(to: autoReport), uniquingKeysWith: { _, new in new })
+                    .merging(refused.isEmpty ? [:] : [DirectWatchAutoHandoff.refusedReadingsKey: refused], uniquingKeysWith: { _, new in new })
                 if let reply { reply(response) }
                 else if !acknowledged.isEmpty || wantsBatchFeedback { self.session.transferUserInfo(response) }
                 trace("Direct to Watch batch received: %{public}@ readings, %{public}@ acknowledged", log: self.log, category: ConstantsLog.categoryWatchManager, type: .info, readings.count.description, acknowledged.count.description)
@@ -488,6 +640,8 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
                 DirectWatchSettings.advanceRevision()
                 self?.sendDirectWatchConfiguration(refreshSingleLink: true)
             }
+        } else if Self.uploadSpacingKeys.contains(key) {
+            DispatchQueue.main.async { [weak self] in self?.autoHandoff.refresh() }
         }
     }
 
@@ -868,7 +1022,7 @@ final class WatchManager: NSObject, ObservableObject, @unchecked Sendable {
 
     deinit {
         directWatchObservers.forEach { NotificationCenter.default.removeObserver($0) }
-        for key in Self.directWatchUploadSettingsKeys {
+        for key in Self.directWatchUploadSettingsKeys + Self.uploadSpacingKeys {
             UserDefaults.standard.removeObserver(self, forKeyPath: key.rawValue)
         }
         UserDefaults.standard.removeObserver(self, forKeyPath: UserDefaults.Key.nightscoutDeviceStatusWasUpdated.rawValue)
@@ -1189,6 +1343,21 @@ enum DirectWatchPhoneSettings {
         let token = defaults.nightscoutToken?.trimmingCharacters(in: .whitespacesAndNewlines).toNilIfLength0()
         let isReady = defaults.dataFlowPolicy.exportsGlucoseToNightscout && destination != nil && (apiKey != nil || token != nil)
         return (destination, apiKey, token, isReady)
+    }
+
+    /// The Watch may have sent an automatic reading to the address before a change. The new one doesn't have it.
+    static func isSent(_ reading: DirectWatchBgReading, to service: DirectWatchUploadService, _ defaults: UserDefaults = .standard) -> Bool {
+        guard (service == .nightscout ? reading.watchNightscoutOwned : reading.watchDexcomShareOwned) == true else { return false }
+        guard reading.isAutomatic == true else { return true }
+        let destination: String
+        switch service {
+        case .nightscout:
+            destination = DirectWatchUploadDestination.name(nightscoutUploadSettings(defaults).destination)
+        case .dexcomShare:
+            let share = dexcomShareUploadSettings(defaults)
+            destination = DirectWatchUploadDestination.name(share.baseURL, share.username, share.serialNumber)
+        }
+        return reading.uploadDestinations?.contains(destination) == true
     }
 
     private static func providerEnabledSince(_ key: String, eligible: Bool, in defaults: UserDefaults) -> Date {

@@ -138,6 +138,21 @@
 "directWatchOpenWatchForHandoff" = "El cambio comienza cuando el Watch está disponible. Mantén xDrip4iOS abierto y la pantalla del Watch encendida hasta que termine.";
 "directWatchCheckWatchForStandby" = "Comprueba que el Watch esté enlazado y que tenga instalada la app xDrip4iOS.";
 "directWatchChecking" = "Comprobando";
+"directWatchAutoAgeUnknown" = "Traspaso automático: esperando la próxima lectura del iPhone.";
+"directWatchAutoHandoff" = "Traspaso automático";
+"directWatchAutoHandoffAdvice" = "El iPhone recoge las lecturas. Si pierde el sensor, el Watch toma el relevo en unos minutos y devuelve el sensor cuando el iPhone puede volver a recoger lecturas. Antes de cambiar a otro Watch, desactiva esto y abre xDrip en el antiguo.";
+"directWatchAutoHandoffNotSaved" = "No se pudo guardar el cambio. Inténtalo de nuevo.";
+"directWatchAutoNoAnswer" = "Esperando al Watch. Abre xDrip en él una vez.";
+"directWatchAutoNoSensor" = "Esperando un sensor Libre 2 utilizable.";
+"directWatchAutoNotMet" = "El Watch aún no conoce este sensor. Abre xDrip en el Watch durante un minuto, cerca del sensor y del iPhone.";
+"directWatchAutoNotStarted" = "No se pudo iniciar el traspaso automático. Desactívalo y vuelve a activarlo.";
+"directWatchAutoOtherSetup" = "El Watch sigue conectado a un sensor Dexcom. Elimina esa conexión del Watch para usar el traspaso automático.";
+"directWatchAutoOtherVersion" = "La app del Watch es de otra versión. Instálala de nuevo desde el iPhone.";
+"directWatchAutoPaused" = "En pausa hasta que el iPhone recupere el sensor tras el cambio manual.";
+"directWatchAutoPhoneHas" = "El iPhone tiene el sensor. El Watch está listo para tomar el relevo.";
+"directWatchAutoSearching" = "Esperando el sensor.";
+"directWatchAutoTurningOff" = "Desactivado. Esperando la confirmación del Watch.";
+"directWatchAutoWatchHas" = "El Watch tiene el sensor.";
 
 // Libre 2 setup and diagnostics
 "Add Libre 2 Type" = "Añadir tipo de Libre 2";

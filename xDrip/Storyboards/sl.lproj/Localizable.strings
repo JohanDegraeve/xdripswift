@@ -138,6 +138,21 @@
 "directWatchOpenWatchForHandoff" = "Preklop se začne, ko je ura dosegljiva. Na uri pustite xDrip4iOS odprt in zaslon vklopljen do konca.";
 "directWatchCheckWatchForStandby" = "Preverite, ali je ura seznanjena in ali je na njej nameščen xDrip4iOS.";
 "directWatchChecking" = "Preverjanje";
+"directWatchAutoAgeUnknown" = "Samodejna predaja: čakanje na naslednji odčitek iPhona.";
+"directWatchAutoHandoff" = "Samodejna predaja";
+"directWatchAutoHandoffAdvice" = "iPhone zbira odčitke. Če izgubi senzor, ga Watch prevzame v nekaj minutah in ga vrne, ko lahko iPhone znova zbira. Preden zamenjate Watch, to izklopite in na starem odprite xDrip.";
+"directWatchAutoHandoffNotSaved" = "Spremembe ni bilo mogoče shraniti. Poskusite znova.";
+"directWatchAutoNoAnswer" = "Čakanje na Watch. Na njem enkrat odprite xDrip.";
+"directWatchAutoNoSensor" = "Čakanje na uporaben senzor Libre 2.";
+"directWatchAutoNotMet" = "Watch tega senzorja še ne pozna. Za eno minuto odprite xDrip na Watch, blizu senzorja in iPhona.";
+"directWatchAutoNotStarted" = "Samodejne predaje ni bilo mogoče zagnati. Izklopite jo in znova vklopite.";
+"directWatchAutoOtherSetup" = "Watch je še povezan s senzorjem Dexcom. Za uporabo samodejne predaje odstranite to povezavo Watch.";
+"directWatchAutoOtherVersion" = "Aplikacija Watch je druge različice. Znova jo namestite z iPhona.";
+"directWatchAutoPaused" = "Začasno ustavljeno, dokler iPhone po ročnem preklopu ne dobi senzorja nazaj.";
+"directWatchAutoPhoneHas" = "iPhone ima senzor. Watch je pripravljen na prevzem.";
+"directWatchAutoSearching" = "Čakanje na senzor.";
+"directWatchAutoTurningOff" = "Izklopljeno. Čakanje na potrditev z Watch.";
+"directWatchAutoWatchHas" = "Watch ima senzor.";
 
 // Libre 2 setup and diagnostics
 "Add Libre 2 Type" = "Dodaj vrsto Libre 2";

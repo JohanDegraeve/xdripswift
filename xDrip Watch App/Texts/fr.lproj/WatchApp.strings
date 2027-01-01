@@ -46,17 +46,17 @@
 "directWatchCGMType" = "Type de MCG";
 
 // Direct to Watch setup and diagnosis
-"directWatchAcceptPairing" = "Acceptez le jumelage Bluetooth sur le Watch";
-"directWatchAddOnPhone" = "Ajoutez le Watch depuis l’écran de l’émetteur sur l’iPhone.";
+"directWatchAcceptPairing" = "Acceptez le jumelage Bluetooth sur la Watch";
+"directWatchAddOnPhone" = "Ajoutez la Watch depuis l’écran de l’émetteur sur l’iPhone.";
 "directWatchAuthenticating" = "Authentification de l’émetteur";
 "directWatchAway" = "Hors portée";
 "directWatchBackgroundLimit" = "Limite Bluetooth en arrière-plan de watchOS atteinte. Ouvrez cette app pour la réinitialiser.";
 "directWatchBlePaused" = "BLE en pause";
 "directWatchBluetoothErrorFormat" = "Bluetooth de l’émetteur : %@";
 "directWatchBluetoothRejected" = "Connexion Bluetooth refusée , utilisez %@";
-"directWatchBluetoothUnavailableFormat" = "Bluetooth du Watch indisponible (%d)";
+"directWatchBluetoothUnavailableFormat" = "Bluetooth de la Watch indisponible (%d)";
 "directWatchCgm" = "MCG";
-"directWatchCheckConnection" = "Ouvrez %@ sur le Watch pour vérifier la connexion.";
+"directWatchCheckConnection" = "Ouvrez %@ sur la Watch pour vérifier la connexion.";
 "directWatchCheckSensor" = "Vérifiez le capteur actif dans %@ sur l’iPhone.";
 "directWatchChecking" = "Vérification";
 "directWatchCheckingDiscovery" = "Vérification de la détection";
@@ -140,3 +140,14 @@
 "directWatchPending" = "En attente";
 "directWatchKeepWatchAwakeForHandoff" = "Gardez cet écran allumé jusqu’à la fin du transfert.";
 "directWatchOpenPhoneForHandoff" = "Ouvrez xDrip4iOS sur l’iPhone et gardez les deux appareils à proximité.";
+"directWatchAutoAgeUnknown" = "Relais automatique : en attente de la prochaine mesure de l’iPhone.";
+"directWatchAutoHolding" = "Relais automatique : la Watch collecte.";
+"directWatchAutoNotMet" = "La Watch ne connaît pas encore ce capteur. Ouvrez xDrip sur la Watch pendant une minute, près du capteur et de l’iPhone.";
+"directWatchAutoOff" = "Le relais automatique est désactivé.";
+"directWatchAutoRefusedLow" = "L’iPhone garde le capteur tant que la glycémie est basse. La Watch réessaiera plus tard.";
+"directWatchAutoRefusedNoReading" = "L’iPhone n’a pas de mesure récente. La Watch réessaiera dans une minute.";
+"directWatchAutoRefusedNotConnected" = "L’iPhone n’est pas connecté au capteur. La Watch réessaiera dans une minute.";
+"directWatchAutoRefusedTooSoon" = "L’iPhone a libéré le capteur il y a quelques minutes. La Watch réessaiera plus tard.";
+"directWatchAutoReleased" = "Relais automatique : en attente que l’iPhone reprenne le capteur.";
+"directWatchAutoUnreadable" = "Le relais automatique s’est arrêté, car son état enregistré n’a pas pu être lu. Désactivez-le puis réactivez-le sur l’iPhone.";
+"directWatchAutoWaiting" = "Relais automatique : prêt à prendre le relais de l’iPhone.";

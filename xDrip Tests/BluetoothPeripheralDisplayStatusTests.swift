@@ -286,7 +286,40 @@ final class BluetoothPeripheralDisplayStatusTests: XCTestCase {
 
         XCTAssertFalse(original === replacement)
         XCTAssertEqual(replacement.maxSensorAgeInDays(), 15.5)
+        XCTAssertFalse(replacement.letGo(for: 1), "not connected, so there is no pause for the Watch")
         manager.setBluetoothTransmitterToNil(forBluetoothPeripheral: sensor)
+    }
+
+    /// The automatic handoff goes on while the user has turned the sensor off, and ends when they remove it.
+    @MainActor func testOnlyARemovedLibre2EndsTheAutomaticHandoff() {
+        let defaults = UserDefaults.standard
+        let before = (defaults.isMaster, defaults.suppressUnLockPayLoad)
+        defer { (defaults.isMaster, defaults.suppressUnLockPayLoad) = before }
+        (defaults.isMaster, defaults.suppressUnLockPayLoad) = (true, false)
+        let coreDataManager = CoreDataManager(inMemoryModelName: ConstantsCoreData.modelName)
+        let delegate = ConnectionStatusCGMDelegateStub()
+        let manager = BluetoothPeripheralManager(coreDataManager: coreDataManager, cgmTransmitterDelegate: delegate, messageHandler: { _, _ in },
+                                                 heartBeatFunction: nil, cgmTransmitterInfoChanged: {})
+        let context = coreDataManager.mainManagedObjectContext
+        let sensor = Sensor(startDate: Date(), nsManagedObjectContext: context)
+        let libre2 = Libre2(address: UUID().uuidString, name: "test", alias: nil, nsManagedObjectContext: context)
+        let earlier = Libre2(address: UUID().uuidString, name: "earlier", alias: nil, nsManagedObjectContext: context)
+        for (entry, serial) in [(libre2, "current"), (earlier, "earlier")] {
+            entry.blePeripheral.sensorSerialNumber = serial
+            entry.blePeripheral.shouldconnect = false
+            manager.bluetoothPeripherals.append(entry)
+            manager.bluetoothTransmitters.append(nil)
+        }
+        func isUnavailable(_ manager: BluetoothPeripheralManager?, savedSerial: String? = "current") -> Bool {
+            if case .unavailable = DirectWatchLibre2Phone.automaticSensor(manager: manager, readActiveSensor: { sensor }, watchID: "watch",
+                                                                          savedSerial: savedSerial) { return true }
+            return false
+        }
+        XCTAssertFalse(isUnavailable(manager), "only turned off")
+        manager.deleteBluetoothPeripheral(bluetoothPeripheral: libre2)
+        XCTAssertTrue(isUnavailable(manager), "the entry of an earlier sensor doesn't matter")
+        XCTAssertFalse(isUnavailable(manager, savedSerial: nil), "no saved mode")
+        XCTAssertFalse(isUnavailable(nil), "during the launch")
     }
 
     func testManualDisconnectPreservesG6AndG7TransmitterSensorMetadata() {
