@@ -209,14 +209,20 @@ struct DirectWatchSingleLinkSetupView: View {
             if autoHandoff.isAvailable {
                 Section {
                     Toggle(TextsDirectWatch.autoHandoff, isOn: Binding(get: { autoHandoff.isOn }, set: { isOn in
-                        let saved = liveControls.autoHandoff?.setOn(isOn) == true
-                        refreshStatus()
-                        autoHandoff.couldNotSave = !saved
+                        autoHandoff.isOn = isOn
+                        // Waits for the Bluetooth queue, so not during the action of a view. See `onReceiveOutsideUpdate`.
+                        DispatchQueue.main.async {
+                            let saved = liveControls.autoHandoff?.setOn(isOn) == true
+                            refreshStatus()
+                            autoHandoff.couldNotSave = !saved
+                        }
                     }))
                     if autoHandoff.canRemoveOtherSetup {
                         Button(TextsDirectWatch.removeConnection, role: .destructive) {
-                            DirectWatchSettings.removeConnection()
-                            refreshStatus()
+                            DispatchQueue.main.async {
+                                DirectWatchSettings.removeConnection()
+                                refreshStatus()
+                            }
                         }
                     }
                 } footer: {
@@ -262,7 +268,7 @@ struct DirectWatchSingleLinkSetupView: View {
             }
         }
         .directWatchSetupFormStyle()
-        .onAppear(perform: refreshStatus)
+        .onAppear { DispatchQueue.main.async(execute: refreshStatus) }
         .onReceiveOutsideUpdate(NotificationCenter.default.publisher(for: DirectWatchSettings.statusChanged), perform: refreshStatus)
         .onReceiveOutsideUpdate(Timer.publish(every: 5, on: .main, in: .common).autoconnect(), perform: refreshStatus)
         .onReceiveOutsideUpdate(UserDefaults.standard.publisher(for: \.activeSensorStartDate), perform: refreshStatus)

@@ -150,6 +150,7 @@ extension DirectWatchSingleLinkRadio {
     // A local Watch choice, independent of phone configuration and collection pause/resume.
     // A missing key defaults to false, including upgrades from the automatic alert.
     @Published private(set) var missedReadingNotificationsEnabled = UserDefaults.standard.bool(forKey: ConstantsDirectWatch.missedReadingNotificationsKey)
+    private var missedReadingNotificationsTurnedOnAt: Date?
     @Published private(set) var urgentLowNotificationsEnabled = UserDefaults.standard.bool(forKey: ConstantsDirectWatch.urgentLowNotificationsKey)
     @Published private(set) var lowNotificationsEnabled = UserDefaults.standard.bool(forKey: ConstantsDirectWatch.lowNotificationsKey)
     let uploadCoordinator: DirectWatchUploadCoordinator
@@ -1674,6 +1675,7 @@ extension DirectWatchSingleLinkRadio {
     func setMissedReadingNotificationsEnabled(_ enabled: Bool) {
         guard enabled != missedReadingNotificationsEnabled else { return }
         missedReadingNotificationsEnabled = enabled
+        missedReadingNotificationsTurnedOnAt = enabled ? .now : nil
         UserDefaults.standard.set(enabled, forKey: ConstantsDirectWatch.missedReadingNotificationsKey)
         log("Missed reading notifications enabled=\(enabled)")
         if !enabled { clearNotifications(DirectWatchCompatibility.missedReadingNotificationIDs) }
@@ -1694,8 +1696,10 @@ extension DirectWatchSingleLinkRadio {
             reference = max(activeSingleLink.activatedAt, collectedAt ?? .distantPast)
         } else if autoHandoff.isEnabled {
             guard autoHandoff.alerts != nil, let last = autoHandoff.missedReadingReference,
-                  // It was shown then. Without this, each start of the app would show it again.
-                  DirectWatchAlertPolicy.missedReadingDeadline(collectedAt: last, lastPhoneContact: lastPhoneContactAt) > .now else { return }
+                  // Without this, each start of the app would show it again.
+                  DirectWatchAlertPolicy.schedulesMissedReading(
+                    deadline: DirectWatchAlertPolicy.missedReadingDeadline(collectedAt: last, lastPhoneContact: lastPhoneContactAt),
+                    turnedOnAt: missedReadingNotificationsTurnedOnAt, now: .now) else { return }
             reference = last
         } else {
             guard collectionIsEnabled, configuration != nil,

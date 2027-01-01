@@ -501,6 +501,19 @@ final class DirectWatchBridgeTests: XCTestCase {
         XCTAssertEqual(DirectWatchAlertPolicy.missedReadingDeadline(collectedAt: reading, lastPhoneContact: contact), contact.addingTimeInterval(61))
         XCTAssertEqual(DirectWatchAlertPolicy.missedReadingDeadline(collectedAt: reading, lastPhoneContact: reading), reading.addingTimeInterval(21 * 60))
     }
+
+    func testAnOverdueMissedReadingAlertIsOnlyShownWhenTheUserJustTurnedItOn() {
+        let now = Date(timeIntervalSince1970: 10000), overdue = now.addingTimeInterval(-600)
+        func schedules(_ deadline: Date, turnedOnAt: Date?) -> Bool {
+            DirectWatchAlertPolicy.schedulesMissedReading(deadline: deadline, turnedOnAt: turnedOnAt, now: now)
+        }
+        XCTAssertTrue(schedules(now.addingTimeInterval(60), turnedOnAt: nil))
+        XCTAssertFalse(schedules(overdue, turnedOnAt: nil), "it was already shown")
+        XCTAssertTrue(schedules(overdue, turnedOnAt: now))
+        XCTAssertFalse(schedules(overdue, turnedOnAt: now.addingTimeInterval(-60)), "it was shown after turning it on")
+        XCTAssertFalse(schedules(overdue, turnedOnAt: overdue.addingTimeInterval(-60)), "it was on before the alert was due")
+    }
+
     func testBackgroundGlucoseSkipsRepeatedReadingsButKeepsCorrectionsAndStatus() {
         for interval in [60.0, 300.0] {
             var updates = WatchBackgroundUpdates()

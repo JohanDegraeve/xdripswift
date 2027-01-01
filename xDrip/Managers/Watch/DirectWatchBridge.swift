@@ -89,6 +89,11 @@ enum DirectWatchAlertPolicy {
         let missed = collectedAt.addingTimeInterval(ConstantsDirectWatch.missedReadingNotificationDelay)
         return max(missed, lastPhoneContact?.addingTimeInterval(DirectWatchCollectionPolicy.phoneLinkTimeout + 1) ?? missed)
     }
+
+    /// An alert that is overdue was already shown, unless the user has just turned these alerts on.
+    static func schedulesMissedReading(deadline: Date, turnedOnAt: Date?, now: Date) -> Bool {
+        deadline > now || turnedOnAt.map { $0 >= deadline && (0..<60).contains(now.timeIntervalSince($0)) } == true
+    }
 }
 
 // MARK: - Setup and cross-device controls

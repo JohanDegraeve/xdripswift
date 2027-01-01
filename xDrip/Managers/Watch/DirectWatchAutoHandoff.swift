@@ -199,12 +199,13 @@ enum DirectWatchAutoHandoff {
     static func glucoseAfterRelease(in readings: [DirectWatchBgReading], prefix: String) -> Double? {
         guard let latest = latestLiveReading(in: readings, prefix: prefix),
               let latestMinute = sensorMinute(ofReadingID: latest.id, prefix: prefix) else { return nil }
-        // Closer readings say little about the trend.
-        let earlier = readings.compactMap { reading in
-            sensorMinute(ofReadingID: reading.id, prefix: prefix).map { (age: Int(latestMinute) - Int($0), reading: reading) }
-        }.filter { (3...10).contains($0.age) }.max { $0.age < $1.age }
-        guard let earlier else { return latest.effectiveGlucoseInMgDl }
-        let fallPerMinute = (earlier.reading.effectiveGlucoseInMgDl - latest.effectiveGlucoseInMgDl) / Double(earlier.age)
+        // Closer readings say little about the trend. The steepest fall counts, because glucose can rise first and then fall.
+        let fallPerMinute = readings.compactMap { reading -> Double? in
+            guard let minute = sensorMinute(ofReadingID: reading.id, prefix: prefix) else { return nil }
+            let age = Int(latestMinute) - Int(minute)
+            guard (3...10).contains(age) else { return nil }
+            return (reading.effectiveGlucoseInMgDl - latest.effectiveGlucoseInMgDl) / Double(age)
+        }.max() ?? 0
         return latest.effectiveGlucoseInMgDl - max(0, fallPerMinute) * Limits.minutesWithoutReadings
     }
 
